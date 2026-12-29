@@ -20,8 +20,9 @@ pub fn write_error(writer: *Writer, code: []const u8) Writer.Error!void {
     try writer.print(declaration ++ "<Response><Errors><Error><Code>{s}</Code><Message>The fake EC2 refuses this request.</Message></Error></Errors><RequestID>" ++ request_id ++ "</RequestID></Response>", .{code});
 }
 
-/// `vpc` is the one of a subnet, or the one that an internet gateway is attached to.
-pub fn write_resource(writer: *Writer, resource: *const Resource, vpc: ?*const Resource) Writer.Error!void {
+/// Writes a VPC, a subnet or an internet gateway without its tags. `vpc` is the one of a subnet, or the one that an internet
+/// gateway is attached to.
+pub fn write_network(writer: *Writer, resource: *const Resource, vpc: ?*const Resource) Writer.Error!void {
     const id = resource.id.slice();
     switch (resource.type) {
         .vpc => {
@@ -42,11 +43,11 @@ pub fn write_resource(writer: *Writer, resource: *const Resource, vpc: ?*const R
                 try writer.writeAll("</item></attachmentSet>");
             } else try writer.writeAll("<attachmentSet/>");
         },
+        else => unreachable,
     }
-    try write_tags(writer, resource);
 }
 
-fn write_tags(writer: *Writer, resource: *const Resource) Writer.Error!void {
+pub fn write_tags(writer: *Writer, resource: *const Resource) Writer.Error!void {
     if (resource.tags_len == 0) return writer.writeAll("<tagSet/>");
     try writer.writeAll("<tagSet>");
     for (resource.tags[0..resource.tags_len]) |*tag| {
@@ -59,7 +60,7 @@ fn write_tags(writer: *Writer, resource: *const Resource) Writer.Error!void {
     try writer.writeAll("</tagSet>");
 }
 
-fn write_text(writer: *Writer, text: []const u8) Writer.Error!void {
+pub fn write_text(writer: *Writer, text: []const u8) Writer.Error!void {
     for (text) |byte| switch (byte) {
         '&' => try writer.writeAll("&amp;"),
         '<' => try writer.writeAll("&lt;"),

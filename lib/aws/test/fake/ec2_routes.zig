@@ -1,0 +1,128 @@
+//! The route tables of the fake EC2, with their routes and associations.
+const std = @import("std");
+const ec2_module = @import("ec2.zig");
+const limits = @import("limits.zig");
+const resource_module = @import("resource.zig");
+
+const Call = ec2_module.Call;
+const Resource = resource_module.Resource;
+const ResourceType = resource_module.ResourceType;
+const Text = resource_module.Text;
+const Writer = std.Io.Writer;
+
+pub const Route = struct {
+    /// The index of the route table in `Ec2.resources`.
+    table: usize,
+    destination: Text,
+    target: Target,
+    origin: []const u8 = "CreateRoute",
+
+    pub const Target = union(enum) { gateway: Text, nat_gateway: Text };
+};
+
+pub const Association = struct {
+    id: Text,
+    /// The indexes in `Ec2.resources`.
+    table: usize,
+    subnet: usize,
+    /// AWS can leave it out.
+    state: ?[]const u8 = "associated",
+};
+
+pub const Routes = struct {
+    routes: [limits.resources_max]Route = undefined,
+    routes_len: usize = 0,
+    associations: [limits.resources_max]Association = undefined,
+    associations_len: usize = 0,
+
+    /// Adds a route as a request does, or as a virtual private gateway does.
+    pub fn add_route(all: *Routes, route: Route) bool {
+        if (all.routes_len == all.routes.len) return false;
+        all.routes[all.routes_len] = route;
+        all.routes_len += 1;
+        return true;
+    }
+
+    /// Whether the table has an association with the subnet of this ID, for the filter `association.subnet-id`.
+    pub fn has_subnet(all: *const Routes, table: usize, resources: []const Resource, subnet_id: []const u8) bool {
+        for (all.associations[0..all.associations_len]) |*association| {
+            if (association.table == table and std.mem.eql(u8, resources[association.subnet].id.slice(), subnet_id)) return true;
+        }
+        return false;
+    }
+};
+
+pub fn create_route_table(call: Call) Call.Result {
+    const vpc = call.find("VpcId", .vpc) orelse return ResourceType.vpc.not_found_code();
+    const vpc_index = call.index_of(vpc);
+    const table = call.add(.@"route-table") orelse return "RouteTableLimitExceeded";
+    table.vpc = vpc_index;
+    return call.finish_create(table, "routeTable");
+}
+
+pub fn create_route(call: Call) Call.Result {
+    const table = call.index_of(call.find("RouteTableId", .@"route-table") orelse return ResourceType.@"route-table".not_found_code());
+    var destination_buffer: Call.Buffer = undefined;
+    const destination = call.form.get(&destination_buffer, "DestinationCidrBlock", .{}) orelse return "MissingParameter";
+    const all = &call.ec2.routes;
+    for (all.routes[0..all.routes_len]) |*route| {
+        if (route.table == table and std.mem.eql(u8, route.destination.slice(), destination)) return "RouteAlreadyExists";
+    }
+    var buffer: Call.Buffer = undefined;
+    const target: Route.Target = if (call.form.get(&buffer, "GatewayId", .{})) |id|
+        .{ .gateway = .from(id) }
+    else
+        .{ .nat_gateway = .from(call.form.get(&buffer, "NatGatewayId", .{}) orelse return "MissingParameter") };
+    if (!all.add_route(.{ .table = table, .destination = .from(destination), .target = target })) return "RouteLimitExceeded";
+    return call.succeed();
+}
+
+pub fn associate_route_table(call: Call) Call.Result {
+    const table = call.index_of(call.find("RouteTableId", .@"route-table") orelse return ResourceType.@"route-table".not_found_code());
+    const subnet = call.index_of(call.find("SubnetId", .subnet) orelse return ResourceType.subnet.not_found_code());
+    const all = &call.ec2.routes;
+    for (all.associations[0..all.associations_len]) |association| {
+        if (association.subnet == subnet) return "Resource.AlreadyAssociated";
+    }
+    if (all.associations_len == all.associations.len) return "InternalError";
+    const association = &all.associations[all.associations_len];
+    all.associations_len += 1;
+    var buffer: [32]u8 = undefined;
+    const id = std.fmt.bufPrint(&buffer, "rtbassoc-{x:0>17}", .{all.associations_len}) catch unreachable;
+    association.* = .{ .id = .from(id), .table = table, .subnet = subnet };
+    try call.writer.print("<associationId>{s}</associationId><associationState><state>associated</state></associationState>", .{id});
+    return null;
+}
+
+pub fn describe_route_tables(call: Call) Call.Result {
+    return call.describe(.@"route-table", "routeTableSet", "RouteTableId.{d}");
+}
+
+/// Writes what a route table has besides its tags. `vpc` is its VPC.
+pub fn write_table(call: Call, table: *const Resource, vpc: *const Resource) Writer.Error!void {
+    const writer = call.writer;
+    const index = call.index_of(table);
+    const id = table.id.slice();
+    try writer.print("<routeTableId>{s}</routeTableId><vpcId>{s}</vpcId><ownerId>111122223333</ownerId><routeSet>", .{ id, vpc.id.slice() });
+    // An example of AWS's model leaves out the origin of this route.
+    try writer.print("<item><destinationCidrBlock>{s}</destinationCidrBlock><gatewayId>local</gatewayId><state>active</state></item>", .{vpc.cidr_block.slice()});
+    const all = &call.ec2.routes;
+    for (all.routes[0..all.routes_len]) |*route| {
+        if (route.table != index) continue;
+        try writer.print("<item><destinationCidrBlock>{s}</destinationCidrBlock>", .{route.destination.slice()});
+        switch (route.target) {
+            .gateway => |*target| try writer.print("<gatewayId>{s}</gatewayId>", .{target.slice()}),
+            .nat_gateway => |*target| try writer.print("<natGatewayId>{s}</natGatewayId>", .{target.slice()}),
+        }
+        try writer.print("<state>active</state><origin>{s}</origin></item>", .{route.origin});
+    }
+    try writer.writeAll("</routeSet><associationSet>");
+    for (all.associations[0..all.associations_len]) |*association| {
+        if (association.table != index) continue;
+        const subnet_id = call.ec2.resources[association.subnet].id.slice();
+        try writer.print("<item><routeTableAssociationId>{s}</routeTableAssociationId><routeTableId>{s}</routeTableId><subnetId>{s}</subnetId><main>false</main>", .{ association.id.slice(), id, subnet_id });
+        if (association.state) |state| try writer.print("<associationState><state>{s}</state></associationState>", .{state});
+        try writer.writeAll("</item>");
+    }
+    try writer.writeAll("</associationSet><propagatingVgwSet/>");
+}

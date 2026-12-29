@@ -3,18 +3,19 @@ const std = @import("std");
 const aws = @import("aws");
 const castor = @import("castor");
 const fake = @import("fake");
+const support = @import("comparison_support.zig");
 
 const Difference = castor.comparison.Difference;
-const State = castor.comparison.State;
 const ec2 = aws.ec2;
+const expect_text = support.expect_text;
+const lasting = support.lasting;
+const make_gateway = support.make_gateway;
+const make_vpc = support.make_vpc;
+const named = support.named;
+const Test = support.Test;
 const testing = std.testing;
+const vpc_source = support.vpc_source;
 
-const vpc_source =
-    \\production = aws_account(name = "production", id = "111122223333")
-    \\region = aws_region(account = production, name = "us-east-1")
-    \\web = aws_vpc(name = "web", region = region, cidr_block = "10.0.0.0/16", tags = {"team": "web", "stage": "live"})
-    \\
-;
 const network_source = vpc_source ++
     \\aws_subnet(name = "web-a", vpc = web, cidr_block = "10.0.0.0/24", availability_zone = "us-east-1a")
     \\gateway = aws_internet_gateway(name = "web", region = region)
@@ -22,109 +23,14 @@ const network_source = vpc_source ++
     \\
 ;
 
-/// Runs a file, and compares what it declares with the services.
-const Test = struct {
-    configuration: castor.Configuration,
-    comparison: castor.Comparison,
-    client: Client,
-
-    /// Has the fake EC2 of each region.
-    const Client = struct {
-        virginia: *fake.Session,
-        ireland: *fake.Session,
-
-        pub fn call(client: *Client, account: anytype, region: []const u8, operation: anytype, answer: []u8) !@TypeOf(operation).Output {
-            try testing.expectEqualStrings("111122223333", account.id);
-            for ([_]*fake.Session{ client.virginia, client.ireland }) |session| {
-                if (std.mem.eql(u8, session.service.region, region)) return session.call_into(operation, answer);
-            }
-            return error.UnknownRegion;
-        }
-    };
-
-    fn start(source: []const u8) !*Test {
-        const gpa = testing.allocator;
-        const self = try gpa.create(Test);
-        errdefer gpa.destroy(self);
-        try self.configuration.init(gpa, .{});
-        errdefer self.configuration.deinit(gpa);
-        self.configuration.run("a.star", source) catch {
-            std.debug.print("{f}", .{self.configuration.evaluator.failure});
-            return error.TestUnexpectedFailure;
-        };
-        self.comparison = try .init(gpa);
-        errdefer self.comparison.deinit(gpa);
-        const virginia = try fake.Session.start("us-east-1");
-        errdefer virginia.end();
-        self.client = .{ .virginia = virginia, .ireland = try .start("eu-west-1") };
-        return self;
-    }
-
-    fn end(self: *Test) void {
-        const gpa = testing.allocator;
-        self.client.virginia.end();
-        self.client.ireland.end();
-        self.comparison.deinit(gpa);
-        self.configuration.deinit(gpa);
-        gpa.destroy(self);
-    }
-
-    fn compare(self: *Test) !void {
-        // The results must not point into the answers.
-        defer {
-            @memset(self.comparison.page_answer, 0xaa);
-            @memset(self.comparison.resource_answer, 0xaa);
-        }
-        try self.comparison.run(&self.configuration.resources, &self.client);
-    }
-
-    fn states(self: *const Test) []const State {
-        return self.comparison.states.items;
-    }
-
-    fn differences(self: *const Test, index: usize) []const Difference {
-        return self.states()[index].found.differences;
-    }
-
-    /// Makes what `network_source` declares, and returns the ID of the VPC.
-    fn make_network(self: *Test) ![]const u8 {
-        const session = self.client.virginia;
-        const vpc_id = try make_vpc(session, "10.0.0.0/16");
-        _ = try session.call(ec2.CreateSubnet{ .vpc_id = vpc_id, .cidr_block = "10.0.0.0/24", .availability_zone = "us-east-1a", .tag_specifications = &.{.{ .resource_type = .subnet, .tags = &named("web-a") }} });
-        const gateway_id = try make_gateway(session, &named("web"));
-        try session.call(ec2.AttachInternetGateway{ .vpc_id = vpc_id, .internet_gateway_id = gateway_id });
-        return vpc_id;
-    }
-};
-
-fn named(comptime name: []const u8) [2]ec2.Tag {
-    return .{ .{ .key = "Name", .value = name }, .{ .key = "castor:name", .value = name } };
-}
-
-/// Makes the VPC of `vpc_source`. The tags are in another order than in the file.
-fn make_vpc(session: *fake.Session, cidr_block: []const u8) ![]const u8 {
-    const tags = [_]ec2.Tag{ .{ .key = "stage", .value = "live" }, .{ .key = "team", .value = "web" } } ++ named("web");
-    const output = try session.call(ec2.CreateVpc{ .cidr_block = cidr_block, .tag_specifications = &.{.{ .resource_type = .vpc, .tags = &tags }} });
-    return lasting(session, output.vpc.vpc_id);
-}
-
-fn make_gateway(session: *fake.Session, tags: []const ec2.Tag) ![]const u8 {
-    const output = try session.call(ec2.CreateInternetGateway{ .tag_specifications = &.{.{ .resource_type = .@"internet-gateway", .tags = tags }} });
-    return lasting(session, output.internet_gateway.internet_gateway_id);
-}
-
-/// The ID in the memory of the service, because the next answer replaces the last one.
-fn lasting(session: *fake.Session, id: []const u8) []const u8 {
-    return session.service.find(id).?.id.slice();
-}
-
-fn expect_text(field: []const u8, text: []const u8, change: castor.comparison.Change, difference: Difference) !void {
-    try testing.expectEqualStrings(field, difference.field);
-    try testing.expectEqual(change, difference.change);
-    switch (difference.actual) {
-        .text, .id => |actual| try testing.expectEqualStrings(text, actual),
-        else => return error.TestUnexpectedResult,
-    }
+/// Makes what `network_source` declares, and returns the ID of the VPC.
+fn make_network(self: *Test) ![]const u8 {
+    const session = self.client.virginia;
+    const vpc_id = try make_vpc(session, "10.0.0.0/16");
+    _ = try support.make_subnet(session, vpc_id);
+    const gateway_id = try make_gateway(session, &named("web"));
+    try session.call(ec2.AttachInternetGateway{ .vpc_id = vpc_id, .internet_gateway_id = gateway_id });
+    return vpc_id;
 }
 
 test "an empty account" {
@@ -141,7 +47,7 @@ test "an empty account" {
 test "AWS has what the file declares" {
     const self = try Test.start(network_source);
     defer self.end();
-    const vpc_id = try self.make_network();
+    const vpc_id = try make_network(self);
     try self.compare();
     for (self.states()) |state| try testing.expectEqual(0, state.found.differences.len);
     try testing.expectEqualStrings(vpc_id, self.states()[0].found.id.?);
@@ -192,7 +98,7 @@ test "a subnet whose VPC is missing" {
     const self = try Test.start(network_source);
     defer self.end();
     const session = self.client.virginia;
-    const vpc_id = try self.make_network();
+    const vpc_id = try make_network(self);
     try session.call(ec2.CreateTags{ .resources = &.{vpc_id}, .tags = &.{.{ .key = "castor:name", .value = "old" }} });
     try self.compare();
     try testing.expectEqual(.missing, std.meta.activeTag(self.states()[0]));
@@ -307,7 +213,7 @@ test "an internet gateway that AWS detaches, or has detached" {
         const self = try Test.start(network_source);
         defer self.end();
         const session = self.client.virginia;
-        _ = try self.make_network();
+        _ = try make_network(self);
         for (session.service.resources[0..session.service.resources_len]) |*resource| {
             if (resource.type == .@"internet-gateway") resource.state = state;
         }
@@ -364,7 +270,7 @@ test "the second page" {
     defer self.end();
     const session = self.client.virginia;
     _ = try session.call(ec2.CreateVpc{ .cidr_block = "10.3.0.0/16", .tag_specifications = &.{.{ .resource_type = .vpc, .tags = &named("old") }} });
-    _ = try self.make_network();
+    _ = try make_network(self);
     session.service.page_max = 1;
     try self.compare();
     for (self.states()) |state| try testing.expectEqual(0, state.found.differences.len);
@@ -373,6 +279,8 @@ test "the second page" {
 }
 
 test {
+    _ = @import("route_comparison_test.zig");
+    _ = @import("security_group_comparison_test.zig");
     // `-Dtest-filter` can leave out every test that uses castor, and castor names what stdx needs to link.
     _ = castor;
 }

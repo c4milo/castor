@@ -19,11 +19,14 @@ pub const list_elements_max: usize = 1000;
 pub const differences_max: usize = 8 * resources_max;
 /// The tags at AWS of the resources whose tags differ.
 pub const different_tags_max: usize = 16 * resources_max;
+/// The rules at AWS of the security groups whose rules differ.
+pub const different_security_group_rules_max: usize = 4 * resources_max;
 /// The texts that a comparison with AWS keeps: IDs, tags and other values.
 pub const comparison_text_bytes_max: usize = 16 << 20;
-/// The resources on one page of an answer. AWS allows from 5 to 1000.
+/// The resources, or the rules of a security group, on one page of an answer. AWS allows from 5 to 1000, but 100 at most for
+/// route tables.
 pub const page_resources_max: i32 = 50;
-/// The pages of one type of resource in one region.
+/// The pages of one list: the resources of one type in one region, or the rules of one security group.
 pub const answer_pages_max: usize = 200;
 /// The memory for one page. The tags of a resource take 77 kB of text at most: 50 keys of 512 bytes and
 /// values of 1024.
