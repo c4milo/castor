@@ -24,3 +24,17 @@ test "CreateAutoScalingGroup" {
         auto_scaling.CreateAutoScalingGroup{ .auto_scaling_group_name = "web", .launch_template = .{ .launch_template_id = "lt-1", .version = "3" }, .min_size = 1, .max_size = 3, .desired_capacity = 2, .target_group_arns = &.{"arn:tg"}, .health_check_type = "ELB", .health_check_grace_period = 60, .vpc_zone_identifier = "subnet-1,subnet-2", .tags = &.{.{ .key = "Name", .value = "web", .propagate_at_launch = true }} },
     );
 }
+
+test "the requests that read" {
+    try expect_body(
+        &.{
+            .{ .name = "Action", .value = "DescribeAutoScalingGroups" },
+            .{ .name = "Version", .value = "2011-01-01" },
+            .{ .name = "AutoScalingGroupNames.member.1", .value = "web" },
+            .{ .name = "MaxRecords", .value = "100" },
+            .{ .name = "Filters.member.1.Name", .value = "tag:Name" },
+            .{ .name = "Filters.member.1.Values.member.1", .value = "web" },
+        },
+        auto_scaling.DescribeAutoScalingGroups{ .auto_scaling_group_names = &.{"web"}, .filters = &.{.{ .name = "tag:Name", .values = &.{"web"} }}, .max_records = 100 },
+    );
+}

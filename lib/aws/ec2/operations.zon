@@ -2,27 +2,71 @@
 .{
     .model = "ec2/service/2016-11-15/ec2-2016-11-15.json",
     .operations = .{
+        .{ .name = "AllocateAddress", .members = .{ "TagSpecifications", "DryRun" } },
+        // Without AllowReassociation, AWS takes the address away from the instance that has it.
+        .{ .name = "AssociateAddress", .members = .{ "AllocationId", "InstanceId", "AllowReassociation", "DryRun" }, .required = .{ "AllocationId", "InstanceId", "AllowReassociation" } },
+        .{ .name = "AssociateRouteTable", .members = .{ "RouteTableId", "SubnetId", "DryRun" }, .required = .{"SubnetId"} },
         .{ .name = "AttachInternetGateway" },
+        .{ .name = "AttachVolume", .members = .{ "Device", "InstanceId", "VolumeId", "DryRun" } },
+        .{ .name = "AuthorizeSecurityGroupEgress", .members = .{ "GroupId", "IpPermissions", "DryRun" }, .required = .{"IpPermissions"} },
+        .{ .name = "AuthorizeSecurityGroupIngress", .members = .{ "GroupId", "IpPermissions", "DryRun" }, .required = .{ "GroupId", "IpPermissions" } },
         .{ .name = "CreateInternetGateway" },
+        .{ .name = "CreateLaunchTemplate", .members = .{ "LaunchTemplateName", "LaunchTemplateData", "ClientToken", "TagSpecifications", "DryRun" } },
+        .{ .name = "CreateLaunchTemplateVersion", .members = .{ "LaunchTemplateId", "LaunchTemplateData", "ClientToken", "DryRun" }, .required = .{"LaunchTemplateId"} },
+        .{ .name = "CreateNatGateway", .members = .{ "SubnetId", "AllocationId", "ClientToken", "TagSpecifications", "DryRun" }, .required = .{ "SubnetId", "AllocationId" } },
+        .{ .name = "CreateRoute", .members = .{ "RouteTableId", "DestinationCidrBlock", "GatewayId", "NatGatewayId", "DryRun" }, .required = .{"DestinationCidrBlock"}, .outside_union = .{ "RouteTableId", "DestinationCidrBlock", "DryRun" }, .union_name = "target" },
+        .{ .name = "CreateRouteTable", .members = .{ "VpcId", "ClientToken", "TagSpecifications", "DryRun" } },
+        // Without VpcId, AWS uses the default VPC.
+        .{ .name = "CreateSecurityGroup", .members = .{ "GroupName", "Description", "VpcId", "TagSpecifications", "DryRun" }, .required = .{"VpcId"} },
         .{ .name = "CreateSubnet" },
         .{ .name = "CreateTags" },
+        .{ .name = "CreateVolume", .members = .{ "AvailabilityZone", "Size", "VolumeType", "Encrypted", "Iops", "Throughput", "ClientToken", "TagSpecifications", "DryRun" }, .required = .{ "AvailabilityZone", "Size", "VolumeType", "Encrypted" } },
         .{ .name = "CreateVpc" },
+        // Without VpcEndpointType, the type is Gateway. The model does not mark its ClientToken as an idempotency token.
+        .{ .name = "CreateVpcEndpoint", .members = .{ "VpcId", "ServiceName", "RouteTableIds", "ClientToken", "TagSpecifications", "DryRun" }, .required = .{ "ServiceName", "RouteTableIds", "ClientToken" } },
+        .{ .name = "DescribeAddresses" },
         .{ .name = "DescribeAvailabilityZones" },
+        .{ .name = "DescribeImages" },
         .{ .name = "DescribeInstanceTypeOfferings" },
+        .{ .name = "DescribeInstanceTypes" },
+        .{ .name = "DescribeInstances" },
         .{ .name = "DescribeInternetGateways" },
+        .{ .name = "DescribeLaunchTemplateVersions" },
+        .{ .name = "DescribeLaunchTemplates" },
+        .{ .name = "DescribeNatGateways" },
+        .{ .name = "DescribeRouteTables" },
+        .{ .name = "DescribeSecurityGroupRules" },
+        .{ .name = "DescribeSecurityGroups" },
         .{ .name = "DescribeSubnets" },
+        .{ .name = "DescribeVolumes" },
         .{ .name = "DescribeVpcAttribute" },
+        .{ .name = "DescribeVpcEndpoints" },
         .{ .name = "DescribeVpcs" },
+        // Without SubnetId and SecurityGroupIds, AWS uses the default VPC and its default group.
+        // Without MetadataOptions, the image and the account decide if the instance accepts IMDSv1. With IMDSv1, a request
+        // that an attacker makes a server send can read the credentials of the instance's role.
+        .{ .name = "RunInstances", .members = .{ "ImageId", "InstanceType", "MinCount", "MaxCount", "SubnetId", "SecurityGroupIds", "IamInstanceProfile", "UserData", "DisableApiTermination", "MetadataOptions", "ClientToken", "TagSpecifications", "DryRun" }, .required = .{ "ImageId", "InstanceType", "SubnetId", "SecurityGroupIds", "MetadataOptions" }, .blobs = .{"UserData"} },
         // AWS changes one attribute in each request, and the model cannot say so.
         // The two omitted members are for AWS Outposts, and go together in one request.
         .{ .name = "ModifySubnetAttribute", .outside_union = .{"SubnetId"}, .omitted = .{ "CustomerOwnedIpv4Pool", "MapCustomerOwnedIpOnLaunch" } },
         .{ .name = "ModifyVpcAttribute", .outside_union = .{"VpcId"} },
     },
-    // The model requires no member of these structures. A request without one of them is a mistake.
+    // The model requires no member of these structures. A request without a required one is a mistake.
     .structures = .{
         .{ .name = "AttributeBooleanValue", .required = .{"Value"} },
         .{ .name = "Filter", .required = .{ "Name", "Values" } },
         .{ .name = "Tag", .required = .{"Key"} },
+        .{ .name = "IamInstanceProfileSpecification", .members = .{"Name"}, .required = .{"Name"} },
+        .{ .name = "InstanceMetadataOptionsRequest", .members = .{"HttpTokens"}, .required = .{"HttpTokens"} },
+        .{ .name = "IpPermission", .members = .{ "IpProtocol", "FromPort", "ToPort", "IpRanges", "UserIdGroupPairs" }, .required = .{"IpProtocol"}, .outside_union = .{ "IpProtocol", "FromPort", "ToPort" }, .union_name = "peers" },
+        .{ .name = "IpRange", .required = .{"CidrIp"} },
+        .{ .name = "LaunchTemplateIamInstanceProfileSpecificationRequest", .members = .{"Name"}, .required = .{"Name"} },
+        .{ .name = "LaunchTemplateInstanceMetadataOptionsRequest", .members = .{"HttpTokens"}, .required = .{"HttpTokens"} },
+        .{ .name = "LaunchTemplateTagSpecificationRequest", .required = .{ "ResourceType", "Tags" } },
+        .{ .name = "RequestLaunchTemplateData", .members = .{ "ImageId", "InstanceType", "SecurityGroupIds", "IamInstanceProfile", "UserData", "MetadataOptions", "TagSpecifications" }, .required = .{ "ImageId", "InstanceType", "SecurityGroupIds", "MetadataOptions" }, .blobs = .{"UserData"} },
+        .{ .name = "UserIdGroupPair", .members = .{ "GroupId", "Description" }, .required = .{"GroupId"} },
         .{ .name = "TagSpecification", .required = .{ "ResourceType", "Tags" } },
     },
+    // AWS adds instance types often. A request can have one that the model does not know yet.
+    .open_enums = .{"InstanceType"},
 }

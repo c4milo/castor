@@ -9,6 +9,8 @@
 //! other services has one more word in a list, `list_member_name` of the service, as in `Tags.member.1.Key`.
 const std = @import("std");
 const colibri = @import("colibri");
+const stdx = @import("stdx");
+const Blob = @import("blob.zig").Blob;
 const limits = @import("limits.zig");
 const parameter_name = @import("parameter_name.zig");
 
@@ -16,6 +18,10 @@ const Writer = colibri.core.Writer;
 /// `InvalidParameter`: a value is outside the limits that AWS's model gives it, a text with a limit is not UTF-8, or a list
 /// that AWS requires is empty.
 pub const Error = Writer.Error || error{InvalidParameter};
+
+const Encoder = stdx.encoding.base64.Encoder;
+/// The bytes that one step encodes. Base64 writes 3 bytes as 4 characters, so no step but the last one needs padding.
+const base64_step_bytes = 3 * 16;
 
 /// The smallest and the largest number, count of characters in a text, or count of elements in a list.
 const Constraint = struct {
@@ -74,6 +80,10 @@ fn write_field(writer: *Writer, comptime member_name: ?[]const u8, parent: ?*con
 
 fn write_parameter(writer: *Writer, comptime member_name: ?[]const u8, name: *const Name, value: anytype) Error!void {
     if (@TypeOf(value) == []const u8) return write_pair(writer, name, value);
+    if (@TypeOf(value) == Blob) {
+        try write_name(writer, name);
+        return write_base64(writer, value.bytes);
+    }
     switch (@typeInfo(@TypeOf(value))) {
         .optional => if (value) |present| try write_parameter(writer, member_name, name, present),
         .bool => try write_pair(writer, name, if (value) "true" else "false"),
@@ -144,6 +154,18 @@ fn write_text(writer: *Writer, text: []const u8) Error!void {
     try colibri.http.uri.write_encoded(writer, text, .unreserved);
 }
 
+fn write_base64(writer: *Writer, bytes: []const u8) Error!void {
+    var steps = std.mem.window(u8, bytes, base64_step_bytes, base64_step_bytes);
+    while (steps.next()) |step| {
+        var encoder: Encoder = undefined;
+        // No CPU features: the bytes are few, and the caller does not have to detect the CPU.
+        encoder.init(.{}, .{});
+        var characters: [Encoder.encoded_len(base64_step_bytes, true)]u8 = undefined;
+        const count = encoder.encode_all(step, &characters) catch unreachable;
+        try write_text(writer, characters[0..count]);
+    }
+}
+
 fn write_number(writer: *Writer, number: anytype) Error!void {
     var digits: [limits.digits_max]u8 = undefined;
     try writer.write_bytes(std.fmt.bufPrint(&digits, "{d}", .{number}) catch unreachable);
@@ -207,6 +229,16 @@ test "the elements of a list have a name in most services" {
 
 test "a value cannot add a parameter" {
     try expect_body("Action=Act&Version=2016-11-15&Name=a%26B%3Dc%20%2B%C3%A9", struct { name: []const u8 }{ .name = "a&B=c +é" });
+}
+
+test "bytes go in base64" {
+    for ([_][2][]const u8{ .{ "", "" }, .{ "a", "YQ%3D%3D" }, .{ "ab", "YWI%3D" }, .{ "abc\xff\xef\xff", "YWJj%2F%2B%2F%2F" }, .{ "a" ** 49, "YWFh" ** 16 ++ "YQ%3D%3D" } }) |case| {
+        var expected: [128]u8 = undefined;
+        try expect_body(
+            try std.fmt.bufPrint(&expected, "Action=Act&Version=2016-11-15&UserData={s}", .{case[1]}),
+            struct { user_data: ?Blob }{ .user_data = .{ .bytes = case[0] } },
+        );
+    }
 }
 
 test "a value outside its limits is an error" {

@@ -7,6 +7,13 @@
         .{ .name = "CreateInstanceProfile" },
         .{ .name = "CreatePolicy" },
         .{ .name = "CreateRole" },
+        .{ .name = "GetInstanceProfile" },
+        .{ .name = "GetPolicy" },
+        .{ .name = "GetPolicyVersion" },
+        .{ .name = "GetRole" },
+        .{ .name = "GetRolePolicy" },
+        .{ .name = "ListAttachedRolePolicies" },
+        .{ .name = "ListRolePolicies" },
         .{ .name = "PutRolePolicy" },
     },
 }

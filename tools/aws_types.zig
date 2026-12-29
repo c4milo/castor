@@ -18,6 +18,8 @@ const Operations = struct {
     operations: []const ShapeOptions,
     /// Changes to the structures inside the requests.
     structures: []const ShapeOptions = &.{},
+    /// The enums that become a text, because AWS adds values often.
+    open_enums: []const []const u8 = &.{},
 
     const ShapeOptions = struct {
         name: []const u8,
@@ -25,8 +27,19 @@ const Operations = struct {
         required: []const []const u8 = &.{},
         /// The members that the type leaves out. A comment in operations.zon says why.
         omitted: []const []const u8 = &.{},
+        /// When it is not empty, the only members that the type has.
+        members: []const []const u8 = &.{},
+        /// The members whose value goes in base64. The model says that they are texts.
+        blobs: []const []const u8 = &.{},
         /// When it is not empty, the members that are not in it become one union: a request has exactly one of them.
         outside_union: []const []const u8 = &.{},
+        /// The name of the union's field.
+        union_name: []const u8 = "attribute",
+
+        fn has(options: ShapeOptions, member: []const u8) bool {
+            if (options.members.len > 0 and !contains(options.members, member)) return false;
+            return !contains(options.omitted, member);
+        }
     };
 };
 
@@ -59,6 +72,7 @@ const Generator = struct {
     shapes: Object,
     writer: *Io.Writer,
     protocol: Protocol = .ec2,
+    open_enums: []const []const u8 = &.{},
     /// The IDs of the shapes that some operation uses, in the order of their first use.
     used_shapes: std.StringArrayHashMapUnmanaged(void) = .empty,
 
@@ -76,12 +90,21 @@ const Generator = struct {
             \\//! and not this file.
             \\
         );
+        generator.open_enums = operations.open_enums;
+        if (has_blobs(operations)) try generator.writer.writeAll("const Blob = @import(\"../blob.zig\").Blob;\n\n");
         try generator.write_metadata(service);
         const namespace = service_name[0 .. std.mem.findScalar(u8, service_name, '#').? + 1];
         for (operations.operations) |operation| try generator.write_operation(namespace, operation);
         // The loop adds shapes to the list that it walks.
         var index: usize = 0;
         while (index < generator.used_shapes.count()) : (index += 1) try generator.write_shape(generator.used_shapes.keys()[index], operations.structures);
+        for (operations.open_enums) |name| {
+            if (generator.shapes.get(try std.mem.concat(generator.arena, u8, &.{ namespace, name }))) |shape| {
+                if (kind_of(shape.object) == .@"enum") continue;
+            }
+            std.debug.print("the model has no enum {s}\n", .{name});
+            return error.UnsupportedModel;
+        }
         for (operations.structures) |structure| {
             if (generator.used_shapes.contains(try std.mem.concat(generator.arena, u8, &.{ namespace, structure.name }))) continue;
             std.debug.print("no request has the structure {s}\n", .{structure.name});
@@ -155,30 +178,32 @@ const Generator = struct {
     fn write_members(generator: *Generator, structure: Object, settings: Operations.ShapeOptions) Error!void {
         const members = structure.get("members").?.object;
         if (members.count() == 0) return error.UnsupportedModel;
-        for ([_][]const []const u8{ settings.required, settings.outside_union, settings.omitted }) |names| {
+        for ([_][]const []const u8{ settings.required, settings.outside_union, settings.omitted, settings.members, settings.blobs }) |names| {
             try assert_members_exist(members, settings.name, names);
         }
         var fields: std.ArrayList(Field) = .empty;
         var choices: std.ArrayList(Field) = .empty;
         for (members.keys(), members.values()) |name, member| {
-            if (contains(settings.omitted, name)) continue;
+            if (!settings.has(name)) continue;
             const is_choice = settings.outside_union.len > 0 and !contains(settings.outside_union, name);
             try (if (is_choice) &choices else &fields).append(generator.arena, .{
                 .name = try generator.snake_case(name),
-                .type = try generator.type_name(member.object),
+                .type = if (contains(settings.blobs, name)) "Blob" else try generator.type_name(member.object),
                 .wire_name = try generator.wire_name(name, member.object),
                 .constraint = try generator.constraint_of(member.object),
-                .is_required = contains(settings.required, name) or trait(member.object, "smithy.api#required") != null,
+                // The model marks the parameter that makes a second request harmless. AWS takes a request without it, and
+                // a repeat of that one could make a second resource.
+                .is_required = contains(settings.required, name) or trait(member.object, "smithy.api#required") != null or trait(member.object, "smithy.api#idempotencyToken") != null,
             });
         }
         for (fields.items) |field| try generator.write_field(field);
-        if (choices.items.len > 0) try generator.write_union(choices.items);
+        if (choices.items.len > 0) try generator.write_union(settings.union_name, choices.items);
         try generator.write_names_and_constraints(fields.items, "    ");
     }
 
     /// Writes the members of which a request has exactly one.
-    fn write_union(generator: *Generator, choices: []const Field) Error!void {
-        try generator.writer.writeAll("    attribute: union(enum) {\n");
+    fn write_union(generator: *Generator, name: []const u8, choices: []const Field) Error!void {
+        try generator.writer.print("    {f}: union(enum) {{\n", .{std.zig.fmtIdP(name)});
         for (choices) |choice| try generator.writer.print("        {f}: {s},\n", .{ std.zig.fmtIdP(choice.name), choice.type });
         try generator.write_names_and_constraints(choices, "        ");
         try generator.writer.writeAll("    },\n");
@@ -226,6 +251,7 @@ const Generator = struct {
 
     fn type_name(generator: *Generator, member: Object) Error![]const u8 {
         const target = generator.target_of(member);
+        const shape_id = member.get("target").?.string;
         switch (kind_of(target) orelse return error.UnsupportedModel) {
             .boolean => return "bool",
             .integer => return "i32",
@@ -236,9 +262,9 @@ const Generator = struct {
                 if (generator.protocol == .query and (trait(element, "smithy.api#xmlName") != null or trait(member, "smithy.api#xmlFlattened") != null)) return error.UnsupportedModel;
                 return std.mem.concat(generator.arena, u8, &.{ "[]const ", try generator.type_name(element) });
             },
-            .structure, .@"enum" => {},
+            .@"enum" => if (contains(generator.open_enums, short_name(shape_id))) return "[]const u8",
+            .structure => {},
         }
-        const shape_id = member.get("target").?.string;
         try generator.used_shapes.put(generator.arena, shape_id, {});
         return std.fmt.allocPrint(generator.arena, "{f}", .{std.zig.fmtId(short_name(shape_id))});
     }
@@ -283,6 +309,15 @@ fn assert_members_exist(members: Object, structure: []const u8, names: []const [
         std.debug.print("{s} has no member {s}\n", .{ structure, name });
         return error.UnsupportedModel;
     }
+}
+
+fn has_blobs(operations: Operations) bool {
+    for ([_][]const Operations.ShapeOptions{ operations.operations, operations.structures }) |list| {
+        for (list) |options| {
+            if (options.blobs.len > 0) return true;
+        }
+    }
+    return false;
 }
 
 /// The types that the requests have. Each other one stops the tool.

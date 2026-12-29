@@ -96,3 +96,66 @@ test "RegisterTargets" {
         elastic_load_balancing_v2.RegisterTargets{ .target_group_arn = "arn:tg", .targets = &.{ .{ .id = "i-1" }, .{ .id = "i-2", .port = 8443 } } },
     );
 }
+
+test "the requests that read" {
+    try expect_body(
+        &.{
+            .{ .name = "Action", .value = "DescribeListeners" },
+            .{ .name = "Version", .value = "2015-12-01" },
+            .{ .name = "LoadBalancerArn", .value = "arn:lb" },
+        },
+        elastic_load_balancing_v2.DescribeListeners{ .load_balancer_arn = "arn:lb" },
+    );
+    try expect_body(
+        &.{
+            .{ .name = "Action", .value = "DescribeLoadBalancerAttributes" },
+            .{ .name = "Version", .value = "2015-12-01" },
+            .{ .name = "LoadBalancerArn", .value = "arn:lb" },
+        },
+        elastic_load_balancing_v2.DescribeLoadBalancerAttributes{ .load_balancer_arn = "arn:lb" },
+    );
+    try expect_body(
+        &.{
+            .{ .name = "Action", .value = "DescribeLoadBalancers" },
+            .{ .name = "Version", .value = "2015-12-01" },
+            .{ .name = "Names.member.1", .value = "web" },
+            .{ .name = "PageSize", .value = "400" },
+        },
+        elastic_load_balancing_v2.DescribeLoadBalancers{ .names = &.{"web"}, .page_size = 400 },
+    );
+    try expect_body(
+        &.{
+            .{ .name = "Action", .value = "DescribeTags" },
+            .{ .name = "Version", .value = "2015-12-01" },
+            .{ .name = "ResourceArns.member.1", .value = "arn:lb" },
+            .{ .name = "ResourceArns.member.2", .value = "arn:tg" },
+        },
+        elastic_load_balancing_v2.DescribeTags{ .resource_arns = &.{ "arn:lb", "arn:tg" } },
+    );
+    try expect_body(
+        &.{
+            .{ .name = "Action", .value = "DescribeTargetGroupAttributes" },
+            .{ .name = "Version", .value = "2015-12-01" },
+            .{ .name = "TargetGroupArn", .value = "arn:tg" },
+        },
+        elastic_load_balancing_v2.DescribeTargetGroupAttributes{ .target_group_arn = "arn:tg" },
+    );
+    try expect_body(
+        &.{
+            .{ .name = "Action", .value = "DescribeTargetGroups" },
+            .{ .name = "Version", .value = "2015-12-01" },
+            .{ .name = "Names.member.1", .value = "web" },
+        },
+        elastic_load_balancing_v2.DescribeTargetGroups{ .names = &.{"web"} },
+    );
+    try expect_body(
+        &.{
+            .{ .name = "Action", .value = "DescribeTargetHealth" },
+            .{ .name = "Version", .value = "2015-12-01" },
+            .{ .name = "TargetGroupArn", .value = "arn:tg" },
+            .{ .name = "Targets.member.1.Id", .value = "i-1" },
+            .{ .name = "Targets.member.1.Port", .value = "443" },
+        },
+        elastic_load_balancing_v2.DescribeTargetHealth{ .target_group_arn = "arn:tg", .targets = &.{.{ .id = "i-1", .port = 443 }} },
+    );
+}

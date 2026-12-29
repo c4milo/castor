@@ -41,6 +41,7 @@ pub fn build(b: *std.Build) void {
     const aws = b.addModule("aws", .{ .root_source_file = b.path("lib/aws/aws.zig"), .target = target, .optimize = optimize });
     aws.addImport("colibri", colibri.module("colibri"));
     aws.addImport("region", region);
+    aws.addImport("stdx", stdx);
     const calls = b.createModule(.{ .root_source_file = b.path("lib/aws/test/calls_test.zig"), .target = target, .optimize = optimize });
     calls.addImport("aws", aws);
     calls.addImport("stdx", stdx);

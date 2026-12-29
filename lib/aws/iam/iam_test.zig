@@ -82,3 +82,66 @@ test "PutRolePolicy" {
         iam.PutRolePolicy{ .role_name = "web", .policy_name = "files", .policy_document = "{}" },
     );
 }
+
+test "the requests that read" {
+    try expect_body(
+        &.{
+            .{ .name = "Action", .value = "GetInstanceProfile" },
+            .{ .name = "Version", .value = "2010-05-08" },
+            .{ .name = "InstanceProfileName", .value = "web" },
+        },
+        iam.GetInstanceProfile{ .instance_profile_name = "web" },
+    );
+    try expect_body(
+        &.{
+            .{ .name = "Action", .value = "GetPolicy" },
+            .{ .name = "Version", .value = "2010-05-08" },
+            .{ .name = "PolicyArn", .value = "arn:aws:iam::123456789012:policy/files" },
+        },
+        iam.GetPolicy{ .policy_arn = "arn:aws:iam::123456789012:policy/files" },
+    );
+    try expect_body(
+        &.{
+            .{ .name = "Action", .value = "GetPolicyVersion" },
+            .{ .name = "Version", .value = "2010-05-08" },
+            .{ .name = "PolicyArn", .value = "arn:aws:iam::123456789012:policy/files" },
+            .{ .name = "VersionId", .value = "v1" },
+        },
+        iam.GetPolicyVersion{ .policy_arn = "arn:aws:iam::123456789012:policy/files", .version_id = "v1" },
+    );
+    try expect_body(
+        &.{
+            .{ .name = "Action", .value = "GetRole" },
+            .{ .name = "Version", .value = "2010-05-08" },
+            .{ .name = "RoleName", .value = "web" },
+        },
+        iam.GetRole{ .role_name = "web" },
+    );
+    try expect_body(
+        &.{
+            .{ .name = "Action", .value = "GetRolePolicy" },
+            .{ .name = "Version", .value = "2010-05-08" },
+            .{ .name = "RoleName", .value = "web" },
+            .{ .name = "PolicyName", .value = "files" },
+        },
+        iam.GetRolePolicy{ .role_name = "web", .policy_name = "files" },
+    );
+    try expect_body(
+        &.{
+            .{ .name = "Action", .value = "ListAttachedRolePolicies" },
+            .{ .name = "Version", .value = "2010-05-08" },
+            .{ .name = "RoleName", .value = "web" },
+            .{ .name = "Marker", .value = "abc" },
+        },
+        iam.ListAttachedRolePolicies{ .role_name = "web", .marker = "abc" },
+    );
+    try expect_body(
+        &.{
+            .{ .name = "Action", .value = "ListRolePolicies" },
+            .{ .name = "Version", .value = "2010-05-08" },
+            .{ .name = "RoleName", .value = "web" },
+            .{ .name = "MaxItems", .value = "100" },
+        },
+        iam.ListRolePolicies{ .role_name = "web", .max_items = 100 },
+    );
+}

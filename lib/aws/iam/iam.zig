@@ -14,5 +14,18 @@ pub const CreateInstanceProfile = types.CreateInstanceProfile;
 pub const CreatePolicy = types.CreatePolicy;
 /// Not idempotent: AWS refuses a second role with the same name.
 pub const CreateRole = types.CreateRole;
+/// Gives the profile with its role.
+pub const GetInstanceProfile = types.GetInstanceProfile;
+/// Gives no document. `GetPolicyVersion` gives it.
+pub const GetPolicy = types.GetPolicy;
+pub const GetPolicyVersion = types.GetPolicyVersion;
+/// Gives the role with its trust policy.
+pub const GetRole = types.GetRole;
+/// Gives an inline policy.
+pub const GetRolePolicy = types.GetRolePolicy;
+/// Lists the managed policies of a role.
+pub const ListAttachedRolePolicies = types.ListAttachedRolePolicies;
+/// Lists the names of a role's inline policies.
+pub const ListRolePolicies = types.ListRolePolicies;
 /// Replaces the inline policy of the role that has the same name.
 pub const PutRolePolicy = types.PutRolePolicy;

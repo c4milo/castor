@@ -1,7 +1,7 @@
 //! A client of the APIs of Amazon Web Services, with no I/O. It writes and signs a request, and the caller sends it.
 //!
-//! It depends on colibri alone, holds no state between two requests, and allocates nothing. In the file of a service, each
-//! operation is a struct with the name that AWS gives it, and its fields are the parameters.
+//! It depends on colibri and stdx alone, holds no state between two requests, and allocates nothing. In the file of a
+//! service, each operation is a struct with the name that AWS gives it, and its fields are the parameters.
 pub const auto_scaling = @import("auto_scaling/auto_scaling.zig");
 pub const ec2 = @import("ec2/ec2.zig");
 pub const endpoint = @import("endpoint.zig");
@@ -19,6 +19,7 @@ test {
     _ = auto_scaling;
     _ = @import("auto_scaling/auto_scaling_test.zig");
     _ = ec2;
+    _ = @import("ec2/ec2_instance_test.zig");
     _ = @import("ec2/ec2_test.zig");
     _ = endpoint;
     _ = elastic_load_balancing_v2;
