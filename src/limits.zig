@@ -16,6 +16,9 @@ pub const resources_max: usize = 4096;
 /// The elements of one list or dict of a resource. AWS applies up to 1000 rules of security groups to a network interface.
 pub const list_elements_max: usize = 1000;
 
+/// For TCP and UDP. Port 0 is reserved.
+pub const port: Range = .{ .min = 1, .max = 65_535 };
+
 // The limits of AWS. A count of characters counts those of Unicode.
 
 pub const tag_key_characters_max: usize = 128;
@@ -27,6 +30,14 @@ pub const security_group_characters_max: usize = 255;
 /// Before the encoding in base 64.
 pub const user_data_bytes_max: usize = 16 << 10;
 pub const role_name_characters_max: usize = 64;
+/// The most that AWS allows on request. An account starts with less.
+pub const role_managed_policies_max: usize = 25;
+/// The size of a policy counts its JSON text without white space.
+pub const managed_policy_characters_max: usize = 6_144;
+/// For all the inline policies of a role together.
+pub const role_policies_characters_max: usize = 10_240;
+/// The most that AWS allows on request. An account starts with 2,048.
+pub const assume_role_policy_characters_max: usize = 8_192;
 /// For the names of instance profiles, managed policies and inline policies.
 pub const iam_name_characters_max: usize = 128;
 pub const bucket_name_characters_min: usize = 3;
@@ -36,12 +47,16 @@ pub const network_prefix_length_min: u6 = 16;
 pub const network_prefix_length_max: u6 = 28;
 /// For a load balancer and for a target group.
 pub const load_balancer_name_characters_max: usize = 32;
+/// AWS takes no more in one request.
+pub const load_balancer_attributes_max: usize = 20;
 /// For the attributes of a load balancer and of a target group.
 pub const attribute_key_characters_max: usize = 256;
 pub const attribute_value_characters_max: usize = 1024;
 pub const launch_template_name_characters_min: usize = 3;
 pub const launch_template_name_characters_max: usize = 128;
 pub const auto_scaling_group_name_characters_max: usize = 255;
+/// AWS takes their IDs as one text of 5,000 characters. An ID has 24, and a comma separates two.
+pub const auto_scaling_group_subnets_max: usize = 200;
 pub const health_check_interval_seconds: Range = .{ .min = 5, .max = 300 };
 pub const health_check_timeout_seconds: Range = .{ .min = 2, .max = 120 };
 pub const health_check_threshold_count: Range = .{ .min = 2, .max = 10 };

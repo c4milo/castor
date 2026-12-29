@@ -1,0 +1,17 @@
+// What `zig build aws-types` writes to types.zig. The names are those of AWS's model.
+.{
+    .model = "elastic-load-balancing-v2/service/2015-12-01/elastic-load-balancing-v2-2015-12-01.json",
+    .operations = .{
+        // A network load balancer needs both.
+        .{ .name = "CreateListener", .required = .{ "Port", "Protocol" } },
+        .{ .name = "CreateLoadBalancer" },
+        .{ .name = "CreateTargetGroup" },
+        .{ .name = "ModifyLoadBalancerAttributes" },
+        .{ .name = "ModifyTargetGroupAttributes" },
+        .{ .name = "RegisterTargets" },
+    },
+    .structures = .{
+        // These actions are for application load balancers.
+        .{ .name = "Action", .omitted = .{ "AuthenticateCognitoConfig", "AuthenticateOidcConfig", "FixedResponseConfig", "JwtValidationConfig", "RedirectConfig" } },
+    },
+}

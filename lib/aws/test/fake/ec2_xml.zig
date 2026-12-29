@@ -1,0 +1,67 @@
+//! The XML of the fake EC2, in the form of the examples in its API reference.
+const std = @import("std");
+const resource_module = @import("resource.zig");
+
+const Resource = resource_module.Resource;
+const Writer = std.Io.Writer;
+
+const request_id = "59dbff89-35bd-4eac-99ed-be587EXAMPLE";
+const declaration = "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n";
+
+pub fn open(writer: *Writer, action: []const u8) Writer.Error!void {
+    try writer.print(declaration ++ "<{s}Response xmlns=\"http://ec2.amazonaws.com/doc/2016-11-15/\"><requestId>" ++ request_id ++ "</requestId>", .{action});
+}
+
+pub fn close(writer: *Writer, action: []const u8) Writer.Error!void {
+    try writer.print("</{s}Response>", .{action});
+}
+
+pub fn write_error(writer: *Writer, code: []const u8) Writer.Error!void {
+    try writer.print(declaration ++ "<Response><Errors><Error><Code>{s}</Code><Message>The fake EC2 refuses this request.</Message></Error></Errors><RequestID>" ++ request_id ++ "</RequestID></Response>", .{code});
+}
+
+/// `vpc` is the one of a subnet, or the one that an internet gateway is attached to.
+pub fn write_resource(writer: *Writer, resource: *const Resource, vpc: ?*const Resource) Writer.Error!void {
+    const id = resource.id.slice();
+    switch (resource.type) {
+        .vpc => {
+            try writer.print("<vpcId>{s}</vpcId><ownerId>111122223333</ownerId><state>available</state><cidrBlock>{s}</cidrBlock>", .{ id, resource.cidr_block.slice() });
+            try writer.print("<cidrBlockAssociationSet><item><cidrBlock>{s}</cidrBlock><associationId>vpc-cidr-assoc-1</associationId><cidrBlockState><state>associated</state></cidrBlockState></item></cidrBlockAssociationSet>", .{resource.cidr_block.slice()});
+            try writer.writeAll("<dhcpOptionsId>dopt-19edf471</dhcpOptionsId><instanceTenancy>default</instanceTenancy><isDefault>false</isDefault>");
+        },
+        .subnet => {
+            try writer.print("<subnetId>{s}</subnetId><state>available</state><vpcId>{s}</vpcId><cidrBlock>{s}</cidrBlock>", .{ id, vpc.?.id.slice(), resource.cidr_block.slice() });
+            try writer.print("<ipv6CidrBlockAssociationSet/><availabilityZone>{s}</availabilityZone><availableIpAddressCount>251</availableIpAddressCount>", .{resource.availability_zone.slice()});
+            try writer.print("<defaultForAz>false</defaultForAz><mapPublicIpOnLaunch>{}</mapPublicIpOnLaunch>", .{resource.map_public_ip_on_launch});
+        },
+        .@"internet-gateway" => {
+            try writer.print("<internetGatewayId>{s}</internetGatewayId><ownerId>111122223333</ownerId>", .{id});
+            if (vpc) |attached| {
+                try writer.print("<attachmentSet><item><vpcId>{s}</vpcId><state>available</state></item></attachmentSet>", .{attached.id.slice()});
+            } else try writer.writeAll("<attachmentSet/>");
+        },
+    }
+    try write_tags(writer, resource);
+}
+
+fn write_tags(writer: *Writer, resource: *const Resource) Writer.Error!void {
+    if (resource.tags_len == 0) return writer.writeAll("<tagSet/>");
+    try writer.writeAll("<tagSet>");
+    for (resource.tags[0..resource.tags_len]) |*tag| {
+        try writer.writeAll("<item><key>");
+        try write_text(writer, tag.key.slice());
+        try writer.writeAll("</key><value>");
+        try write_text(writer, tag.value.slice());
+        try writer.writeAll("</value></item>");
+    }
+    try writer.writeAll("</tagSet>");
+}
+
+fn write_text(writer: *Writer, text: []const u8) Writer.Error!void {
+    for (text) |byte| switch (byte) {
+        '&' => try writer.writeAll("&amp;"),
+        '<' => try writer.writeAll("&lt;"),
+        '>' => try writer.writeAll("&gt;"),
+        else => try writer.writeByte(byte),
+    };
+}

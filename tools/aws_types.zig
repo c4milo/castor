@@ -1,0 +1,326 @@
+//! Writes the Zig types of requests to AWS from AWS's own model of a service: `zig build aws-types -- <models>`.
+//! `<models>` is the folder `models` of https://github.com/aws/api-models-aws. Each model is a file of JSON in Smithy, the
+//! language in which AWS defines its APIs: https://smithy.io/2.0/spec/json-ast.html
+const std = @import("std");
+const parameter_name = @import("parameter_name");
+
+const Allocator = std.mem.Allocator;
+const Io = std.Io;
+const Object = std.json.ObjectMap;
+const Value = std.json.Value;
+
+const model_bytes_max = 64 << 20;
+const operations_bytes_max = 1 << 20;
+
+const Operations = struct {
+    /// The path of the model in the folder.
+    model: []const u8,
+    operations: []const ShapeOptions,
+    /// Changes to the structures inside the requests.
+    structures: []const ShapeOptions = &.{},
+
+    const ShapeOptions = struct {
+        name: []const u8,
+        /// The members that a request must have, although the model does not require them.
+        required: []const []const u8 = &.{},
+        /// The members that the type leaves out. A comment in operations.zon says why.
+        omitted: []const []const u8 = &.{},
+        /// When it is not empty, the members that are not in it become one union: a request has exactly one of them.
+        outside_union: []const []const u8 = &.{},
+    };
+};
+
+const usage = "usage: aws_types <folder of models> <operations.zon> <types.zig>\n";
+
+pub fn main(init: std.process.Init) !void {
+    const arena = init.arena.allocator();
+    const arguments = try init.minimal.args.toSlice(arena);
+    if (arguments.len != 4) {
+        std.debug.print(usage, .{});
+        std.process.exit(2);
+    }
+    const cwd: Io.Dir = .cwd();
+    const zon = try cwd.readFileAllocOptions(init.io, arguments[2], arena, .limited(operations_bytes_max), .of(u8), 0);
+    const operations = try std.zon.parse.fromSliceAlloc(Operations, arena, zon, null, .{});
+    const model = try std.json.parseFromSliceLeaky(Value, arena, try read_model(init.io, arena, arguments[1], operations.model), .{});
+    var output: Io.Writer.Allocating = .init(arena);
+    var generator: Generator = .{ .arena = arena, .shapes = model.object.get("shapes").?.object, .writer = &output.writer };
+    try generator.write_file(operations);
+    try cwd.writeFile(init.io, .{ .sub_path = arguments[3], .data = output.written() });
+}
+
+fn read_model(io: Io, arena: Allocator, folder: []const u8, path: []const u8) ![]const u8 {
+    return Io.Dir.cwd().readFileAlloc(io, try std.fs.path.join(arena, &.{ folder, path }), arena, .limited(model_bytes_max));
+}
+
+const Generator = struct {
+    arena: Allocator,
+    /// Each shape of the model, under its shape ID, such as `com.amazonaws.ec2#Vpc`.
+    shapes: Object,
+    writer: *Io.Writer,
+    protocol: Protocol = .ec2,
+    /// The IDs of the shapes that some operation uses, in the order of their first use.
+    used_shapes: std.StringArrayHashMapUnmanaged(void) = .empty,
+
+    /// How a request names its parameters. Smithy calls the two `ec2Query` and `awsQuery`.
+    const Protocol = enum { ec2, query };
+
+    const Error = Allocator.Error || Io.Writer.Error || error{UnsupportedModel};
+
+    fn write_file(generator: *Generator, operations: Operations) Error!void {
+        const service_name, const service = try generator.find_service();
+        const traits = service.get("traits").?.object;
+        generator.protocol = if (traits.contains("aws.protocols#ec2Query")) .ec2 else if (traits.contains("aws.protocols#awsQuery")) .query else return error.UnsupportedModel;
+        try generator.writer.writeAll(
+            \\//! The requests, from AWS's model of the service. `zig build aws-types` writes this file: change operations.zon,
+            \\//! and not this file.
+            \\
+        );
+        try generator.write_metadata(service);
+        const namespace = service_name[0 .. std.mem.findScalar(u8, service_name, '#').? + 1];
+        for (operations.operations) |operation| try generator.write_operation(namespace, operation);
+        // The loop adds shapes to the list that it walks.
+        var index: usize = 0;
+        while (index < generator.used_shapes.count()) : (index += 1) try generator.write_shape(generator.used_shapes.keys()[index], operations.structures);
+        for (operations.structures) |structure| {
+            if (generator.used_shapes.contains(try std.mem.concat(generator.arena, u8, &.{ namespace, structure.name }))) continue;
+            std.debug.print("no request has the structure {s}\n", .{structure.name});
+            return error.UnsupportedModel;
+        }
+    }
+
+    /// The name and the shape of the one service in the model.
+    fn find_service(generator: *const Generator) error{UnsupportedModel}!struct { []const u8, Object } {
+        for (generator.shapes.keys(), generator.shapes.values()) |name, value| {
+            if (std.mem.eql(u8, value.object.get("type").?.string, "service")) return .{ name, value.object };
+        }
+        return error.UnsupportedModel;
+    }
+
+    /// Writes what is the same in every request to the service.
+    fn write_metadata(generator: *Generator, service: Object) Error!void {
+        const prefix = trait(service, "aws.api#service").?.object.get("endpointPrefix").?.string;
+        const signing_name = trait(service, "aws.auth#sigv4").?.object.get("name").?.string;
+        if (!std.mem.eql(u8, signing_name, prefix)) return error.UnsupportedModel;
+        try generator.writer.print(
+            \\pub const service_metadata = struct {{
+            \\    /// The first part of the host. It is also the name of the service in a signature.
+            \\    pub const endpoint_prefix = "{f}";
+            \\    pub const api_version = "{f}";
+            \\    /// The word before the number of a list element, as in `Tags.member.1.Key`.
+            \\    pub const list_member_name = {s};
+            \\}};
+            \\
+        , .{ std.zig.fmtString(prefix), std.zig.fmtString(service.get("version").?.string), if (generator.protocol == .ec2) "null" else "\"member\"" });
+    }
+
+    fn write_operation(generator: *Generator, namespace: []const u8, operation: Operations.ShapeOptions) Error!void {
+        const description = generator.shapes.get(try std.mem.concat(generator.arena, u8, &.{ namespace, operation.name })) orelse {
+            std.debug.print("the model has no operation {s}\n", .{operation.name});
+            return error.UnsupportedModel;
+        };
+        try generator.writer.print("\npub const {s} = struct {{\n", .{operation.name});
+        try generator.write_members(generator.target_of(description.object.get("input").?.object), operation);
+        try generator.writer.print("\n    pub const service = service_metadata;\n    pub const action = \"{s}\";\n", .{operation.name});
+        try generator.writer.writeAll("};\n");
+    }
+
+    fn write_shape(generator: *Generator, shape_id: []const u8, structures: []const Operations.ShapeOptions) Error!void {
+        const shape = generator.shapes.get(shape_id).?.object;
+        const name = short_name(shape_id);
+        if (kind_of(shape) == .@"enum") {
+            try generator.writer.print("\npub const {f} = enum {{\n", .{std.zig.fmtId(name)});
+            for (shape.get("members").?.object.values()) |member| {
+                try generator.writer.print("    {f},\n", .{std.zig.fmtIdP(trait(member.object, "smithy.api#enumValue").?.string)});
+            }
+            return generator.writer.writeAll("};\n");
+        }
+        try generator.writer.print("\npub const {f} = struct {{\n", .{std.zig.fmtId(name)});
+        const structure: Operations.ShapeOptions = for (structures) |known| {
+            if (std.mem.eql(u8, known.name, name)) break known;
+        } else .{ .name = name };
+        try generator.write_members(shape, structure);
+        try generator.writer.writeAll("};\n");
+    }
+
+    /// A member of a structure, as its Zig field.
+    const Field = struct {
+        name: []const u8,
+        type: []const u8,
+        wire_name: []const u8,
+        constraint: ?[]const u8,
+        is_required: bool,
+    };
+
+    fn write_members(generator: *Generator, structure: Object, settings: Operations.ShapeOptions) Error!void {
+        const members = structure.get("members").?.object;
+        if (members.count() == 0) return error.UnsupportedModel;
+        for ([_][]const []const u8{ settings.required, settings.outside_union, settings.omitted }) |names| {
+            try assert_members_exist(members, settings.name, names);
+        }
+        var fields: std.ArrayList(Field) = .empty;
+        var choices: std.ArrayList(Field) = .empty;
+        for (members.keys(), members.values()) |name, member| {
+            if (contains(settings.omitted, name)) continue;
+            const is_choice = settings.outside_union.len > 0 and !contains(settings.outside_union, name);
+            try (if (is_choice) &choices else &fields).append(generator.arena, .{
+                .name = try generator.snake_case(name),
+                .type = try generator.type_name(member.object),
+                .wire_name = try generator.wire_name(name, member.object),
+                .constraint = try generator.constraint_of(member.object),
+                .is_required = contains(settings.required, name) or trait(member.object, "smithy.api#required") != null,
+            });
+        }
+        for (fields.items) |field| try generator.write_field(field);
+        if (choices.items.len > 0) try generator.write_union(choices.items);
+        try generator.write_names_and_constraints(fields.items, "    ");
+    }
+
+    /// Writes the members of which a request has exactly one.
+    fn write_union(generator: *Generator, choices: []const Field) Error!void {
+        try generator.writer.writeAll("    attribute: union(enum) {\n");
+        for (choices) |choice| try generator.writer.print("        {f}: {s},\n", .{ std.zig.fmtIdP(choice.name), choice.type });
+        try generator.write_names_and_constraints(choices, "        ");
+        try generator.writer.writeAll("    },\n");
+    }
+
+    fn write_field(generator: *Generator, field: Field) Error!void {
+        const is_list = std.mem.startsWith(u8, field.type, "[]const ") and !std.mem.eql(u8, field.type, "[]const u8");
+        const before = if (field.is_required or is_list) "" else "?";
+        const after = if (field.is_required) "" else if (is_list) " = &.{}" else " = null";
+        try generator.writer.print("    {f}: {s}{s}{s},\n", .{ std.zig.fmtIdP(field.name), before, field.type, after });
+    }
+
+    /// Writes the names that `pascal_case` does not give, and the constraints.
+    fn write_names_and_constraints(generator: *Generator, fields: []const Field, indent: []const u8) Error!void {
+        var query_names: Io.Writer.Allocating = .init(generator.arena);
+        var constraints: Io.Writer.Allocating = .init(generator.arena);
+        for (fields) |field| {
+            const buffer = try generator.arena.alloc(u8, field.name.len);
+            const is_regular = std.mem.eql(u8, field.wire_name, parameter_name.pascal_case(buffer, field.name));
+            if (!is_regular) try query_names.writer.print("{s}    .{f} = \"{f}\",\n", .{ indent, std.zig.fmtIdP(field.name), std.zig.fmtString(field.wire_name) });
+            if (field.constraint) |constraint| try constraints.writer.print("{s}    .{f} = .{{ {s} }},\n", .{ indent, std.zig.fmtIdP(field.name), constraint });
+        }
+        for ([_][]const u8{ "query_names", "constraints" }, [_][]const u8{ query_names.written(), constraints.written() }) |name, entries| {
+            if (entries.len > 0) try generator.writer.print("\n{s}pub const {s} = .{{\n{s}{s}}};\n", .{ indent, name, entries, indent });
+        }
+    }
+
+    /// The `min` and the `max` of a member. For a text they count characters, and for a list elements. `element` has those of
+    /// each element.
+    fn constraint_of(generator: *Generator, member: Object) Error!?[]const u8 {
+        const target = generator.target_of(member);
+        var parts: std.ArrayList([]const u8) = .empty;
+        for ([_][]const u8{ "smithy.api#length", "smithy.api#range" }) |name| {
+            const bounds = trait(member, name) orelse trait(target, name) orelse continue;
+            for ([_][]const u8{ "min", "max" }) |bound| {
+                const number = bounds.object.get(bound) orelse continue;
+                try parts.append(generator.arena, try std.fmt.allocPrint(generator.arena, ".{s} = {d}", .{ bound, number.integer }));
+            }
+        }
+        if (target.get("member")) |element| {
+            if (try generator.constraint_of(element.object)) |text| try parts.append(generator.arena, try std.fmt.allocPrint(generator.arena, ".element = .{{ {s} }}", .{text}));
+        }
+        return if (parts.items.len == 0) null else try std.mem.join(generator.arena, ", ", parts.items);
+    }
+
+    fn type_name(generator: *Generator, member: Object) Error![]const u8 {
+        const target = generator.target_of(member);
+        switch (kind_of(target) orelse return error.UnsupportedModel) {
+            .boolean => return "bool",
+            .integer => return "i32",
+            .string => return "[]const u8",
+            .list => {
+                const element = target.get("member").?.object;
+                // `list_member_name` is the one name for the elements of every list.
+                if (generator.protocol == .query and (trait(element, "smithy.api#xmlName") != null or trait(member, "smithy.api#xmlFlattened") != null)) return error.UnsupportedModel;
+                return std.mem.concat(generator.arena, u8, &.{ "[]const ", try generator.type_name(element) });
+            },
+            .structure, .@"enum" => {},
+        }
+        const shape_id = member.get("target").?.string;
+        try generator.used_shapes.put(generator.arena, shape_id, {});
+        return std.fmt.allocPrint(generator.arena, "{f}", .{std.zig.fmtId(short_name(shape_id))});
+    }
+
+    fn target_of(generator: *const Generator, member: Object) Object {
+        return generator.shapes.get(member.get("target").?.string).?.object;
+    }
+
+    /// The name of a member in a request. In the protocol of EC2, `ec2QueryName` comes first, and the first letter of any
+    /// other name becomes a capital.
+    fn wire_name(generator: *const Generator, name: []const u8, member: Object) Error![]const u8 {
+        const text = if (trait(member, "smithy.api#xmlName")) |xml_name| xml_name.string else name;
+        if (generator.protocol == .query) return text;
+        if (trait(member, "aws.protocols#ec2QueryName")) |query_name| return query_name.string;
+        return std.mem.concat(generator.arena, u8, &.{ &.{std.ascii.toUpper(text[0])}, text[1..] });
+    }
+
+    /// `VpcId` becomes `vpc_id`, and `VPCZoneIdentifier` becomes `vpc_zone_identifier`.
+    fn snake_case(generator: *const Generator, name: []const u8) Error![]const u8 {
+        var text: std.ArrayList(u8) = .empty;
+        for (name, 0..) |byte, index| {
+            if (index > 0 and is_start_of_word(name, index)) try text.append(generator.arena, '_');
+            try text.append(generator.arena, std.ascii.toLower(byte));
+        }
+        return text.items;
+    }
+};
+
+/// `VPCZoneIdentifier` has three words. The `N` of `TargetGroupARNs` and the `P` of `IPv6Address` start no word.
+fn is_start_of_word(name: []const u8, index: usize) bool {
+    if (!std.ascii.isUpper(name[index])) return false;
+    if (!std.ascii.isUpper(name[index - 1])) return true;
+    const rest = name[index + 1 ..];
+    if (rest.len == 0 or !std.ascii.isLower(rest[0])) return false;
+    return !std.mem.eql(u8, rest, "s") and !std.mem.startsWith(u8, name[index - 1 ..], "IPv");
+}
+
+/// A name in operations.zon that the model does not have is a mistake.
+fn assert_members_exist(members: Object, structure: []const u8, names: []const []const u8) error{UnsupportedModel}!void {
+    for (names) |name| {
+        if (members.contains(name)) continue;
+        std.debug.print("{s} has no member {s}\n", .{ structure, name });
+        return error.UnsupportedModel;
+    }
+}
+
+/// The types that the requests have. Each other one stops the tool.
+const Kind = enum { boolean, integer, string, @"enum", list, structure };
+
+fn kind_of(shape: Object) ?Kind {
+    return std.meta.stringToEnum(Kind, shape.get("type").?.string);
+}
+
+/// Smithy keeps what it says about a shape or a member, besides its type, in traits.
+fn trait(shape: Object, name: []const u8) ?Value {
+    const traits = shape.get("traits") orelse return null;
+    return traits.object.get(name);
+}
+
+/// `com.amazonaws.ec2#Vpc` becomes `Vpc`.
+fn short_name(shape_id: []const u8) []const u8 {
+    return shape_id[std.mem.findScalar(u8, shape_id, '#').? + 1 ..];
+}
+
+fn contains(names: []const []const u8, name: []const u8) bool {
+    for (names) |known| {
+        if (std.mem.eql(u8, known, name)) return true;
+    }
+    return false;
+}
+
+test "where a word starts in a name" {
+    var arena: std.heap.ArenaAllocator = .init(std.testing.allocator);
+    defer arena.deinit();
+    const generator: Generator = .{ .arena = arena.allocator(), .shapes = .empty, .writer = undefined };
+    for ([_][2][]const u8{
+        .{ "CidrBlock", "cidr_block" },
+        .{ "VPCZoneIdentifier", "vpc_zone_identifier" },
+        .{ "TargetGroupARNs", "target_group_arns" },
+        .{ "PrivateIPv4Address", "private_ipv4_address" },
+        .{ "AssignIpv6AddressOnCreation", "assign_ipv6_address_on_creation" },
+    }) |case| {
+        try std.testing.expectEqualStrings(case[1], try generator.snake_case(case[0]));
+    }
+}
