@@ -1,0 +1,20 @@
+.{
+    .name = .castor,
+    .version = "0.1.0",
+    .fingerprint = 0xedec2a2cea4b5f67,
+    .minimum_zig_version = "0.16.0",
+    .dependencies = .{
+        // The interpreter of the Starlark files.
+        .alondra = .{
+            .url = "git+https://github.com/c4milo/alondra#8f858889756939ffeb41d9717ad27db4d5ba480a",
+            .hash = "alondra-0.1.0-ZFmVPRIQDAA0TUNGEGHHM-ZNiA3deskmA4iJV31Ol69l",
+        },
+        // The linters, for castor's own build alone.
+        .pepegrillo = .{
+            .url = "git+https://github.com/c4milo/pepegrillo#beb039a6aab60e0574e3e100c38f202a56b1f70e",
+            .hash = "pepegrillo-0.0.0-axiFUJipDgCyXZhOUveey-X7y0rA05RunnZ0oiNbLoqw",
+            .lazy = true,
+        },
+    },
+    .paths = .{ "build.zig", "build.zig.zon", "build", "src", "LICENSE" },
+}

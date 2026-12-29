@@ -1,0 +1,181 @@
+//! Network load balancers: `aws_load_balancer`, `aws_target_group` and `aws_listener`.
+const std = @import("std");
+const alondra = @import("alondra");
+const instance = @import("instance.zig");
+const limits = @import("../limits.zig");
+const network = @import("network.zig");
+const scope_module = @import("scope.zig");
+const security_group = @import("security_group.zig");
+
+const Error = alondra.Error;
+const Handle = alondra.Handle;
+const Key = scope_module.Key;
+const Scope = scope_module.Scope;
+const Tags = scope_module.Tags;
+
+/// The settings that AWS keeps as pairs of texts, such as `proxy_protocol_v2.enabled` and `true`.
+const Attributes = alondra.Dict([]const u8, []const u8);
+const no_attributes: Attributes = .{ .entries = &.{} };
+
+/// castor offers only one of AWS's types. The file names it, because AWS's own default is `application`.
+pub const LoadBalancerType = enum { network };
+
+pub const Scheme = enum { @"internet-facing", internal };
+
+pub const Protocol = enum { TCP, UDP, TCP_UDP };
+
+pub const HealthCheckProtocol = enum { TCP, HTTP, HTTPS };
+
+/// A subnet of the load balancer, and its fixed public address there, if any.
+pub const SubnetMapping = struct {
+    subnet: Handle(network.Subnet),
+    eip: ?Handle(instance.Eip) = null,
+
+    pub const parent = "subnet";
+};
+
+/// AWS::ElasticLoadBalancingV2::LoadBalancer
+pub const LoadBalancer = struct {
+    name: []const u8,
+    type: LoadBalancerType,
+    /// It has no default, because AWS's own makes the load balancer public.
+    scheme: Scheme,
+    subnet_mappings: []const SubnetMapping,
+    security_groups: []const Handle(security_group.SecurityGroup),
+    load_balancer_attributes: Attributes = no_attributes,
+    tags: Tags = scope_module.no_tags,
+
+    pub const key: Key = .{ .fields = &.{"name"} };
+    pub const parent = "subnet_mappings";
+
+    pub fn check(balancer: LoadBalancer, scope: Scope) Error!void {
+        try check_name(scope, balancer.name);
+        if (std.mem.startsWith(u8, balancer.name, "internal-")) return scope.refuse("name", "AWS keeps the names that start with internal-", .{});
+        try scope.check_tags(balancer.tags);
+        try check_attributes(scope, "load_balancer_attributes", balancer.load_balancer_attributes);
+        if (balancer.subnet_mappings.len == 0) return scope.refuse("subnet_mappings", "the load balancer needs a subnet", .{});
+        if (balancer.scheme == .@"internet-facing") try network.check_internet(scope, "scheme", balancer);
+        for (balancer.subnet_mappings, 0..) |mapping, index| try balancer.check_mapping(scope, mapping, index);
+        // AWS cannot add a group later to a network load balancer that started with none.
+        if (balancer.security_groups.len == 0) return scope.refuse("security_groups", "the load balancer needs a security group", .{});
+        try scope.check_list_in_vpc(balancer, "security_groups", balancer.security_groups);
+    }
+
+    fn check_mapping(balancer: LoadBalancer, scope: Scope, mapping: SubnetMapping, index: usize) Error!void {
+        const element = scope.at(.{ .list = "subnet_mappings", .index = index });
+        try element.check_same_vpc(balancer, "subnet", mapping.subnet);
+        const subnet = scope.resources.get(mapping.subnet);
+        for (balancer.subnet_mappings[0..index]) |earlier| {
+            const other = scope.resources.get(earlier.subnet);
+            if (std.mem.eql(u8, other.availability_zone, subnet.availability_zone)) return element.refuse("subnet", "{s} and {s} are both in {s}", .{ other.name, subnet.name, subnet.availability_zone });
+        }
+        const address = mapping.eip orelse return;
+        if (balancer.scheme == .internal) return element.refuse("eip", "an internal load balancer has no public address", .{});
+        try element.check_same_place(balancer, "eip", address);
+        try instance.check_free_address(element, "eip", address);
+        for (balancer.subnet_mappings[0..index]) |earlier| {
+            const other = earlier.eip orelse continue;
+            if (other.index == address.index) return element.refuse("eip", "{s} is the address of another subnet", .{scope.resources.get(address).name});
+        }
+    }
+
+    pub fn has_address(balancer: LoadBalancer, address: Handle(instance.Eip)) bool {
+        for (balancer.subnet_mappings) |mapping| {
+            const known = mapping.eip orelse continue;
+            if (known.index == address.index) return true;
+        }
+        return false;
+    }
+};
+
+/// AWS::ElasticLoadBalancingV2::TargetGroup, of the type `instance`.
+pub const TargetGroup = struct {
+    name: []const u8,
+    vpc: Handle(network.Vpc),
+    protocol: Protocol,
+    port: u16,
+    /// The machines that get the traffic. An auto scaling group adds its own, and then this list stays empty.
+    targets: []const Handle(instance.Instance) = &.{},
+    health_check_protocol: HealthCheckProtocol = .TCP,
+    /// Null means `port`.
+    health_check_port: ?u16 = null,
+    health_check_path: ?[]const u8 = null,
+    health_check_interval_seconds: ?u16 = null,
+    health_check_timeout_seconds: ?u16 = null,
+    healthy_threshold_count: ?u16 = null,
+    unhealthy_threshold_count: ?u16 = null,
+    target_group_attributes: Attributes = no_attributes,
+    tags: Tags = scope_module.no_tags,
+
+    pub const key: Key = .{ .fields = &.{"name"} };
+    pub const parent = "vpc";
+
+    pub fn check(group: TargetGroup, scope: Scope) Error!void {
+        try check_name(scope, group.name);
+        try scope.check_tags(group.tags);
+        try check_attributes(scope, "target_group_attributes", group.target_group_attributes);
+        try check_port(scope, "port", group.port);
+        try scope.check_list_in_vpc(group, "targets", group.targets);
+        try group.check_health_check(scope);
+    }
+
+    fn check_health_check(group: TargetGroup, scope: Scope) Error!void {
+        if (group.health_check_port) |port| try check_port(scope, "health_check_port", port);
+        if (group.health_check_path) |path| {
+            if (group.health_check_protocol == .TCP) return scope.refuse("health_check_path", "it needs health_check_protocol = \"HTTP\" or \"HTTPS\"", .{});
+            try scope.check_text("health_check_path", path, limits.health_check_path_characters_max);
+            if (path[0] != '/') return scope.refuse("health_check_path", "\"{s}\" does not start with /", .{path});
+        }
+        if (group.healthy_threshold_count) |count| try scope.check_range("healthy_threshold_count", count, limits.health_check_threshold_count);
+        if (group.unhealthy_threshold_count) |count| try scope.check_range("unhealthy_threshold_count", count, limits.health_check_threshold_count);
+        if (group.health_check_interval_seconds) |seconds| try scope.check_range("health_check_interval_seconds", seconds, limits.health_check_interval_seconds);
+        const interval = group.health_check_interval_seconds orelse limits.health_check_interval_seconds_default;
+        const timeout = group.health_check_timeout_seconds orelse {
+            if (interval >= limits.health_check_timeout_seconds_default) return;
+            return scope.fail("missing argument for health_check_timeout_seconds, which an interval of {d} seconds needs", .{interval});
+        };
+        try scope.check_range("health_check_timeout_seconds", timeout, limits.health_check_timeout_seconds);
+        if (timeout > interval) return scope.refuse("health_check_timeout_seconds", "{d} is more than health_check_interval_seconds, {d}", .{ timeout, interval });
+    }
+};
+
+/// AWS::ElasticLoadBalancingV2::Listener. It sends every connection to one target group.
+pub const Listener = struct {
+    load_balancer: Handle(LoadBalancer),
+    port: u16,
+    protocol: Protocol,
+    target_group: Handle(TargetGroup),
+
+    pub const key: Key = .{ .fields = &.{ "load_balancer", "port" } };
+    pub const parent = "load_balancer";
+
+    pub fn check(listener: Listener, scope: Scope) Error!void {
+        try check_port(scope, "port", listener.port);
+        try scope.check_same_vpc(listener, "target_group", listener.target_group);
+        const group = scope.resources.get(listener.target_group);
+        // A target group of both protocols takes a listener of one of them.
+        if (group.protocol != listener.protocol and group.protocol != .TCP_UDP) return scope.refuse("target_group", "{s} takes {t}, and not {t}", .{ group.name, group.protocol, listener.protocol });
+        var listeners = scope.resources.all(Listener);
+        while (listeners.next()) |other| {
+            if (other.target_group.index != listener.target_group.index or other.load_balancer.index == listener.load_balancer.index) continue;
+            return scope.refuse("target_group", "{s} belongs to the load balancer {s} already", .{ group.name, scope.resources.get(other.load_balancer).name });
+        }
+    }
+};
+
+fn check_name(scope: Scope, name: []const u8) Error!void {
+    try scope.check_name("name", name, limits.load_balancer_name_characters_max, "-");
+    if (name[0] == '-' or name[name.len - 1] == '-') return scope.refuse("name", "\"{s}\" starts or ends with a hyphen", .{name});
+}
+
+fn check_port(scope: Scope, parameter: []const u8, port: u16) Error!void {
+    if (port == 0) return scope.refuse(parameter, "0 is not a port", .{});
+}
+
+/// castor does not know the attributes, because AWS adds new ones. It checks only that they are texts.
+fn check_attributes(scope: Scope, parameter: []const u8, attributes: Attributes) Error!void {
+    for (attributes.entries) |attribute| {
+        try scope.check_text(parameter, attribute.key, limits.attribute_key_characters_max);
+        if (attribute.value.len > 0) try scope.check_text(parameter, attribute.value, limits.attribute_value_characters_max);
+    }
+}

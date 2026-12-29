@@ -1,0 +1,107 @@
+//! DNS: `aws_route53_hosted_zone` and `aws_route53_record_set`.
+const std = @import("std");
+const alondra = @import("alondra");
+const limits = @import("../limits.zig");
+const load_balancer = @import("load_balancer.zig");
+const location = @import("location.zig");
+const record_value = @import("record_value.zig");
+const scope_module = @import("scope.zig");
+
+const Error = alondra.Error;
+const Handle = alondra.Handle;
+const Key = scope_module.Key;
+const Scope = scope_module.Scope;
+const Tags = scope_module.Tags;
+
+pub const RecordType = record_value.RecordType;
+
+/// AWS::Route53::HostedZone, a public hosted zone.
+pub const HostedZone = struct {
+    /// The domain, such as `example.com`.
+    name: []const u8,
+    account: Handle(location.AwsAccount),
+    tags: Tags = scope_module.no_tags,
+
+    pub const key: Key = .{ .fields = &.{"name"} };
+
+    pub fn check(zone: HostedZone, scope: Scope) Error!void {
+        try check_domain_name(scope, zone.name, zone.name);
+        try scope.check_tags(zone.tags);
+    }
+};
+
+/// Answers with the addresses of a load balancer, also when AWS changes them.
+pub const AliasTarget = struct {
+    load_balancer: Handle(load_balancer.LoadBalancer),
+    /// Whether AWS treats the record as unhealthy while the load balancer is unhealthy.
+    evaluate_target_health: bool = false,
+};
+
+/// AWS::Route53::RecordSet. It has either `ttl` and `resource_records`, or `alias_target`.
+pub const RecordSet = struct {
+    hosted_zone: Handle(HostedZone),
+    /// The whole name, such as `www.example.com`.
+    name: []const u8,
+    type: RecordType,
+    /// The seconds that a resolver can keep the answer.
+    ttl: ?u32 = null,
+    /// The values in the notation of a zone file, such as `10 mail.example.com` for `MX`.
+    resource_records: []const []const u8 = &.{},
+    alias_target: ?AliasTarget = null,
+
+    pub const key: Key = .{ .fields = &.{ "hosted_zone", "name", "type" } };
+    pub const parent = "hosted_zone";
+
+    pub fn check(record: RecordSet, scope: Scope) Error!void {
+        try record.check_record_name(scope);
+        try record.check_beside_others(scope);
+        if ((record.resource_records.len > 0) == (record.alias_target != null)) return scope.fail("the record needs exactly one of resource_records and alias_target", .{});
+        if (record.alias_target != null) {
+            if (record.ttl != null) return scope.refuse("ttl", "a record with alias_target takes none", .{});
+            if (record.type != .A) return scope.refuse("type", "a record with alias_target has the type A", .{});
+            return;
+        }
+        const ttl = record.ttl orelse return scope.fail("missing argument for ttl, which resource_records needs", .{});
+        if (ttl > limits.record_ttl_seconds_max) return scope.refuse("ttl", "{d} seconds are more than {d}", .{ ttl, limits.record_ttl_seconds_max });
+        if (record.type == .CNAME and record.resource_records.len > 1) return scope.refuse("resource_records", "a CNAME has one value", .{});
+        try scope.check_unique("resource_records", record.resource_records);
+        for (record.resource_records, 0..) |value, index| try record.check_value(scope, value, index);
+    }
+
+    fn check_record_name(record: RecordSet, scope: Scope) Error!void {
+        const zone = scope.resources.get(record.hosted_zone);
+        const without_wildcard = std.mem.cutPrefix(u8, record.name, "*.");
+        try check_domain_name(scope, record.name, without_wildcard orelse record.name);
+        if (without_wildcard != null and record.type == .NS) return scope.refuse("name", "AWS allows no wildcard for NS", .{});
+        if (std.mem.eql(u8, record.name, zone.name)) {
+            // AWS makes the NS records of the zone itself, and DNS allows no CNAME beside them.
+            if (record.type == .NS or record.type == .CNAME) return scope.refuse("type", "the zone {s} itself cannot have a record of the type {t}", .{ zone.name, record.type });
+            return;
+        }
+        const before_zone = std.mem.cutSuffix(u8, record.name, zone.name);
+        if (before_zone == null or !std.mem.endsWith(u8, before_zone.?, ".")) return scope.refuse("name", "{s} is outside the zone {s}", .{ record.name, zone.name });
+    }
+
+    /// Two records of one name can stand side by side, unless one of them is a CNAME. RFC 1034, section 3.6.2.
+    fn check_beside_others(record: RecordSet, scope: Scope) Error!void {
+        var records = scope.resources.all(RecordSet);
+        while (records.next()) |other| {
+            if (other.hosted_zone.index != record.hosted_zone.index or !std.mem.eql(u8, other.name, record.name)) continue;
+            if (other.type == record.type or (other.type != .CNAME and record.type != .CNAME)) continue;
+            return scope.refuse("type", "{s} has a record of the type {t} already, and a CNAME allows no other", .{ record.name, other.type });
+        }
+    }
+
+    fn check_value(record: RecordSet, scope: Scope, value: []const u8, index: usize) Error!void {
+        const element = scope.at(.{ .list = "resource_records", .index = index });
+        try element.check_text(null, value, limits.record_characters_max);
+        const example = record_value.example(record.type);
+        if (!record_value.is_valid(record.type, value)) return element.fail("'{s}' is not a value of {t}, such as '{s}'", .{ value, record.type, example });
+    }
+};
+
+/// Checks `name`, which is `whole` without its wildcard. The letters are lowercase, because AWS answers with lowercase letters.
+fn check_domain_name(scope: Scope, whole: []const u8, name: []const u8) Error!void {
+    const has_capital = std.mem.findAny(u8, whole, std.ascii.uppercase) != null;
+    if (whole.len > limits.domain_name_characters_max or has_capital or !record_value.is_domain_name(name)) return scope.refuse("name", "\"{s}\" is not a domain name in lowercase letters, such as example.com", .{whole});
+}
