@@ -142,7 +142,12 @@ fn is_service(text: []const u8) bool {
 fn account_of_policy(arn: []const u8) ?[]const u8 {
     const partition, const rest = std.mem.cut(u8, arn, ":iam::") orelse return null;
     const account, const name = std.mem.cut(u8, rest, ":policy/") orelse return null;
-    return if (std.mem.startsWith(u8, partition, "arn:aws") and name.len > 0) account else null;
+    const is_partition = for ([_][]const u8{ "arn:aws", "arn:aws-cn", "arn:aws-us-gov" }) |known| {
+        if (std.mem.eql(u8, partition, known)) break true;
+    } else false;
+    // A policy can have a path before its name, such as `service-role/`.
+    const is_name = name.len > 0 and name[name.len - 1] != '/' and text_module.has_only(name, std.ascii.isAlphanumeric, name_characters ++ "/");
+    return if (is_partition and is_name) account else null;
 }
 
 /// Whether the text has the six fields of an ARN, `arn:<partition>:<service>:<region>:<account>:<resource>`. The region

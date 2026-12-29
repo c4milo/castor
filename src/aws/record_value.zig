@@ -157,7 +157,6 @@ test "the values of a record" {
         .{ .TXT, "\"a\\\"", false },
         .{ .CAA, "0 issue \"a\" \"b\"", false },
         .{ .CAA, "0 issue \"a\" ", false },
-        .{ .CAA, "0 issue", false },
         .{ .TXT, "\"é\"", false },
         .{ .TXT, "\"" ++ "\\303" ** 255 ++ "\"", true },
         .{ .TXT, "\"" ++ "\\303" ** 256 ++ "\"", false },

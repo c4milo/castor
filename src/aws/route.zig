@@ -3,6 +3,7 @@
 const std = @import("std");
 const alondra = @import("alondra");
 const instance = @import("instance.zig");
+const ipv4_block = @import("ipv4_block.zig");
 const network = @import("network.zig");
 const scope_module = @import("scope.zig");
 
@@ -11,6 +12,9 @@ const Handle = alondra.Handle;
 const Key = scope_module.Key;
 const Scope = scope_module.Scope;
 const Tags = scope_module.Tags;
+
+/// `169.254.168.0/22`, where an instance finds services of AWS such as its metadata.
+const reserved_block = ipv4_block.Ipv4Block.parse("169.254.168.0/22") catch unreachable;
 
 /// AWS::EC2::NatGateway, with a public address in one zone.
 pub const NatGateway = struct {
@@ -56,6 +60,7 @@ pub const Route = struct {
 
     pub fn check(route: Route, scope: Scope) Error!void {
         const destination = try scope.check_block("destination_cidr_block", route.destination_cidr_block);
+        if (reserved_block.contains(destination)) return scope.refuse("destination_cidr_block", "{s} is inside 169.254.168.0/22, which AWS keeps for its services", .{route.destination_cidr_block});
         const vpc = scope.resources.get(scope.resources.vpc_of(route));
         if (vpc.block().contains(destination)) try route.check_subnet_destination(scope, vpc);
         if ((route.internet_gateway == null) == (route.nat_gateway == null)) return scope.fail("the route needs exactly one of internet_gateway and nat_gateway", .{});

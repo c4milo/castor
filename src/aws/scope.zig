@@ -24,7 +24,7 @@ pub const no_tags: Tags = .{ .entries = &.{} };
 /// The starts of the keys that a file cannot give a tag. AWS keeps the first for itself, and castor the second.
 const reserved_tag_prefixes = [_][]const u8{ "aws:", "castor:" };
 
-/// What every service of AWS allows in a tag, besides letters, digits and spaces. EC2 alone allows more.
+/// What every service of AWS allows in a tag, besides letters, digits and spaces. Some services, such as EC2, allow more.
 const tag_characters = "_.:/=+-@";
 
 pub const Scope = struct {

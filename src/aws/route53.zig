@@ -26,6 +26,7 @@ pub const Route53HostedZone = struct {
 
     pub fn check(zone: Route53HostedZone, scope: Scope) Error!void {
         try check_domain_name(scope, zone.name, zone.name);
+        if (std.mem.findScalar(u8, zone.name, '.') == null) return scope.refuse("name", "{s} is a top-level domain, which cannot be a zone at AWS", .{zone.name});
     }
 };
 

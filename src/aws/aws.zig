@@ -11,7 +11,7 @@
 //!   AWS has no name for the resource, it becomes the tags `Name` and `castor:name`.
 //! - EC2: `description` of a security group is `GroupDescription`, and `ingress` and `egress` are `SecurityGroupIngress`
 //!   and `SecurityGroupEgress`. castor adds `self`. `internet_gateway` of a route is `GatewayId`, and `eip` is
-//!   `AllocationId`.
+//!   `AllocationId`. `tags` of a launch template is `TagSpecifications`.
 //! - Auto scaling: `subnets` of a group is `VPCZoneIdentifier`.
 //! - Load balancing: `target_group` of a listener is the one action in `DefaultActions`.
 //! - S3: `versioning` is `Status` in `VersioningConfiguration`.
@@ -19,8 +19,8 @@
 //!   from `PolicyName` to `PolicyDocument`. `managed_policies` holds policies of the files, whose ARNs are a part of
 //!   `ManagedPolicyArns`. `role` of an instance profile is the one role in `Roles`. In a statement, `actions` is `Action`,
 //!   `resources` is `Resource`, and `principal_service` is `Service` in `Principal`.
-//! - Route 53: `load_balancer` of an alias target is its `DNSName` and its `HostedZoneId`.
-const std = @import("std");
+//! - Route 53: `load_balancer` of an alias target is its `DNSName` and its `HostedZoneId`. `tags` of a hosted zone is
+//!   `HostedZoneTags`.
 const alondra = @import("alondra");
 const auto_scaling = @import("auto_scaling.zig");
 const iam = @import("iam.zig");
