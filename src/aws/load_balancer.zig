@@ -131,13 +131,17 @@ pub const TargetGroup = struct {
         if (group.health_check_interval_seconds) |seconds| try scope.check_range("health_check_interval_seconds", seconds, limits.health_check_interval_seconds);
         const interval = group.health_check_interval_seconds orelse limits.health_check_interval_seconds_default;
         const timeout = group.health_check_timeout_seconds orelse {
-            if (interval >= limits.health_check_timeout_seconds_default) return;
+            if (interval >= default_timeout_seconds(group.health_check_protocol)) return;
             return scope.fail("missing argument for health_check_timeout_seconds, which an interval of {d} seconds needs", .{interval});
         };
         try scope.check_range("health_check_timeout_seconds", timeout, limits.health_check_timeout_seconds);
         if (timeout > interval) return scope.refuse("health_check_timeout_seconds", "{d} is more than health_check_interval_seconds, {d}", .{ timeout, interval });
     }
 };
+
+fn default_timeout_seconds(protocol: HealthCheckProtocol) u16 {
+    return if (protocol == .HTTP) limits.health_check_timeout_seconds_default_http else limits.health_check_timeout_seconds_default;
+}
 
 /// AWS::ElasticLoadBalancingV2::Listener. It sends every connection to one target group.
 pub const Listener = struct {

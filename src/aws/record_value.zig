@@ -91,7 +91,8 @@ fn count_groups(text: []const u8) ?usize {
     return count;
 }
 
-/// Whether the value is one or more texts in quotes, with spaces between them. `\` escapes the character after it.
+/// Whether the value is one or more texts in quotes, with spaces between them. `\` escapes the character after it. Route
+/// 53 takes a character outside ASCII only as three octal digits after `\`.
 fn is_quoted_text(value: []const u8) bool {
     var rest = value;
     while (rest.len > 0) {
@@ -106,6 +107,7 @@ fn find_closing_quote(text: []const u8) ?usize {
     var index: usize = 1;
     var characters: usize = 0;
     while (index < text.len) : (index += 1) {
+        if (!std.ascii.isPrint(text[index])) return null;
         if (text[index] == '"') return if (characters <= limits.record_string_characters_max) index else null;
         if (text[index] == '\\') index += if (starts_with_octal(text[index + 1 ..])) 3 else 1;
         characters += 1;
@@ -113,7 +115,6 @@ fn find_closing_quote(text: []const u8) ?usize {
     return null;
 }
 
-/// Route 53 writes a character outside ASCII as three octal digits after `\`.
 fn starts_with_octal(text: []const u8) bool {
     return text.len >= 3 and std.mem.findNone(u8, text[0..3], "01234567") == null;
 }
@@ -158,6 +159,7 @@ test "the values of a record" {
         .{ .TXT, "\"a\" b", false },
         .{ .TXT, "\"a\\\"b\"", true },
         .{ .TXT, "\"a\\\"", false },
+        .{ .TXT, "\"é\"", false },
         .{ .TXT, "\"" ++ "\\303" ** 255 ++ "\"", true },
         .{ .TXT, "\"" ++ "\\303" ** 256 ++ "\"", false },
         .{ .TXT, "\"" ++ "a" ** 255 ++ "\"", true },

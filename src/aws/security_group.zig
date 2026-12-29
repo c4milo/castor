@@ -57,15 +57,15 @@ pub const SecurityGroup = struct {
     egress: []const Egress,
     tags: Tags = scope_module.no_tags,
 
-    pub const key: Key = .{ .fields = &.{"name"} };
+    pub const key: Key = .{ .fields = &.{"name"}, .ignores_case = true };
     pub const parent = "vpc";
 
     pub fn check(group: SecurityGroup, scope: Scope) Error!void {
         try scope.check_name("name", group.name, limits.security_group_characters_max, description_characters);
-        if (std.mem.eql(u8, group.name, "default")) return scope.refuse("name", "each VPC already has a group with the name default", .{});
+        if (std.ascii.eqlIgnoreCase(group.name, "default")) return scope.refuse("name", "each VPC already has a group with the name default", .{});
         if (std.ascii.startsWithIgnoreCase(group.name, "sg-")) return scope.refuse("name", "AWS keeps the names that start with sg-", .{});
         // AWS drops the spaces at the end, and castor would not find the group again.
-        if (std.mem.trim(u8, group.name, " ").len != group.name.len) return scope.refuse("name", "\"{s}\" starts or ends with a space", .{group.name});
+        if (std.mem.endsWith(u8, group.name, " ")) return scope.refuse("name", "\"{s}\" ends with a space", .{group.name});
         try scope.check_tags(group.tags);
         try scope.check_name("description", group.description, limits.security_group_characters_max, description_characters);
         for (group.ingress, 0..) |rule, index| {

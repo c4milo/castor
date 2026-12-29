@@ -157,3 +157,28 @@ test "a NAT gateway can take the traffic to a whole subnet" {
         \\
     );
 }
+
+test "an HTTP health check each 6 seconds needs no timeout" {
+    try expect_output(
+        \\account = aws_account(name = "a", id = "222222222222")
+        \\region = aws_region(account = account, name = "eu-west-1")
+        \\vpc = aws_vpc(name = "a", region = region, cidr_block = "10.0.0.0/16")
+        \\aws_target_group(name = "a", vpc = vpc, protocol = "TCP", port = 80, health_check_protocol = "HTTP", health_check_interval_seconds = 6)
+    ,
+        \\aws_vpc "a"  # a.star:3
+        \\    region = aws_region "eu-west-1" in aws_account "a" (222222222222)
+        \\    cidr_block = "10.0.0.0/16"
+        \\    enable_dns_support = True
+        \\    enable_dns_hostnames = False
+        \\
+        \\aws_target_group "a"  # a.star:4
+        \\    vpc = aws_vpc "a"
+        \\    protocol = "TCP"
+        \\    port = 80
+        \\    health_check_protocol = "HTTP"
+        \\    health_check_interval_seconds = 6
+        \\
+        \\2 resources
+        \\
+    );
+}

@@ -47,9 +47,10 @@ pub const auto_scaling_group_name_characters_max: usize = 255;
 /// The seconds and the counts of a health check at AWS.
 pub const health_check_interval_seconds: Range = .{ .min = 5, .max = 300 };
 pub const health_check_timeout_seconds: Range = .{ .min = 2, .max = 120 };
-/// What AWS uses when a file does not say it. The default of the timeout is 10 seconds or less.
+/// What AWS uses when a file does not say it. The timeout of a check over HTTP has a default of its own.
 pub const health_check_interval_seconds_default: u16 = 30;
 pub const health_check_timeout_seconds_default: u16 = 10;
+pub const health_check_timeout_seconds_default_http: u16 = 6;
 pub const health_check_threshold_count: Range = .{ .min = 2, .max = 10 };
 /// The characters of the path of a health check at AWS.
 pub const health_check_path_characters_max: usize = 1024;
