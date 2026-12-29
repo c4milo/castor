@@ -1,0 +1,108 @@
+//! What the fake EC2 keeps.
+const std = @import("std");
+const limits = @import("limits.zig");
+
+/// The values have the names that a tag specification gives them.
+pub const ResourceType = enum {
+    vpc,
+    subnet,
+    @"internet-gateway",
+
+    /// What each ID starts with.
+    pub fn prefix(resource_type: ResourceType) []const u8 {
+        return switch (resource_type) {
+            .vpc => "vpc-",
+            .subnet => "subnet-",
+            .@"internet-gateway" => "igw-",
+        };
+    }
+
+    /// The code of the error when the account has no resource with the ID.
+    pub fn not_found_code(resource_type: ResourceType) []const u8 {
+        return switch (resource_type) {
+            .vpc => "InvalidVpcID.NotFound",
+            .subnet => "InvalidSubnetID.NotFound",
+            .@"internet-gateway" => "InvalidInternetGatewayID.NotFound",
+        };
+    }
+};
+
+pub const Text = struct {
+    bytes: [limits.text_bytes_max]u8 = undefined,
+    len: usize = 0,
+
+    pub fn from(text: []const u8) Text {
+        var copy: Text = .{ .len = text.len };
+        @memcpy(copy.bytes[0..text.len], text);
+        return copy;
+    }
+
+    pub fn slice(text: *const Text) []const u8 {
+        return text.bytes[0..text.len];
+    }
+};
+
+pub const Tag = struct { key: Text, value: Text };
+
+pub const Resource = struct {
+    type: ResourceType,
+    id: Text,
+    tags: [limits.tags_max]Tag = undefined,
+    tags_len: usize = 0,
+    /// The VPC of a subnet, or the one that an internet gateway is attached to.
+    vpc: ?usize = null,
+    cidr_block: Text = .{},
+    availability_zone: Text = .{},
+    enable_dns_support: bool = true,
+    enable_dns_hostnames: bool = false,
+    map_public_ip_on_launch: bool = false,
+
+    /// Adds a tag, or replaces the one with the same key. False when there is no space.
+    pub fn set_tag(resource: *Resource, key: []const u8, value: []const u8) bool {
+        const tag: Tag = .{ .key = .from(key), .value = .from(value) };
+        for (resource.tags[0..resource.tags_len]) |*old| {
+            if (std.mem.eql(u8, old.key.slice(), key)) {
+                old.* = tag;
+                return true;
+            }
+        }
+        if (resource.tags_len == resource.tags.len) return false;
+        resource.tags[resource.tags_len] = tag;
+        resource.tags_len += 1;
+        return true;
+    }
+
+    pub fn tag_value(resource: *const Resource, key: []const u8) ?[]const u8 {
+        for (resource.tags[0..resource.tags_len]) |*tag| {
+            if (std.mem.eql(u8, tag.key.slice(), key)) return tag.value.slice();
+        }
+        return null;
+    }
+};
+
+/// The addresses of a block, as its first and its last one.
+pub const Block = struct {
+    first: u32,
+    last: u32,
+
+    /// Null when the text is no block, or its prefix is not one that a VPC or a subnet can have.
+    pub fn parse(text: []const u8) ?Block {
+        const address_text, const prefix_text = std.mem.cut(u8, text, "/") orelse return null;
+        var address: u32 = 0;
+        var parts = std.mem.splitScalar(u8, address_text, '.');
+        for (0..4) |_| address = address << 8 | (std.fmt.parseInt(u8, parts.next() orelse return null, 10) catch return null);
+        const prefix = std.fmt.parseInt(u6, prefix_text, 10) catch return null;
+        if (parts.next() != null or prefix < 16 or prefix > 28) return null;
+        const size = @as(u32, 1) << @intCast(32 - prefix);
+        const first = address & ~(size - 1);
+        return .{ .first = first, .last = first + (size - 1) };
+    }
+
+    pub fn contains(block: Block, inner: Block) bool {
+        return inner.first >= block.first and inner.last <= block.last;
+    }
+
+    pub fn overlaps(block: Block, other: Block) bool {
+        return block.first <= other.last and other.first <= block.last;
+    }
+};

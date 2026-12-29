@@ -3,6 +3,7 @@
 //! - `zig build` installs the program, `zig-out/bin/castor`.
 //! - `zig build run -- show <file>` builds the program and runs it.
 //! - `zig build test` runs the tests, the lint, the format check and `hook-check`, and compares the output of the examples.
+//! - `zig build aws-types -- <models>` writes the types of lib/aws from AWS's models. See tools/aws_types.zig.
 //! - `zig build lint` scores cognitive complexity, runs the rules of tools/lint.zig and checks the format.
 //! - `zig build lint-commits` checks the commit messages that this branch adds.
 //! - `zig build pre-push` runs the lint and the format check.
@@ -15,8 +16,12 @@ pub fn build(b: *std.Build) void {
     const target = b.standardTargetOptions(.{});
     const optimize = b.standardOptimizeOption(.{ .preferred_optimize_mode = .ReleaseSafe });
     const alondra = b.dependency("alondra", .{ .target = target, .optimize = optimize }).module("alondra");
+    // A module of its own, because castor cannot import `aws` yet: alondra and colibri bring two versions of stdx, and one
+    // program can link only one.
+    const region = b.createModule(.{ .root_source_file = b.path("lib/aws/region.zig"), .target = target, .optimize = optimize });
     const castor = b.createModule(.{ .root_source_file = b.path("src/castor.zig"), .target = target, .optimize = optimize });
     castor.addImport("alondra", alondra);
+    castor.addImport("aws_region", region);
     const program = b.createModule(.{ .root_source_file = b.path("src/main.zig"), .target = target, .optimize = optimize });
     program.addImport("alondra", alondra);
     program.addImport("castor", castor);
@@ -27,16 +32,33 @@ pub fn build(b: *std.Build) void {
     if (b.args) |arguments| run.addArgs(arguments);
     b.step("run", "Run castor").dependOn(&run.step);
 
+    const colibri = b.dependency("colibri", .{ .target = target, .release = optimize == .ReleaseSafe });
+    const aws = b.addModule("aws", .{ .root_source_file = b.path("lib/aws/aws.zig"), .target = target, .optimize = optimize });
+    aws.addImport("colibri", colibri.module("colibri"));
+    aws.addImport("region", region);
+    const calls = b.createModule(.{ .root_source_file = b.path("lib/aws/test/calls_test.zig"), .target = target, .optimize = optimize });
+    calls.addImport("aws", aws);
+    // The stdx that colibri uses, because colibri signs with a `crypto.Context` of that version.
+    calls.addImport("stdx", colibri.builder.dependency("stdx", .{ .target = target, .release = optimize == .ReleaseSafe, .crypto = true }).module("stdx"));
+
     const test_step = b.step("test", "Run the tests, the lint and the format check");
     const failures = b.createModule(.{ .root_source_file = b.path("test/configuration_test.zig"), .target = target, .optimize = optimize });
     failures.addImport("castor", castor);
     const outputs = b.createModule(.{ .root_source_file = b.path("test/show_test.zig"), .target = target, .optimize = optimize });
     outputs.addImport("castor", castor);
+    const aws_limits = b.createModule(.{ .root_source_file = b.path("test/aws_limits_test.zig"), .target = target, .optimize = optimize });
+    aws_limits.addAnonymousImport("limits", .{ .root_source_file = b.path("src/limits.zig") });
+    // The files of the types, because the module `aws` does not export each type that has limits.
+    for ([_][]const u8{ "auto_scaling", "elastic_load_balancing_v2", "iam" }) |service| {
+        aws_limits.addAnonymousImport(b.fmt("{s}_types", .{service}), .{ .root_source_file = b.path(b.fmt("lib/aws/{s}/types.zig", .{service})) });
+    }
     const filters = b.option([]const []const u8, "test-filter", "Run only the tests whose name has this text") orelse &.{};
-    for ([_]*std.Build.Module{ castor, program, failures, outputs }) |module| {
+    for ([_]*std.Build.Module{ castor, program, failures, outputs, region, aws, aws_limits, calls }) |module| {
         test_step.dependOn(&b.addRunArtifact(b.addTest(.{ .root_module = module, .filters = filters })).step);
     }
     add_example_checks(b, test_step, executable);
+
+    add_aws_types(b, test_step, filters);
 
     const pepegrillo = b.lazyDependency("pepegrillo", .{}) orelse return;
     const tools = lint.add(b, pepegrillo.module("pepegrillo"));
@@ -45,6 +67,28 @@ pub fn build(b: *std.Build) void {
     test_step.dependOn(commits.add_hook_check(b, pepegrillo));
     test_step.dependOn(tools.step);
     b.step("pre-push", "Run the quick checks that .githooks/pre-push runs").dependOn(tools.step);
+}
+
+/// Each folder in lib/aws whose types.zig comes from its operations.zon.
+const aws_services = [_][]const u8{ "auto_scaling", "ec2", "elastic_load_balancing_v2", "iam" };
+
+fn add_aws_types(b: *std.Build, test_step: *std.Build.Step, filters: []const []const u8) void {
+    const step = b.step("aws-types", "Write the types of lib/aws from AWS's models");
+    const generator = b.addExecutable(.{
+        .name = "aws_types",
+        .root_module = b.createModule(.{ .root_source_file = b.path("tools/aws_types.zig"), .target = b.graph.host, .optimize = .Debug }),
+    });
+    generator.root_module.addAnonymousImport("parameter_name", .{ .root_source_file = b.path("lib/aws/parameter_name.zig") });
+    test_step.dependOn(&b.addRunArtifact(b.addTest(.{ .root_module = generator.root_module, .filters = filters })).step);
+    for (aws_services) |service| {
+        const run = b.addRunArtifact(generator);
+        // The tool writes types.zig in the source tree, and the build does not know that output.
+        run.has_side_effects = true;
+        if (b.args) |arguments| run.addArgs(arguments);
+        run.addFileArg(b.path(b.fmt("lib/aws/{s}/operations.zon", .{service})));
+        run.addArg(b.pathFromRoot(b.fmt("lib/aws/{s}/types.zig", .{service})));
+        step.dependOn(&run.step);
+    }
 }
 
 /// Runs the program on each example, and compares what it prints with the file beside the example.

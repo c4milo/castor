@@ -9,6 +9,11 @@
             .url = "git+https://github.com/c4milo/alondra#8f858889756939ffeb41d9717ad27db4d5ba480a",
             .hash = "alondra-0.1.0-ZFmVPRIQDAA0TUNGEGHHM-ZNiA3deskmA4iJV31Ol69l",
         },
+        // Writes and signs the requests to AWS, for the library `aws` and its tests.
+        .colibri = .{
+            .url = "git+https://github.com/c4milo/colibri#ea231ab850eadff241037629e119f8fa4bf0faef",
+            .hash = "colibri-0.30.0-Wo-AvgDc4gSwVXIvL7DLfWRGGOepDfKqsZ2QnNbBs8p8",
+        },
         // The linters, for castor's own build alone.
         .pepegrillo = .{
             .url = "git+https://github.com/c4milo/pepegrillo#beb039a6aab60e0574e3e100c38f202a56b1f70e",
@@ -16,5 +21,5 @@
             .lazy = true,
         },
     },
-    .paths = .{ "build.zig", "build.zig.zon", "build", "src", "LICENSE" },
+    .paths = .{ "build.zig", "build.zig.zon", "build", "lib", "src", "LICENSE" },
 }

@@ -1,0 +1,28 @@
+// What `zig build aws-types` writes to types.zig. The names are those of AWS's model.
+.{
+    .model = "ec2/service/2016-11-15/ec2-2016-11-15.json",
+    .operations = .{
+        .{ .name = "AttachInternetGateway" },
+        .{ .name = "CreateInternetGateway" },
+        .{ .name = "CreateSubnet" },
+        .{ .name = "CreateTags" },
+        .{ .name = "CreateVpc" },
+        .{ .name = "DescribeAvailabilityZones" },
+        .{ .name = "DescribeInstanceTypeOfferings" },
+        .{ .name = "DescribeInternetGateways" },
+        .{ .name = "DescribeSubnets" },
+        .{ .name = "DescribeVpcAttribute" },
+        .{ .name = "DescribeVpcs" },
+        // AWS changes one attribute in each request, and the model cannot say so.
+        // The two omitted members are for AWS Outposts, and go together in one request.
+        .{ .name = "ModifySubnetAttribute", .outside_union = .{"SubnetId"}, .omitted = .{ "CustomerOwnedIpv4Pool", "MapCustomerOwnedIpOnLaunch" } },
+        .{ .name = "ModifyVpcAttribute", .outside_union = .{"VpcId"} },
+    },
+    // The model requires no member of these structures. A request without one of them is a mistake.
+    .structures = .{
+        .{ .name = "AttributeBooleanValue", .required = .{"Value"} },
+        .{ .name = "Filter", .required = .{ "Name", "Values" } },
+        .{ .name = "Tag", .required = .{"Key"} },
+        .{ .name = "TagSpecification", .required = .{ "ResourceType", "Tags" } },
+    },
+}

@@ -1,0 +1,8 @@
+// What `zig build aws-types` writes to types.zig. The names are those of AWS's model.
+.{
+    .model = "auto-scaling/service/2011-01-01/auto-scaling-2011-01-01.json",
+    .operations = .{
+        // A group starts its instances from one launch template, and not from a mix of types.
+        .{ .name = "CreateAutoScalingGroup", .omitted = .{"MixedInstancesPolicy"} },
+    },
+}

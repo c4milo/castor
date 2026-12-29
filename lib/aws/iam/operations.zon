@@ -1,0 +1,12 @@
+// What `zig build aws-types` writes to types.zig. The names are those of AWS's model.
+.{
+    .model = "iam/service/2010-05-08/iam-2010-05-08.json",
+    .operations = .{
+        .{ .name = "AddRoleToInstanceProfile" },
+        .{ .name = "AttachRolePolicy" },
+        .{ .name = "CreateInstanceProfile" },
+        .{ .name = "CreatePolicy" },
+        .{ .name = "CreateRole" },
+        .{ .name = "PutRolePolicy" },
+    },
+}

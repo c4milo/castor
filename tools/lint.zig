@@ -7,7 +7,7 @@ const rules = lint.rules;
 
 const library: lint.Scope = .{
     .extensions = &.{".zig"},
-    .include_directories = &.{"src"},
+    .include_directories = &.{ "lib", "src" },
     // The program reads the files and the command line.
     .exclude_paths = &.{ "src/main.zig", "src/source_files.zig" },
 };
@@ -55,8 +55,9 @@ const unbounded_loop = rules.unbounded_loop.Rule(.{
     },
 });
 
+// A tool writes each types.zig whole.
 const file_length = rules.file_length.Rule(.{
-    .scope = .{ .extensions = &.{".zig"}, .include_directories = &.{ "build", "src", "test", "tools" } },
+    .scope = .{ .extensions = &.{".zig"}, .include_directories = &.{ "build", "lib", "src", "test", "tools" }, .exclude_basenames = &.{"types.zig"} },
     .lines_max = 500,
     .message_suffix = "; split the file",
 });
