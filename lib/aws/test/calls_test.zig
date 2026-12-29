@@ -1,81 +1,12 @@
 //! The calls of the client against the fake EC2.
 const std = @import("std");
 const aws = @import("aws");
-const fake = @import("fake/fake.zig");
+const fake = @import("fake");
 const stdx = @import("stdx");
 
 const ec2 = aws.ec2;
+const Session = fake.Session;
 const testing = std.testing;
-
-/// The fake service, and the client's side of a call.
-const Session = struct {
-    service: fake.Ec2 = .{ .region = "us-east-1" },
-    request: aws.Request = undefined,
-    body: [8192]u8 = undefined,
-    response: [32 << 10]u8 = undefined,
-    /// The memory of the last answer.
-    answer: [32 << 10]u8 = undefined,
-
-    fn start() !*Session {
-        const session = try testing.allocator.create(Session);
-        session.* = .{};
-        return session;
-    }
-
-    fn end(session: *Session) void {
-        testing.allocator.destroy(session);
-    }
-
-    fn send(session: *Session, operation: anytype) !fake.Response {
-        var no_random: NoRandom = .{};
-        var host: aws.endpoint.HostBuffer = undefined;
-        const endpoint = try aws.endpoint.resolve(&host, ec2.service, "us-east-1");
-        try session.request.sign(&session.body, &.{
-            .host = endpoint.host,
-            .region = endpoint.signing_region,
-            .service = ec2.service.endpoint_prefix,
-            .access_key_id = "AKIAIOSFODNN7EXAMPLE",
-            .secret_access_key = "wJalrXUtnFEMI/K7MDENG/bPxRfiCYEXAMPLEKEY",
-            .crypto = stdx.crypto.init(.detect(), .init(&no_random, NoRandom.fill)),
-        }, 1_767_225_600, operation);
-        return session.service.respond(.{
-            .authorization = session.header("authorization"),
-            .content_type = session.header("content-type"),
-            .body = session.request.body,
-        }, &session.response);
-    }
-
-    /// Sends the request, and reads its answer.
-    fn call(session: *Session, operation: anytype) !@TypeOf(operation).Output {
-        const response = try session.send(operation);
-        const answer = try (aws.Response{ .status = response.status, .body = response.body }).read(@TypeOf(operation), .detect(), &session.answer);
-        return switch (answer) {
-            .output => |output| output,
-            .service_error => error.ServiceError,
-        };
-    }
-
-    fn header(session: *const Session, name: []const u8) []const u8 {
-        for (session.request.headers()) |field| {
-            if (std.mem.eql(u8, field.name, name)) return field.value;
-        }
-        return "";
-    }
-
-    fn expect(session: *Session, status: u16, text: []const u8, operation: anytype) !void {
-        const response = try session.send(operation);
-        errdefer std.debug.print("{d} {s}\n", .{ response.status, response.body });
-        try testing.expectEqual(status, response.status);
-        try testing.expect(std.mem.find(u8, response.body, text) != null);
-    }
-};
-
-/// A signature needs no random bytes.
-const NoRandom = struct {
-    fn fill(_: *NoRandom, _: []u8) void {
-        unreachable;
-    }
-};
 
 const vpc_id = "vpc-00000000000000001";
 const subnet_id = "subnet-00000000000000002";
@@ -88,7 +19,7 @@ test {
 }
 
 test "a network" {
-    const session = try Session.start();
+    const session = try Session.start("us-east-1");
     defer session.end();
     try session.expect(200, "<vpcId>" ++ vpc_id, ec2.CreateVpc{ .cidr_block = "10.0.0.0/16", .tag_specifications = &.{.{ .resource_type = .vpc, .tags = &.{.{ .key = "Name", .value = "a&b" }} }} });
     try session.expect(200, "<subnetId>" ++ subnet_id, ec2.CreateSubnet{ .vpc_id = vpc_id, .cidr_block = "10.0.0.0/24", .availability_zone = "us-east-1a" });
@@ -106,7 +37,7 @@ test "a network" {
 }
 
 test "the answers" {
-    const session = try Session.start();
+    const session = try Session.start("us-east-1");
     defer session.end();
     const vpc = (try session.call(ec2.CreateVpc{ .cidr_block = "10.0.0.0/16", .tag_specifications = &.{.{ .resource_type = .vpc, .tags = &.{.{ .key = "Name", .value = "a&b" }} }} })).vpc;
     try testing.expectEqualStrings(vpc_id, vpc.vpc_id);
@@ -130,7 +61,7 @@ test "the answers" {
 }
 
 test "the answer to a refused request" {
-    const session = try Session.start();
+    const session = try Session.start("us-east-1");
     defer session.end();
     const response = try session.send(ec2.CreateVpc{ .cidr_block = "10.0.0.0/8" });
     const answer = try (aws.Response{ .status = response.status, .body = response.body }).read(ec2.CreateVpc, .detect(), &session.answer);
@@ -140,7 +71,7 @@ test "the answer to a refused request" {
 }
 
 test "a long value of a tag" {
-    const session = try Session.start();
+    const session = try Session.start("us-east-1");
     defer session.end();
     const value = "é " ** 128;
     try session.expect(200, "<value>" ++ value ++ "</value>", ec2.CreateVpc{ .cidr_block = "10.0.0.0/16", .tag_specifications = &.{.{ .resource_type = .vpc, .tags = &.{.{ .key = "a", .value = value }} }} });
@@ -148,7 +79,7 @@ test "a long value of a tag" {
 }
 
 test "what the fake EC2 refuses" {
-    const session = try Session.start();
+    const session = try Session.start("us-east-1");
     defer session.end();
     try session.expect(400, "InvalidVpc.Range", ec2.CreateVpc{ .cidr_block = "10.0.0.0/8" });
     try session.expect(400, "InvalidVpcID.NotFound", ec2.DescribeVpcs{ .vpc_ids = &.{vpc_id} });
@@ -168,15 +99,11 @@ test "what the fake EC2 refuses" {
 }
 
 test "pages" {
-    const session = try Session.start();
+    const session = try Session.start("us-east-1");
     defer session.end();
     for (0..6) |_| _ = try session.send(ec2.CreateVpc{ .cidr_block = "10.0.0.0/16" });
     try session.expect(200, "<nextToken>5</nextToken>", ec2.DescribeVpcs{ .max_results = 5 });
     try session.expect(200, "<vpcSet><item><vpcId>vpc-00000000000000006", ec2.DescribeVpcs{ .max_results = 5, .next_token = "5" });
     try testing.expectEqualStrings("5", (try session.call(ec2.DescribeVpcs{ .max_results = 5 })).next_token.?);
     try testing.expectEqual(null, (try session.call(ec2.DescribeVpcs{ .max_results = 5, .next_token = "5" })).next_token);
-}
-
-test {
-    _ = fake;
 }

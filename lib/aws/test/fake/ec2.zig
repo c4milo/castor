@@ -27,6 +27,10 @@ pub const Ec2 = struct {
     region: []const u8,
     resources: [limits.resources_max]Resource = undefined,
     resources_len: usize = 0,
+    /// The most resources on a page. AWS can give fewer than a request asks for.
+    page_max: usize = limits.page_max,
+    /// Whether the last page has an empty token. Some operations of AWS end a list so.
+    has_empty_last_token: bool = false,
 
     /// Does what the request asks, and writes the response in `buffer`.
     pub fn respond(ec2: *Ec2, request: Request, buffer: []u8) error{WriteFailed}!Response {
@@ -37,7 +41,7 @@ pub const Ec2 = struct {
         return .{ .status = 400, .body = writer.buffered() };
     }
 
-    fn find(ec2: *Ec2, id: []const u8) ?*Resource {
+    pub fn find(ec2: *Ec2, id: []const u8) ?*Resource {
         for (ec2.resources[0..ec2.resources_len]) |*resource| {
             if (std.mem.eql(u8, resource.id.slice(), id)) return resource;
         }
@@ -205,7 +209,7 @@ const Call = struct {
         if (call.check_describe(resource_type, id_name)) |code| return code;
         var buffer: Buffer = undefined;
         const has_ids = call.form.get(&buffer, id_name, .{1}) != null;
-        const max_results = call.number("MaxResults") orelse limits.page_max;
+        const max_results = @min(call.number("MaxResults") orelse limits.page_max, call.ec2.page_max);
         var place = call.number("NextToken") orelse 0;
         var written: usize = 0;
         try call.writer.print("<{s}>", .{set});
@@ -218,7 +222,7 @@ const Call = struct {
             written += 1;
         }
         try call.writer.print("</{s}>", .{set});
-        if (place < call.ec2.resources_len) try call.writer.print("<nextToken>{d}</nextToken>", .{place});
+        if (place < call.ec2.resources_len) try call.writer.print("<nextToken>{d}</nextToken>", .{place}) else if (call.ec2.has_empty_last_token) try call.writer.writeAll("<nextToken/>");
         return null;
     }
 
@@ -259,13 +263,17 @@ const Call = struct {
     }
 
     fn passes(call: Call, resource: *const Resource, filter: usize, name: []const u8) bool {
-        const actual = call.filtered(resource, name) orelse return false;
         var buffer: Buffer = undefined;
         for (1..limits.list_max + 1) |number_of_value| {
             const value = call.form.get(&buffer, "Filter.{d}.Value.{d}", .{ filter, number_of_value }) orelse return false;
-            if (std.mem.eql(u8, value, actual)) return true;
+            if (call.has_value(resource, name, value)) return true;
         }
         return false;
+    }
+
+    fn has_value(call: Call, resource: *const Resource, name: []const u8, value: []const u8) bool {
+        if (std.mem.eql(u8, name, "tag-key")) return resource.tag_value(value) != null;
+        return std.mem.eql(u8, value, call.filtered(resource, name) orelse return false);
     }
 
     /// The text of a resource that a filter compares.
@@ -280,7 +288,8 @@ const Call = struct {
         for (1..limits.list_max + 1) |filter| {
             const name = call.form.get(&buffer, "Filter.{d}.Name", .{filter}) orelse return true;
             const vpc_filter = if (resource_type == .@"internet-gateway") "attachment.vpc-id" else "vpc-id";
-            if (!std.mem.startsWith(u8, name, "tag:") and !std.mem.eql(u8, name, vpc_filter)) return false;
+            const is_known = std.mem.startsWith(u8, name, "tag:") or std.mem.eql(u8, name, "tag-key") or std.mem.eql(u8, name, vpc_filter);
+            if (!is_known) return false;
         }
         return true;
     }

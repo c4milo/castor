@@ -2,7 +2,7 @@
 //! `Statement`, a rule of a policy.
 const std = @import("std");
 const alondra = @import("alondra");
-const aws_region = @import("aws_region");
+const aws_region = @import("aws").region;
 const dique = @import("dique");
 const limits = @import("../limits.zig");
 const location = @import("location.zig");

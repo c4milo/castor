@@ -31,6 +31,12 @@ pub const ResourceList = struct {
         resource: Resource,
         /// The calls that declared it. The innermost is the first.
         trace: alondra.StackTrace,
+
+        /// The resource when it has this type, or null.
+        pub fn as(entry: *const Entry, comptime Type: type) ?Type {
+            const tag = @field(std.meta.Tag(Resource), function_of(Type));
+            return if (entry.resource == tag) @field(entry.resource, @tagName(tag)) else null;
+        }
     };
 
     pub fn init(gpa: Allocator) Allocator.Error!ResourceList {
@@ -76,9 +82,9 @@ pub const ResourceList = struct {
 
             pub fn next(iterator: *@This()) ?Type {
                 while (iterator.index < iterator.entries.len) {
-                    const resource = &iterator.entries[iterator.index].resource;
+                    const entry = &iterator.entries[iterator.index];
                     iterator.index += 1;
-                    if (resource.* == @field(std.meta.Tag(Resource), function_of(Type))) return @field(resource, function_of(Type));
+                    if (entry.as(Type)) |declared| return declared;
                 }
                 return null;
             }

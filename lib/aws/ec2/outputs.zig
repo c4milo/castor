@@ -570,7 +570,7 @@ pub const ReferencedSecurityGroup = struct {
 };
 
 pub const InternetGatewayAttachment = struct {
-    state: []const u8,
+    state: ?[]const u8 = null,
     vpc_id: []const u8,
 
     pub const xml_name_style = .camel_case;

@@ -96,5 +96,7 @@ fn print(_: ?*anyopaque, line: []const u8) void {
 }
 
 test {
+    // `-Dtest-filter` can leave out every test that uses castor, and castor names what stdx needs to link.
+    _ = castor;
     _ = source_files;
 }

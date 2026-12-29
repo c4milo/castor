@@ -1,7 +1,7 @@
 //! The accounts and the regions of the resources. castor makes neither: a file only names them.
 const std = @import("std");
 const alondra = @import("alondra");
-const aws_region = @import("aws_region");
+const aws_region = @import("aws").region;
 const dique = @import("dique");
 const limits = @import("../limits.zig");
 const resource_list = @import("resource_list.zig");

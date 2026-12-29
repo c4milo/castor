@@ -25,7 +25,7 @@ pub fn write_resource(writer: *Writer, resource: *const Resource, vpc: ?*const R
     const id = resource.id.slice();
     switch (resource.type) {
         .vpc => {
-            try writer.print("<vpcId>{s}</vpcId><ownerId>111122223333</ownerId><state>available</state><cidrBlock>{s}</cidrBlock>", .{ id, resource.cidr_block.slice() });
+            try writer.print("<vpcId>{s}</vpcId><ownerId>111122223333</ownerId><state>{s}</state><cidrBlock>{s}</cidrBlock>", .{ id, resource.state.?, resource.cidr_block.slice() });
             try writer.print("<cidrBlockAssociationSet><item><cidrBlock>{s}</cidrBlock><associationId>vpc-cidr-assoc-1</associationId><cidrBlockState><state>associated</state></cidrBlockState></item></cidrBlockAssociationSet>", .{resource.cidr_block.slice()});
             try writer.writeAll("<dhcpOptionsId>dopt-19edf471</dhcpOptionsId><instanceTenancy>default</instanceTenancy><isDefault>false</isDefault>");
         },
@@ -37,7 +37,9 @@ pub fn write_resource(writer: *Writer, resource: *const Resource, vpc: ?*const R
         .@"internet-gateway" => {
             try writer.print("<internetGatewayId>{s}</internetGatewayId><ownerId>111122223333</ownerId>", .{id});
             if (vpc) |attached| {
-                try writer.print("<attachmentSet><item><vpcId>{s}</vpcId><state>available</state></item></attachmentSet>", .{attached.id.slice()});
+                try writer.print("<attachmentSet><item><vpcId>{s}</vpcId>", .{attached.id.slice()});
+                if (resource.state) |state| try writer.print("<state>{s}</state>", .{state});
+                try writer.writeAll("</item></attachmentSet>");
             } else try writer.writeAll("<attachmentSet/>");
         },
     }

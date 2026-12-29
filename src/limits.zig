@@ -15,6 +15,22 @@ pub const resources_max: usize = 4096;
 /// The elements of one list or dict of a resource. AWS applies up to 1000 rules of security groups to a network interface.
 pub const list_elements_max: usize = 1000;
 
+/// The fields of all resources with another value at AWS than in the files.
+pub const differences_max: usize = 8 * resources_max;
+/// The tags at AWS of the resources whose tags differ.
+pub const different_tags_max: usize = 16 * resources_max;
+/// The texts that a comparison with AWS keeps: IDs, tags and other values.
+pub const comparison_text_bytes_max: usize = 16 << 20;
+/// The resources on one page of an answer. AWS allows from 5 to 1000.
+pub const page_resources_max: i32 = 50;
+/// The pages of one type of resource in one region.
+pub const answer_pages_max: usize = 200;
+/// The memory for one page. The tags of a resource take 77 kB of text at most: 50 keys of 512 bytes and
+/// values of 1024.
+pub const page_answer_bytes: usize = 4 << 20;
+/// The memory for an answer about one resource.
+pub const resource_answer_bytes: usize = 128 << 10;
+
 /// For TCP and UDP. Port 0 is reserved.
 pub const port: Range = .{ .min = 1, .max = 65_535 };
 

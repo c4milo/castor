@@ -1,7 +1,7 @@
 //! What the check of a resource needs: the resources before it, and a way to fail with the words that alondra uses.
 const std = @import("std");
 const alondra = @import("alondra");
-const aws_region = @import("aws_region");
+const aws_region = @import("aws").region;
 const dique = @import("dique");
 const ipv4_block = @import("ipv4_block.zig");
 const limits = @import("../limits.zig");
@@ -24,6 +24,11 @@ pub const no_tags: Tags = .{ .entries = &.{} };
 
 /// The rule for the name of a resource that AWS has no name for. The name becomes a tag.
 pub const tag_name_rule: dique.Rule = .{ .text = .{ .characters_max = limits.tag_value_characters_max } };
+
+/// The tag that the console of AWS shows as the name of a resource.
+pub const name_tag = "Name";
+/// The tag by which castor finds a resource again. It holds the name of the resource in the files.
+pub const castor_name_tag = "castor:name";
 
 /// The starts of the keys that a file cannot give a tag. AWS keeps the first for itself, and castor the second.
 const reserved_tag_prefixes = [_][]const u8{ "aws:", "castor:" };
@@ -85,7 +90,7 @@ pub const Scope = struct {
             for ([_][]const u8{ tag.key, tag.value }) |text| {
                 if (!has_tag_characters(text)) return scope.refuse("tags", "\"{s}\" can have only letters, digits, spaces and these characters: {s}", .{ text, tag_characters });
             }
-            if (is_reserved(tag.key)) return scope.refuse("tags", "castor or AWS sets the tag {s}", .{tag.key});
+            if (is_reserved_tag(tag.key)) return scope.refuse("tags", "castor or AWS sets the tag {s}", .{tag.key});
         }
     }
 
@@ -171,8 +176,9 @@ fn is_tag_byte(byte: u8) bool {
     return std.ascii.isAlphanumeric(byte) or byte == ' ' or !std.ascii.isAscii(byte);
 }
 
-fn is_reserved(key: []const u8) bool {
-    if (std.mem.eql(u8, key, "Name")) return true;
+/// Whether castor or AWS sets the tag with this key.
+pub fn is_reserved_tag(key: []const u8) bool {
+    if (std.mem.eql(u8, key, name_tag)) return true;
     for (reserved_tag_prefixes) |prefix| {
         if (std.ascii.startsWithIgnoreCase(key, prefix)) return true;
     }
