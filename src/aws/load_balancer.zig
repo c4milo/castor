@@ -6,6 +6,7 @@ const limits = @import("../limits.zig");
 const network = @import("network.zig");
 const scope_module = @import("scope.zig");
 const security_group = @import("security_group.zig");
+const text_module = @import("text.zig");
 
 const Error = alondra.Error;
 const Handle = alondra.Handle;
@@ -120,13 +121,16 @@ pub const TargetGroup = struct {
         try group.check_health_check(scope);
     }
 
+    fn check_path(group: TargetGroup, scope: Scope, path: []const u8) Error!void {
+        if (group.health_check_protocol == .TCP) return scope.refuse("health_check_path", "it needs health_check_protocol = \"HTTP\" or \"HTTPS\"", .{});
+        try scope.check_text("health_check_path", path, limits.health_check_path_characters_max);
+        if (!text_module.has_only(path, std.ascii.isGraphical, "")) return scope.refuse("health_check_path", "\"{s}\" can have only ASCII characters, without spaces", .{path});
+        if (path[0] != '/') return scope.refuse("health_check_path", "\"{s}\" does not start with /", .{path});
+    }
+
     fn check_health_check(group: TargetGroup, scope: Scope) Error!void {
         if (group.health_check_port) |port| try check_port(scope, "health_check_port", port);
-        if (group.health_check_path) |path| {
-            if (group.health_check_protocol == .TCP) return scope.refuse("health_check_path", "it needs health_check_protocol = \"HTTP\" or \"HTTPS\"", .{});
-            try scope.check_text("health_check_path", path, limits.health_check_path_characters_max);
-            if (path[0] != '/') return scope.refuse("health_check_path", "\"{s}\" does not start with /", .{path});
-        }
+        if (group.health_check_path) |path| try group.check_path(scope, path);
         if (group.healthy_threshold_count) |count| try scope.check_range("healthy_threshold_count", count, limits.health_check_threshold_count);
         if (group.unhealthy_threshold_count) |count| try scope.check_range("unhealthy_threshold_count", count, limits.health_check_threshold_count);
         if (group.health_check_interval_seconds) |seconds| try scope.check_range("health_check_interval_seconds", seconds, limits.health_check_interval_seconds);

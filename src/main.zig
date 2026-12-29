@@ -20,21 +20,33 @@ const usage =
 const usage_status = 2;
 
 pub fn main(init: std.process.Init) !u8 {
-    const arguments = try init.minimal.args.toSlice(init.arena.allocator());
     var buffer: [4096]u8 = undefined;
     var stdout = Io.File.stdout().writerStreaming(init.io, &buffer);
+    return run(init, &stdout.interface) catch |err| if (err == error.WriteFailed) refuse_output(&stdout) else err;
+}
+
+/// Runs the command, and returns the status of the program.
+fn run(init: std.process.Init, output: *Io.Writer) !u8 {
+    const arguments = try init.minimal.args.toSlice(init.arena.allocator());
     if (arguments.len == 2 and is_help(arguments[1])) {
-        try stdout.interface.writeAll(usage);
-        try stdout.interface.flush();
+        try output.writeAll(usage);
+        try output.flush();
         return 0;
     }
     if (arguments.len != 3 or !std.mem.eql(u8, arguments[1], "show")) {
         std.debug.print("{s}", .{usage});
         return usage_status;
     }
-    const is_valid = try show(init, arguments[2], &stdout.interface);
-    try stdout.interface.flush();
+    const is_valid = try show(init, arguments[2], output);
+    try output.flush();
     return if (is_valid) 0 else 1;
+}
+
+/// Reports that the output is not complete. A reader such as `head` ends early on purpose, and gets no message.
+fn refuse_output(stdout: *const Io.File.Writer) u8 {
+    const err = stdout.err orelse error.WriteFailed;
+    if (err != error.BrokenPipe) std.debug.print("castor: cannot write the output: {t}\n", .{err});
+    return 1;
 }
 
 fn is_help(argument: []const u8) bool {

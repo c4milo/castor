@@ -1,4 +1,5 @@
-//! The message for each mistake of a file. `show_test.zig` and `examples/` cover the files that are right.
+//! The message for each mistake of a file, and the files that are right at the edge of a rule. `show_test.zig` and
+//! `examples/` cover the output.
 const std = @import("std");
 const castor = @import("castor");
 
@@ -157,6 +158,7 @@ const whole_subnet =
 
 test "routes" {
     try expect_failures(&.{
+        .{ "aws_route(route_table = routes, destination_cidr_block = '169.254.169.254/32', internet_gateway = gateway)", "aws_route: for parameter destination_cidr_block: 169.254.169.254/32 is inside 169.254.168.0/22, which AWS keeps for its services" },
         .{ "aws_route(route_table = routes, destination_cidr_block = 'all', internet_gateway = gateway)", "aws_route: for parameter destination_cidr_block: \"all\" is not an IPv4 CIDR block such as 10.0.0.0/16" },
         .{ "aws_route(route_table = routes, destination_cidr_block = '10.0.0.0/16', internet_gateway = gateway)", "aws_route: for parameter destination_cidr_block: 10.0.0.0/16 is the block of the VPC, and each route table has a route for it already" },
         .{ "aws_route(route_table = routes, destination_cidr_block = '10.0.0.0/24', internet_gateway = gateway)", "aws_route: for parameter destination_cidr_block: 10.0.0.0/24 is inside 10.0.0.0/16, the block of the VPC. The route needs a nat_gateway, and an earlier call of aws_subnet with exactly this block" },
@@ -298,6 +300,8 @@ test "policies" {
         .{ policy ++ "aws_iam_role(name = 'x', account = production, assume_role_policy = trust, managed_policies = [policy])", "aws_iam_role: for parameter managed_policies[0]: a is in another account" },
         .{ "aws_iam_role(name = 'x', account = production, assume_role_policy = trust, managed_policy_arns = ['ReadOnlyAccess'])", arn ++ "\"ReadOnlyAccess\" is not an ARN such as arn:aws:iam::aws:policy/ReadOnlyAccess" },
         .{ "aws_iam_role(name = 'x', account = production, assume_role_policy = trust, managed_policy_arns = ['arn:aws:iam::aws:policy/'])", arn ++ "\"arn:aws:iam::aws:policy/\" is not an ARN such as arn:aws:iam::aws:policy/ReadOnlyAccess" },
+        .{ "aws_iam_role(name = 'x', account = production, assume_role_policy = trust, managed_policy_arns = ['arn:aws:iam::aws:policy/*'])", arn ++ "\"arn:aws:iam::aws:policy/*\" is not an ARN such as arn:aws:iam::aws:policy/ReadOnlyAccess" },
+        .{ "aws_iam_role(name = 'x', account = production, assume_role_policy = trust, managed_policy_arns = ['arn:awsx:iam::aws:policy/A'])", arn ++ "\"arn:awsx:iam::aws:policy/A\" is not an ARN such as arn:aws:iam::aws:policy/ReadOnlyAccess" },
         .{ "aws_iam_role(name = 'x', account = production, assume_role_policy = trust, managed_policy_arns = ['arn:aws:iam::aws:policy/A'] * 2)", "aws_iam_role: for parameter managed_policy_arns[1]: the list has it already" },
         .{ "aws_iam_role(name = 'x', account = production, assume_role_policy = trust, managed_policy_arns = ['arn:aws:iam::policy/A'])", arn ++ "\"arn:aws:iam::policy/A\" is not an ARN such as arn:aws:iam::aws:policy/ReadOnlyAccess" },
         .{ "aws_iam_role(name = 'x', account = production, assume_role_policy = trust, managed_policy_arns = ['arn:aws:iam::333333333333:policy/A'])", arn ++ "arn:aws:iam::333333333333:policy/A is not a policy of AWS or of the account 222222222222" },
@@ -333,7 +337,7 @@ test "auto scaling" {
         .{ template_with("name = 'web', security_groups = [group, other_group]"), "aws_launch_template: for parameter security_groups[1]: b is in the VPC b, and not in a" },
         .{ template_with("name = 'web', security_groups = [group], iam_instance_profile = test_profile"), "aws_launch_template: for parameter iam_instance_profile: a is in another account" },
         .{ "aws_launch_template(name = 'web', region = ireland, image_id = 'ami-0123456789abcdef0', instance_type = 'm7a.large', security_groups = [group])", "aws_launch_template: for parameter security_groups: a is in another account or region" },
-        .{ scaling_group_with("name = 'a:b', subnets = [subnet], min_size = 1, max_size = 1"), "aws_auto_scaling_group: for parameter name: \"a:b\" can have only ASCII characters, without spaces and colons" },
+        .{ scaling_group_with("name = 'a:b', subnets = [subnet], min_size = 1, max_size = 1"), "aws_auto_scaling_group: for parameter name: \"a:b\" can have only ASCII characters, without spaces or colons" },
         .{ scaling_group_with("name = 'a', subnets = [], min_size = 1, max_size = 1"), "aws_auto_scaling_group: for parameter subnets: the group needs a subnet" },
         .{ scaling_group_with("name = 'a', subnets = [subnet, other_subnet], min_size = 1, max_size = 1"), "aws_auto_scaling_group: for parameter subnets[1]: b is in the VPC b, and not in a" },
         .{ scaling_group_with("name = 'a', subnets = [subnet], min_size = 2, max_size = 1"), "aws_auto_scaling_group: min_size 2 is more than max_size 1" },
@@ -383,6 +387,7 @@ test "target groups and listeners" {
         .{ target_group_with("port = 80, health_check_port = 0"), "aws_target_group: for parameter health_check_port: 0 is not a port" },
         .{ target_group_with("port = 80, health_check_path = '/'"), "aws_target_group: for parameter health_check_path: it needs health_check_protocol = \"HTTP\" or \"HTTPS\"" },
         .{ target_group_with("port = 80, health_check_protocol = 'HTTP', health_check_path = 'up'"), "aws_target_group: for parameter health_check_path: \"up\" does not start with /" },
+        .{ target_group_with("port = 80, health_check_protocol = 'HTTP', health_check_path = '/a b'"), "aws_target_group: for parameter health_check_path: \"/a b\" can have only ASCII characters, without spaces" },
         .{ target_group_with("port = 80, health_check_interval_seconds = 4"), "aws_target_group: for parameter health_check_interval_seconds: 4 is not between 5 and 300" },
         .{ target_group_with("port = 80, health_check_timeout_seconds = 121"), "aws_target_group: for parameter health_check_timeout_seconds: 121 is not between 2 and 120" },
         .{ target_group_with("port = 80, health_check_timeout_seconds = 31"), "aws_target_group: for parameter health_check_timeout_seconds: 31 is more than health_check_interval_seconds, 30" },
@@ -415,6 +420,7 @@ test "DNS" {
         .{ record_with("name = 'myexample.com', type = 'A', ttl = 60, resource_records = ['192.0.2.1']"), "aws_route53_record_set: for parameter name: myexample.com is outside the zone example.com" },
         .{ record_with("name = 'a.*.example.com', type = 'A', ttl = 60, resource_records = ['192.0.2.1']"), "aws_route53_record_set: for parameter name: \"a.*.example.com\" is not a domain name in lowercase letters, such as example.com" },
         .{ record_with("name = '*.example.com', type = 'NS', ttl = 60, resource_records = ['ns.example.org']"), "aws_route53_record_set: for parameter name: AWS allows no wildcard for NS" },
+        .{ "aws_route53_hosted_zone(name = 'com', account = production)", "aws_route53_hosted_zone: for parameter name: com is a top-level domain, which cannot be a zone at AWS" },
         .{ record_with("name = 'example.com', type = 'NS', ttl = 60, resource_records = ['ns.example.org']"), "aws_route53_record_set: for parameter type: the zone example.com itself cannot have a record of the type NS" },
         .{ record_with("name = 'example.com', type = 'CNAME', ttl = 60, resource_records = ['example.org']"), "aws_route53_record_set: for parameter type: the zone example.com itself cannot have a record of the type CNAME" },
         .{ record_with("name = 'www.example.com', type = 'A', ttl = 60"), no_value },

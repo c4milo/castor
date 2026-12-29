@@ -94,6 +94,6 @@ pub const AutoScalingGroup = struct {
 /// AWS allows the ASCII characters from 33 to 126, except the colon.
 fn check_name_characters(scope: Scope, name: []const u8) Error!void {
     for (name) |byte| {
-        if (byte <= ' ' or byte > '~' or byte == ':') return scope.refuse("name", "\"{s}\" can have only ASCII characters, without spaces and colons", .{name});
+        if (byte <= ' ' or byte > '~' or byte == ':') return scope.refuse("name", "\"{s}\" can have only ASCII characters, without spaces or colons", .{name});
     }
 }
