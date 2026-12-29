@@ -1,6 +1,7 @@
 //! DNS: `aws_route53_hosted_zone` and `aws_route53_record_set`.
 const std = @import("std");
 const alondra = @import("alondra");
+const dique = @import("dique");
 const limits = @import("../limits.zig");
 const load_balancer = @import("load_balancer.zig");
 const location = @import("location.zig");
@@ -10,6 +11,7 @@ const scope_module = @import("scope.zig");
 const Error = alondra.Error;
 const Handle = alondra.Handle;
 const Key = scope_module.Key;
+const Rule = dique.Rule;
 const Scope = scope_module.Scope;
 const Tags = scope_module.Tags;
 
@@ -21,6 +23,10 @@ pub const Route53HostedZone = struct {
     name: []const u8,
     account: Handle(location.Account),
     tags: Tags = scope_module.no_tags,
+
+    pub const rules = .{
+        .name = Rule.custom,
+    };
 
     pub const key: Key = .{ .fields = &.{"name"} };
 
@@ -49,6 +55,12 @@ pub const Route53RecordSet = struct {
     resource_records: []const []const u8 = &.{},
     alias_target: ?AliasTarget = null,
 
+    pub const rules = .{
+        .name = Rule.custom,
+        .ttl = Rule{ .range = limits.record_ttl_seconds },
+        .resource_records = Rule{ .text = .{ .characters_max = limits.record_characters_max } },
+    };
+
     pub const key: Key = .{ .fields = &.{ "hosted_zone", "name", "type" } };
     pub const parent = "hosted_zone";
 
@@ -61,10 +73,8 @@ pub const Route53RecordSet = struct {
             if (record.type != .A) return scope.refuse("type", "a record with alias_target has the type A", .{});
             return;
         }
-        const ttl = record.ttl orelse return scope.fail("missing argument for ttl, which resource_records needs", .{});
-        if (ttl > limits.record_ttl_seconds_max) return scope.refuse("ttl", "{d} seconds are more than {d}", .{ ttl, limits.record_ttl_seconds_max });
+        if (record.ttl == null) return scope.fail("missing argument for ttl, which resource_records needs", .{});
         if (record.type == .CNAME and record.resource_records.len > 1) return scope.refuse("resource_records", "a CNAME has one value", .{});
-        try scope.check_unique("resource_records", record.resource_records);
         for (record.resource_records, 0..) |value, index| try record.check_value(scope, value, index);
     }
 
@@ -94,9 +104,11 @@ pub const Route53RecordSet = struct {
 
     fn check_value(record: Route53RecordSet, scope: Scope, value: []const u8, index: usize) Error!void {
         const element = scope.at(.{ .list = "resource_records", .index = index });
-        try element.check_text(null, value, limits.record_characters_max);
         const example = record_value.example(record.type);
         if (!record_value.is_valid(record.type, value)) return element.fail("'{s}' is not a value of {t}, such as '{s}'", .{ value, record.type, example });
+        for (record.resource_records[0..index]) |earlier| {
+            if (record_value.is_equivalent(record.type, earlier, value)) return element.fail("the list has it already", .{});
+        }
     }
 };
 

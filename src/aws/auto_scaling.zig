@@ -1,7 +1,8 @@
 //! Instances that AWS starts and replaces by itself: `aws_launch_template` and `aws_auto_scaling_group`.
 const alondra = @import("alondra");
+const dique = @import("dique");
+const ec2_instance = @import("ec2_instance.zig");
 const iam = @import("iam.zig");
-const instance = @import("instance.zig");
 const limits = @import("../limits.zig");
 const load_balancer = @import("load_balancer.zig");
 const location = @import("location.zig");
@@ -12,6 +13,7 @@ const security_group = @import("security_group.zig");
 const Error = alondra.Error;
 const Handle = alondra.Handle;
 const Key = scope_module.Key;
+const Rule = dique.Rule;
 const Scope = scope_module.Scope;
 const Tags = scope_module.Tags;
 
@@ -33,13 +35,19 @@ pub const LaunchTemplate = struct {
     user_data: ?[]const u8 = null,
     tags: Tags = scope_module.no_tags,
 
+    pub const rules = .{
+        .name = Rule{ .text = .{ .characters_min = limits.launch_template_name_characters_min, .characters_max = limits.launch_template_name_characters_max, .other_characters = template_name_characters } },
+        .image_id = ec2_instance.image_id_rule,
+        .instance_type = ec2_instance.instance_type_rule,
+        .security_groups = ec2_instance.security_groups_rule,
+        .user_data = ec2_instance.user_data_rule,
+    };
+
     pub const key: Key = .{ .fields = &.{"name"} };
     pub const parent = "security_groups";
 
     pub fn check(template: LaunchTemplate, scope: Scope) Error!void {
-        if (template.name.len < limits.launch_template_name_characters_min) return scope.refuse("name", "AWS needs {d} characters or more", .{limits.launch_template_name_characters_min});
-        try scope.check_name("name", template.name, limits.launch_template_name_characters_max, template_name_characters);
-        try instance.check_instance_settings(scope, template);
+        try ec2_instance.check_instance_profile(scope, template);
         try scope.check_same_location(template, "security_groups", template.security_groups[0]);
         try scope.check_list_in_vpc(template, "security_groups", template.security_groups);
     }
@@ -50,25 +58,33 @@ pub const AutoScalingGroup = struct {
     name: []const u8,
     launch_template: Handle(LaunchTemplate),
     subnets: []const Handle(network.Subnet),
-    min_size: u32,
-    max_size: u32,
+    min_size: u31,
+    max_size: u31,
     /// Null means that the group starts with `min_size` instances.
-    desired_capacity: ?u32 = null,
+    desired_capacity: ?u31 = null,
     target_groups: []const Handle(load_balancer.TargetGroup) = &.{},
     health_check_type: HealthCheckType = .EC2,
     /// The seconds that a new instance has before the first check.
-    health_check_grace_period: ?u32 = null,
+    health_check_grace_period: ?u31 = null,
     /// AWS copies them to each new instance.
     tags: Tags = scope_module.no_tags,
+
+    pub const rules = .{
+        .name = Rule{ .text = .{ .characters_max = limits.auto_scaling_group_name_characters_max } },
+        .subnets = Rule{ .non_empty = "the group needs a subnet" },
+        .min_size = Rule.custom,
+        .max_size = Rule.custom,
+        .desired_capacity = Rule.custom,
+        .health_check_grace_period = Rule.any,
+    };
 
     pub const key: Key = .{ .fields = &.{"name"} };
     pub const parent = "launch_template";
 
     pub fn check(group: AutoScalingGroup, scope: Scope) Error!void {
-        try scope.check_text("name", group.name, limits.auto_scaling_group_name_characters_max);
         try check_name_characters(scope, group.name);
         try group.check_sizes(scope);
-        if (group.subnets.len == 0) return scope.refuse("subnets", "the group needs a subnet", .{});
+        if (group.subnets.len > limits.auto_scaling_group_subnets_max) return scope.refuse("subnets", "{d} subnets are more than {d}", .{ group.subnets.len, limits.auto_scaling_group_subnets_max });
         // The instances get the security groups of the template, so both must be in one VPC.
         try scope.check_list_in_vpc(group, "subnets", group.subnets);
         try group.check_target_groups(scope);

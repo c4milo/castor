@@ -1,18 +1,20 @@
 //! EBS volumes: `aws_volume` and `aws_volume_attachment`. An `aws_volume` stays when AWS terminates its instance.
 const std = @import("std");
 const alondra = @import("alondra");
-const instance_module = @import("instance.zig");
+const dique = @import("dique");
+const ec2_instance = @import("ec2_instance.zig");
 const limits = @import("../limits.zig");
 const location = @import("location.zig");
 const scope_module = @import("scope.zig");
-const text_module = @import("text.zig");
 
 const Error = alondra.Error;
 const Handle = alondra.Handle;
-const Range = limits.Range;
+const Range = dique.Range;
 const Key = scope_module.Key;
+const Rule = dique.Rule;
 const Scope = scope_module.Scope;
 const Tags = scope_module.Tags;
+const text_module = dique.text;
 
 pub const VolumeType = enum { gp2, gp3, io1, io2, st1, sc1, standard };
 
@@ -46,7 +48,8 @@ const throughput_range: Range = .{ .min = 125, .max = 2_000 };
 /// The IOPS that a gp3 volume needs for each MiB per second.
 const iops_per_throughput: u32 = 4;
 
-/// The names in `/dev` that AWS keeps for the root volume of an instance.
+const device_folder = "/dev/";
+/// The names in `/dev/` that AWS keeps for the root volume of an instance.
 const root_devices = [_][]const u8{ "sda1", "xvda" };
 /// The last number that a device name such as `sdf15` can have at AWS.
 const partition_number_max: u32 = 15;
@@ -66,12 +69,19 @@ pub const Volume = struct {
     encrypted: bool = true,
     tags: Tags = scope_module.no_tags,
 
+    pub const rules = .{
+        .name = scope_module.tag_name_rule,
+        .availability_zone = Rule.custom,
+        .size = Rule.custom,
+        .iops = Rule.custom,
+        .throughput = Rule.custom,
+    };
+
     pub const key: Key = .{ .fields = &.{"name"} };
 
     pub fn check(volume: Volume, scope: Scope) Error!void {
-        try scope.check_tag_name(volume.name);
         try scope.check_zone(volume, volume.availability_zone);
-        try scope.check_range("size", volume.size, allowed.get(volume.volume_type).size);
+        try dique.check_range(scope, "size", volume.size, allowed.get(volume.volume_type).size);
         try volume.check_iops(scope);
         try volume.check_throughput(scope);
     }
@@ -85,7 +95,7 @@ pub const Volume = struct {
             if (!of_type.is_required) return;
             return scope.fail("missing argument for iops, which the type {t} needs", .{volume.volume_type});
         };
-        try scope.check_range("iops", iops, of_type.range);
+        try dique.check_range(scope, "iops", iops, of_type.range);
         const most = @max(of_type.range.min, volume.size * of_type.per_gib);
         if (iops > most) return scope.refuse("iops", "{d} is more than {d}, the most for {d} GiB of {t}", .{ iops, most, volume.size, volume.volume_type });
     }
@@ -93,7 +103,7 @@ pub const Volume = struct {
     fn check_throughput(volume: Volume, scope: Scope) Error!void {
         const throughput = volume.throughput orelse return;
         if (volume.volume_type != .gp3) return scope.refuse("throughput", "only the type gp3 takes it", .{});
-        try scope.check_range("throughput", throughput, throughput_range);
+        try dique.check_range(scope, "throughput", throughput, throughput_range);
         const iops = volume.iops orelse allowed.get(.gp3).iops.?.range.min;
         const needed = throughput * iops_per_throughput;
         if (iops < needed) return scope.refuse("throughput", "{d} needs an iops of {d} or more, and the volume has {d}", .{ throughput, needed, iops });
@@ -103,8 +113,12 @@ pub const Volume = struct {
 /// AWS::EC2::VolumeAttachment
 pub const VolumeAttachment = struct {
     volume: Handle(Volume),
-    instance: Handle(instance_module.Instance),
+    instance: Handle(ec2_instance.Instance),
     device: []const u8,
+
+    pub const rules = .{
+        .device = Rule{ .format = .{ .is_valid = is_device, .description = "a name such as /dev/sdf" } },
+    };
 
     /// castor attaches a volume to one instance only, and does not offer Multi-Attach.
     pub const key: Key = .{ .fields = &.{"volume"} };
@@ -118,18 +132,30 @@ pub const VolumeAttachment = struct {
         if (!std.mem.eql(u8, volume.availability_zone, subnet.availability_zone)) {
             return scope.refuse("instance", "{s} is in {s}, and the volume {s} is in {s}", .{ instance.name, subnet.availability_zone, volume.name, volume.availability_zone });
         }
-        try check_device(scope, attachment.device);
+        try check_not_root(scope, attachment.device);
         var attachments = scope.resources.all(VolumeAttachment);
         while (attachments.next()) |other| {
-            if (other.instance.index != attachment.instance.index or !std.mem.eql(u8, other.device, attachment.device)) continue;
-            return scope.refuse("device", "{s} of {s} is the volume {s} already", .{ attachment.device, instance.name, scope.resources.get(other.volume).name });
+            if (other.instance.index != attachment.instance.index or !std.mem.eql(u8, device_suffix(other.device), device_suffix(attachment.device))) continue;
+            const other_volume = scope.resources.get(other.volume).name;
+            if (std.mem.eql(u8, other.device, attachment.device)) return scope.refuse("device", "{s} of {s} is the volume {s} already", .{ other.device, instance.name, other_volume });
+            return scope.refuse("device", "{s} is the same device as {s}, and {s} of {s} is the volume {s} already", .{ attachment.device, other.device, other.device, instance.name, other_volume });
         }
     }
 };
 
-fn check_device(scope: Scope, device: []const u8) Error!void {
-    const name = std.mem.cutPrefix(u8, device, "/dev/") orelse "";
-    if (!is_device_name(name)) return scope.refuse("device", "\"{s}\" is not a name such as /dev/sdf", .{device});
+/// What tells the devices of an instance apart. `/dev/sdf` and `/dev/xvdf` are one device, because Linux can rename the first
+/// to the second.
+fn device_suffix(device: []const u8) []const u8 {
+    const name = device[device_folder.len..];
+    return std.mem.cutPrefix(u8, name, "xvd") orelse name["sd".len..];
+}
+
+fn is_device(text: []const u8) bool {
+    return is_device_name(std.mem.cutPrefix(u8, text, device_folder) orelse return false);
+}
+
+fn check_not_root(scope: Scope, device: []const u8) Error!void {
+    const name = device[device_folder.len..];
     for (root_devices) |root| {
         if (std.mem.eql(u8, name, root)) return scope.refuse("device", "AWS keeps {s} for the root volume of the instance", .{device});
     }
@@ -157,4 +183,9 @@ fn is_partition_number(text: []const u8) bool {
 test "device names" {
     for ([_][]const u8{ "sdf", "sdz", "sdf1", "sdf15", "xvdf", "xvdba", "xvdcz", "xvddx" }) |name| try std.testing.expect(is_device_name(name));
     for ([_][]const u8{ "", "null", "sd", "sd1", "sdf0", "sdf16", "sdf1_", "sdf1_0", "sdfa", "xvd", "xvdea", "xvddy", "xvdaaa", "xvdF" }) |name| try std.testing.expect(!is_device_name(name));
+}
+
+test "the devices that are one for an instance" {
+    try std.testing.expectEqualStrings(device_suffix("/dev/sdd"), device_suffix("/dev/xvdd"));
+    try std.testing.expectEqualStrings("cd", device_suffix("/dev/xvdcd"));
 }

@@ -44,7 +44,13 @@ When something is wrong, it shows the place in the file, and the exit status is 
 
 `aws_account` takes `name` and `id`, the 12 digits of the account. The name is for the files and the messages: AWS
 does not know it. `aws_region` takes `account` and `name`. The two say where the resources belong, and castor never
-creates an account. A second call with the same values gives the same account or region.
+creates an account. A second call with the same values gives the same account or region. One account cannot have regions
+of two partitions, such as `us-east-1` and `cn-north-1`.
+
+castor refuses a region that is not in the table of [lib/aws/region.zig](lib/aws/region.zig). It also refuses a zone after
+the last one that the table has for the region. For some regions, such as those of China and GovCloud, the table has no
+last zone, and castor accepts every letter from `a` to `z`. For a local zone or a Wavelength zone, castor checks only the
+form of the name. When AWS opens a region or a zone, add it to the table.
 
 Every other function declares one resource. A `?` marks an argument that you can leave out. Each resource marked with
 a `*` also takes `tags`, a dict of strings. A file can give a resource 48 tags, and cannot set `Name` or a key that
@@ -101,6 +107,8 @@ can read it.
 | `aws_iam_role` * | `name`, `account`, `assume_role_policy`, `policies?`, `managed_policies?`, `managed_policy_arns?` |
 | `aws_iam_managed_policy` | `name`, `account`, `statements` |
 | `aws_iam_instance_profile` | `name`, `role` |
+
+`versioning` is `"Enabled"` or `"Suspended"`.
 
 Most names are those of the resource types of AWS CloudFormation, with underscores: `MapPublicIpOnLaunch` is
 `map_public_ip_on_launch`. [src/aws/aws.zig](src/aws/aws.zig) lists the names that differ. An argument that names

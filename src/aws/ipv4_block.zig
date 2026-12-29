@@ -1,6 +1,8 @@
 //! A block of IPv4 addresses, written as `10.0.0.0/16` (RFC 4632 §3.1).
 const std = @import("std");
-const text_module = @import("text.zig");
+const dique = @import("dique");
+
+const text_module = dique.text;
 
 pub const Ipv4Block = struct {
     /// The first address of the block.

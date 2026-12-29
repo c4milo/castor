@@ -23,9 +23,9 @@
 //!   `HostedZoneTags`.
 const alondra = @import("alondra");
 const auto_scaling = @import("auto_scaling.zig");
+const dique = @import("dique");
+const ec2_instance = @import("ec2_instance.zig");
 const iam = @import("iam.zig");
-const instance = @import("instance.zig");
-const limits = @import("../limits.zig");
 const load_balancer = @import("load_balancer.zig");
 const location = @import("location.zig");
 const network = @import("network.zig");
@@ -59,8 +59,8 @@ pub const Resource = union(enum) {
     aws_subnet_route_table_association: route.SubnetRouteTableAssociation,
     aws_vpc_endpoint: route.VpcEndpoint,
     aws_security_group: security_group.SecurityGroup,
-    aws_instance: instance.Instance,
-    aws_eip: instance.Eip,
+    aws_instance: ec2_instance.Instance,
+    aws_eip: ec2_instance.Eip,
     aws_launch_template: auto_scaling.LaunchTemplate,
     aws_auto_scaling_group: auto_scaling.AutoScalingGroup,
     aws_load_balancer: load_balancer.LoadBalancer,
@@ -112,25 +112,10 @@ fn Declaration(comptime function: []const u8, comptime Type: type) type {
     return struct {
         fn add(resources: *ResourceList, evaluator: *Evaluator, declared: Type) Error!Handle(Type) {
             const scope: Scope = .{ .evaluator = evaluator, .resources = resources, .function = function };
-            inline for (@typeInfo(Type).@"struct".fields) |argument| try check_lists(scope, argument.name, @field(declared, argument.name));
+            try dique.check(scope, declared);
             if (@hasField(Type, "tags")) try scope.check_tags(declared.tags);
-            try declared.check(scope);
+            if (@hasDecl(Type, "check")) try declared.check(scope);
             return .{ .index = try resources.add(scope, @unionInit(Resource, function, declared)) };
         }
     };
-}
-
-/// Refuses a list that is too long, also inside another value. The checks compare the elements of a list in pairs.
-fn check_lists(scope: Scope, argument: []const u8, value: anytype) Error!void {
-    const Type = @TypeOf(value);
-    if (Type == []const u8) return;
-    switch (@typeInfo(Type)) {
-        .optional => if (value) |present| try check_lists(scope, argument, present),
-        .pointer => {
-            if (value.len > limits.list_elements_max) return scope.refuse(argument, "{d} elements are more than {d}", .{ value.len, limits.list_elements_max });
-            for (value) |element| try check_lists(scope, argument, element);
-        },
-        .@"struct" => |info| inline for (info.fields) |field| try check_lists(scope, argument, @field(value, field.name)),
-        else => {},
-    }
 }

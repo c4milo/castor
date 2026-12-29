@@ -2,7 +2,8 @@
 //! and `aws_vpc_endpoint`.
 const std = @import("std");
 const alondra = @import("alondra");
-const instance = @import("instance.zig");
+const dique = @import("dique");
+const ec2_instance = @import("ec2_instance.zig");
 const ipv4_block = @import("ipv4_block.zig");
 const network = @import("network.zig");
 const scope_module = @import("scope.zig");
@@ -10,6 +11,7 @@ const scope_module = @import("scope.zig");
 const Error = alondra.Error;
 const Handle = alondra.Handle;
 const Key = scope_module.Key;
+const Rule = dique.Rule;
 const Scope = scope_module.Scope;
 const Tags = scope_module.Tags;
 
@@ -20,17 +22,20 @@ const reserved_block = ipv4_block.Ipv4Block.parse("169.254.168.0/22") catch unre
 pub const NatGateway = struct {
     name: []const u8,
     subnet: Handle(network.Subnet),
-    eip: Handle(instance.Eip),
+    eip: Handle(ec2_instance.Eip),
     tags: Tags = scope_module.no_tags,
+
+    pub const rules = .{
+        .name = scope_module.tag_name_rule,
+    };
 
     pub const key: Key = .{ .fields = &.{"name"} };
     pub const parent = "subnet";
 
     pub fn check(gateway: NatGateway, scope: Scope) Error!void {
-        try scope.check_tag_name(gateway.name);
         try network.check_internet(scope, "subnet", gateway);
         try scope.check_same_location(gateway, "eip", gateway.eip);
-        try instance.check_free_address(scope, "eip", gateway.eip);
+        try ec2_instance.check_free_address(scope, "eip", gateway.eip);
     }
 };
 
@@ -40,12 +45,12 @@ pub const RouteTable = struct {
     vpc: Handle(network.Vpc),
     tags: Tags = scope_module.no_tags,
 
+    pub const rules = .{
+        .name = scope_module.tag_name_rule,
+    };
+
     pub const key: Key = .{ .fields = &.{"name"} };
     pub const parent = "vpc";
-
-    pub fn check(table: RouteTable, scope: Scope) Error!void {
-        try scope.check_tag_name(table.name);
-    }
 };
 
 /// AWS::EC2::Route. Exactly one of `internet_gateway` and `nat_gateway` says where the traffic goes.
@@ -54,6 +59,10 @@ pub const Route = struct {
     destination_cidr_block: []const u8,
     internet_gateway: ?Handle(network.InternetGateway) = null,
     nat_gateway: ?Handle(NatGateway) = null,
+
+    pub const rules = .{
+        .destination_cidr_block = Rule.custom,
+    };
 
     pub const key: Key = .{ .fields = &.{ "route_table", "destination_cidr_block" } };
     pub const parent = "route_table";
@@ -109,16 +118,20 @@ pub const VpcEndpoint = struct {
     route_tables: []const Handle(RouteTable),
     tags: Tags = scope_module.no_tags,
 
+    pub const rules = .{
+        .name = scope_module.tag_name_rule,
+        .service_name = Rule.custom,
+        .route_tables = Rule{ .non_empty = "the endpoint needs a route table" },
+    };
+
     pub const key: Key = .{ .fields = &.{"name"} };
     pub const parent = "vpc";
 
     pub fn check(endpoint: VpcEndpoint, scope: Scope) Error!void {
-        try scope.check_tag_name(endpoint.name);
         const region = scope.resources.get(scope.resources.location_of(endpoint).region.?);
         if (!is_gateway_service(endpoint.service_name, region.name)) {
             return scope.refuse("service_name", "\"{s}\" is not com.amazonaws.{s}.s3 or com.amazonaws.{s}.dynamodb", .{ endpoint.service_name, region.name, region.name });
         }
-        if (endpoint.route_tables.len == 0) return scope.refuse("route_tables", "the endpoint needs a route table", .{});
         try scope.check_list_in_vpc(endpoint, "route_tables", endpoint.route_tables);
         for (endpoint.route_tables, 0..) |handle, index| {
             const table = scope.resources.get(handle);

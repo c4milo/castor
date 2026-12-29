@@ -19,9 +19,11 @@ pub fn build(b: *std.Build) void {
     // A module of its own, because castor cannot import `aws` yet: alondra and colibri bring two versions of stdx, and one
     // program can link only one.
     const region = b.createModule(.{ .root_source_file = b.path("lib/aws/region.zig"), .target = target, .optimize = optimize });
+    const dique = b.createModule(.{ .root_source_file = b.path("lib/dique/dique.zig"), .target = target, .optimize = optimize });
     const castor = b.createModule(.{ .root_source_file = b.path("src/castor.zig"), .target = target, .optimize = optimize });
     castor.addImport("alondra", alondra);
     castor.addImport("aws_region", region);
+    castor.addImport("dique", dique);
     const program = b.createModule(.{ .root_source_file = b.path("src/main.zig"), .target = target, .optimize = optimize });
     program.addImport("alondra", alondra);
     program.addImport("castor", castor);
@@ -47,13 +49,13 @@ pub fn build(b: *std.Build) void {
     const outputs = b.createModule(.{ .root_source_file = b.path("test/show_test.zig"), .target = target, .optimize = optimize });
     outputs.addImport("castor", castor);
     const aws_limits = b.createModule(.{ .root_source_file = b.path("test/aws_limits_test.zig"), .target = target, .optimize = optimize });
-    aws_limits.addAnonymousImport("limits", .{ .root_source_file = b.path("src/limits.zig") });
+    aws_limits.addAnonymousImport("limits", .{ .root_source_file = b.path("src/limits.zig"), .imports = &.{.{ .name = "dique", .module = dique }} });
     // The files of the types, because the module `aws` does not export each type that has limits.
     for ([_][]const u8{ "auto_scaling", "elastic_load_balancing_v2", "iam" }) |service| {
         aws_limits.addAnonymousImport(b.fmt("{s}_types", .{service}), .{ .root_source_file = b.path(b.fmt("lib/aws/{s}/types.zig", .{service})) });
     }
     const filters = b.option([]const []const u8, "test-filter", "Run only the tests whose name has this text") orelse &.{};
-    for ([_]*std.Build.Module{ castor, program, failures, outputs, region, aws, aws_limits, calls }) |module| {
+    for ([_]*std.Build.Module{ castor, program, failures, outputs, dique, region, aws, aws_limits, calls }) |module| {
         test_step.dependOn(&b.addRunArtifact(b.addTest(.{ .root_module = module, .filters = filters })).step);
     }
     add_example_checks(b, test_step, executable);

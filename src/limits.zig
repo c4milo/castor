@@ -1,8 +1,7 @@
 //! The limits of castor, and the limits of AWS and of DNS that its checks use. A file that exceeds one fails with a
 //! message.
 
-/// The smallest and the largest number that a check allows.
-pub const Range = struct { min: u32, max: u32 };
+pub const Range = @import("dique").Range;
 
 // The limits of castor.
 
@@ -70,7 +69,7 @@ pub const record_characters_max: usize = 4000;
 pub const domain_name_characters_max: usize = 253;
 pub const domain_label_characters_max: usize = 63;
 /// The seconds that a resolver can keep a record. RFC 2181, section 8.
-pub const record_ttl_seconds_max: u32 = (1 << 31) - 1;
+pub const record_ttl_seconds: Range = .{ .min = 0, .max = (1 << 31) - 1 };
 /// The first number of a CAA record is one byte. RFC 8659, section 4.1.
 pub const record_flags_max: u32 = 255;
 /// The numbers of an MX or SRV record are two bytes.

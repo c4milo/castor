@@ -1,11 +1,12 @@
 //! Writes the declared resources in the order of the calls, in the notation of the files.
 const std = @import("std");
 const aws = @import("aws/aws.zig");
-const text_module = @import("aws/text.zig");
+const dique = @import("dique");
 
 const Writer = std.Io.Writer;
 const Error = Writer.Error;
 const ResourceList = aws.ResourceList;
+const text_module = dique.text;
 
 pub fn show(resources: *const ResourceList, writer: *Writer) Error!void {
     const printer: Printer = .{ .resources = resources, .writer = writer };

@@ -1,6 +1,7 @@
 //! Security groups: `aws_security_group`, and its rules `Ingress` and `Egress`.
 const std = @import("std");
 const alondra = @import("alondra");
+const dique = @import("dique");
 const limits = @import("../limits.zig");
 const network = @import("network.zig");
 const scope_module = @import("scope.zig");
@@ -8,11 +9,22 @@ const scope_module = @import("scope.zig");
 const Error = alondra.Error;
 const Handle = alondra.Handle;
 const Key = scope_module.Key;
+const Rule = dique.Rule;
 const Scope = scope_module.Scope;
 const Tags = scope_module.Tags;
 
 /// What AWS allows in a name and in a description, besides letters and digits.
 const description_characters = "._-:/()#,@[]+=&;{}!$* ";
+
+const description_rule: Rule = .{ .text = .{ .characters_max = limits.security_group_characters_max, .other_characters = description_characters } };
+/// For `Ingress` and `Egress`.
+const traffic_rules = .{
+    // Port 0 is valid: a rule for all ports starts there.
+    .from_port = Rule.custom,
+    .to_port = Rule.custom,
+    .cidr_ip = Rule.custom,
+    .description = description_rule,
+};
 
 /// `-1` is AWS's word for every protocol.
 pub const IpProtocol = enum { tcp, udp, @"-1" };
@@ -29,6 +41,7 @@ pub const Ingress = struct {
     self: bool = false,
     description: ?[]const u8 = null,
 
+    pub const rules = traffic_rules;
     const group_field = "source_security_group";
 };
 
@@ -44,6 +57,7 @@ pub const Egress = struct {
     self: bool = false,
     description: ?[]const u8 = null,
 
+    pub const rules = traffic_rules;
     const group_field = "destination_security_group";
 };
 
@@ -57,16 +71,19 @@ pub const SecurityGroup = struct {
     egress: []const Egress,
     tags: Tags = scope_module.no_tags,
 
+    pub const rules = .{
+        .name = description_rule,
+        .description = description_rule,
+    };
+
     pub const key: Key = .{ .fields = &.{"name"}, .ignores_case = true };
     pub const parent = "vpc";
 
     pub fn check(group: SecurityGroup, scope: Scope) Error!void {
-        try scope.check_name("name", group.name, limits.security_group_characters_max, description_characters);
         if (std.ascii.eqlIgnoreCase(group.name, "default")) return scope.refuse("name", "each VPC already has a group with the name default", .{});
         if (std.ascii.startsWithIgnoreCase(group.name, "sg-")) return scope.refuse("name", "AWS keeps the names that start with sg-", .{});
         // AWS drops the spaces at the end, and castor would not find the group again.
         if (std.mem.endsWith(u8, group.name, " ")) return scope.refuse("name", "\"{s}\" ends with a space", .{group.name});
-        try scope.check_name("description", group.description, limits.security_group_characters_max, description_characters);
         for (group.ingress, 0..) |rule, index| {
             const element = scope.at(.{ .list = "ingress", .index = index });
             // Without this, a rule that forgets its ports would open every port.
@@ -81,7 +98,6 @@ pub const SecurityGroup = struct {
     fn check_rule(group: SecurityGroup, scope: Scope, rule: anytype, earlier: []const @TypeOf(rule)) Error!void {
         const group_field = @TypeOf(rule).group_field;
         try check_ports(scope, rule);
-        if (rule.description) |text| try scope.check_name("description", text, limits.security_group_characters_max, description_characters);
         const peer: ?Handle(SecurityGroup) = @field(rule, group_field);
         const peers = @as(u8, @intFromBool(rule.cidr_ip != null)) + @intFromBool(peer != null) + @intFromBool(rule.self);
         if (peers != 1) return scope.fail("the rule needs exactly one of cidr_ip, " ++ group_field ++ " and self", .{});
