@@ -1,0 +1,16 @@
+<DescribeAutoScalingGroupsResponse xmlns="http://autoscaling.amazonaws.com/doc/2011-01-01/">
+  <DescribeAutoScalingGroupsResult>
+    <AutoScalingGroups>
+      <member>
+        <AutoScalingGroupName>web</AutoScalingGroupName>
+        <TargetGroupARNs><member>arn:aws:elasticloadbalancing:us-east-1:123456789012:targetgroup/web/1</member></TargetGroupARNs>
+        <VPCZoneIdentifier>subnet-1,subnet-2</VPCZoneIdentifier>
+        <HealthCheckType>EC2</HealthCheckType>
+        <MinSize>1</MinSize>
+        <MaxSize>3</MaxSize>
+        <DesiredCapacity>2</DesiredCapacity>
+        <Instances><member><InstanceId>i-1</InstanceId><LifecycleState>InService</LifecycleState><HealthStatus>Healthy</HealthStatus></member></Instances>
+      </member>
+    </AutoScalingGroups>
+  </DescribeAutoScalingGroupsResult>
+</DescribeAutoScalingGroupsResponse>
