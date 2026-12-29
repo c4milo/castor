@@ -154,7 +154,8 @@ role = aws_iam_role(
 ```
 
 - A statement of `assume_role_policy` needs `principal_service`, the AWS service that can assume the role, and takes no
-  `resources`. Every other statement needs `resources`, and takes no `principal_service`.
+  `resources`. Every other statement needs `resources`, and takes no `principal_service`. Each resource is `"*"` or an
+  ARN with all six fields.
 - `effect` is `"Allow"` unless the statement says `"Deny"`.
 - `managed_policy_arns` is for policies that no file declares, such as those that AWS offers.
 
@@ -193,7 +194,8 @@ aws_listener(load_balancer = balancer, port = 443, protocol = "TCP", target_grou
   `{"proxy_protocol_v2.enabled": "true"}` for a target group.
 - The arguments of the health check are `health_check_protocol`, `health_check_port`, `health_check_path`,
   `health_check_interval_seconds`, `health_check_timeout_seconds`, `healthy_threshold_count` and
-  `unhealthy_threshold_count`. All of them are optional, but an interval of less than 10 seconds also needs a timeout.
+  `unhealthy_threshold_count`. All of them are optional, but an interval of less than 10 seconds, or of less
+  than 6 for HTTP, also needs a timeout.
 - `health_check_protocol` is `"TCP"`, `"HTTP"` or `"HTTPS"`, and `health_check_path` needs one of the last two.
 
 ### DNS records
@@ -209,7 +211,7 @@ aws_route53_record_set(hosted_zone = zone, name = "example.com", type = "TXT", t
 The types are `A`, `AAAA`, `CAA`, `CNAME`, `MX`, `NS`, `SRV` and `TXT`. AWS needs the quotes inside a `TXT` value.
 
 - `aws_route53_hosted_zone` is a public hosted zone.
-- The letters of a name must be lowercase. It can start with `*.`, except for the type `NS`.
+- A name can have lowercase letters, digits, hyphens and underscores. It can start with `*.`, except for the type `NS`.
 - `alias_target` is only for the type `A`. `AliasTarget` also takes `evaluate_target_health`, which is `False` by
   default.
 

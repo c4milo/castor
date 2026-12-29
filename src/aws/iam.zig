@@ -61,7 +61,7 @@ pub const IamRole = struct {
     pub fn check(role: IamRole, scope: Scope) Error!void {
         try scope.check_name("name", role.name, limits.role_name_characters_max, name_characters);
         try scope.check_tags(role.tags);
-        try check_tag_keys(scope, role.tags);
+        try check_role_tags(scope, role.tags);
         try role.check_trust(scope);
         for (role.policies.entries) |policy| {
             try scope.check_name("policies", policy.key, limits.iam_name_characters_max, name_characters);
@@ -107,11 +107,12 @@ pub const IamInstanceProfile = struct {
     }
 };
 
-/// IAM does not tell `Team` and `team` apart. The other services do.
-fn check_tag_keys(scope: Scope, tags: Tags) Error!void {
+/// For a role, `Team` and `team` are one key. IAM keeps `aws:` for itself in the values too.
+fn check_role_tags(scope: Scope, tags: Tags) Error!void {
     for (tags.entries, 0..) |tag, index| {
+        if (std.ascii.startsWithIgnoreCase(tag.value, "aws:")) return scope.refuse("tags", "the value of {s} starts with aws:, which AWS keeps for itself", .{tag.key});
         for (tags.entries[0..index]) |earlier| {
-            if (std.ascii.eqlIgnoreCase(tag.key, earlier.key)) return scope.refuse("tags", "{s} and {s} are one key for IAM", .{ earlier.key, tag.key });
+            if (std.ascii.eqlIgnoreCase(tag.key, earlier.key)) return scope.refuse("tags", "{s} and {s} are one key for a role", .{ earlier.key, tag.key });
         }
     }
 }
@@ -127,7 +128,7 @@ fn check_statements(scope: Scope, first: Scope.Element, statements: []const Stat
         if (statement.resources.len == 0) return element.fail("the statement needs resources", .{});
         for (statement.resources) |resource| {
             if (std.mem.eql(u8, resource, "*") or is_arn(resource)) continue;
-            return element.refuse("resources", "\"{s}\" is not \"*\" or an ARN such as arn:aws:s3:::files/*", .{resource});
+            return element.refuse("resources", "\"{s}\" is not \"*\" or a complete ARN such as arn:aws:s3:::files/*", .{resource});
         }
     }
 }
@@ -150,13 +151,14 @@ fn account_of_policy(arn: []const u8) ?[]const u8 {
 }
 
 /// Whether the text has the six fields of an ARN, `arn:<partition>:<service>:<region>:<account>:<resource>`. The region
-/// and the account can be empty.
+/// and the account can be empty. AWS completes a shorter ARN with `*`, which can allow more than a person expects, so
+/// castor refuses it. AWS allows no wildcard in the partition and in the service.
 fn is_arn(text: []const u8) bool {
     var fields = std.mem.splitScalar(u8, text, ':');
     if (!std.mem.eql(u8, fields.first(), "arn")) return false;
     for ([_]bool{ true, true, false, false }) |is_needed| {
         const field = fields.next() orelse return false;
-        if (is_needed and field.len == 0) return false;
+        if (is_needed and (field.len == 0 or std.mem.findAny(u8, field, "*?") != null)) return false;
     }
     return fields.rest().len > 0;
 }

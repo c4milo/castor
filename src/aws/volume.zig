@@ -123,7 +123,7 @@ fn check_device(scope: Scope, device: []const u8) Error!void {
 }
 
 /// Whether the text has the form `sd<letter>`, with a number up to 15 or without one, or `xvd<letter>`. After `xvda` to
-/// `xvdd` there can be a second letter.
+/// `xvdd` there can be a second letter, and `xvddx` is the last name.
 fn is_device_name(name: []const u8) bool {
     if (std.mem.cutPrefix(u8, name, "sd")) |rest| {
         if (rest.len == 0 or !std.ascii.isLower(rest[0])) return false;
@@ -131,7 +131,9 @@ fn is_device_name(name: []const u8) bool {
     }
     const letters = std.mem.cutPrefix(u8, name, "xvd") orelse return false;
     if (letters.len == 0 or !std.ascii.isLower(letters[0])) return false;
-    return letters.len == 1 or (letters.len == 2 and letters[0] <= 'd' and std.ascii.isLower(letters[1]));
+    if (letters.len == 1) return true;
+    const last: u8 = if (letters[0] == 'd') 'x' else 'z';
+    return letters.len == 2 and letters[0] <= 'd' and letters[1] >= 'a' and letters[1] <= last;
 }
 
 fn is_partition_number(text: []const u8) bool {
@@ -140,6 +142,6 @@ fn is_partition_number(text: []const u8) bool {
 }
 
 test "device names" {
-    for ([_][]const u8{ "sdf", "sdz", "sdf1", "sdf15", "xvdf", "xvdba", "xvddz" }) |name| try std.testing.expect(is_device_name(name));
-    for ([_][]const u8{ "", "null", "sd", "sd1", "sdf0", "sdf16", "sdf1_", "sdf1_0", "sdfa", "xvd", "xvdea", "xvdaaa", "xvdF" }) |name| try std.testing.expect(!is_device_name(name));
+    for ([_][]const u8{ "sdf", "sdz", "sdf1", "sdf15", "xvdf", "xvdba", "xvdcz", "xvddx" }) |name| try std.testing.expect(is_device_name(name));
+    for ([_][]const u8{ "", "null", "sd", "sd1", "sdf0", "sdf16", "sdf1_", "sdf1_0", "sdfa", "xvd", "xvdea", "xvddy", "xvdaaa", "xvdF" }) |name| try std.testing.expect(!is_device_name(name));
 }
