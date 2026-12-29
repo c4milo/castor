@@ -1,6 +1,7 @@
 //! Instances and their public addresses: `aws_instance` and `aws_eip`.
 const std = @import("std");
 const alondra = @import("alondra");
+const dique = @import("dique");
 const iam = @import("iam.zig");
 const limits = @import("../limits.zig");
 const load_balancer = @import("load_balancer.zig");
@@ -9,13 +10,21 @@ const network = @import("network.zig");
 const route = @import("route.zig");
 const scope_module = @import("scope.zig");
 const security_group = @import("security_group.zig");
-const text_module = @import("text.zig");
 
 const Error = alondra.Error;
 const Handle = alondra.Handle;
 const Key = scope_module.Key;
+const Rule = dique.Rule;
 const Scope = scope_module.Scope;
 const Tags = scope_module.Tags;
+const text_module = dique.text;
+
+// What `aws_instance` and `aws_launch_template` both say about an instance.
+pub const image_id_rule: Rule = .{ .format = .{ .is_valid = is_image_id, .description = "an ID such as ami-0123456789abcdef0" } };
+pub const instance_type_rule: Rule = .{ .format = .{ .is_valid = is_instance_type, .description = "a type such as m7a.large" } };
+/// AWS would use the default group of the VPC, which no file shows.
+pub const security_groups_rule: Rule = .{ .non_empty = "an instance needs a security group" };
+pub const user_data_rule: Rule = .{ .bytes_max = limits.user_data_bytes_max };
 
 /// AWS::EC2::Instance
 pub const Instance = struct {
@@ -30,25 +39,25 @@ pub const Instance = struct {
     disable_api_termination: bool = false,
     tags: Tags = scope_module.no_tags,
 
+    pub const rules = .{
+        .name = scope_module.tag_name_rule,
+        .image_id = image_id_rule,
+        .instance_type = instance_type_rule,
+        .security_groups = security_groups_rule,
+        .user_data = user_data_rule,
+    };
+
     pub const key: Key = .{ .fields = &.{"name"} };
     pub const parent = "subnet";
 
     pub fn check(instance: Instance, scope: Scope) Error!void {
-        try scope.check_tag_name(instance.name);
-        try check_instance_settings(scope, instance);
+        try check_instance_profile(scope, instance);
         try scope.check_list_in_vpc(instance, "security_groups", instance.security_groups);
     }
 };
 
-/// Checks what `aws_instance` and `aws_launch_template` both say about an instance.
-pub fn check_instance_settings(scope: Scope, declared: anytype) Error!void {
-    if (!is_image_id(declared.image_id)) return scope.refuse("image_id", "\"{s}\" is not an ID such as ami-0123456789abcdef0", .{declared.image_id});
-    if (!is_instance_type(declared.instance_type)) return scope.refuse("instance_type", "\"{s}\" is not a type such as m7a.large", .{declared.instance_type});
-    // AWS would use the default group of the VPC, which no file shows.
-    if (declared.security_groups.len == 0) return scope.refuse("security_groups", "an instance needs a security group", .{});
-    if (declared.user_data) |data| {
-        if (data.len > limits.user_data_bytes_max) return scope.refuse("user_data", "{d} bytes are more than {d}", .{ data.len, limits.user_data_bytes_max });
-    }
+/// Refuses an instance profile of another account. `declared` is an instance or a launch template.
+pub fn check_instance_profile(scope: Scope, declared: anytype) Error!void {
     const profile = scope.resources.get(declared.iam_instance_profile orelse return);
     const account = scope.resources.location_of(declared).account;
     if (scope.resources.location_of(profile).account.index != account.index) return scope.refuse("iam_instance_profile", "{s} is in another account", .{profile.name});
@@ -61,10 +70,13 @@ pub const Eip = struct {
     instance: ?Handle(Instance) = null,
     tags: Tags = scope_module.no_tags,
 
+    pub const rules = .{
+        .name = scope_module.tag_name_rule,
+    };
+
     pub const key: Key = .{ .fields = &.{"name"} };
 
     pub fn check(address: Eip, scope: Scope) Error!void {
-        try scope.check_tag_name(address.name);
         const handle = address.instance orelse return;
         try scope.check_same_location(address, "instance", handle);
         try network.check_internet(scope, "instance", scope.resources.get(handle));

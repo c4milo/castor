@@ -1,13 +1,14 @@
 //! What the check of a resource needs: the resources before it, and a way to fail with the words that alondra uses.
 const std = @import("std");
 const alondra = @import("alondra");
+const aws_region = @import("aws_region");
+const dique = @import("dique");
 const ipv4_block = @import("ipv4_block.zig");
 const limits = @import("../limits.zig");
 const resource_list = @import("resource_list.zig");
-const text_module = @import("text.zig");
 
-const Error = alondra.Error;
 const Ipv4Block = ipv4_block.Ipv4Block;
+const text_module = dique.text;
 
 /// What tells the resources of one type apart, for castor and at AWS.
 pub const Key = struct {
@@ -20,6 +21,9 @@ pub const Key = struct {
 
 pub const Tags = alondra.Dict([]const u8, []const u8);
 pub const no_tags: Tags = .{ .entries = &.{} };
+
+/// The rule for the name of a resource that AWS has no name for. The name becomes a tag.
+pub const tag_name_rule: dique.Rule = .{ .text = .{ .characters_max = limits.tag_value_characters_max } };
 
 /// The starts of the keys that a file cannot give a tag. AWS keeps the first for itself, and castor the second.
 const reserved_tag_prefixes = [_][]const u8{ "aws:", "castor:" };
@@ -34,6 +38,10 @@ pub const Scope = struct {
     function: []const u8,
     /// The element of a list that the check looks at, if any.
     element: ?Element = null,
+
+    // The declarations that dique needs.
+    pub const Error = alondra.Error;
+    pub const list_elements_max = limits.list_elements_max;
 
     pub const Element = struct {
         list: []const u8,
@@ -68,15 +76,10 @@ pub const Scope = struct {
         return scope.evaluator.fail("{s}: for parameter {f}.{s}: " ++ format, .{ scope.function, element, name } ++ arguments);
     }
 
-    /// Checks a name that becomes a tag, because AWS has no name for the resource.
-    pub fn check_tag_name(scope: Scope, name: []const u8) Error!void {
-        try scope.check_text("name", name, limits.tag_value_characters_max);
-    }
-
     pub fn check_tags(scope: Scope, tags: Tags) Error!void {
         if (tags.entries.len > limits.tags_max) return scope.refuse("tags", "{d} tags are more than {d}", .{ tags.entries.len, limits.tags_max });
         for (tags.entries) |tag| {
-            try scope.check_text("tags", tag.key, limits.tag_key_characters_max);
+            try dique.check_text(scope, "tags", tag.key, limits.tag_key_characters_max);
             const characters = text_module.count_characters(tag.value) orelse return scope.refuse("tags", "the value of {s} has a control character, or is not UTF-8", .{tag.key});
             if (characters > limits.tag_value_characters_max) return scope.refuse("tags", "the value of {s} has {d} characters, and the limit is {d}", .{ tag.key, characters, limits.tag_value_characters_max });
             for ([_][]const u8{ tag.key, tag.value }) |text| {
@@ -84,24 +87,6 @@ pub const Scope = struct {
             }
             if (is_reserved(tag.key)) return scope.refuse("tags", "castor or AWS sets the tag {s}", .{tag.key});
         }
-    }
-
-    /// Refuses a text that is empty, too long, not UTF-8, or that has a control character.
-    pub fn check_text(scope: Scope, parameter: ?[]const u8, text: []const u8, characters_max: usize) Error!void {
-        if (text.len == 0) return scope.refuse(parameter, "the text is empty", .{});
-        const characters = text_module.count_characters(text) orelse return scope.refuse(parameter, "the text has a control character, or is not UTF-8", .{});
-        if (characters > characters_max) return scope.refuse(parameter, "the text has {d} characters, and the limit is {d}", .{ characters, characters_max });
-    }
-
-    pub fn check_range(scope: Scope, parameter: []const u8, number: u32, range: limits.Range) Error!void {
-        if (number < range.min or number > range.max) return scope.refuse(parameter, "{d} is not between {d} and {d}", .{ number, range.min, range.max });
-    }
-
-    /// Refuses a text that `check_text` refuses, or with a character that is not a letter, a digit, or in `others`.
-    pub fn check_name(scope: Scope, parameter: []const u8, text: []const u8, characters_max: usize, others: []const u8) Error!void {
-        try scope.check_text(parameter, text, characters_max);
-        if (text_module.has_only(text, std.ascii.isAlphanumeric, others)) return;
-        return scope.refuse(parameter, "\"{s}\" can have only ASCII letters, digits and these characters: {s}", .{ text, others });
     }
 
     pub fn check_block(scope: Scope, parameter: []const u8, text: []const u8) Error!Ipv4Block {
@@ -151,20 +136,21 @@ pub const Scope = struct {
         }
     }
 
-    /// Refuses a zone of another region, such as `us-east-1a` in `eu-west-1`.
+    /// Refuses a zone of another region, such as `us-east-1a` in `eu-west-1`, and one past the last zone in the
+    /// table of regions, such as `us-east-1z`.
     pub fn check_zone(scope: Scope, declared: anytype, zone: []const u8) Error!void {
         const region = scope.resources.get(scope.resources.location_of(declared).region.?);
         if (std.mem.cutPrefix(u8, zone, region.name)) |rest| {
-            if (is_zone_suffix(rest)) return;
+            if (is_zone_suffix(aws_region.find(region.name).?, rest)) return;
         }
-        return scope.refuse("availability_zone", "\"{s}\" is not a zone of {s}, such as {s}a", .{ zone, region.name, region.name });
+        return scope.refuse("availability_zone", "\"{s}\" is not a zone of {s} that castor knows, such as {s}a", .{ zone, region.name, region.name });
     }
 };
 
 /// Whether the text is what a zone adds to the name of its region: a letter, or for a local zone or a Wavelength zone a
 /// text such as `-bos-1a` or `-wl1-bos-wlz-1`.
-fn is_zone_suffix(text: []const u8) bool {
-    if (text.len == 1) return std.ascii.isLower(text[0]);
+fn is_zone_suffix(region: aws_region.Region, text: []const u8) bool {
+    if (text.len == 1) return region.has_zone(text[0]);
     const parts = std.mem.cutPrefix(u8, text, "-") orelse return false;
     const place, const number = std.mem.cutScalarLast(u8, parts, '-') orelse return false;
     var words = std.mem.splitScalar(u8, place, '-');
@@ -194,6 +180,6 @@ fn is_reserved(key: []const u8) bool {
 }
 
 test "a zone adds a letter, or a place and a number, to its region" {
-    for ([_][]const u8{ "a", "-bos-1a", "-wl1-bos-wlz-1", "-cmn-wlz-1a" }) |text| try std.testing.expect(is_zone_suffix(text));
-    for ([_][]const u8{ "", "1", "ab", "-", "--", "-a", "-1a", "-bos-a", "-bos-", "-bos-1ab", "--1a", "-BOS-1a" }) |text| try std.testing.expect(!is_zone_suffix(text));
+    for ([_][]const u8{ "a", "-bos-1a", "-wl1-bos-wlz-1", "-cmn-wlz-1a" }) |text| try std.testing.expect(is_zone_suffix(aws_region.find("us-east-1").?, text));
+    for ([_][]const u8{ "", "1", "ab", "-", "--", "-a", "-1a", "-bos-a", "-bos-", "-bos-1ab", "--1a", "-BOS-1a" }) |text| try std.testing.expect(!is_zone_suffix(aws_region.find("us-east-1").?, text));
 }

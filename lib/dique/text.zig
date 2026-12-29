@@ -1,9 +1,6 @@
 //! What the checks ask of a text.
 const std = @import("std");
 
-/// The digits of 65535, the largest number that a check reads.
-const number_digits_max = 5;
-
 /// Whether each byte is one that `is_wanted` takes, or one of `others`.
 pub fn has_only(text: []const u8, comptime is_wanted: fn (u8) bool, others: []const u8) bool {
     for (text) |byte| {
@@ -17,15 +14,15 @@ pub fn is_lower_or_digit(byte: u8) bool {
 }
 
 /// Reads a decimal number with no sign and no zero in front. Some programs read `010` as eight.
-pub fn parse_number(text: []const u8, max: u32) ?u32 {
-    if (text.len == 0 or text.len > number_digits_max) return null;
+pub fn parse_number(text: []const u8, comptime max: u32) ?u32 {
+    if (text.len == 0 or text.len > std.fmt.count("{d}", .{max})) return null;
     if (text.len > 1 and text[0] == '0') return null;
-    var number: u32 = 0;
+    var number: u64 = 0;
     for (text) |byte| {
         if (!std.ascii.isDigit(byte)) return null;
         number = number * 10 + (byte - '0');
     }
-    return if (number <= max) number else null;
+    return if (number <= max) @intCast(number) else null;
 }
 
 /// Whether a terminal could obey the character: those below U+0020, and those from U+007F to U+009F.
@@ -42,4 +39,13 @@ pub fn count_characters(text: []const u8) ?usize {
         if (is_control(character)) return null;
     }
     return count;
+}
+
+test "a number is not larger than the limit" {
+    const largest = std.math.maxInt(u32);
+    try std.testing.expectEqual(100_000, parse_number("100000", 200_000));
+    try std.testing.expectEqual(largest, parse_number("4294967295", largest));
+    for ([_][]const u8{ "", "010", "1a", "4294967296", "9999999999", "10000000000" }) |text| {
+        try std.testing.expectEqual(null, parse_number(text, largest));
+    }
 }

@@ -1,5 +1,6 @@
 //! Networks: `aws_vpc`, `aws_subnet`, `aws_internet_gateway` and `aws_vpc_gateway_attachment`.
 const alondra = @import("alondra");
+const dique = @import("dique");
 const ipv4_block = @import("ipv4_block.zig");
 const location = @import("location.zig");
 const scope_module = @import("scope.zig");
@@ -8,6 +9,7 @@ const Error = alondra.Error;
 const Handle = alondra.Handle;
 const Ipv4Block = ipv4_block.Ipv4Block;
 const Key = scope_module.Key;
+const Rule = dique.Rule;
 const Scope = scope_module.Scope;
 const Tags = scope_module.Tags;
 
@@ -23,10 +25,14 @@ pub const Vpc = struct {
     enable_dns_hostnames: bool = false,
     tags: Tags = scope_module.no_tags,
 
+    pub const rules = .{
+        .name = scope_module.tag_name_rule,
+        .cidr_block = Rule.custom,
+    };
+
     pub const key: Key = .{ .fields = &.{"name"} };
 
     pub fn check(vpc: Vpc, scope: Scope) Error!void {
-        try scope.check_tag_name(vpc.name);
         const own_block = try scope.check_network_block("cidr_block", vpc.cidr_block);
         for (refused_blocks) |text| {
             if (parse_checked(text).contains(own_block)) return scope.refuse("cidr_block", "{s} is inside {s}, which AWS does not allow", .{ vpc.cidr_block, text });
@@ -49,11 +55,16 @@ pub const Subnet = struct {
     map_public_ip_on_launch: bool = false,
     tags: Tags = scope_module.no_tags,
 
+    pub const rules = .{
+        .name = scope_module.tag_name_rule,
+        .cidr_block = Rule.custom,
+        .availability_zone = Rule.custom,
+    };
+
     pub const key: Key = .{ .fields = &.{"name"} };
     pub const parent = "vpc";
 
     pub fn check(subnet: Subnet, scope: Scope) Error!void {
-        try scope.check_tag_name(subnet.name);
         const block = try scope.check_network_block("cidr_block", subnet.cidr_block);
         const vpc = scope.resources.get(subnet.vpc);
         if (!vpc.block().contains(block)) return scope.refuse("cidr_block", "{s} is outside {s}, the block of the VPC {s}", .{ subnet.cidr_block, vpc.cidr_block, vpc.name });
@@ -73,11 +84,11 @@ pub const InternetGateway = struct {
     region: Handle(location.Region),
     tags: Tags = scope_module.no_tags,
 
-    pub const key: Key = .{ .fields = &.{"name"} };
+    pub const rules = .{
+        .name = scope_module.tag_name_rule,
+    };
 
-    pub fn check(gateway: InternetGateway, scope: Scope) Error!void {
-        try scope.check_tag_name(gateway.name);
-    }
+    pub const key: Key = .{ .fields = &.{"name"} };
 };
 
 /// AWS::EC2::VPCGatewayAttachment

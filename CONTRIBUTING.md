@@ -25,13 +25,42 @@ their name. The lint and the example checks still run.
 
 1. Write a struct in `src/aws/` with the arguments of the function. Their names are those of the properties in the
    CloudFormation resource type.
-2. Give it `key`, the fields that tell two of them apart, and `check`, which refuses what AWS would refuse. A type
-   also needs `parent`, the field that leads to its account, region and VPC, when it has neither `region` nor
-   `account`, or when a check needs its VPC.
-3. Add a field to `Resource` in [src/aws/aws.zig](src/aws/aws.zig). The name of the field is the name of the
+2. Give it `key`, the fields that tell two of them apart, and `rules`, what the value of each field must be. A text or
+   a number without a rule does not compile. [lib/dique/dique.zig](lib/dique/dique.zig) has the kinds of rules.
+3. Give it `check` when AWS would refuse a combination of values, or of resources. When the rule of one field needs
+   code, give the field `Rule.custom` and write the rule there. A type also needs `parent`, the field that leads to
+   its account, region and VPC, when it has neither `region` nor `account`, or when a check needs its VPC.
+4. Add a field to `Resource` in [src/aws/aws.zig](src/aws/aws.zig). The name of the field is the name of the
    function. Add each new record or enum that a file uses to `value_types` there.
-4. Add each new limit to [src/limits.zig](src/limits.zig), and each mistake to
+5. Add each new limit to [src/limits.zig](src/limits.zig), and each mistake to
    [test/configuration_test.zig](test/configuration_test.zig). Add the function to the README.
+
+## Add a request to AWS
+
+Each service has a folder in [lib/aws/](lib/aws), such as [lib/aws/ec2/](lib/aws/ec2). The types in its `types.zig` come
+from AWS's own model of the service, at commit `8dd9701` of
+[aws/api-models-aws](https://github.com/aws/api-models-aws). Add the name of the request to the `operations.zon` of the
+service. Then get the newest models, and write the types again:
+
+```bash
+models=$(mktemp -d)
+git clone --depth 1 --filter blob:none --sparse https://github.com/aws/api-models-aws "$models"
+git -C "$models" sparse-checkout set models/{auto-scaling,ec2,elastic-load-balancing-v2,iam}
+zig build aws-types -- "$models/models"
+zig fmt lib
+git -C "$models" rev-parse --short HEAD
+```
+
+The last line prints the new commit for this section. The command `zig build aws-types` writes the types of every
+service. Name the type in the file of the service, such as `ec2.zig`, and add its parameters to the test beside it. For
+a new service, also add the folder of its model to the `sparse-checkout` command, and its folder in `lib/aws/` to
+`aws_services` in [build.zig](build.zig) and to [lib/aws/aws.zig](lib/aws/aws.zig).
+
+The models miss many rules, so castor's own ones stay in `src/aws/`.
+[test/aws_limits_test.zig](test/aws_limits_test.zig) compares castor's limits with those of the models. Add each new
+type that has limits to this test. The module `aws_limits` in [build.zig](build.zig) names the services whose types the
+test can use, so add the service there when it is not in the list. The test does not compile when a type that it names
+has a limit that the test does not mention.
 
 ## Commits
 
@@ -51,6 +80,8 @@ their name. The lint and the example checks still run.
 | [src/limits.zig](src/limits.zig) | The limits |
 | [src/show.zig](src/show.zig) | The output of `castor show` |
 | [src/aws/](src/aws) | The resources of AWS and their checks |
-| [test/](test) | The message for each mistake in a file, and what `castor show` writes for files that are right |
-| [build/](build) and [tools/](tools) | The lint, and the check of the commit messages |
+| [lib/aws/](lib/aws) | The library that writes and signs requests to AWS, and its tests with a fake EC2 |
+| [lib/dique/](lib/dique) | dique, the library that checks the fields of a struct against the rules that the struct declares. It knows nothing about AWS or castor |
+| [test/](test) | The message for each mistake in a file, what `castor show` writes for files that are right, and the comparison of castor's limits with those of AWS's models |
+| [build/](build) and [tools/](tools) | The lint, the check of the commit messages, and the tool that writes the types of `lib/aws/` |
 | [examples/](examples) | Files that are right, and what `castor show` prints for them |

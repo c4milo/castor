@@ -65,15 +65,18 @@ fn expect_failures(cases: []const Case) !void {
 }
 
 test "accounts and regions" {
+    const nine_regions = "['us-east-1', 'us-east-2', 'us-west-1', 'us-west-2', 'eu-west-1', 'eu-west-2', 'eu-west-3', 'eu-north-1', 'sa-east-1']";
     try expect_failures(&.{
-        .{ "aws_account(name = 'x', id = '22222222222')", "aws_account: for parameter id: \"22222222222\" does not have 12 digits" },
-        .{ "aws_account(name = 'x', id = '22222222222a')", "aws_account: for parameter id: \"22222222222a\" does not have 12 digits" },
+        .{ "aws_account(name = 'x', id = '22222222222')", "aws_account: for parameter id: \"22222222222\" is not an ID of 12 digits" },
+        .{ "aws_account(name = 'x', id = '22222222222a')", "aws_account: for parameter id: \"22222222222a\" is not an ID of 12 digits" },
         .{ "aws_account(name = '', id = '444444444444')", "aws_account: for parameter name: the text is empty" },
         .{ "aws_account(name = 'x', id = '222222222222')", "aws_account: the account 222222222222 has the name production already" },
         .{ "aws_account(name = 'production', id = '444444444444')", "aws_account: the account 222222222222 has the name production already" },
-        .{ "aws_region(account = production, name = 'Virginia')", "aws_region: for parameter name: \"Virginia\" is not a region such as us-east-1" },
+        .{ "aws_region(account = production, name = 'Virginia')", "aws_region: for parameter name: \"Virginia\" is not a region that castor knows, such as us-east-1" },
+        .{ "aws_region(account = production, name = 'us-east-3')", "aws_region: for parameter name: \"us-east-3\" is not a region that castor knows, such as us-east-1" },
+        .{ "aws_region(account = production, name = 'cn-north-1')", "aws_region: for parameter name: no account has both us-east-1 and cn-north-1, which are in two partitions of AWS" },
         .{ "[aws_account(name = str(i), id = str(100000000000 + i)) for i in range(63)]", "aws_account: the files name more than 64 accounts" },
-        .{ "[aws_region(account = production, name = 'us-east-%d' % i) for i in range(1, 513)]", "aws_region: the files name more than 512 regions" },
+        .{ "[aws_region(account = aws_account(name = str(i), id = str(100000000000 + i)), name = name) for i in range(60) for name in " ++ nine_regions ++ "]", "aws_region: the files name more than 512 regions" },
     });
 }
 
@@ -122,9 +125,10 @@ test "networks" {
         .{ "aws_vpc(name = 'x', region = virginia, cidr_block = '127.0.0.0/16')", "aws_vpc: for parameter cidr_block: 127.0.0.0/16 is inside 127.0.0.0/8, which AWS does not allow" },
         .{ "aws_vpc(name = 'x', region = virginia, cidr_block = '10.0.0.0/16', enable_dns_support = False, enable_dns_hostnames = True)", "aws_vpc: for parameter enable_dns_hostnames: it needs enable_dns_support" },
         .{ "aws_subnet(name = 'x', vpc = vpc, cidr_block = '10.1.0.0/24', availability_zone = 'us-east-1a')", "aws_subnet: for parameter cidr_block: 10.1.0.0/24 is outside 10.0.0.0/16, the block of the VPC a" },
-        .{ "aws_subnet(name = 'x', vpc = vpc, cidr_block = '10.0.1.0/24', availability_zone = 'eu-west-1a')", "aws_subnet: for parameter availability_zone: \"eu-west-1a\" is not a zone of us-east-1, such as us-east-1a" },
-        .{ "aws_subnet(name = 'x', vpc = vpc, cidr_block = '10.0.1.0/24', availability_zone = 'us-east-1')", "aws_subnet: for parameter availability_zone: \"us-east-1\" is not a zone of us-east-1, such as us-east-1a" },
-        .{ "aws_subnet(name = 'x', vpc = vpc, cidr_block = '10.0.1.0/24', availability_zone = 'us-east-10a')", "aws_subnet: for parameter availability_zone: \"us-east-10a\" is not a zone of us-east-1, such as us-east-1a" },
+        .{ "aws_subnet(name = 'x', vpc = vpc, cidr_block = '10.0.1.0/24', availability_zone = 'eu-west-1a')", "aws_subnet: for parameter availability_zone: \"eu-west-1a\" is not a zone of us-east-1 that castor knows, such as us-east-1a" },
+        .{ "aws_subnet(name = 'x', vpc = vpc, cidr_block = '10.0.1.0/24', availability_zone = 'us-east-1')", "aws_subnet: for parameter availability_zone: \"us-east-1\" is not a zone of us-east-1 that castor knows, such as us-east-1a" },
+        .{ "aws_subnet(name = 'x', vpc = vpc, cidr_block = '10.0.1.0/24', availability_zone = 'us-east-10a')", "aws_subnet: for parameter availability_zone: \"us-east-10a\" is not a zone of us-east-1 that castor knows, such as us-east-1a" },
+        .{ "aws_subnet(name = 'x', vpc = vpc, cidr_block = '10.0.1.0/24', availability_zone = 'us-east-1z')", "aws_subnet: for parameter availability_zone: \"us-east-1z\" is not a zone of us-east-1 that castor knows, such as us-east-1a" },
         .{ "aws_subnet(name = 'x', vpc = vpc, cidr_block = '10.0.0.128/25', availability_zone = 'us-east-1a')", "aws_subnet: for parameter cidr_block: 10.0.0.128/25 overlaps 10.0.0.0/24, the block of the subnet a" },
         .{ "aws_subnet(name = 'x', vpc = vpc, cidr_block = '10.0.0.0/20', availability_zone = 'us-east-1a')", "aws_subnet: for parameter cidr_block: 10.0.0.0/20 overlaps 10.0.0.0/24, the block of the subnet a" },
         .{ "aws_vpc_gateway_attachment(vpc = other_vpc, internet_gateway = gateway)", "aws_vpc_gateway_attachment: for parameter internet_gateway: it is attached to the VPC a already" },
@@ -243,7 +247,7 @@ test "instances and addresses" {
 
 test "volumes" {
     try expect_failures(&.{
-        .{ "aws_volume(name = 'x', region = virginia, availability_zone = 'us-west-1a', size = 1)", "aws_volume: for parameter availability_zone: \"us-west-1a\" is not a zone of us-east-1, such as us-east-1a" },
+        .{ "aws_volume(name = 'x', region = virginia, availability_zone = 'us-west-1a', size = 1)", "aws_volume: for parameter availability_zone: \"us-west-1a\" is not a zone of us-east-1 that castor knows, such as us-east-1a" },
         .{ "aws_volume(name = 'x', region = virginia, availability_zone = 'us-east-1a', size = 0)", "aws_volume: for parameter size: 0 is not between 1 and 65536" },
         .{ "aws_volume(name = 'x', region = virginia, availability_zone = 'us-east-1a', size = 124, volume_type = 'st1')", "aws_volume: for parameter size: 124 is not between 125 and 16384" },
         .{ "aws_volume(name = 'x', region = virginia, availability_zone = 'us-east-1a', size = 1, iops = 2999)", "aws_volume: for parameter iops: 2999 is not between 3000 and 80000" },
@@ -254,9 +258,10 @@ test "volumes" {
         .{ "aws_volume(name = 'x', region = virginia, availability_zone = 'us-east-1a', size = 6, iops = 3001)", "aws_volume: for parameter iops: 3001 is more than 3000, the most for 6 GiB of gp3" },
         .{ "aws_volume(name = 'x', region = virginia, availability_zone = 'us-east-1a', size = 10, volume_type = 'io1', iops = 501)", "aws_volume: for parameter iops: 501 is more than 500, the most for 10 GiB of io1" },
         .{ "aws_volume(name = 'x', region = virginia, availability_zone = 'us-east-1a', size = 100, iops = 3003, throughput = 751)", "aws_volume: for parameter throughput: 751 needs an iops of 3004 or more, and the volume has 3003" },
-        .{ "aws_volume(name = 'x', region = virginia, availability_zone = 'us-east-1 a', size = 1)", "aws_volume: for parameter availability_zone: \"us-east-1 a\" is not a zone of us-east-1, such as us-east-1a" },
+        .{ "aws_volume(name = 'x', region = virginia, availability_zone = 'us-east-1 a', size = 1)", "aws_volume: for parameter availability_zone: \"us-east-1 a\" is not a zone of us-east-1 that castor knows, such as us-east-1a" },
         .{ "aws_volume_attachment(volume = far_volume, instance = instance, device = '/dev/sdf')", "aws_volume_attachment: for parameter instance: a is in us-east-1a, and the volume b is in us-east-1b" },
         .{ "[aws_volume_attachment(volume = v, instance = instance, device = '/dev/sdf') for v in [volume, aws_volume(name = 'c', region = virginia, availability_zone = 'us-east-1a', size = 1)]]", "aws_volume_attachment: for parameter device: /dev/sdf of a is the volume a already" },
+        .{ "[aws_volume_attachment(volume = v, instance = instance, device = d) for v, d in [(volume, '/dev/sdf'), (aws_volume(name = 'c', region = virginia, availability_zone = 'us-east-1a', size = 1), '/dev/xvdf')]]", "aws_volume_attachment: for parameter device: /dev/xvdf is the same device as /dev/sdf, and /dev/sdf of a is the volume a already" },
         .{ "aws_volume_attachment(volume = volume, instance = instance, device = 'sdf')", "aws_volume_attachment: for parameter device: \"sdf\" is not a name such as /dev/sdf" },
         .{ "aws_volume_attachment(volume = volume, instance = instance, device = '/dev/')", "aws_volume_attachment: for parameter device: \"/dev/\" is not a name such as /dev/sdf" },
         .{ "aws_volume_attachment(volume = volume, instance = instance, device = '/dev/sda1')", "aws_volume_attachment: for parameter device: AWS keeps /dev/sda1 for the root volume of the instance" },
@@ -278,6 +283,7 @@ test "buckets, roles and profiles" {
         .{ "aws_iam_role(name = 'x', account = production, assume_role_policy = trust, policies = {'files': trust * 1001})", "aws_iam_role: for parameter policies: 1001 elements are more than 1000" },
         .{ "aws_iam_role(name = 'x', account = production, assume_role_policy = trust, policies = {'files': [Statement(actions = ['s3:GetObject'], resources = ['arn:aws:s3:files'])]})", "aws_iam_role: for parameter policies.files[0].resources: \"arn:aws:s3:files\" is not \"*\" or a complete ARN such as arn:aws:s3:::files/*" },
         .{ "aws_iam_role(name = 'x', account = production, assume_role_policy = trust, policies = {'files': [Statement(actions = ['s3:GetObject'], resources = ['arn:aws:s*:::files'])]})", "aws_iam_role: for parameter policies.files[0].resources: \"arn:aws:s*:::files\" is not \"*\" or a complete ARN such as arn:aws:s3:::files/*" },
+        .{ "aws_iam_role(name = 'x', account = production, assume_role_policy = trust, policies = {'files': [Statement(actions = ['s3:GetObject'], resources = ['arn:aws:s3:::' + 'é'[0:1]])]})", "aws_iam_role: for parameter policies.files[0].resources: \"arn:aws:s3:::\xc3\" is not \"*\" or a complete ARN such as arn:aws:s3:::files/*" },
         .{ "aws_iam_role(name = 'x', account = production, assume_role_policy = [Statement(actions = ['sts:AssumeRole'], principal_service = 'ec2')])", "aws_iam_role: for parameter assume_role_policy[0].principal_service: \"ec2\" is not a service such as ec2.amazonaws.com" },
         .{ "aws_iam_role(name = 'x', account = production, assume_role_policy = [Statement(actions = ['sts:AssumeRole'], principal_service = 'ec2.amazonaws.community')])", "aws_iam_role: for parameter assume_role_policy[0].principal_service: \"ec2.amazonaws.community\" is not a service such as ec2.amazonaws.com" },
         .{ "aws_iam_role(name = 'x', account = production, assume_role_policy = [Statement(actions = ['s3:GetObject'], principal_service = 'ec2.amazonaws.com')])", "aws_iam_role: for parameter assume_role_policy[0].actions: \"s3:GetObject\" does not start with sts:, as in sts:AssumeRole" },
@@ -331,7 +337,7 @@ const balancing = other_subnet ++
 
 test "auto scaling" {
     try expect_failures(&.{
-        .{ template_with("name = 'ab', security_groups = [group]"), "aws_launch_template: for parameter name: AWS needs 3 characters or more" },
+        .{ template_with("name = 'ab', security_groups = [group]"), "aws_launch_template: for parameter name: the text needs 3 characters or more" },
         .{ template_with("name = 'a b', security_groups = [group]"), "aws_launch_template: for parameter name: \"a b\" can have only ASCII letters, digits and these characters: ().-/_" },
         .{ template_with("name = 'web', security_groups = []"), "aws_launch_template: for parameter security_groups: an instance needs a security group" },
         .{ template_with("name = 'web', security_groups = [group, other_group]"), "aws_launch_template: for parameter security_groups[1]: b is in the VPC b, and not in a" },
@@ -339,6 +345,8 @@ test "auto scaling" {
         .{ "aws_launch_template(name = 'web', region = ireland, image_id = 'ami-0123456789abcdef0', instance_type = 'm7a.large', security_groups = [group])", "aws_launch_template: for parameter security_groups: a is in another account or region" },
         .{ scaling_group_with("name = 'a:b', subnets = [subnet], min_size = 1, max_size = 1"), "aws_auto_scaling_group: for parameter name: \"a:b\" can have only ASCII characters, without spaces or colons" },
         .{ scaling_group_with("name = 'a', subnets = [], min_size = 1, max_size = 1"), "aws_auto_scaling_group: for parameter subnets: the group needs a subnet" },
+        .{ scaling_group_with("name = 'a', subnets = [subnet] * 201, min_size = 1, max_size = 1"), "aws_auto_scaling_group: for parameter subnets: 201 subnets are more than 200" },
+        .{ scaling_group_with("name = 'a', subnets = [subnet], min_size = 1, max_size = 1 << 31"), "aws_auto_scaling_group: for parameter max_size: 2147483648 is not between 0 and 2147483647" },
         .{ scaling_group_with("name = 'a', subnets = [subnet, other_subnet], min_size = 1, max_size = 1"), "aws_auto_scaling_group: for parameter subnets[1]: b is in the VPC b, and not in a" },
         .{ scaling_group_with("name = 'a', subnets = [subnet], min_size = 2, max_size = 1"), "aws_auto_scaling_group: min_size 2 is more than max_size 1" },
         .{ scaling_group_with("name = 'a', subnets = [subnet], min_size = 1, max_size = 2, desired_capacity = 0"), "aws_auto_scaling_group: for parameter desired_capacity: 0 is not between min_size 1 and max_size 2" },
@@ -367,6 +375,7 @@ test "load balancers" {
         .{ balancer_with(plain ++ public ++ "security_groups = [other_group]"), "aws_load_balancer: for parameter security_groups[0]: b is in the VPC b, and not in a" },
         .{ balancer_with("name = 'b', scheme = 'internet-facing', subnet_mappings = [SubnetMapping(subnet = other_subnet)], security_groups = [other_group]"), "aws_load_balancer: for parameter scheme: the VPC b needs an earlier call of aws_vpc_gateway_attachment" },
         .{ balancer_with(plain ++ public ++ "security_groups = [group], load_balancer_attributes = {'': 'x'}"), "aws_load_balancer: for parameter load_balancer_attributes: the text is empty" },
+        .{ balancer_with(plain ++ public ++ "security_groups = [group], load_balancer_attributes = {str(i): 'x' for i in range(21)}"), "aws_load_balancer: for parameter load_balancer_attributes: 21 attributes are more than 20" },
         .{ balancer_with(public ++ "subnet_mappings = [], security_groups = [group]"), "aws_load_balancer: for parameter subnet_mappings: the load balancer needs a subnet" },
         .{ balancer_with(public ++ "subnet_mappings = [SubnetMapping(subnet = subnet), SubnetMapping(subnet = other_subnet)], security_groups = [group]"), "aws_load_balancer: for parameter subnet_mappings[1].subnet: b is in the VPC b, and not in a" },
         .{ balancer_with(public ++ "subnet_mappings = [SubnetMapping(subnet = subnet), SubnetMapping(subnet = subnet)], security_groups = [group]"), "aws_load_balancer: for parameter subnet_mappings[1].subnet: a and a are both in us-east-1a" },
@@ -383,8 +392,8 @@ fn target_group_with(comptime fields: []const u8) []const u8 {
 
 test "target groups and listeners" {
     try expect_failures(&.{
-        .{ target_group_with("port = 0"), "aws_target_group: for parameter port: 0 is not a port" },
-        .{ target_group_with("port = 80, health_check_port = 0"), "aws_target_group: for parameter health_check_port: 0 is not a port" },
+        .{ target_group_with("port = 0"), "aws_target_group: for parameter port: 0 is not between 1 and 65535" },
+        .{ target_group_with("port = 80, health_check_port = 0"), "aws_target_group: for parameter health_check_port: 0 is not between 1 and 65535" },
         .{ target_group_with("port = 80, health_check_path = '/'"), "aws_target_group: for parameter health_check_path: it needs health_check_protocol = \"HTTP\" or \"HTTPS\"" },
         .{ target_group_with("port = 80, health_check_protocol = 'HTTP', health_check_path = 'up'"), "aws_target_group: for parameter health_check_path: \"up\" does not start with /" },
         .{ target_group_with("port = 80, health_check_protocol = 'HTTP', health_check_path = '/a b'"), "aws_target_group: for parameter health_check_path: \"/a b\" can have only ASCII characters, without spaces" },
@@ -398,7 +407,7 @@ test "target groups and listeners" {
         .{ target_group_with("port = 80, healthy_threshold_count = 1"), "aws_target_group: for parameter healthy_threshold_count: 1 is not between 2 and 10" },
         .{ target_group_with("port = 80, unhealthy_threshold_count = 11"), "aws_target_group: for parameter unhealthy_threshold_count: 11 is not between 2 and 10" },
         .{ "aws_target_group(name = 'x', vpc = other_vpc, protocol = 'TCP', port = 80, targets = [instance])", "aws_target_group: for parameter targets[0]: a is in the VPC a, and not in b" },
-        .{ balancing ++ "aws_listener(load_balancer = balancer, port = 0, protocol = 'TCP', target_group = targets)", "aws_listener: for parameter port: 0 is not a port" },
+        .{ balancing ++ "aws_listener(load_balancer = balancer, port = 0, protocol = 'TCP', target_group = targets)", "aws_listener: for parameter port: 0 is not between 1 and 65535" },
         .{ balancing ++ "aws_listener(load_balancer = balancer, port = 80, protocol = 'TCP', target_group = other_targets)", "aws_listener: for parameter target_group: b is in the VPC b, and not in a" },
         .{ balancing ++ "aws_listener(load_balancer = balancer, port = 80, protocol = 'UDP', target_group = targets)", "aws_listener: for parameter target_group: a takes TCP, and not UDP" },
         .{ balancing ++ "second = aws_load_balancer(name = 'b', type = 'network', scheme = 'internal', subnet_mappings = [SubnetMapping(subnet = subnet)], security_groups = [group])\n[aws_listener(load_balancer = b, port = 80, protocol = 'TCP', target_group = targets) for b in [balancer, second]]", "aws_listener: for parameter target_group: a belongs to the load balancer a already" },
@@ -428,13 +437,38 @@ test "DNS" {
         .{ record_with("name = 'www.example.com', type = 'A', ttl = 60, " ++ alias), "aws_route53_record_set: for parameter ttl: a record with alias_target takes none" },
         .{ record_with("name = 'www.example.com', type = 'AAAA', " ++ alias), "aws_route53_record_set: for parameter type: a record with alias_target has the type A" },
         .{ record_with("name = 'www.example.com', type = 'A', resource_records = ['192.0.2.1']"), "aws_route53_record_set: missing argument for ttl, which resource_records needs" },
-        .{ record_with("name = 'www.example.com', type = 'A', ttl = 2147483648, resource_records = ['192.0.2.1']"), "aws_route53_record_set: for parameter ttl: 2147483648 seconds are more than 2147483647" },
+        .{ record_with("name = 'www.example.com', type = 'A', ttl = 2147483648, resource_records = ['192.0.2.1']"), "aws_route53_record_set: for parameter ttl: 2147483648 is not between 0 and 2147483647" },
         .{ record_with("name = 'www.example.com', type = 'CNAME', ttl = 60, resource_records = ['a.example.org', 'b.example.org']"), "aws_route53_record_set: for parameter resource_records: a CNAME has one value" },
         .{ record_with("name = 'www.example.com', type = 'A', ttl = 60, resource_records = ['192.0.2.1', '192.0.2']"), "aws_route53_record_set: for parameter resource_records[1]: '192.0.2' is not a value of A, such as '192.0.2.1'" },
         .{ record_with("name = 'www.example.com', type = 'A', ttl = 60, resource_records = ['192.0.2.1', '192.0.2.1']"), "aws_route53_record_set: for parameter resource_records[1]: the list has it already" },
+        .{ record_with("name = 'www.example.com', type = 'AAAA', ttl = 60, resource_records = ['2001:db8::1', '2001:DB8:0::1']"), "aws_route53_record_set: for parameter resource_records[1]: the list has it already" },
         .{ record_with("name = 'www.example.com', type = 'TXT', ttl = 60, resource_records = ['v=spf1 -all']"), "aws_route53_record_set: for parameter resource_records[0]: 'v=spf1 -all' is not a value of TXT, such as '\"v=spf1 -all\"'" },
         .{ record_with("name = 'www.example.com', type = 'TXT', ttl = 60, resource_records = ['\"a\"'])\naws_route53_record_set(hosted_zone = zone, name = 'www.example.com', type = 'CNAME', ttl = 60, resource_records = ['example.org']"), "aws_route53_record_set: for parameter type: www.example.com has a record of the type TXT already, and a CNAME allows no other" },
         .{ record_with("name = 'www.example.com', type = 'MX', ttl = 60, resource_records = ['']"), "aws_route53_record_set: for parameter resource_records[0]: the text is empty" },
+    });
+}
+
+/// The statements of a policy whose JSON has this many characters.
+fn statements_of(comptime characters: usize) []const u8 {
+    const others = "{'Version':'2012-10-17','Statement':[{'Effect':'Allow','Action':['s3:GetObject'],'Resource':['arn:aws:s3:::']}]}".len;
+    return std.fmt.comptimePrint("[Statement(actions = ['s3:GetObject'], resources = ['arn:aws:s3:::' + 'a' * {d}])]", .{characters - others});
+}
+
+test "the size and the number of the policies of IAM" {
+    const of_5120 = comptime statements_of(5120);
+    const of_5121 = comptime statements_of(5121);
+    const of_6144 = comptime statements_of(6144);
+    const of_6145 = comptime statements_of(6145);
+    const role = "aws_iam_role(name = 'x', account = production, assume_role_policy = trust, ";
+    try expect_success("aws_iam_managed_policy(name = 'x', account = production, statements = " ++ of_6144 ++ ")");
+    try expect_success(role ++ "policies = {'a': " ++ of_5120 ++ ", 'b': " ++ of_5120 ++ "})");
+    try expect_success(role ++ "managed_policy_arns = ['arn:aws:iam::aws:policy/%d' % i for i in range(25)])");
+    try expect_success(role ++ "managed_policy_arns = ['arn:aws-cn:iam::aws:policy/ReadOnlyAccess'])");
+    try expect_failures(&.{
+        .{ "aws_iam_managed_policy(name = 'x', account = production, statements = " ++ of_6145 ++ ")", "aws_iam_managed_policy: for parameter statements: the JSON has 6145 characters in total, without white space, and the limit is 6144" },
+        .{ role ++ "policies = {'a': " ++ of_5120 ++ ", 'b': " ++ of_5121 ++ "})", "aws_iam_role: for parameter policies: the JSON has 10241 characters in total, without white space, and the limit is 10240" },
+        .{ role ++ "managed_policy_arns = ['arn:aws:iam::aws:policy/%d' % i for i in range(26)])", "aws_iam_role: 26 managed policies are more than 25, the most for a role" },
+        .{ "aws_iam_role(name = 'x', account = production, assume_role_policy = trust * 100)", "aws_iam_role: for parameter assume_role_policy: the JSON has 9138 characters in total, without white space, and the limit is 8192" },
     });
 }
 

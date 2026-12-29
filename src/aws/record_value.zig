@@ -1,15 +1,18 @@
 //! The values of a DNS record, in the notation of a zone file (RFC 1035, section 5).
 const std = @import("std");
+const dique = @import("dique");
 const ipv4_block = @import("ipv4_block.zig");
 const limits = @import("../limits.zig");
-const text_module = @import("text.zig");
+
+const ipv6_groups = 8;
+const text_module = dique.text;
 
 pub const RecordType = enum { A, AAAA, CAA, CNAME, MX, NS, SRV, TXT };
 
 pub fn is_valid(record_type: RecordType, value: []const u8) bool {
     return switch (record_type) {
         .A => ipv4_block.is_address(value),
-        .AAAA => is_ipv6_address(value),
+        .AAAA => parse_ipv6_address(value) != null,
         .CAA => is_caa(value),
         .MX => has_numbers_and_host(value, 1),
         .SRV => has_numbers_and_host(value, 3),
@@ -66,25 +69,40 @@ pub fn is_domain_name(name: []const u8) bool {
     return true;
 }
 
-/// Whether the text is an address such as `2001:db8::1` (RFC 4291, section 2.2), without an IPv4 address in it.
-fn is_ipv6_address(text: []const u8) bool {
-    const groups_max = 8;
-    const gap = std.mem.find(u8, text, "::") orelse return count_groups(text) == groups_max;
-    const before = count_groups(text[0..gap]) orelse return false;
-    const after = count_groups(text[gap + 2 ..]) orelse return false;
-    return before + after < groups_max;
+/// The eight groups of an address such as `2001:db8::1` (RFC 4291, section 2.2), without an IPv4 address in it. Null when
+/// the text is no such address.
+fn parse_ipv6_address(text: []const u8) ?[ipv6_groups]u16 {
+    var address: [ipv6_groups]u16 = @splat(0);
+    const gap = std.mem.find(u8, text, "::") orelse {
+        const count = read_groups(text, &address) orelse return null;
+        return if (count == ipv6_groups) address else null;
+    };
+    const before = read_groups(text[0..gap], &address) orelse return null;
+    var last: [ipv6_groups]u16 = undefined;
+    const after = read_groups(text[gap + 2 ..], &last) orelse return null;
+    if (before + after >= ipv6_groups) return null;
+    @memcpy(address[ipv6_groups - after ..], last[0..after]);
+    return address;
 }
 
-/// The groups of one to four hexadecimal digits, or null when one of them is something else.
-fn count_groups(text: []const u8) ?usize {
+/// Reads groups of one to four hexadecimal digits, and returns their count. Null when one of them is something else, or when
+/// there are too many.
+fn read_groups(text: []const u8, groups: *[ipv6_groups]u16) ?usize {
     if (text.len == 0) return 0;
-    var groups = std.mem.splitScalar(u8, text, ':');
+    var parts = std.mem.splitScalar(u8, text, ':');
     var count: usize = 0;
-    while (groups.next()) |group| : (count += 1) {
-        if (group.len == 0 or group.len > 4) return null;
-        if (!text_module.has_only(group, std.ascii.isHex, "")) return null;
+    while (parts.next()) |part| : (count += 1) {
+        if (count == ipv6_groups or part.len == 0 or part.len > 4) return null;
+        if (!text_module.has_only(part, std.ascii.isHex, "")) return null;
+        groups[count] = std.fmt.parseInt(u16, part, 16) catch return null;
     }
     return count;
+}
+
+/// Whether two values are the same for AWS. Both must be valid. One IPv6 address can have several notations.
+pub fn is_equivalent(record_type: RecordType, a: []const u8, b: []const u8) bool {
+    if (record_type != .AAAA) return std.mem.eql(u8, a, b);
+    return std.mem.eql(u16, &parse_ipv6_address(a).?, &parse_ipv6_address(b).?);
 }
 
 /// Whether the value is one or more texts in quotes, with or without spaces between them. `\` escapes the character after it. Route
@@ -171,4 +189,9 @@ test "the values of a record" {
 test "domain names" {
     for ([_][]const u8{ "example.com", "Example.com", "a.b-c.example.com", "_acme-challenge.example.com", "a" ** 63 ++ ".com" }) |name| try std.testing.expect(is_domain_name(name));
     for ([_][]const u8{ "", ".", "example.com.", "a..com", "-a.com", "a-.com", "a b.com", "*.com", "a" ** 64 ++ ".com" }) |name| try std.testing.expect(!is_domain_name(name));
+}
+
+test "one IPv6 address in several notations" {
+    for ([_][]const u8{ "2001:DB8::1", "2001:0db8:0:0:0:0:0:1", "2001:db8:0::0:1" }) |text| try std.testing.expect(is_equivalent(.AAAA, "2001:db8::1", text));
+    for ([_][]const u8{ "2001:db8::", "2001:db8:1::", "::1" }) |text| try std.testing.expect(!is_equivalent(.AAAA, "2001:db8::1", text));
 }
