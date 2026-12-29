@@ -1,11 +1,13 @@
 //! The requests, from AWS's model of the service. `zig build aws-types` writes this file: change operations.zon,
 //! and not this file.
+const outputs = @import("outputs.zig");
+
 pub const service_metadata = struct {
     /// The first part of the host. It is also the name of the service in a signature.
     pub const endpoint_prefix = "autoscaling";
     pub const api_version = "2011-01-01";
     /// The word before the number of a list element, as in `Tags.member.1.Key`.
-    pub const list_member_name = "member";
+    pub const list_member_name: ?[]const u8 = "member";
 };
 
 pub const CreateAutoScalingGroup = struct {
@@ -69,6 +71,7 @@ pub const CreateAutoScalingGroup = struct {
 
     pub const service = service_metadata;
     pub const action = "CreateAutoScalingGroup";
+    pub const Output = void;
 };
 
 pub const DescribeAutoScalingGroups = struct {
@@ -85,6 +88,7 @@ pub const DescribeAutoScalingGroups = struct {
 
     pub const service = service_metadata;
     pub const action = "DescribeAutoScalingGroups";
+    pub const Output = outputs.AutoScalingGroupsType;
 };
 
 pub const LaunchTemplateSpecification = struct {

@@ -1,4 +1,6 @@
 //! AWS Identity and Access Management.
+//!
+//! A policy document in an answer is URL-encoded, as RFC 3986 says.
 const types = @import("types.zig");
 
 pub const service = types.service_metadata;

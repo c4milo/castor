@@ -1,4 +1,4 @@
-// What `zig build aws-types` writes to types.zig. The names are those of AWS's model.
+// What `zig build aws-types` writes to types.zig and outputs.zig. The names are those of AWS's model.
 .{
     .model = "auto-scaling/service/2011-01-01/auto-scaling-2011-01-01.json",
     .operations = .{
@@ -9,5 +9,10 @@
     // The model requires no member of this structure. A filter without one of them is a mistake.
     .structures = .{
         .{ .name = "Filter", .required = .{ "Name", "Values" } },
+    },
+    // What castor reads of the answers.
+    .outputs = .{
+        .{ .name = "AutoScalingGroup", .members = .{ "AutoScalingGroupName", "AutoScalingGroupARN", "LaunchTemplate", "MinSize", "MaxSize", "DesiredCapacity", "TargetGroupARNs", "HealthCheckType", "HealthCheckGracePeriod", "Instances", "VPCZoneIdentifier", "Status", "Tags" } },
+        .{ .name = "Instance", .members = .{ "InstanceId", "LifecycleState", "HealthStatus" } },
     },
 }

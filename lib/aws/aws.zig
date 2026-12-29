@@ -1,7 +1,9 @@
-//! A client of the APIs of Amazon Web Services, with no I/O. It writes and signs a request, and the caller sends it.
+//! A client of the APIs of Amazon Web Services, with no I/O. It writes and signs a request, the caller sends it,
+//! and the client reads the response.
 //!
 //! It depends on colibri and stdx alone, holds no state between two requests, and allocates nothing. In the file of a
-//! service, each operation is a struct with the name that AWS gives it, and its fields are the parameters.
+//! service, each operation is a struct with the name that AWS gives it, and its fields are the parameters. Its
+//! `Output` is the type of the answer.
 pub const auto_scaling = @import("auto_scaling/auto_scaling.zig");
 pub const ec2 = @import("ec2/ec2.zig");
 pub const endpoint = @import("endpoint.zig");
@@ -10,7 +12,9 @@ pub const iam = @import("iam/iam.zig");
 pub const region = @import("region");
 pub const limits = @import("limits.zig");
 pub const ServiceError = @import("service_error.zig").ServiceError;
+pub const Answer = @import("response.zig").Answer;
 pub const Request = @import("request.zig").Request;
+pub const Response = @import("response.zig").Response;
 
 test {
     // colibri's C code links only together with its Zig part. No test of this module signs a request, so this line names a
@@ -29,5 +33,7 @@ test {
     _ = @import("parameter_name.zig");
     _ = @import("query.zig");
     _ = @import("request.zig");
+    _ = @import("response.zig");
+    _ = @import("response_test.zig");
     _ = @import("service_error.zig");
 }

@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 #
 # aws_update.sh: get the newest models of AWS, write the types of lib/aws again, and print what changed as Markdown.
-# It prints nothing when castor is up to date. It changes types.zig of each service, and never lib/aws/region.zig: a
-# person adds a region there, because the last zone of a region is not in partitions.json.
+# It prints nothing when castor is up to date. It changes types.zig and outputs.zig of each service, and never
+# lib/aws/region.zig: a person adds a region there, because the last zone of a region is not in partitions.json.
 #
 # Usage: tools/aws_update.sh
 
@@ -23,8 +23,8 @@ git -C "$work/models" sparse-checkout set "${folders[@]}"
 zig build aws-types -- "$work/models/models"
 zig fmt lib > /dev/null
 # Without this line, `git diff` leaves out the types of a new service.
-git add --intent-to-add lib/aws/*/types.zig
-git diff HEAD -- lib/aws/*/types.zig > "$work/types.diff"
+git add --intent-to-add lib/aws/*/{types,outputs}.zig
+git diff HEAD -- lib/aws/*/{types,outputs}.zig > "$work/types.diff"
 
 curl --fail --silent --show-error --location --retry 3 --output "$work/partitions.json" "$partitions"
 # A name such as `aws-global` stands for a service with no region.

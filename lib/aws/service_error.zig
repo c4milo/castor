@@ -5,7 +5,11 @@ pub const ServiceError = struct {
     /// The status of the HTTP response.
     status: u16,
     /// The name of the error, such as `InvalidVpcID.NotFound`. Empty when the response has none, as when a proxy wrote it.
-    code: []const u8,
+    code: []const u8 = "",
+    /// What the service says to a person. Empty when the response has none.
+    message: []const u8 = "",
+    /// What the support of AWS asks for. Empty when the response has none.
+    request_id: []const u8 = "",
 
     pub const Kind = enum {
         /// The service refused the request, and the same request fails again. There is one exception: an ID that is not found
