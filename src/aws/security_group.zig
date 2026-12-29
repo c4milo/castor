@@ -1,4 +1,4 @@
-//! Firewalls: `aws_security_group`, and its rules `Ingress` and `Egress`.
+//! Security groups: `aws_security_group`, and its rules `Ingress` and `Egress`.
 const std = @import("std");
 const alondra = @import("alondra");
 const limits = @import("../limits.zig");
@@ -25,7 +25,7 @@ pub const Ingress = struct {
     to_port: ?u16 = null,
     cidr_ip: ?[]const u8 = null,
     source_security_group: ?Handle(SecurityGroup) = null,
-    /// The machines of the group itself.
+    /// The instances of the group itself.
     self: bool = false,
     description: ?[]const u8 = null,
 
@@ -40,7 +40,7 @@ pub const Egress = struct {
     to_port: ?u16 = null,
     cidr_ip: ?[]const u8 = null,
     destination_security_group: ?Handle(SecurityGroup) = null,
-    /// The machines of the group itself.
+    /// The instances of the group itself.
     self: bool = false,
     description: ?[]const u8 = null,
 
@@ -66,7 +66,6 @@ pub const SecurityGroup = struct {
         if (std.ascii.startsWithIgnoreCase(group.name, "sg-")) return scope.refuse("name", "AWS keeps the names that start with sg-", .{});
         // AWS drops the spaces at the end, and castor would not find the group again.
         if (std.mem.endsWith(u8, group.name, " ")) return scope.refuse("name", "\"{s}\" ends with a space", .{group.name});
-        try scope.check_tags(group.tags);
         try scope.check_name("description", group.description, limits.security_group_characters_max, description_characters);
         for (group.ingress, 0..) |rule, index| {
             const element = scope.at(.{ .list = "ingress", .index = index });
@@ -89,7 +88,7 @@ pub const SecurityGroup = struct {
         if (rule.cidr_ip) |text| _ = try scope.check_block("cidr_ip", text);
         if (peer) |other| try scope.check_same_vpc(group, group_field, other);
         for (earlier, 0..) |other, index| {
-            if (allows_same(rule, other)) return scope.fail("rule {d} of the list allows the same", .{index});
+            if (allows_same(rule, other)) return scope.fail("{s}[{d}] allows the same", .{ scope.element.?.list, index });
         }
     }
 };

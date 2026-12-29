@@ -1,6 +1,6 @@
-# Castor
+# castor
 
-Castor reads Starlark files that declare the resources of an AWS account. The goal is a tool that makes the account
+castor reads Starlark files that declare the resources of an AWS account. The goal is a tool that makes the account
 match the files, with no state file. Today it checks the files and shows what they declare. It does not call AWS yet.
 
 ```python
@@ -16,14 +16,14 @@ subnet = aws_subnet(name = "web-a", vpc = vpc, cidr_block = "10.0.0.0/24", avail
 You need Zig 0.16.0.
 
 ```sh
-zig build
-zig-out/bin/castor show examples/machine.star
+zig build --release
+zig-out/bin/castor show examples/instance.star
 ```
 
 `castor show` prints each resource, in the order of the calls that declare them. This is one of them:
 
 ```text
-aws_subnet "web-a"  # machine.star:7
+aws_subnet "web-a"  # instance.star:7
     vpc = aws_vpc "web"
     cidr_block = "10.0.0.0/24"
     availability_zone = "us-east-1a"
@@ -34,7 +34,7 @@ When something is wrong, it shows the place in the file, and the exit status is 
 
 ```text
   ✗ aws_subnet: for parameter cidr_block: 10.1.0.0/24 is outside 10.0.0.0/16, the block of the VPC web
-    machine.star:7:20
+    instance.star:7:20
 
     7 │ subnet = aws_subnet(name = "web-a", vpc = vpc, cidr_block = "10.1.0.0/24", availability_zone = "us-e…
       │                    ^
@@ -42,7 +42,9 @@ When something is wrong, it shows the place in the file, and the exit status is 
 
 ## The resources
 
-`aws_account` and `aws_region` say where the resources belong. Castor never creates an account.
+`aws_account` takes `name` and `id`, the 12 digits of the account. The name is for the files and the messages: AWS
+does not know it. `aws_region` takes `account` and `name`. The two say where the resources belong, and castor never
+creates an account. A second call with the same values gives the same account or region.
 
 Every other function declares one resource. A `?` marks an argument that you can leave out. Each resource marked with
 a `*` also takes `tags`, a dict of strings. A file can give a resource 48 tags, and cannot set `Name` or a key that
@@ -66,7 +68,7 @@ starts with `aws:` or `castor:`.
 `aws_vpc_endpoint` is a gateway endpoint. Its `service_name` is `com.amazonaws.<region>.s3` or
 `com.amazonaws.<region>.dynamodb`.
 
-**Machines and disks**
+**Instances and volumes**
 
 | Function | Arguments |
 | --- | --- |
@@ -77,8 +79,9 @@ starts with `aws:` or `castor:`.
 | `aws_launch_template` * | `name`, `region`, `image_id`, `instance_type`, `security_groups`, `iam_instance_profile?`, `user_data?` |
 | `aws_auto_scaling_group` * | `name`, `launch_template`, `subnets`, `min_size`, `max_size`, `desired_capacity?`, `target_groups?`, `health_check_type?`, `health_check_grace_period?` |
 
-A machine is an EC2 instance. `iops` is for the volume types `gp3`, `io1` and `io2`, and the last two need it.
-`throughput`, in MiB per second, is only for `gp3`.
+`iops` is for the volume types `gp3`, `io1` and `io2`, and the last two need it. `throughput`, in MiB per second, is
+only for `gp3`. `user_data` has 16 KiB or less. Put no secret in it, because each person who may describe the instance
+can read it.
 
 **Load balancers and DNS**
 
@@ -99,24 +102,25 @@ A machine is an EC2 instance. `iops` is for the volume types `gp3`, `io1` and `i
 | `aws_iam_managed_policy` | `name`, `account`, `statements` |
 | `aws_iam_instance_profile` | `name`, `role` |
 
-Most names are those of AWS, with underscores: `MapPublicIpOnLaunch` is `map_public_ip_on_launch`.
-[src/aws/aws.zig](src/aws/aws.zig) lists the names that differ. An argument that names another resource takes the result
-of its function, and not an ID.
+Most names are those of the resource types of AWS CloudFormation, with underscores: `MapPublicIpOnLaunch` is
+`map_public_ip_on_launch`. [src/aws/aws.zig](src/aws/aws.zig) lists the names that differ. An argument that names
+another resource takes the result of its function, and not an ID.
 
-Castor has these defaults and rules of its own:
+castor has these defaults and rules of its own:
 
 - `aws_volume` has the type `gp3` and is encrypted, unless the file says otherwise.
 - `aws_security_group` needs `egress`. Without it, AWS lets all traffic out.
 - `aws_load_balancer` needs `type` and `scheme`. Without them, AWS makes a public application load balancer.
-- `aws_instance`, `aws_launch_template` and `aws_load_balancer` need a security group. Without one, AWS gives a machine
-  the default group of the VPC, and a network load balancer none.
+- `aws_instance`, `aws_launch_template` and `aws_load_balancer` need a security group. Without one, AWS gives an
+  instance the default group of the VPC, and a network load balancer none.
 - Two resources of one function cannot have the same `name` in one region, or in one account for IAM and Route 53. The
   name of a bucket is unique in all regions and accounts. Two record sets can have the same name when their types
-  differ and neither is a `CNAME`. Castor will find a resource again by its name.
-- Four things need an earlier call of `aws_vpc_gateway_attachment` for their VPC, because AWS refuses them without it: a
-  NAT gateway, a public load balancer, an `aws_eip` with an `instance`, and a route to an internet gateway.
+  differ and neither is a `CNAME`. The names of security groups and of IAM ignore case. castor will find a resource
+  again by its name.
+- Four things need an earlier call of `aws_vpc_gateway_attachment` for their VPC, because AWS refuses them without it:
+  a NAT gateway, a public load balancer, an `aws_eip` with an `instance`, and a route to an internet gateway.
 
-### Firewall rules
+### Security group rules
 
 `ingress` is a list of `Ingress`, and `egress` a list of `Egress`:
 
@@ -126,11 +130,12 @@ Ingress(from_port = 5433, to_port = 5434, self = True)
 Egress(cidr_ip = "0.0.0.0/0")
 ```
 
-- Each rule names one peer: `cidr_ip`, another group, or `self = True` for the machines of the group itself. The other
-  group is `source_security_group` in an `Ingress`, and `destination_security_group` in an `Egress`.
+- Each rule names one peer: `cidr_ip`, another group, or `self = True` for the instances of the group itself. The
+  other group is `source_security_group` in an `Ingress`, and `destination_security_group` in an `Egress`.
 - `ip_protocol` is `"tcp"`, `"udp"`, or `"-1"` for all traffic. A rule with ports and no protocol is for TCP.
 - An `Egress` with no ports and no `ip_protocol` allows all traffic to its destination. An `Ingress` without ports is
   an error, unless it says `ip_protocol = "-1"`.
+- Each block in `cidr_ip` is IPv4.
 - `description` is optional.
 
 ### IAM policies
@@ -153,25 +158,27 @@ role = aws_iam_role(
 )
 ```
 
-- A statement of `assume_role_policy` needs `principal_service`, the AWS service that can assume the role, and takes no
-  `resources`. Every other statement needs `resources`, and takes no `principal_service`. Each resource is `"*"` or an
-  ARN with all six fields.
+- A statement of `assume_role_policy` needs `principal_service`, the AWS service that can assume the role, and takes
+  no `resources`. Its `actions` start with `sts:`. Every other statement needs `resources`, and takes no
+  `principal_service`. Each resource is `"*"` or an ARN with all six fields. The region and the account in it can be
+  empty.
 - `effect` is `"Allow"` unless the statement says `"Deny"`.
-- `managed_policy_arns` is for policies that no file declares, such as those that AWS offers.
+- `managed_policy_arns` is for policies that no file declares: those that AWS offers, and others in the account of the
+  role.
 
 ### Auto scaling groups
 
-AWS starts, checks and replaces the machines of an `aws_auto_scaling_group`. The files declare the group and its
-launch template, and not the machines. Use the group for machines that keep no data, because AWS can terminate any of
-them.
+AWS starts, checks and replaces the instances of an `aws_auto_scaling_group`. The files declare the group and its
+launch template, and not the instances. Use the group for instances that keep no data, because AWS can terminate any
+of them.
 
-- Without `desired_capacity`, the group starts with `min_size` machines.
-- `health_check_type` is `"EC2"`, or `"ELB"` to replace a machine that fails the check of its load balancer.
-- Each new machine of the group gets the `tags` of the group.
+- Without `desired_capacity`, the group starts with `min_size` instances.
+- `health_check_type` is `"EC2"`, or `"ELB"` to replace an instance that fails the check of its load balancer.
+- Each new instance of the group gets the `tags` of the group.
 
 ### Load balancers
 
-Castor offers network load balancers, `type = "network"`. The `scheme` is `"internet-facing"` or `"internal"`.
+castor offers network load balancers, `type = "network"`. The `scheme` is `"internet-facing"` or `"internal"`.
 
 ```python
 balancer = aws_load_balancer(
@@ -186,9 +193,9 @@ aws_listener(load_balancer = balancer, port = 443, protocol = "TCP", target_grou
 ```
 
 - `protocol` is `"TCP"`, `"UDP"` or `"TCP_UDP"`.
-- `eip` gives an internet-facing load balancer a fixed address in that subnet. Without it, AWS chooses one. An internal
-  load balancer takes no `eip`.
-- The machines come from the `targets` of the target group, or from an auto scaling group that names it in
+- `eip` gives an internet-facing load balancer a fixed address in that subnet. Without it, AWS chooses one. An
+  internal load balancer takes no `eip`.
+- The instances come from the `targets` of the target group, or from an auto scaling group that names it in
   `target_groups`. One target group cannot have both.
 - `load_balancer_attributes` and `target_group_attributes` are dicts with the attribute names of AWS, such as
   `{"proxy_protocol_v2.enabled": "true"}` for a target group.
@@ -211,18 +218,20 @@ aws_route53_record_set(hosted_zone = zone, name = "example.com", type = "TXT", t
 The types are `A`, `AAAA`, `CAA`, `CNAME`, `MX`, `NS`, `SRV` and `TXT`. AWS needs the quotes inside a `TXT` value.
 
 - `aws_route53_hosted_zone` is a public hosted zone.
-- A name can have lowercase letters, digits, hyphens and underscores. It can start with `*.`, except for the type `NS`.
+- A name can have lowercase letters, digits, hyphens and underscores. It can start with `*.`, except for the type
+  `NS`.
 - `alias_target` is only for the type `A`. `AliasTarget` also takes `evaluate_target_health`, which is `False` by
   default.
 
 ## Build your own parts
 
-Castor has no function for a service or an environment. You write those as functions in Starlark, and `load` them.
+castor has no function for a service or an environment. You write those as functions in Starlark, and `load` them.
 [examples/cells.star](examples/cells.star) declares 114 resources in two regions with one call for each region.
 
-- The path in `load` starts at the folder of the file that you give to `castor show`, also in a loaded file.
+- The path in `load` starts at the folder of the file that you give to `castor show`, also in a loaded file. No
+  part of the path can be `.`, `..` or a symbolic link.
 - The parameters and the result of each `def` need a type, such as `vpc: Vpc` and `-> Subnet`. The type of a resource
-  has the name of its function without `aws_`: `aws_vpc_endpoint` returns a `VpcEndpoint`. `AwsAccount` and
-  `AwsRegion` keep the `Aws`, and the types of Route 53 are `HostedZone` and `RecordSet`.
+  has the name of its function without `aws_`: `aws_vpc_endpoint` returns a `VpcEndpoint`.
+- `struct(...)` groups several values in one result, as in [examples/cells/network.star](examples/cells/network.star).
 
 [Alondra](https://github.com/c4milo/alondra) runs the files. Its README describes the language.

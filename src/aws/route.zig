@@ -12,9 +12,6 @@ const Key = scope_module.Key;
 const Scope = scope_module.Scope;
 const Tags = scope_module.Tags;
 
-/// The services that castor offers for a gateway endpoint.
-const gateway_services = [_][]const u8{ "s3", "dynamodb" };
-
 /// AWS::EC2::NatGateway, with a public address in one zone.
 pub const NatGateway = struct {
     name: []const u8,
@@ -26,9 +23,9 @@ pub const NatGateway = struct {
     pub const parent = "subnet";
 
     pub fn check(gateway: NatGateway, scope: Scope) Error!void {
-        try scope.check_tagged(gateway);
+        try scope.check_tag_name(gateway.name);
         try network.check_internet(scope, "subnet", gateway);
-        try scope.check_same_place(gateway, "eip", gateway.eip);
+        try scope.check_same_location(gateway, "eip", gateway.eip);
         try instance.check_free_address(scope, "eip", gateway.eip);
     }
 };
@@ -43,7 +40,7 @@ pub const RouteTable = struct {
     pub const parent = "vpc";
 
     pub fn check(table: RouteTable, scope: Scope) Error!void {
-        try scope.check_tagged(table);
+        try scope.check_tag_name(table.name);
     }
 };
 
@@ -64,7 +61,7 @@ pub const Route = struct {
         if ((route.internet_gateway == null) == (route.nat_gateway == null)) return scope.fail("the route needs exactly one of internet_gateway and nat_gateway", .{});
         if (route.internet_gateway) |handle| {
             const table = scope.resources.get(route.route_table);
-            const attached = network.VpcGatewayAttachment.attached_vpc(scope, handle) orelse return scope.refuse("internet_gateway", "the route needs an aws_vpc_gateway_attachment of the gateway before it", .{});
+            const attached = network.VpcGatewayAttachment.attached_vpc(scope, handle) orelse return scope.refuse("internet_gateway", "the route needs an earlier call of aws_vpc_gateway_attachment for this gateway", .{});
             if (attached.index != table.vpc.index) return scope.refuse("internet_gateway", "it is attached to another VPC than that of the route table {s}", .{table.name});
         }
         if (route.nat_gateway) |handle| try scope.check_same_vpc(route, "nat_gateway", handle);
@@ -82,7 +79,7 @@ pub const Route = struct {
                 if (is_destination) return;
             }
         }
-        return scope.refuse("destination_cidr_block", "{s} is inside {s}, the block of the VPC. The route needs a nat_gateway, and before it an aws_subnet with exactly this block", .{ route.destination_cidr_block, vpc.cidr_block });
+        return scope.refuse("destination_cidr_block", "{s} is inside {s}, the block of the VPC. The route needs a nat_gateway, and an earlier call of aws_subnet with exactly this block", .{ route.destination_cidr_block, vpc.cidr_block });
     }
 };
 
@@ -111,11 +108,12 @@ pub const VpcEndpoint = struct {
     pub const parent = "vpc";
 
     pub fn check(endpoint: VpcEndpoint, scope: Scope) Error!void {
-        try scope.check_tagged(endpoint);
-        const region = scope.resources.get(scope.resources.place_of(endpoint).region.?);
+        try scope.check_tag_name(endpoint.name);
+        const region = scope.resources.get(scope.resources.location_of(endpoint).region.?);
         if (!is_gateway_service(endpoint.service_name, region.name)) {
             return scope.refuse("service_name", "\"{s}\" is not com.amazonaws.{s}.s3 or com.amazonaws.{s}.dynamodb", .{ endpoint.service_name, region.name, region.name });
         }
+        if (endpoint.route_tables.len == 0) return scope.refuse("route_tables", "the endpoint needs a route table", .{});
         try scope.check_list_in_vpc(endpoint, "route_tables", endpoint.route_tables);
         for (endpoint.route_tables, 0..) |handle, index| {
             const table = scope.resources.get(handle);
@@ -139,8 +137,5 @@ fn is_gateway_service(name: []const u8, region: []const u8) bool {
     const after_domain = std.mem.cutPrefix(u8, name, "com.amazonaws.") orelse return false;
     const after_region = std.mem.cutPrefix(u8, after_domain, region) orelse return false;
     const service = std.mem.cutPrefix(u8, after_region, ".") orelse return false;
-    for (gateway_services) |known| {
-        if (std.mem.eql(u8, service, known)) return true;
-    }
-    return false;
+    return std.mem.eql(u8, service, "s3") or std.mem.eql(u8, service, "dynamodb");
 }

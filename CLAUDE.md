@@ -10,7 +10,7 @@ and shows the files. It is a general tool: it names no organization that uses it
 
 ## Non-negotiables
 
-1. **castor offers the plain resources of a provider.** It has no function for a service, a cell or an environment. A
+1. **castor offers the plain resources of a provider.** It has no function for a service or an environment. A
    person composes those in Starlark.
 2. **castor only applies changes.** It has no rollouts, no health checks and no layers.
 3. **There is no state file.**

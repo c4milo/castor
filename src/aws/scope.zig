@@ -4,6 +4,7 @@ const alondra = @import("alondra");
 const ipv4_block = @import("ipv4_block.zig");
 const limits = @import("../limits.zig");
 const resource_list = @import("resource_list.zig");
+const text_module = @import("text.zig");
 
 const Error = alondra.Error;
 const Ipv4Block = ipv4_block.Ipv4Block;
@@ -67,20 +68,17 @@ pub const Scope = struct {
         return scope.evaluator.fail("{s}: for parameter {f}.{s}: " ++ format, .{ scope.function, element, name } ++ arguments);
     }
 
-    /// Checks the name and the tags of a resource that castor finds again by a tag.
-    pub fn check_tagged(scope: Scope, declared: anytype) Error!void {
-        try scope.check_text("name", declared.name, limits.tag_value_characters_max);
-        try scope.check_tags(declared.tags);
+    /// Checks a name that becomes a tag, because AWS has no name for the resource.
+    pub fn check_tag_name(scope: Scope, name: []const u8) Error!void {
+        try scope.check_text("name", name, limits.tag_value_characters_max);
     }
 
     pub fn check_tags(scope: Scope, tags: Tags) Error!void {
         if (tags.entries.len > limits.tags_max) return scope.refuse("tags", "{d} tags are more than {d}", .{ tags.entries.len, limits.tags_max });
         for (tags.entries) |tag| {
             try scope.check_text("tags", tag.key, limits.tag_key_characters_max);
-            const characters = count_characters(tag.value) orelse limits.tag_value_characters_max + 1;
-            if (characters > limits.tag_value_characters_max) {
-                return scope.refuse("tags", "the value of {s} is not a text of up to {d} characters", .{ tag.key, limits.tag_value_characters_max });
-            }
+            const characters = text_module.count_characters(tag.value) orelse return scope.refuse("tags", "the value of {s} has a control character, or is not UTF-8", .{tag.key});
+            if (characters > limits.tag_value_characters_max) return scope.refuse("tags", "the value of {s} has {d} characters, and the limit is {d}", .{ tag.key, characters, limits.tag_value_characters_max });
             for ([_][]const u8{ tag.key, tag.value }) |text| {
                 if (!has_tag_characters(text)) return scope.refuse("tags", "\"{s}\" can have only letters, digits, spaces and these characters: {s}", .{ text, tag_characters });
             }
@@ -91,8 +89,8 @@ pub const Scope = struct {
     /// Refuses a text that is empty, too long, not UTF-8, or that has a control character.
     pub fn check_text(scope: Scope, parameter: ?[]const u8, text: []const u8, characters_max: usize) Error!void {
         if (text.len == 0) return scope.refuse(parameter, "the text is empty", .{});
-        const characters = count_characters(text) orelse return scope.refuse(parameter, "the text has a control character, or is not UTF-8", .{});
-        if (characters > characters_max) return scope.refuse(parameter, "the text has {d} characters, and AWS allows {d}", .{ characters, characters_max });
+        const characters = text_module.count_characters(text) orelse return scope.refuse(parameter, "the text has a control character, or is not UTF-8", .{});
+        if (characters > characters_max) return scope.refuse(parameter, "the text has {d} characters, and the limit is {d}", .{ characters, characters_max });
     }
 
     pub fn check_range(scope: Scope, parameter: []const u8, number: u32, range: limits.Range) Error!void {
@@ -102,15 +100,13 @@ pub const Scope = struct {
     /// Refuses a text that `check_text` refuses, or with a character that is not a letter, a digit, or in `others`.
     pub fn check_name(scope: Scope, parameter: []const u8, text: []const u8, characters_max: usize, others: []const u8) Error!void {
         try scope.check_text(parameter, text, characters_max);
-        for (text) |byte| {
-            if (std.ascii.isAlphanumeric(byte) or std.mem.findScalar(u8, others, byte) != null) continue;
-            return scope.refuse(parameter, "\"{s}\" can have only ASCII letters, digits and these characters: {s}", .{ text, others });
-        }
+        if (text_module.has_only(text, std.ascii.isAlphanumeric, others)) return;
+        return scope.refuse(parameter, "\"{s}\" can have only ASCII letters, digits and these characters: {s}", .{ text, others });
     }
 
     pub fn check_block(scope: Scope, parameter: []const u8, text: []const u8) Error!Ipv4Block {
         return Ipv4Block.parse(text) catch |err| switch (err) {
-            error.InvalidBlock => scope.refuse(parameter, "\"{s}\" is not an IPv4 block such as 10.0.0.0/16", .{text}),
+            error.InvalidBlock => scope.refuse(parameter, "\"{s}\" is not an IPv4 CIDR block such as 10.0.0.0/16", .{text}),
             error.HostBits => scope.refuse(parameter, "{s} does not start at the first address of its block", .{text}),
         };
     }
@@ -118,15 +114,17 @@ pub const Scope = struct {
     /// Checks the addresses of a VPC or of a subnet.
     pub fn check_network_block(scope: Scope, parameter: []const u8, text: []const u8) Error!Ipv4Block {
         const block = try scope.check_block(parameter, text);
-        if (block.prefix_bits >= limits.network_prefix_bits_min and block.prefix_bits <= limits.network_prefix_bits_max) return block;
-        return scope.refuse(parameter, "{s} is not between /{d} and /{d}", .{ text, limits.network_prefix_bits_min, limits.network_prefix_bits_max });
+        if (block.prefix_length >= limits.network_prefix_length_min and block.prefix_length <= limits.network_prefix_length_max) return block;
+        return scope.refuse(parameter, "{s} is not between /{d} and /{d}", .{ text, limits.network_prefix_length_min, limits.network_prefix_length_max });
     }
 
     /// Refuses a resource in another account or region than `declared`.
-    pub fn check_same_place(scope: Scope, declared: anytype, parameter: ?[]const u8, other: anytype) Error!void {
-        const place = scope.resources.place_of(declared);
-        const other_place = scope.resources.place_of(scope.resources.get(other));
-        if (!std.meta.eql(place, other_place)) return scope.refuse(parameter, "it is in another account or region", .{});
+    pub fn check_same_location(scope: Scope, declared: anytype, parameter: ?[]const u8, other: anytype) Error!void {
+        const resource = scope.resources.get(other);
+        const location = scope.resources.location_of(declared);
+        if (std.meta.eql(location, scope.resources.location_of(resource))) return;
+        if (location.region == null) return scope.refuse(parameter, "{s} is in another account", .{resource.name});
+        return scope.refuse(parameter, "{s} is in another account or region", .{resource.name});
     }
 
     /// Refuses a resource in another VPC than `declared`.
@@ -155,7 +153,7 @@ pub const Scope = struct {
 
     /// Refuses a zone of another region, such as `us-east-1a` in `eu-west-1`.
     pub fn check_zone(scope: Scope, declared: anytype, zone: []const u8) Error!void {
-        const region = scope.resources.get(scope.resources.place_of(declared).region.?);
+        const region = scope.resources.get(scope.resources.location_of(declared).region.?);
         if (std.mem.cutPrefix(u8, zone, region.name)) |rest| {
             if (is_zone_suffix(rest)) return;
         }
@@ -163,23 +161,28 @@ pub const Scope = struct {
     }
 };
 
-/// What a zone adds to the name of its region: `a`, or for a local zone a text such as `-bos-1a`.
+/// Whether the text is what a zone adds to the name of its region: a letter, or for a local zone or a Wavelength zone a
+/// text such as `-bos-1a` or `-wl1-bos-wlz-1`.
 fn is_zone_suffix(text: []const u8) bool {
-    if (text.len == 0) return false;
-    if (text[0] != '-') return text.len == 1 and std.ascii.isLower(text[0]);
-    for (text) |byte| {
-        if (!std.ascii.isLower(byte) and !std.ascii.isDigit(byte) and byte != '-') return false;
+    if (text.len == 1) return std.ascii.isLower(text[0]);
+    const parts = std.mem.cutPrefix(u8, text, "-") orelse return false;
+    const place, const number = std.mem.cutScalarLast(u8, parts, '-') orelse return false;
+    var words = std.mem.splitScalar(u8, place, '-');
+    while (words.next()) |word| {
+        if (word.len == 0 or !text_module.has_only(word, text_module.is_lower_or_digit, "")) return false;
     }
-    return text.len > 1;
+    if (number.len == 0 or !std.ascii.isDigit(number[0])) return false;
+    const digits = if (std.ascii.isLower(number[number.len - 1])) number[0 .. number.len - 1] else number;
+    return text_module.has_only(digits, std.ascii.isDigit, "");
 }
 
 /// Takes each byte outside ASCII for a part of a letter.
 fn has_tag_characters(text: []const u8) bool {
-    for (text) |byte| {
-        const is_allowed = std.ascii.isAlphanumeric(byte) or byte == ' ' or !std.ascii.isAscii(byte) or std.mem.findScalar(u8, tag_characters, byte) != null;
-        if (!is_allowed) return false;
-    }
-    return true;
+    return text_module.has_only(text, is_tag_byte, tag_characters);
+}
+
+fn is_tag_byte(byte: u8) bool {
+    return std.ascii.isAlphanumeric(byte) or byte == ' ' or !std.ascii.isAscii(byte);
 }
 
 fn is_reserved(key: []const u8) bool {
@@ -190,18 +193,7 @@ fn is_reserved(key: []const u8) bool {
     return false;
 }
 
-/// Whether a terminal could obey the character: those below U+0020, and those from U+007F to U+009F.
-pub fn is_control(character: u21) bool {
-    return character < 0x20 or (character >= 0x7f and character < 0xa0);
-}
-
-/// The characters of a text, or null when it is not UTF-8 or has a control character.
-fn count_characters(text: []const u8) ?usize {
-    const view = std.unicode.Utf8View.init(text) catch return null;
-    var characters = view.iterator();
-    var count: usize = 0;
-    while (characters.nextCodepoint()) |character| : (count += 1) {
-        if (is_control(character)) return null;
-    }
-    return count;
+test "a zone adds a letter, or a place and a number, to its region" {
+    for ([_][]const u8{ "a", "-bos-1a", "-wl1-bos-wlz-1", "-cmn-wlz-1a" }) |text| try std.testing.expect(is_zone_suffix(text));
+    for ([_][]const u8{ "", "1", "ab", "-", "--", "-a", "-1a", "-bos-a", "-bos-", "-bos-1ab", "--1a", "-BOS-1a" }) |text| try std.testing.expect(!is_zone_suffix(text));
 }

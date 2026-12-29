@@ -1,9 +1,9 @@
 //! Writes the declared resources in the order of the calls, in the notation of the files.
 const std = @import("std");
 const aws = @import("aws/aws.zig");
+const text_module = @import("aws/text.zig");
 
 const Writer = std.Io.Writer;
-const is_control = @import("aws/scope.zig").is_control;
 const Error = Writer.Error;
 const ResourceList = aws.ResourceList;
 
@@ -109,23 +109,23 @@ const Printer = struct {
     }
 
     /// Writes what a handle stands for: `aws_vpc "web"`, or `aws_region "us-east-1" in aws_account "production" (111122223333)`.
-    /// When another account or region has a resource with the same type and name, the place follows the name.
+    /// When another account or region has a resource with the same type and name, the account or the region follows the name.
     fn write_reference(printer: Printer, handle: anytype) Error!void {
         const target = printer.resources.get(handle);
-        if (@TypeOf(target) == aws.AwsAccount) {
+        if (@TypeOf(target) == aws.Account) {
             try write_title(printer.writer, "aws_account", target);
             return printer.writer.print(" ({s})", .{target.id});
         }
-        if (@TypeOf(target) == aws.AwsRegion) {
+        if (@TypeOf(target) == aws.Region) {
             try write_title(printer.writer, "aws_region", target);
             try printer.writer.writeAll(" in ");
             return printer.write_reference(target.account);
         }
         try write_title(printer.writer, comptime aws.function_of(@TypeOf(target)), target);
         if (!printer.has_unique_name(target)) {
-            const place = printer.resources.place_of(target);
+            const location = printer.resources.location_of(target);
             try printer.writer.writeAll(" in ");
-            if (place.region) |region| try printer.write_reference(region) else try printer.write_reference(place.account);
+            if (location.region) |region| try printer.write_reference(region) else try printer.write_reference(location.account);
         }
     }
 
@@ -140,8 +140,8 @@ const Printer = struct {
     }
 };
 
-/// Whether a value says something. An empty list does when the file must give the list: `egress = []` closes a
-/// firewall.
+/// Whether a value says something. An empty list does when the file must give the list: `egress = []` lets
+/// no traffic out.
 fn has_value(comptime field: std.builtin.Type.StructField, value: field.type) bool {
     return switch (@typeInfo(field.type)) {
         .optional => value != null,
@@ -161,7 +161,7 @@ fn write_text(writer: *Writer, text: []const u8) Error!void {
 const Context = enum { quoted, printed, line };
 
 /// Writes a text. It escapes the control characters, which a terminal could obey, the characters that a reader cannot
-/// see, and the bytes that are not UTF-8.
+/// see or takes for a space, and the bytes that are not UTF-8. A printed text keeps its line ends and its tabs.
 fn write_visible(writer: *Writer, text: []const u8, context: Context) Error!void {
     var rest = text;
     while (rest.len > 0) {
@@ -188,14 +188,14 @@ fn visible_length(text: []const u8, context: Context) usize {
     const character = std.unicode.utf8Decode(text[0..length]) catch return 0;
     if (is_invisible(character)) return 0;
     const is_escaped = switch (context) {
-        .quoted => is_control(character) or character == '"' or character == '\\',
-        .line => is_control(character),
-        .printed => is_control(character) and character != '\n' and character != '\t',
+        .quoted => text_module.is_control(character) or character == '"' or character == '\\',
+        .line => text_module.is_control(character),
+        .printed => text_module.is_control(character) and character != '\n' and character != '\t',
     };
     return if (is_escaped) 0 else length;
 }
 
-/// Whether a reader cannot see the character. Some of these characters also change the order of the text around them, so
+/// Whether a reader cannot see the character, or takes it for a space. Some of these characters also change the order of the text around them, so
 /// that a line does not show what AWS gets.
 fn is_invisible(character: u21) bool {
     return switch (character) {
@@ -203,6 +203,8 @@ fn is_invisible(character: u21) bool {
         0xad, 0x34f, 0x61c, 0x115f...0x1160, 0x17b4...0x17b5, 0x180b...0x180f, 0x200b...0x200f, 0x202a...0x202e => true,
         0x2060...0x206f, 0x3164, 0xfe00...0xfe0f, 0xfeff, 0xffa0, 0xfff0...0xfff8 => true,
         0x1bca0...0x1bca3, 0x1d173...0x1d17a, 0xe0000...0xe0fff => true,
+        // The spaces that look like the ASCII one.
+        0xa0, 0x1680, 0x2000...0x200a, 0x202f, 0x205f, 0x3000 => true,
         // The separators of lines and paragraphs, and the annotations.
         0x2028...0x2029, 0xfff9...0xfffb => true,
         else => false,
@@ -221,8 +223,8 @@ fn write_escaped(writer: *Writer, byte: u8) Error!void {
 test "a text shows its control characters and its invisible characters" {
     var buffer: [64]u8 = undefined;
     var writer: Writer = .fixed(&buffer);
-    try write_text(&writer, "a\"\\\n\x1b[31m é\u{9b}1m\xff\u{202e}\u{fe0f}");
-    try std.testing.expectEqualStrings("\"a\\\"\\\\\\n\\x1b[31m é\\xc2\\x9b1m\\xff\\xe2\\x80\\xae\\xef\\xb8\\x8f\"", writer.buffered());
+    try write_text(&writer, "a\"\\\n\x1b[31m é\u{9b}1m\xff\u{202e}\u{a0}");
+    try std.testing.expectEqualStrings("\"a\\\"\\\\\\n\\x1b[31m é\\xc2\\x9b1m\\xff\\xe2\\x80\\xae\\xc2\\xa0\"", writer.buffered());
 }
 
 test "a printed line keeps its tabs, line ends and quotes" {

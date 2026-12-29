@@ -20,6 +20,9 @@ const no_attributes: Attributes = .{ .entries = &.{} };
 /// castor offers only one of AWS's types. The file names it, because AWS's own default is `application`.
 pub const LoadBalancerType = enum { network };
 
+/// What AWS uses when the file gives no interval for the health check.
+const default_interval_seconds: u16 = 30;
+
 pub const Scheme = enum { @"internet-facing", internal };
 
 pub const Protocol = enum { TCP, UDP, TCP_UDP };
@@ -51,7 +54,6 @@ pub const LoadBalancer = struct {
     pub fn check(balancer: LoadBalancer, scope: Scope) Error!void {
         try check_name(scope, balancer.name);
         if (std.mem.startsWith(u8, balancer.name, "internal-")) return scope.refuse("name", "AWS keeps the names that start with internal-", .{});
-        try scope.check_tags(balancer.tags);
         try check_attributes(scope, "load_balancer_attributes", balancer.load_balancer_attributes);
         if (balancer.subnet_mappings.len == 0) return scope.refuse("subnet_mappings", "the load balancer needs a subnet", .{});
         if (balancer.scheme == .@"internet-facing") try network.check_internet(scope, "scheme", balancer);
@@ -71,7 +73,7 @@ pub const LoadBalancer = struct {
         }
         const address = mapping.eip orelse return;
         if (balancer.scheme == .internal) return element.refuse("eip", "an internal load balancer has no public address", .{});
-        try element.check_same_place(balancer, "eip", address);
+        try element.check_same_location(balancer, "eip", address);
         try instance.check_free_address(element, "eip", address);
         for (balancer.subnet_mappings[0..index]) |earlier| {
             const other = earlier.eip orelse continue;
@@ -94,7 +96,7 @@ pub const TargetGroup = struct {
     vpc: Handle(network.Vpc),
     protocol: Protocol,
     port: u16,
-    /// The machines that get the traffic. An auto scaling group adds its own, and then this list stays empty.
+    /// The instances that get the traffic. An auto scaling group adds its own, and then this list stays empty.
     targets: []const Handle(instance.Instance) = &.{},
     health_check_protocol: HealthCheckProtocol = .TCP,
     /// Null means `port`.
@@ -112,7 +114,6 @@ pub const TargetGroup = struct {
 
     pub fn check(group: TargetGroup, scope: Scope) Error!void {
         try check_name(scope, group.name);
-        try scope.check_tags(group.tags);
         try check_attributes(scope, "target_group_attributes", group.target_group_attributes);
         try check_port(scope, "port", group.port);
         try scope.check_list_in_vpc(group, "targets", group.targets);
@@ -129,7 +130,7 @@ pub const TargetGroup = struct {
         if (group.healthy_threshold_count) |count| try scope.check_range("healthy_threshold_count", count, limits.health_check_threshold_count);
         if (group.unhealthy_threshold_count) |count| try scope.check_range("unhealthy_threshold_count", count, limits.health_check_threshold_count);
         if (group.health_check_interval_seconds) |seconds| try scope.check_range("health_check_interval_seconds", seconds, limits.health_check_interval_seconds);
-        const interval = group.health_check_interval_seconds orelse limits.health_check_interval_seconds_default;
+        const interval = group.health_check_interval_seconds orelse default_interval_seconds;
         const timeout = group.health_check_timeout_seconds orelse {
             if (interval >= default_timeout_seconds(group.health_check_protocol)) return;
             return scope.fail("missing argument for health_check_timeout_seconds, which an interval of {d} seconds needs", .{interval});
@@ -139,8 +140,9 @@ pub const TargetGroup = struct {
     }
 };
 
+/// What AWS uses when the file gives no timeout.
 fn default_timeout_seconds(protocol: HealthCheckProtocol) u16 {
-    return if (protocol == .HTTP) limits.health_check_timeout_seconds_default_http else limits.health_check_timeout_seconds_default;
+    return if (protocol == .HTTP) 6 else 10;
 }
 
 /// AWS::ElasticLoadBalancingV2::Listener. It sends every connection to one target group.
@@ -176,7 +178,7 @@ fn check_port(scope: Scope, parameter: []const u8, port: u16) Error!void {
     if (port == 0) return scope.refuse(parameter, "0 is not a port", .{});
 }
 
-/// castor does not know the attributes, because AWS adds new ones. It checks only that they are texts.
+/// castor does not know the attributes, because AWS adds new ones. It checks only their characters and their length.
 fn check_attributes(scope: Scope, parameter: []const u8, attributes: Attributes) Error!void {
     for (attributes.entries) |attribute| {
         try scope.check_text(parameter, attribute.key, limits.attribute_key_characters_max);

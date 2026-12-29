@@ -21,7 +21,7 @@ const preamble =
     \\role = aws_iam_role(name = "a", account = production, assume_role_policy = trust)
     \\test_role = aws_iam_role(name = "a", account = test, assume_role_policy = trust)
     \\test_profile = aws_iam_instance_profile(name = "a", role = test_role)
-    \\machine = aws_instance(name = "a", subnet = subnet, image_id = "ami-0", instance_type = "m7a.large", security_groups = [group])
+    \\instance = aws_instance(name = "a", subnet = subnet, image_id = "ami-0123456789abcdef0", instance_type = "m7a.large", security_groups = [group])
     \\volume = aws_volume(name = "a", region = virginia, availability_zone = "us-east-1a", size = 1)
     \\far_volume = aws_volume(name = "b", region = virginia, availability_zone = "us-east-1b", size = 1)
     \\aws_vpc_gateway_attachment(vpc = vpc, internet_gateway = gateway)
@@ -30,18 +30,33 @@ const preamble =
 
 const Case = struct { []const u8, []const u8 };
 
-fn expect_failure(source: []const u8, expected: []const u8) !void {
+/// Runs the source after the preamble. Returns the message of its failure, which the caller frees, or null when there is
+/// none.
+fn failure_of(source: []const u8) !?[]const u8 {
     const gpa = std.testing.allocator;
     var configuration: castor.Configuration = undefined;
     try configuration.init(gpa, .{});
     defer configuration.deinit(gpa);
     const whole = try std.mem.concat(gpa, u8, &.{ preamble, source });
     defer gpa.free(whole);
-    configuration.run("a.star", whole) catch {
-        return std.testing.expectEqualStrings(expected, configuration.evaluator.failure.message());
+    configuration.run("a.star", whole) catch return try gpa.dupe(u8, configuration.evaluator.failure.message());
+    return null;
+}
+
+fn expect_failure(source: []const u8, expected: []const u8) !void {
+    const message = try failure_of(source) orelse {
+        std.debug.print("no failure for: {s}\n", .{source});
+        return error.TestExpectedFailure;
     };
-    std.debug.print("no failure for: {s}\n", .{source});
-    return error.TestExpectedFailure;
+    defer std.testing.allocator.free(message);
+    try std.testing.expectEqualStrings(expected, message);
+}
+
+fn expect_success(source: []const u8) !void {
+    const message = try failure_of(source) orelse return;
+    defer std.testing.allocator.free(message);
+    std.debug.print("{s}\nfor: {s}\n", .{ message, source });
+    return error.TestUnexpectedFailure;
 }
 
 fn expect_failures(cases: []const Case) !void {
@@ -72,14 +87,15 @@ test "names and tags" {
     const long = "a" ** 257;
     try expect_failures(&.{
         .{ "aws_internet_gateway(name = '', region = virginia)", "aws_internet_gateway: for parameter name: the text is empty" },
-        .{ "aws_internet_gateway(name = '" ++ long ++ "', region = virginia)", "aws_internet_gateway: for parameter name: the text has 257 characters, and AWS allows 256" },
+        .{ "aws_internet_gateway(name = '" ++ long ++ "', region = virginia)", "aws_internet_gateway: for parameter name: the text has 257 characters, and the limit is 256" },
         .{ "aws_internet_gateway(name = 'a\\n', region = virginia)", "aws_internet_gateway: for parameter name: the text has a control character, or is not UTF-8" },
         .{ "aws_internet_gateway(name = 'x', region = virginia, tags = {'': 'x'})", "aws_internet_gateway: for parameter tags: the text is empty" },
         .{ "aws_internet_gateway(name = 'x', region = virginia, tags = {'Name': 'x'})", "aws_internet_gateway: for parameter tags: castor or AWS sets the tag Name" },
         .{ "aws_internet_gateway(name = 'x', region = virginia, tags = {'castor:name': 'x'})", "aws_internet_gateway: for parameter tags: castor or AWS sets the tag castor:name" },
         .{ "aws_internet_gateway(name = 'x', region = virginia, tags = {'AWS:x': 'x'})", "aws_internet_gateway: for parameter tags: castor or AWS sets the tag AWS:x" },
         .{ "aws_internet_gateway(name = 'x', region = virginia, tags = {'x': 'a;b'})", "aws_internet_gateway: for parameter tags: \"a;b\" can have only letters, digits, spaces and these characters: _.:/=+-@" },
-        .{ "aws_internet_gateway(name = 'x', region = virginia, tags = {'x': '" ++ long ++ "'})", "aws_internet_gateway: for parameter tags: the value of x is not a text of up to 256 characters" },
+        .{ "aws_internet_gateway(name = 'x', region = virginia, tags = {'x': '" ++ long ++ "'})", "aws_internet_gateway: for parameter tags: the value of x has 257 characters, and the limit is 256" },
+        .{ "aws_internet_gateway(name = 'x', region = virginia, tags = {'x': 'a\\n'})", "aws_internet_gateway: for parameter tags: the value of x has a control character, or is not UTF-8" },
         .{ "aws_internet_gateway(name = 'x', region = virginia, tags = {str(i): '' for i in range(49)})", "aws_internet_gateway: for parameter tags: 49 tags are more than 48" },
     });
 }
@@ -90,15 +106,15 @@ test "two resources that castor could not tell apart" {
         .{ "aws_vpc_gateway_attachment(vpc = vpc, internet_gateway = aws_internet_gateway(name = 'b', region = virginia))", "aws_vpc_gateway_attachment: a.star:21:27 already declares one with the same vpc" },
         .{ "[aws_route(route_table = routes, destination_cidr_block = '0.0.0.0/0', internet_gateway = gateway) for i in range(2)]", "aws_route: a.star:22:11 already declares one with the same route_table and destination_cidr_block" },
         .{ "[aws_s3_bucket(name = 'files', region = region) for region in [virginia, ireland]]", "aws_s3_bucket: a.star:22:15 already declares one with the same name" },
-        .{ "aws_iam_role(name = 'A', account = production, assume_role_policy = trust)", "aws_iam_role: a.star:15:20 already declares one with the same name" },
-        .{ "aws_security_group(name = 'A', vpc = vpc, description = 'x', ingress = [], egress = [])", "aws_security_group: a.star:12:27 already declares one with the same name" },
-        .{ "[aws_volume_attachment(volume = volume, instance = machine, device = '/dev/sd' + letter) for letter in ['f', 'g']]", "aws_volume_attachment: a.star:22:23 already declares one with the same volume" },
+        .{ "aws_iam_role(name = 'A', account = production, assume_role_policy = trust)", "aws_iam_role: a.star:15:20 already declares one with the same name. AWS ignores case" },
+        .{ "aws_security_group(name = 'A', vpc = vpc, description = 'x', ingress = [], egress = [])", "aws_security_group: a.star:12:27 already declares one with the same name. AWS ignores case" },
+        .{ "[aws_volume_attachment(volume = volume, instance = instance, device = '/dev/sd' + letter) for letter in ['f', 'g']]", "aws_volume_attachment: a.star:22:23 already declares one with the same volume" },
     });
 }
 
 test "networks" {
     try expect_failures(&.{
-        .{ "aws_vpc(name = 'x', region = virginia, cidr_block = '10.0.0.0')", "aws_vpc: for parameter cidr_block: \"10.0.0.0\" is not an IPv4 block such as 10.0.0.0/16" },
+        .{ "aws_vpc(name = 'x', region = virginia, cidr_block = '10.0.0.0')", "aws_vpc: for parameter cidr_block: \"10.0.0.0\" is not an IPv4 CIDR block such as 10.0.0.0/16" },
         .{ "aws_vpc(name = 'x', region = virginia, cidr_block = '10.0.0.1/16')", "aws_vpc: for parameter cidr_block: 10.0.0.1/16 does not start at the first address of its block" },
         .{ "aws_vpc(name = 'x', region = virginia, cidr_block = '10.0.0.0/8')", "aws_vpc: for parameter cidr_block: 10.0.0.0/8 is not between /16 and /28" },
         .{ "aws_vpc(name = 'x', region = virginia, cidr_block = '10.0.0.0/29')", "aws_vpc: for parameter cidr_block: 10.0.0.0/29 is not between /16 and /28" },
@@ -111,7 +127,7 @@ test "networks" {
         .{ "aws_subnet(name = 'x', vpc = vpc, cidr_block = '10.0.0.128/25', availability_zone = 'us-east-1a')", "aws_subnet: for parameter cidr_block: 10.0.0.128/25 overlaps 10.0.0.0/24, the block of the subnet a" },
         .{ "aws_subnet(name = 'x', vpc = vpc, cidr_block = '10.0.0.0/20', availability_zone = 'us-east-1a')", "aws_subnet: for parameter cidr_block: 10.0.0.0/20 overlaps 10.0.0.0/24, the block of the subnet a" },
         .{ "aws_vpc_gateway_attachment(vpc = other_vpc, internet_gateway = gateway)", "aws_vpc_gateway_attachment: for parameter internet_gateway: it is attached to the VPC a already" },
-        .{ "aws_vpc_gateway_attachment(vpc = vpc, internet_gateway = far_gateway)", "aws_vpc_gateway_attachment: for parameter internet_gateway: it is in another account or region" },
+        .{ "aws_vpc_gateway_attachment(vpc = vpc, internet_gateway = far_gateway)", "aws_vpc_gateway_attachment: for parameter internet_gateway: a is in another account or region" },
     });
 }
 
@@ -141,27 +157,28 @@ const whole_subnet =
 
 test "routes" {
     try expect_failures(&.{
-        .{ "aws_route(route_table = routes, destination_cidr_block = 'all', internet_gateway = gateway)", "aws_route: for parameter destination_cidr_block: \"all\" is not an IPv4 block such as 10.0.0.0/16" },
+        .{ "aws_route(route_table = routes, destination_cidr_block = 'all', internet_gateway = gateway)", "aws_route: for parameter destination_cidr_block: \"all\" is not an IPv4 CIDR block such as 10.0.0.0/16" },
         .{ "aws_route(route_table = routes, destination_cidr_block = '10.0.0.0/16', internet_gateway = gateway)", "aws_route: for parameter destination_cidr_block: 10.0.0.0/16 is the block of the VPC, and each route table has a route for it already" },
-        .{ "aws_route(route_table = routes, destination_cidr_block = '10.0.0.0/24', internet_gateway = gateway)", "aws_route: for parameter destination_cidr_block: 10.0.0.0/24 is inside 10.0.0.0/16, the block of the VPC. The route needs a nat_gateway, and before it an aws_subnet with exactly this block" },
-        .{ "aws_route(route_table = routes, destination_cidr_block = '10.0.1.0/24', internet_gateway = gateway)", "aws_route: for parameter destination_cidr_block: 10.0.1.0/24 is inside 10.0.0.0/16, the block of the VPC. The route needs a nat_gateway, and before it an aws_subnet with exactly this block" },
-        .{ nat ++ "aws_route(route_table = routes, destination_cidr_block = '10.0.0.0/25', nat_gateway = nat)", "aws_route: for parameter destination_cidr_block: 10.0.0.0/25 is inside 10.0.0.0/16, the block of the VPC. The route needs a nat_gateway, and before it an aws_subnet with exactly this block" },
+        .{ "aws_route(route_table = routes, destination_cidr_block = '10.0.0.0/24', internet_gateway = gateway)", "aws_route: for parameter destination_cidr_block: 10.0.0.0/24 is inside 10.0.0.0/16, the block of the VPC. The route needs a nat_gateway, and an earlier call of aws_subnet with exactly this block" },
+        .{ "aws_route(route_table = routes, destination_cidr_block = '10.0.1.0/24', internet_gateway = gateway)", "aws_route: for parameter destination_cidr_block: 10.0.1.0/24 is inside 10.0.0.0/16, the block of the VPC. The route needs a nat_gateway, and an earlier call of aws_subnet with exactly this block" },
+        .{ nat ++ "aws_route(route_table = routes, destination_cidr_block = '10.0.0.0/25', nat_gateway = nat)", "aws_route: for parameter destination_cidr_block: 10.0.0.0/25 is inside 10.0.0.0/16, the block of the VPC. The route needs a nat_gateway, and an earlier call of aws_subnet with exactly this block" },
         .{ whole_subnet ++ "aws_route(route_table = whole_routes, destination_cidr_block = '10.2.0.0/16', nat_gateway = whole_nat)", "aws_route: for parameter destination_cidr_block: 10.2.0.0/16 is the block of the VPC, and each route table has a route for it already" },
-        .{ "aws_route(route_table = routes, destination_cidr_block = '0.0.0.0/0', internet_gateway = far_gateway)", "aws_route: for parameter internet_gateway: the route needs an aws_vpc_gateway_attachment of the gateway before it" },
+        .{ "aws_route(route_table = routes, destination_cidr_block = '0.0.0.0/0', internet_gateway = far_gateway)", "aws_route: for parameter internet_gateway: the route needs an earlier call of aws_vpc_gateway_attachment for this gateway" },
         .{ "aws_route(route_table = other_routes, destination_cidr_block = '0.0.0.0/0', internet_gateway = gateway)", "aws_route: for parameter internet_gateway: it is attached to another VPC than that of the route table b" },
         .{ "aws_route(route_table = routes, destination_cidr_block = '0.0.0.0/0')", "aws_route: the route needs exactly one of internet_gateway and nat_gateway" },
         .{ nat ++ "aws_route(route_table = routes, destination_cidr_block = '0.0.0.0/0', internet_gateway = gateway, nat_gateway = nat)", "aws_route: the route needs exactly one of internet_gateway and nat_gateway" },
         .{ nat ++ "aws_route(route_table = other_routes, destination_cidr_block = '0.0.0.0/0', nat_gateway = nat)", "aws_route: for parameter nat_gateway: a is in the VPC a, and not in b" },
         .{ nat ++ other_subnet ++ "aws_route(route_table = other_routes, destination_cidr_block = '10.1.0.0/24', nat_gateway = nat)", "aws_route: for parameter nat_gateway: a is in the VPC a, and not in b" },
         .{ nat ++ "aws_nat_gateway(name = 'b', subnet = subnet, eip = address)", "aws_nat_gateway: for parameter eip: a is the address of the NAT gateway a" },
-        .{ "aws_nat_gateway(name = 'b', subnet = subnet, eip = aws_eip(name = 'b', region = virginia, instance = machine))", "aws_nat_gateway: for parameter eip: b is the address of the instance a" },
-        .{ "aws_nat_gateway(name = 'b', subnet = subnet, eip = aws_eip(name = 'b', region = ireland))", "aws_nat_gateway: for parameter eip: it is in another account or region" },
-        .{ other_subnet ++ "aws_nat_gateway(name = 'b', subnet = other_subnet, eip = aws_eip(name = 'b', region = virginia))", "aws_nat_gateway: for parameter subnet: the VPC b needs an aws_vpc_gateway_attachment before it" },
+        .{ "aws_nat_gateway(name = 'b', subnet = subnet, eip = aws_eip(name = 'b', region = virginia, instance = instance))", "aws_nat_gateway: for parameter eip: b is the address of the instance a" },
+        .{ "aws_nat_gateway(name = 'b', subnet = subnet, eip = aws_eip(name = 'b', region = ireland))", "aws_nat_gateway: for parameter eip: b is in another account or region" },
+        .{ other_subnet ++ "aws_nat_gateway(name = 'b', subnet = other_subnet, eip = aws_eip(name = 'b', region = virginia))", "aws_nat_gateway: for parameter subnet: the VPC b needs an earlier call of aws_vpc_gateway_attachment" },
         .{ "aws_subnet_route_table_association(subnet = subnet, route_table = other_routes)", "aws_subnet_route_table_association: for parameter route_table: b is in the VPC b, and not in a" },
         .{ "aws_vpc_endpoint(name = 'x', vpc = vpc, service_name = 'com.amazonaws.eu-west-1.s3', route_tables = [routes])", "aws_vpc_endpoint: for parameter service_name: \"com.amazonaws.eu-west-1.s3\" is not com.amazonaws.us-east-1.s3 or com.amazonaws.us-east-1.dynamodb" },
         .{ "aws_vpc_endpoint(name = 'x', vpc = vpc, service_name = 'com.amazonaws.us-east-1.ec2', route_tables = [routes])", "aws_vpc_endpoint: for parameter service_name: \"com.amazonaws.us-east-1.ec2\" is not com.amazonaws.us-east-1.s3 or com.amazonaws.us-east-1.dynamodb" },
         .{ "aws_vpc_endpoint(name = 'x', vpc = vpc, service_name = 'com.amazonaws.us-east-1.s3', route_tables = [routes, other_routes])", "aws_vpc_endpoint: for parameter route_tables[1]: b is in the VPC b, and not in a" },
         .{ "aws_vpc_endpoint(name = 'x', vpc = vpc, service_name = 'com.amazonaws.us-east-1.s3', route_tables = [routes, routes])", "aws_vpc_endpoint: for parameter route_tables[1]: the list has it already" },
+        .{ "aws_vpc_endpoint(name = 'x', vpc = vpc, service_name = 'com.amazonaws.us-east-1.s3', route_tables = [])", "aws_vpc_endpoint: for parameter route_tables: the endpoint needs a route table" },
         .{ "[aws_vpc_endpoint(name = name, vpc = vpc, service_name = 'com.amazonaws.us-east-1.s3', route_tables = [routes]) for name in ['x', 'y']]", "aws_vpc_endpoint: for parameter route_tables[0]: a leads to com.amazonaws.us-east-1.s3 already, through x" },
     });
 }
@@ -170,20 +187,20 @@ fn group_with(comptime rules: []const u8) []const u8 {
     return "aws_security_group(name = 'x', vpc = vpc, description = 'x', " ++ rules ++ ")";
 }
 
-test "firewall rules" {
+test "security group rules" {
     const no_ports = "aws_security_group: for parameter ingress[0]: the rule needs from_port and to_port, or ip_protocol = \"-1\" for all traffic";
     const no_source = "aws_security_group: for parameter ingress[0]: the rule needs exactly one of cidr_ip, source_security_group and self";
     try expect_failures(&.{
         .{ "aws_security_group(name = 'x', vpc = vpc, description = 'x', ingress = [])", "aws_security_group: missing argument for egress" },
         .{ "aws_security_group(name = 'x', vpc = vpc, description = 'a|b', ingress = [], egress = [])", "aws_security_group: for parameter description: \"a|b\" can have only ASCII letters, digits and these characters: ._-:/()#,@[]+=&;{}!$* " },
         .{ "aws_security_group(name = 'é', vpc = vpc, description = 'x', ingress = [], egress = [])", "aws_security_group: for parameter name: \"é\" can have only ASCII letters, digits and these characters: ._-:/()#,@[]+=&;{}!$* " },
-        .{ "aws_security_group(name = 'a' * 256, vpc = vpc, description = 'x', ingress = [], egress = [])", "aws_security_group: for parameter name: the text has 256 characters, and AWS allows 255" },
+        .{ "aws_security_group(name = 'a' * 256, vpc = vpc, description = 'x', ingress = [], egress = [])", "aws_security_group: for parameter name: the text has 256 characters, and the limit is 255" },
         .{ "aws_security_group(name = 'SG-x', vpc = vpc, description = 'x', ingress = [], egress = [])", "aws_security_group: for parameter name: AWS keeps the names that start with sg-" },
         .{ "aws_security_group(name = 'Default', vpc = vpc, description = 'x', ingress = [], egress = [])", "aws_security_group: for parameter name: each VPC already has a group with the name default" },
         .{ "aws_security_group(name = 'x ', vpc = vpc, description = 'x', ingress = [], egress = [])", "aws_security_group: for parameter name: \"x \" ends with a space" },
-        .{ group_with("ingress = [Ingress(from_port = 1, to_port = 1, self = True), Ingress(ip_protocol = 'tcp', from_port = 1, to_port = 1, self = True, description = 'x')], egress = []"), "aws_security_group: for parameter ingress[1]: rule 0 of the list allows the same" },
-        .{ group_with("ingress = [], egress = [Egress(cidr_ip = '0.0.0.0/0'), Egress(self = True), Egress(ip_protocol = '-1', cidr_ip = '0.0.0.0/0')]"), "aws_security_group: for parameter egress[2]: rule 0 of the list allows the same" },
-        .{ group_with("ingress = [], egress = [Egress(destination_security_group = group), Egress(destination_security_group = group)]"), "aws_security_group: for parameter egress[1]: rule 0 of the list allows the same" },
+        .{ group_with("ingress = [Ingress(from_port = 1, to_port = 1, self = True), Ingress(ip_protocol = 'tcp', from_port = 1, to_port = 1, self = True, description = 'x')], egress = []"), "aws_security_group: for parameter ingress[1]: ingress[0] allows the same" },
+        .{ group_with("ingress = [], egress = [Egress(cidr_ip = '0.0.0.0/0'), Egress(self = True), Egress(ip_protocol = '-1', cidr_ip = '0.0.0.0/0')]"), "aws_security_group: for parameter egress[2]: egress[0] allows the same" },
+        .{ group_with("ingress = [], egress = [Egress(destination_security_group = group), Egress(destination_security_group = group)]"), "aws_security_group: for parameter egress[1]: egress[0] allows the same" },
         .{ group_with("ingress = [], egress = [Egress(self = True)] * 1001"), "aws_security_group: for parameter egress: 1001 elements are more than 1000" },
         .{ group_with("ingress = [Ingress(cidr_ip = '0.0.0.0/0')], egress = []"), no_ports },
         .{ group_with("ingress = [Ingress(ip_protocol = 'tcp', cidr_ip = '0.0.0.0/0')], egress = []"), no_ports },
@@ -193,35 +210,36 @@ test "firewall rules" {
         .{ group_with("ingress = [Ingress(from_port = 1, to_port = 1)], egress = []"), no_source },
         .{ group_with("ingress = [Ingress(from_port = 1, to_port = 1, cidr_ip = '0.0.0.0/0', self = True)], egress = []"), no_source },
         .{ group_with("ingress = [Ingress(from_port = 1, to_port = 1, source_security_group = other_group)], egress = []"), "aws_security_group: for parameter ingress[0].source_security_group: b is in the VPC b, and not in a" },
-        .{ group_with("ingress = [Ingress(from_port = 1, to_port = 1, cidr_ip = '10.0.0.0')], egress = []"), "aws_security_group: for parameter ingress[0].cidr_ip: \"10.0.0.0\" is not an IPv4 block such as 10.0.0.0/16" },
+        .{ group_with("ingress = [Ingress(from_port = 1, to_port = 1, cidr_ip = '10.0.0.0')], egress = []"), "aws_security_group: for parameter ingress[0].cidr_ip: \"10.0.0.0\" is not an IPv4 CIDR block such as 10.0.0.0/16" },
         .{ group_with("ingress = [], egress = [Egress(self = True), Egress(ip_protocol = 'udp', self = True)]"), "aws_security_group: for parameter egress[1]: udp needs from_port and to_port" },
         .{ group_with("ingress = [], egress = [Egress()]"), "aws_security_group: for parameter egress[0]: the rule needs exactly one of cidr_ip, destination_security_group and self" },
         .{ group_with("ingress = [], egress = [Egress(self = True, description = 'a|b')]"), "aws_security_group: for parameter egress[0].description: \"a|b\" can have only ASCII letters, digits and these characters: ._-:/()#,@[]+=&;{}!$* " },
     });
 }
 
-fn machine_with(comptime fields: []const u8) []const u8 {
+fn instance_with(comptime fields: []const u8) []const u8 {
     return "aws_instance(name = 'x', subnet = subnet, " ++ fields ++ ")";
 }
 
-test "machines and addresses" {
-    const image = "image_id = 'ami-0', ";
+test "instances and addresses" {
+    const image = "image_id = 'ami-0123456789abcdef0', ";
     try expect_failures(&.{
-        .{ machine_with("image_id = 'ubuntu', instance_type = 'm7a.large', security_groups = [group]"), "aws_instance: for parameter image_id: \"ubuntu\" is not an ID such as ami-0123456789abcdef0" },
-        .{ machine_with("image_id = 'ami-0g', instance_type = 'm7a.large', security_groups = [group]"), "aws_instance: for parameter image_id: \"ami-0g\" is not an ID such as ami-0123456789abcdef0" },
-        .{ machine_with(image ++ "instance_type = 'm7a.large ', security_groups = [group]"), "aws_instance: for parameter instance_type: \"m7a.large \" is not a type such as m7a.large" },
-        .{ machine_with(image ++ "instance_type = 'm7a.large', security_groups = []"), "aws_instance: for parameter security_groups: an instance needs a security group" },
-        .{ machine_with(image ++ "instance_type = 'm7a.large', security_groups = [group, other_group]"), "aws_instance: for parameter security_groups[1]: b is in the VPC b, and not in a" },
-        .{ machine_with(image ++ "instance_type = 'm7a.large', security_groups = [group, group]"), "aws_instance: for parameter security_groups[1]: the list has it already" },
-        .{ machine_with(image ++ "instance_type = 'm7a.large', security_groups = [group], iam_instance_profile = test_profile"), "aws_instance: for parameter iam_instance_profile: a is in another account" },
-        .{ machine_with(image ++ "instance_type = 'm7a.large', security_groups = [group], user_data = 'a' * 16385"), "aws_instance: for parameter user_data: 16385 bytes are more than 16384" },
-        .{ "[aws_eip(name = name, region = virginia, instance = machine) for name in ['x', 'y']]", "aws_eip: for parameter instance: the instance a has the address x already" },
-        .{ "aws_eip(name = 'x', region = ireland, instance = machine)", "aws_eip: for parameter instance: it is in another account or region" },
-        .{ other_subnet ++ "aws_eip(name = 'x', region = virginia, instance = aws_instance(name = 'x', subnet = other_subnet, " ++ image ++ "instance_type = 'm7a.large', security_groups = [other_group]))", "aws_eip: for parameter instance: the VPC b needs an aws_vpc_gateway_attachment before it" },
+        .{ instance_with("image_id = 'ubuntu', instance_type = 'm7a.large', security_groups = [group]"), "aws_instance: for parameter image_id: \"ubuntu\" is not an ID such as ami-0123456789abcdef0" },
+        .{ instance_with("image_id = 'ami-0g', instance_type = 'm7a.large', security_groups = [group]"), "aws_instance: for parameter image_id: \"ami-0g\" is not an ID such as ami-0123456789abcdef0" },
+        .{ instance_with("image_id = 'ami-0123', instance_type = 'm7a.large', security_groups = [group]"), "aws_instance: for parameter image_id: \"ami-0123\" is not an ID such as ami-0123456789abcdef0" },
+        .{ instance_with(image ++ "instance_type = 'm7a.large ', security_groups = [group]"), "aws_instance: for parameter instance_type: \"m7a.large \" is not a type such as m7a.large" },
+        .{ instance_with(image ++ "instance_type = 'm7a.large', security_groups = []"), "aws_instance: for parameter security_groups: an instance needs a security group" },
+        .{ instance_with(image ++ "instance_type = 'm7a.large', security_groups = [group, other_group]"), "aws_instance: for parameter security_groups[1]: b is in the VPC b, and not in a" },
+        .{ instance_with(image ++ "instance_type = 'm7a.large', security_groups = [group, group]"), "aws_instance: for parameter security_groups[1]: the list has it already" },
+        .{ instance_with(image ++ "instance_type = 'm7a.large', security_groups = [group], iam_instance_profile = test_profile"), "aws_instance: for parameter iam_instance_profile: a is in another account" },
+        .{ instance_with(image ++ "instance_type = 'm7a.large', security_groups = [group], user_data = 'a' * 16385"), "aws_instance: for parameter user_data: 16385 bytes are more than 16384" },
+        .{ "[aws_eip(name = name, region = virginia, instance = instance) for name in ['x', 'y']]", "aws_eip: for parameter instance: the instance a has the address x already" },
+        .{ "aws_eip(name = 'x', region = ireland, instance = instance)", "aws_eip: for parameter instance: a is in another account or region" },
+        .{ other_subnet ++ "aws_eip(name = 'x', region = virginia, instance = aws_instance(name = 'x', subnet = other_subnet, " ++ image ++ "instance_type = 'm7a.large', security_groups = [other_group]))", "aws_eip: for parameter instance: the VPC b needs an earlier call of aws_vpc_gateway_attachment" },
     });
 }
 
-test "disks" {
+test "volumes" {
     try expect_failures(&.{
         .{ "aws_volume(name = 'x', region = virginia, availability_zone = 'us-west-1a', size = 1)", "aws_volume: for parameter availability_zone: \"us-west-1a\" is not a zone of us-east-1, such as us-east-1a" },
         .{ "aws_volume(name = 'x', region = virginia, availability_zone = 'us-east-1a', size = 0)", "aws_volume: for parameter size: 0 is not between 1 and 65536" },
@@ -235,11 +253,11 @@ test "disks" {
         .{ "aws_volume(name = 'x', region = virginia, availability_zone = 'us-east-1a', size = 10, volume_type = 'io1', iops = 501)", "aws_volume: for parameter iops: 501 is more than 500, the most for 10 GiB of io1" },
         .{ "aws_volume(name = 'x', region = virginia, availability_zone = 'us-east-1a', size = 100, iops = 3003, throughput = 751)", "aws_volume: for parameter throughput: 751 needs an iops of 3004 or more, and the volume has 3003" },
         .{ "aws_volume(name = 'x', region = virginia, availability_zone = 'us-east-1 a', size = 1)", "aws_volume: for parameter availability_zone: \"us-east-1 a\" is not a zone of us-east-1, such as us-east-1a" },
-        .{ "aws_volume_attachment(volume = far_volume, instance = machine, device = '/dev/sdf')", "aws_volume_attachment: for parameter instance: a is in us-east-1a, and the volume b is in us-east-1b" },
-        .{ "[aws_volume_attachment(volume = v, instance = machine, device = '/dev/sdf') for v in [volume, aws_volume(name = 'c', region = virginia, availability_zone = 'us-east-1a', size = 1)]]", "aws_volume_attachment: for parameter device: /dev/sdf of a is the volume a already" },
-        .{ "aws_volume_attachment(volume = volume, instance = machine, device = 'sdf')", "aws_volume_attachment: for parameter device: \"sdf\" is not a name such as /dev/sdf" },
-        .{ "aws_volume_attachment(volume = volume, instance = machine, device = '/dev/')", "aws_volume_attachment: for parameter device: \"/dev/\" is not a name such as /dev/sdf" },
-        .{ "aws_volume_attachment(volume = volume, instance = machine, device = '/dev/sda1')", "aws_volume_attachment: for parameter device: AWS keeps /dev/sda1 for the root volume of the instance" },
+        .{ "aws_volume_attachment(volume = far_volume, instance = instance, device = '/dev/sdf')", "aws_volume_attachment: for parameter instance: a is in us-east-1a, and the volume b is in us-east-1b" },
+        .{ "[aws_volume_attachment(volume = v, instance = instance, device = '/dev/sdf') for v in [volume, aws_volume(name = 'c', region = virginia, availability_zone = 'us-east-1a', size = 1)]]", "aws_volume_attachment: for parameter device: /dev/sdf of a is the volume a already" },
+        .{ "aws_volume_attachment(volume = volume, instance = instance, device = 'sdf')", "aws_volume_attachment: for parameter device: \"sdf\" is not a name such as /dev/sdf" },
+        .{ "aws_volume_attachment(volume = volume, instance = instance, device = '/dev/')", "aws_volume_attachment: for parameter device: \"/dev/\" is not a name such as /dev/sdf" },
+        .{ "aws_volume_attachment(volume = volume, instance = instance, device = '/dev/sda1')", "aws_volume_attachment: for parameter device: AWS keeps /dev/sda1 for the root volume of the instance" },
     });
 }
 
@@ -249,7 +267,7 @@ test "buckets, roles and profiles" {
         .{ "aws_s3_bucket(name = '192.168.5.4', region = virginia)", "aws_s3_bucket: for parameter name: S3 reserves names such as \"192.168.5.4\"" },
         .{ "aws_s3_bucket(name = 'files', region = virginia, versioning = 'enabled')", "\"enabled\" is not a Versioning (did you mean \"Enabled\"?)" },
         .{ "aws_iam_role(name = 'a b', account = production, assume_role_policy = trust)", "aws_iam_role: for parameter name: \"a b\" can have only ASCII letters, digits and these characters: _+=,.@-" },
-        .{ "aws_iam_role(name = 'a' * 65, account = production, assume_role_policy = trust)", "aws_iam_role: for parameter name: the text has 65 characters, and AWS allows 64" },
+        .{ "aws_iam_role(name = 'a' * 65, account = production, assume_role_policy = trust)", "aws_iam_role: for parameter name: the text has 65 characters, and the limit is 64" },
         .{ "aws_iam_role(name = 'x', account = production, assume_role_policy = [])", "aws_iam_role: for parameter assume_role_policy: the role needs a statement that says who can assume it" },
         .{ "aws_iam_role(name = 'x', account = production, assume_role_policy = [Statement(actions = ['sts:AssumeRole'])])", "aws_iam_role: for parameter assume_role_policy[0]: the statement needs principal_service" },
         .{ "aws_iam_role(name = 'x', account = production, assume_role_policy = [Statement(actions = ['sts:AssumeRole'], principal_service = 'ec2.amazonaws.com', resources = ['*'])])", "aws_iam_role: for parameter assume_role_policy[0]: the statement takes no resources" },
@@ -277,7 +295,7 @@ test "policies" {
         .{ "aws_iam_managed_policy(name = 'a b', account = production, statements = trust)", "aws_iam_managed_policy: for parameter name: \"a b\" can have only ASCII letters, digits and these characters: _+=,.@-" },
         .{ "aws_iam_managed_policy(name = 'a', account = production, statements = [])", "aws_iam_managed_policy: for parameter statements: the policy needs a statement" },
         .{ "aws_iam_managed_policy(name = 'a', account = production, statements = trust)", "aws_iam_managed_policy: for parameter statements[0]: the statement takes no principal_service" },
-        .{ policy ++ "aws_iam_role(name = 'x', account = production, assume_role_policy = trust, managed_policies = [policy])", "aws_iam_role: for parameter managed_policies[0]: it is in another account or region" },
+        .{ policy ++ "aws_iam_role(name = 'x', account = production, assume_role_policy = trust, managed_policies = [policy])", "aws_iam_role: for parameter managed_policies[0]: a is in another account" },
         .{ "aws_iam_role(name = 'x', account = production, assume_role_policy = trust, managed_policy_arns = ['ReadOnlyAccess'])", arn ++ "\"ReadOnlyAccess\" is not an ARN such as arn:aws:iam::aws:policy/ReadOnlyAccess" },
         .{ "aws_iam_role(name = 'x', account = production, assume_role_policy = trust, managed_policy_arns = ['arn:aws:iam::aws:policy/'])", arn ++ "\"arn:aws:iam::aws:policy/\" is not an ARN such as arn:aws:iam::aws:policy/ReadOnlyAccess" },
         .{ "aws_iam_role(name = 'x', account = production, assume_role_policy = trust, managed_policy_arns = ['arn:aws:iam::aws:policy/A'] * 2)", "aws_iam_role: for parameter managed_policy_arns[1]: the list has it already" },
@@ -287,7 +305,7 @@ test "policies" {
 }
 
 fn template_with(comptime fields: []const u8) []const u8 {
-    return "aws_launch_template(region = virginia, image_id = 'ami-0', instance_type = 'm7a.large', " ++ fields ++ ")";
+    return "aws_launch_template(region = virginia, image_id = 'ami-0123456789abcdef0', instance_type = 'm7a.large', " ++ fields ++ ")";
 }
 
 fn scaling_group_with(comptime fields: []const u8) []const u8 {
@@ -300,10 +318,10 @@ const balancing = other_subnet ++
     \\balancer = aws_load_balancer(name = "a", type = "network", scheme = "internet-facing", subnet_mappings = [SubnetMapping(subnet = subnet, eip = address)], security_groups = [group])
     \\targets = aws_target_group(name = "a", vpc = vpc, protocol = "TCP", port = 80)
     \\other_targets = aws_target_group(name = "b", vpc = other_vpc, protocol = "TCP", port = 80)
-    \\fixed_targets = aws_target_group(name = "c", vpc = vpc, protocol = "TCP", port = 80, targets = [machine])
+    \\fixed_targets = aws_target_group(name = "c", vpc = vpc, protocol = "TCP", port = 80, targets = [instance])
     \\second_subnet = aws_subnet(name = "c", vpc = vpc, cidr_block = "10.0.1.0/24", availability_zone = "us-east-1b")
     \\free = aws_eip(name = "free", region = virginia)
-    \\template = aws_launch_template(name = "web", region = virginia, image_id = "ami-0", instance_type = "m7a.large", security_groups = [group])
+    \\template = aws_launch_template(name = "web", region = virginia, image_id = "ami-0123456789abcdef0", instance_type = "m7a.large", security_groups = [group])
     \\
 ;
 
@@ -314,7 +332,7 @@ test "auto scaling" {
         .{ template_with("name = 'web', security_groups = []"), "aws_launch_template: for parameter security_groups: an instance needs a security group" },
         .{ template_with("name = 'web', security_groups = [group, other_group]"), "aws_launch_template: for parameter security_groups[1]: b is in the VPC b, and not in a" },
         .{ template_with("name = 'web', security_groups = [group], iam_instance_profile = test_profile"), "aws_launch_template: for parameter iam_instance_profile: a is in another account" },
-        .{ "aws_launch_template(name = 'web', region = ireland, image_id = 'ami-0', instance_type = 'm7a.large', security_groups = [group])", "aws_launch_template: for parameter security_groups: it is in another account or region" },
+        .{ "aws_launch_template(name = 'web', region = ireland, image_id = 'ami-0123456789abcdef0', instance_type = 'm7a.large', security_groups = [group])", "aws_launch_template: for parameter security_groups: a is in another account or region" },
         .{ scaling_group_with("name = 'a:b', subnets = [subnet], min_size = 1, max_size = 1"), "aws_auto_scaling_group: for parameter name: \"a:b\" can have only ASCII characters, without spaces and colons" },
         .{ scaling_group_with("name = 'a', subnets = [], min_size = 1, max_size = 1"), "aws_auto_scaling_group: for parameter subnets: the group needs a subnet" },
         .{ scaling_group_with("name = 'a', subnets = [subnet, other_subnet], min_size = 1, max_size = 1"), "aws_auto_scaling_group: for parameter subnets[1]: b is in the VPC b, and not in a" },
@@ -340,17 +358,17 @@ test "load balancers" {
         .{ balancer_with(plain ++ "name = 'a-', scheme = 'internal', security_groups = [group]"), "aws_load_balancer: for parameter name: \"a-\" starts or ends with a hyphen" },
         .{ balancer_with(plain ++ "name = '-a', scheme = 'internal', security_groups = [group]"), "aws_load_balancer: for parameter name: \"-a\" starts or ends with a hyphen" },
         .{ balancer_with(plain ++ "name = 'internal-a', scheme = 'internal', security_groups = [group]"), "aws_load_balancer: for parameter name: AWS keeps the names that start with internal-" },
-        .{ balancer_with(plain ++ "name = 'a' * 33, scheme = 'internal', security_groups = [group]"), "aws_load_balancer: for parameter name: the text has 33 characters, and AWS allows 32" },
+        .{ balancer_with(plain ++ "name = 'a' * 33, scheme = 'internal', security_groups = [group]"), "aws_load_balancer: for parameter name: the text has 33 characters, and the limit is 32" },
         .{ balancer_with(plain ++ public ++ "security_groups = []"), "aws_load_balancer: for parameter security_groups: the load balancer needs a security group" },
         .{ balancer_with(plain ++ public ++ "security_groups = [other_group]"), "aws_load_balancer: for parameter security_groups[0]: b is in the VPC b, and not in a" },
-        .{ balancer_with("name = 'b', scheme = 'internet-facing', subnet_mappings = [SubnetMapping(subnet = other_subnet)], security_groups = [other_group]"), "aws_load_balancer: for parameter scheme: the VPC b needs an aws_vpc_gateway_attachment before it" },
+        .{ balancer_with("name = 'b', scheme = 'internet-facing', subnet_mappings = [SubnetMapping(subnet = other_subnet)], security_groups = [other_group]"), "aws_load_balancer: for parameter scheme: the VPC b needs an earlier call of aws_vpc_gateway_attachment" },
         .{ balancer_with(plain ++ public ++ "security_groups = [group], load_balancer_attributes = {'': 'x'}"), "aws_load_balancer: for parameter load_balancer_attributes: the text is empty" },
         .{ balancer_with(public ++ "subnet_mappings = [], security_groups = [group]"), "aws_load_balancer: for parameter subnet_mappings: the load balancer needs a subnet" },
         .{ balancer_with(public ++ "subnet_mappings = [SubnetMapping(subnet = subnet), SubnetMapping(subnet = other_subnet)], security_groups = [group]"), "aws_load_balancer: for parameter subnet_mappings[1].subnet: b is in the VPC b, and not in a" },
         .{ balancer_with(public ++ "subnet_mappings = [SubnetMapping(subnet = subnet), SubnetMapping(subnet = subnet)], security_groups = [group]"), "aws_load_balancer: for parameter subnet_mappings[1].subnet: a and a are both in us-east-1a" },
         .{ balancer_with(public ++ "subnet_mappings = [SubnetMapping(subnet = subnet, eip = address)], security_groups = [group]"), "aws_load_balancer: for parameter subnet_mappings[0].eip: a is the address of the load balancer a" },
         .{ balancer_with("name = 'b', scheme = 'internal', subnet_mappings = [SubnetMapping(subnet = subnet, eip = address)], security_groups = [group]"), "aws_load_balancer: for parameter subnet_mappings[0].eip: an internal load balancer has no public address" },
-        .{ balancer_with(public ++ "subnet_mappings = [SubnetMapping(subnet = subnet, eip = aws_eip(name = 'x', region = ireland))], security_groups = [group]"), "aws_load_balancer: for parameter subnet_mappings[0].eip: it is in another account or region" },
+        .{ balancer_with(public ++ "subnet_mappings = [SubnetMapping(subnet = subnet, eip = aws_eip(name = 'x', region = ireland))], security_groups = [group]"), "aws_load_balancer: for parameter subnet_mappings[0].eip: x is in another account or region" },
         .{ balancer_with(public ++ "subnet_mappings = [SubnetMapping(subnet = subnet, eip = free), SubnetMapping(subnet = second_subnet, eip = free)], security_groups = [group]"), "aws_load_balancer: for parameter subnet_mappings[1].eip: free is the address of another subnet" },
     });
 }
@@ -374,7 +392,7 @@ test "target groups and listeners" {
         .{ target_group_with("port = 80, health_check_interval_seconds = 5, health_check_timeout_seconds = 6"), "aws_target_group: for parameter health_check_timeout_seconds: 6 is more than health_check_interval_seconds, 5" },
         .{ target_group_with("port = 80, healthy_threshold_count = 1"), "aws_target_group: for parameter healthy_threshold_count: 1 is not between 2 and 10" },
         .{ target_group_with("port = 80, unhealthy_threshold_count = 11"), "aws_target_group: for parameter unhealthy_threshold_count: 11 is not between 2 and 10" },
-        .{ "aws_target_group(name = 'x', vpc = other_vpc, protocol = 'TCP', port = 80, targets = [machine])", "aws_target_group: for parameter targets[0]: a is in the VPC a, and not in b" },
+        .{ "aws_target_group(name = 'x', vpc = other_vpc, protocol = 'TCP', port = 80, targets = [instance])", "aws_target_group: for parameter targets[0]: a is in the VPC a, and not in b" },
         .{ balancing ++ "aws_listener(load_balancer = balancer, port = 0, protocol = 'TCP', target_group = targets)", "aws_listener: for parameter port: 0 is not a port" },
         .{ balancing ++ "aws_listener(load_balancer = balancer, port = 80, protocol = 'TCP', target_group = other_targets)", "aws_listener: for parameter target_group: b is in the VPC b, and not in a" },
         .{ balancing ++ "aws_listener(load_balancer = balancer, port = 80, protocol = 'UDP', target_group = targets)", "aws_listener: for parameter target_group: a takes TCP, and not UDP" },
@@ -416,7 +434,7 @@ test "DNS" {
 
 test "the types of the resources" {
     try expect_failures(&.{
-        .{ "aws_instance(name = 'x', subnet = vpc, image_id = 'ami-0', instance_type = 'm7a.large', security_groups = [group])", "aws_instance: for parameter subnet: got Vpc, want Subnet" },
+        .{ "aws_instance(name = 'x', subnet = vpc, image_id = 'ami-0123456789abcdef0', instance_type = 'm7a.large', security_groups = [group])", "aws_instance: for parameter subnet: got Vpc, want Subnet" },
         .{ "print(vpc.id)", "Vpc has no .id field or method" },
         .{ "def f(x) -> None: pass", "f: parameter x needs a type" },
     });
@@ -424,4 +442,17 @@ test "the types of the resources" {
 
 test "the files declare a limited number of resources" {
     try expect_failure("[aws_internet_gateway(name = 'n%d' % i, region = virginia) for i in range(4096)]", "aws_internet_gateway: the files declare more than 4096 resources");
+}
+
+test "what is right at the edge of a rule" {
+    const sources = [_][]const u8{
+        // AWS allows a route inside the block of the VPC for a whole subnet, when it leads to a NAT gateway.
+        "nat = aws_nat_gateway(name = 'b', subnet = subnet, eip = aws_eip(name = 'b', region = virginia))\naws_route(route_table = routes, destination_cidr_block = '10.0.0.0/24', nat_gateway = nat)",
+        // The default timeout of a check over HTTP is 6 seconds.
+        "aws_target_group(name = 'b', vpc = vpc, protocol = 'TCP', port = 80, health_check_protocol = 'HTTP', health_check_interval_seconds = 6)",
+        "aws_subnet(name = 'b', vpc = vpc, cidr_block = '10.0.1.0/24', availability_zone = 'us-east-1-bos-1a')",
+        "aws_internet_gateway(name = 'b', region = virginia, tags = {'empty': ''})",
+        "aws_volume(name = 'c', region = virginia, availability_zone = 'us-east-1a', size = 1, iops = 3000)",
+    };
+    for (sources) |source| try expect_success(source);
 }

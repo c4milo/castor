@@ -1,14 +1,12 @@
 //! A block of IPv4 addresses, written as `10.0.0.0/16` (RFC 4632 §3.1).
 const std = @import("std");
-
-/// The digits of 65535, the largest number in an address or in a DNS record.
-const number_digits_max = 5;
+const text_module = @import("text.zig");
 
 pub const Ipv4Block = struct {
     /// The first address of the block.
     address: u32,
-    /// How many bits, from the left, every address of the block shares.
-    prefix_bits: u6,
+    /// How many bits, from the left, are the same in every address of the block.
+    prefix_length: u6,
 
     /// `HostBits` says that the address is not the first one of its block, as in `10.0.0.1/16`. AWS would store
     /// `10.0.0.0/16`, and the file would then always differ from AWS.
@@ -16,20 +14,20 @@ pub const Ipv4Block = struct {
 
     pub fn parse(text: []const u8) Error!Ipv4Block {
         const slash = std.mem.findScalar(u8, text, '/') orelse return error.InvalidBlock;
-        const prefix_bits = parse_number(text[slash + 1 ..], 32) orelse return error.InvalidBlock;
-        const block: Ipv4Block = .{ .address = parse_address(text[0..slash]) orelse return error.InvalidBlock, .prefix_bits = @intCast(prefix_bits) };
+        const prefix_length = text_module.parse_number(text[slash + 1 ..], 32) orelse return error.InvalidBlock;
+        const block: Ipv4Block = .{ .address = parse_address(text[0..slash]) orelse return error.InvalidBlock, .prefix_length = @intCast(prefix_length) };
         if (block.address & ~block.mask() != 0) return error.HostBits;
         return block;
     }
 
     /// Whether each address of `inner` is in this block too.
     pub fn contains(block: Ipv4Block, inner: Ipv4Block) bool {
-        return inner.prefix_bits >= block.prefix_bits and inner.address & block.mask() == block.address;
+        return inner.prefix_length >= block.prefix_length and inner.address & block.mask() == block.address;
     }
 
     fn mask(block: Ipv4Block) u32 {
-        std.debug.assert(block.prefix_bits <= 32);
-        return @truncate(@as(u64, std.math.maxInt(u32)) << (32 - block.prefix_bits));
+        std.debug.assert(block.prefix_length <= 32);
+        return @truncate(@as(u64, std.math.maxInt(u32)) << (32 - block.prefix_length));
     }
 };
 
@@ -41,26 +39,14 @@ pub fn is_address(text: []const u8) bool {
 fn parse_address(text: []const u8) ?u32 {
     var parts = std.mem.splitScalar(u8, text, '.');
     var address: u32 = 0;
-    for (0..4) |_| address = address << 8 | (parse_number(parts.next() orelse return null, 255) orelse return null);
+    for (0..4) |_| address = address << 8 | (text_module.parse_number(parts.next() orelse return null, 255) orelse return null);
     return if (parts.next() == null) address else null;
 }
 
-/// A decimal number with no sign and no zero in front. Some programs read `010` as eight.
-pub fn parse_number(text: []const u8, max: u32) ?u32 {
-    if (text.len == 0 or text.len > number_digits_max) return null;
-    if (text.len > 1 and text[0] == '0') return null;
-    var number: u32 = 0;
-    for (text) |byte| {
-        if (!std.ascii.isDigit(byte)) return null;
-        number = number * 10 + (byte - '0');
-    }
-    return if (number <= max) number else null;
-}
-
 test "a block has an address and a prefix" {
-    try std.testing.expectEqual(Ipv4Block{ .address = 0x0a100000, .prefix_bits = 16 }, try Ipv4Block.parse("10.16.0.0/16"));
-    try std.testing.expectEqual(Ipv4Block{ .address = 0, .prefix_bits = 0 }, try Ipv4Block.parse("0.0.0.0/0"));
-    try std.testing.expectEqual(Ipv4Block{ .address = 0xffffffff, .prefix_bits = 32 }, try Ipv4Block.parse("255.255.255.255/32"));
+    try std.testing.expectEqual(Ipv4Block{ .address = 0x0a100000, .prefix_length = 16 }, try Ipv4Block.parse("10.16.0.0/16"));
+    try std.testing.expectEqual(Ipv4Block{ .address = 0, .prefix_length = 0 }, try Ipv4Block.parse("0.0.0.0/0"));
+    try std.testing.expectEqual(Ipv4Block{ .address = 0xffffffff, .prefix_length = 32 }, try Ipv4Block.parse("255.255.255.255/32"));
 }
 
 test "other texts are no block" {

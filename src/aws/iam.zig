@@ -1,10 +1,11 @@
-//! What a machine may do at AWS: `aws_iam_managed_policy`, `aws_iam_role` and `aws_iam_instance_profile`, and
+//! Who may do what at AWS: `aws_iam_managed_policy`, `aws_iam_role` and `aws_iam_instance_profile`, and
 //! `Statement`, a rule of a policy.
 const std = @import("std");
 const alondra = @import("alondra");
 const limits = @import("../limits.zig");
 const location = @import("location.zig");
 const scope_module = @import("scope.zig");
+const text_module = @import("text.zig");
 
 const Error = alondra.Error;
 const Handle = alondra.Handle;
@@ -31,7 +32,7 @@ pub const Statement = struct {
 /// AWS::IAM::ManagedPolicy, a policy that several roles can share.
 pub const IamManagedPolicy = struct {
     name: []const u8,
-    account: Handle(location.AwsAccount),
+    account: Handle(location.Account),
     statements: []const Statement,
 
     pub const key: Key = .{ .fields = &.{"name"}, .ignores_case = true };
@@ -39,14 +40,14 @@ pub const IamManagedPolicy = struct {
     pub fn check(policy: IamManagedPolicy, scope: Scope) Error!void {
         try scope.check_name("name", policy.name, limits.iam_name_characters_max, name_characters);
         if (policy.statements.len == 0) return scope.refuse("statements", "the policy needs a statement", .{});
-        try check_statements(scope, .{ .list = "statements", .index = 0 }, policy.statements);
+        try check_statements(scope, "statements", null, policy.statements);
     }
 };
 
 /// AWS::IAM::Role
 pub const IamRole = struct {
     name: []const u8,
-    account: Handle(location.AwsAccount),
+    account: Handle(location.Account),
     /// Who can assume the role.
     assume_role_policy: []const Statement,
     /// What the role may do.
@@ -60,16 +61,15 @@ pub const IamRole = struct {
 
     pub fn check(role: IamRole, scope: Scope) Error!void {
         try scope.check_name("name", role.name, limits.role_name_characters_max, name_characters);
-        try scope.check_tags(role.tags);
         try check_role_tags(scope, role.tags);
         try role.check_trust(scope);
         for (role.policies.entries) |policy| {
             try scope.check_name("policies", policy.key, limits.iam_name_characters_max, name_characters);
             if (policy.value.len == 0) return scope.refuse("policies", "the policy {s} needs a statement", .{policy.key});
-            try check_statements(scope, .{ .list = "policies", .key = policy.key, .index = 0 }, policy.value);
+            try check_statements(scope, "policies", policy.key, policy.value);
         }
         for (role.managed_policies, 0..) |handle, index| {
-            try scope.at(.{ .list = "managed_policies", .index = index }).check_same_place(role, null, handle);
+            try scope.at(.{ .list = "managed_policies", .index = index }).check_same_location(role, null, handle);
         }
         try scope.check_unique("managed_policies", role.managed_policies);
         try scope.check_unique("managed_policy_arns", role.managed_policy_arns);
@@ -117,12 +117,10 @@ fn check_role_tags(scope: Scope, tags: Tags) Error!void {
     }
 }
 
-/// Checks the statements of a policy. `first` names the first of them in a failure.
-fn check_statements(scope: Scope, first: Scope.Element, statements: []const Statement) Error!void {
+/// Checks the statements of a policy. A failure names the parameter `list`, and `key` when that is a dict.
+fn check_statements(scope: Scope, list: []const u8, key: ?[]const u8, statements: []const Statement) Error!void {
     for (statements, 0..) |statement, index| {
-        var position = first;
-        position.index = index;
-        const element = scope.at(position);
+        const element = scope.at(.{ .list = list, .key = key, .index = index });
         try check_actions(element, statement);
         if (statement.principal_service != null) return element.fail("the statement takes no principal_service", .{});
         if (statement.resources.len == 0) return element.fail("the statement needs resources", .{});
@@ -136,10 +134,7 @@ fn check_statements(scope: Scope, first: Scope.Element, statements: []const Stat
 /// Whether the text has the form `<service>.amazonaws.com`. China has `amazonaws.com.cn`.
 fn is_service(text: []const u8) bool {
     const name = std.mem.cutSuffix(u8, text, ".amazonaws.com") orelse std.mem.cutSuffix(u8, text, ".amazonaws.com.cn") orelse return false;
-    for (name) |byte| {
-        if (!std.ascii.isLower(byte) and !std.ascii.isDigit(byte) and byte != '.' and byte != '-') return false;
-    }
-    return name.len > 0;
+    return name.len > 0 and text_module.has_only(name, text_module.is_lower_or_digit, ".-");
 }
 
 /// The account of a policy, or null when the text is no ARN of a policy. It is `aws` for the policies of AWS. China and
@@ -166,13 +161,8 @@ fn is_arn(text: []const u8) bool {
 /// Whether the text has the form `<service>:<action>`. The action can have `*` and `?` for other characters.
 fn is_action(text: []const u8) bool {
     const service, const action = std.mem.cut(u8, text, ":") orelse return false;
-    for (service) |byte| {
-        if (!std.ascii.isAlphanumeric(byte) and byte != '-') return false;
-    }
-    for (action) |byte| {
-        if (!std.ascii.isAlphanumeric(byte) and byte != '*' and byte != '?') return false;
-    }
-    return service.len > 0 and action.len > 0;
+    if (service.len == 0 or action.len == 0) return false;
+    return text_module.has_only(service, std.ascii.isAlphanumeric, "-") and text_module.has_only(action, std.ascii.isAlphanumeric, "*?");
 }
 
 /// AWS takes only the actions of its Security Token Service in `assume_role_policy`.

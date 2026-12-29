@@ -1,4 +1,4 @@
-# One machine that serves a website, from AWS resources alone.
+# One instance that serves a website, from AWS resources alone.
 
 production = aws_account(name = "production", id = "222222222222")
 virginia = aws_region(account = production, name = "us-east-1")
@@ -20,11 +20,11 @@ web = aws_security_group(
     ingress = [Ingress(from_port = 443, to_port = 443, cidr_ip = "0.0.0.0/0")],
     egress = [Egress(cidr_ip = "0.0.0.0/0")],
 )
-machine = aws_instance(
+instance = aws_instance(
     name = "web-1",
     subnet = subnet,
     image_id = "ami-0123456789abcdef0",
     instance_type = "m7a.large",
     security_groups = [web],
 )
-aws_eip(name = "web-1", region = virginia, instance = machine)
+aws_eip(name = "web-1", region = virginia, instance = instance)

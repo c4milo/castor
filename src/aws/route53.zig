@@ -16,17 +16,16 @@ const Tags = scope_module.Tags;
 pub const RecordType = record_value.RecordType;
 
 /// AWS::Route53::HostedZone, a public hosted zone.
-pub const HostedZone = struct {
+pub const Route53HostedZone = struct {
     /// The domain, such as `example.com`.
     name: []const u8,
-    account: Handle(location.AwsAccount),
+    account: Handle(location.Account),
     tags: Tags = scope_module.no_tags,
 
     pub const key: Key = .{ .fields = &.{"name"} };
 
-    pub fn check(zone: HostedZone, scope: Scope) Error!void {
+    pub fn check(zone: Route53HostedZone, scope: Scope) Error!void {
         try check_domain_name(scope, zone.name, zone.name);
-        try scope.check_tags(zone.tags);
     }
 };
 
@@ -38,8 +37,8 @@ pub const AliasTarget = struct {
 };
 
 /// AWS::Route53::RecordSet. It has either `ttl` and `resource_records`, or `alias_target`.
-pub const RecordSet = struct {
-    hosted_zone: Handle(HostedZone),
+pub const Route53RecordSet = struct {
+    hosted_zone: Handle(Route53HostedZone),
     /// The whole name, such as `www.example.com`.
     name: []const u8,
     type: RecordType,
@@ -52,7 +51,7 @@ pub const RecordSet = struct {
     pub const key: Key = .{ .fields = &.{ "hosted_zone", "name", "type" } };
     pub const parent = "hosted_zone";
 
-    pub fn check(record: RecordSet, scope: Scope) Error!void {
+    pub fn check(record: Route53RecordSet, scope: Scope) Error!void {
         try record.check_record_name(scope);
         try record.check_beside_others(scope);
         if ((record.resource_records.len > 0) == (record.alias_target != null)) return scope.fail("the record needs exactly one of resource_records and alias_target", .{});
@@ -68,7 +67,7 @@ pub const RecordSet = struct {
         for (record.resource_records, 0..) |value, index| try record.check_value(scope, value, index);
     }
 
-    fn check_record_name(record: RecordSet, scope: Scope) Error!void {
+    fn check_record_name(record: Route53RecordSet, scope: Scope) Error!void {
         const zone = scope.resources.get(record.hosted_zone);
         const without_wildcard = std.mem.cutPrefix(u8, record.name, "*.");
         try check_domain_name(scope, record.name, without_wildcard orelse record.name);
@@ -83,8 +82,8 @@ pub const RecordSet = struct {
     }
 
     /// Two records of one name can stand side by side, unless one of them is a CNAME. RFC 1034, section 3.6.2.
-    fn check_beside_others(record: RecordSet, scope: Scope) Error!void {
-        var records = scope.resources.all(RecordSet);
+    fn check_beside_others(record: Route53RecordSet, scope: Scope) Error!void {
+        var records = scope.resources.all(Route53RecordSet);
         while (records.next()) |other| {
             if (other.hosted_zone.index != record.hosted_zone.index or !std.mem.eql(u8, other.name, record.name)) continue;
             if (other.type == record.type or (other.type != .CNAME and record.type != .CNAME)) continue;
@@ -92,7 +91,7 @@ pub const RecordSet = struct {
         }
     }
 
-    fn check_value(record: RecordSet, scope: Scope, value: []const u8, index: usize) Error!void {
+    fn check_value(record: Route53RecordSet, scope: Scope, value: []const u8, index: usize) Error!void {
         const element = scope.at(.{ .list = "resource_records", .index = index });
         try element.check_text(null, value, limits.record_characters_max);
         const example = record_value.example(record.type);

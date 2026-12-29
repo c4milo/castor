@@ -65,7 +65,7 @@ fn show(init: std.process.Init, path: []const u8, output: *Io.Writer) !bool {
 }
 
 fn refuse_file(path: []const u8, err: anyerror) bool {
-    std.debug.print("castor: cannot read {f}: {t}\n", .{ castor.VisibleText{ .text = path }, err });
+    std.debug.print("castor: cannot read {f}: {s}\n", .{ castor.VisibleText{ .text = path }, source_files.reason(err) });
     return false;
 }
 

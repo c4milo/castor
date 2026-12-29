@@ -1,15 +1,15 @@
-# What the machines of a service have in common: one firewall, and one role.
+# What the instances of a service have in common: one security group, and one role.
 
 def access(
         name: str,
-        account: AwsAccount,
+        account: Account,
         vpc: Vpc,
         ingress: list[Ingress],
         policies: list[IamManagedPolicy]) -> struct:
     group = aws_security_group(
         name = name,
         vpc = vpc,
-        description = "The machines of " + name,
+        description = "The instances of " + name,
         ingress = ingress,
         egress = [Egress(cidr_ip = "0.0.0.0/0")],
     )
