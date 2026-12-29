@@ -1,4 +1,4 @@
-// What `zig build aws-types` writes to types.zig. The names are those of AWS's model.
+// What `zig build aws-types` writes to types.zig and outputs.zig. The names are those of AWS's model.
 .{
     .model = "iam/service/2010-05-08/iam-2010-05-08.json",
     .operations = .{
@@ -15,5 +15,16 @@
         .{ .name = "ListAttachedRolePolicies" },
         .{ .name = "ListRolePolicies" },
         .{ .name = "PutRolePolicy" },
+    },
+    // What castor reads of the answers. The model does not require the policy in the answers that exist to give it.
+    .outputs = .{
+        .{ .name = "CreatePolicyResponse", .required = .{"Policy"} },
+        .{ .name = "GetPolicyResponse", .required = .{"Policy"} },
+        .{ .name = "GetPolicyVersionResponse", .required = .{"PolicyVersion"} },
+        .{ .name = "AttachedPolicy", .members = .{"PolicyArn"}, .required = .{"PolicyArn"} },
+        .{ .name = "InstanceProfile", .members = .{ "InstanceProfileName", "Arn", "Path", "Roles", "Tags" } },
+        .{ .name = "Policy", .members = .{ "PolicyName", "Arn", "Path", "DefaultVersionId", "Tags" }, .required = .{ "Arn", "DefaultVersionId" } },
+        .{ .name = "PolicyVersion", .members = .{ "Document", "VersionId", "IsDefaultVersion" }, .required = .{"Document"} },
+        .{ .name = "Role", .members = .{ "RoleName", "Arn", "Path", "AssumeRolePolicyDocument", "Tags" } },
     },
 }

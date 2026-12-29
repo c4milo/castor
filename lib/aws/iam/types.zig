@@ -1,11 +1,13 @@
 //! The requests, from AWS's model of the service. `zig build aws-types` writes this file: change operations.zon,
 //! and not this file.
+const outputs = @import("outputs.zig");
+
 pub const service_metadata = struct {
     /// The first part of the host. It is also the name of the service in a signature.
     pub const endpoint_prefix = "iam";
     pub const api_version = "2010-05-08";
     /// The word before the number of a list element, as in `Tags.member.1.Key`.
-    pub const list_member_name = "member";
+    pub const list_member_name: ?[]const u8 = "member";
 };
 
 pub const AddRoleToInstanceProfile = struct {
@@ -19,6 +21,7 @@ pub const AddRoleToInstanceProfile = struct {
 
     pub const service = service_metadata;
     pub const action = "AddRoleToInstanceProfile";
+    pub const Output = void;
 };
 
 pub const AttachRolePolicy = struct {
@@ -32,6 +35,7 @@ pub const AttachRolePolicy = struct {
 
     pub const service = service_metadata;
     pub const action = "AttachRolePolicy";
+    pub const Output = void;
 };
 
 pub const CreateInstanceProfile = struct {
@@ -47,6 +51,7 @@ pub const CreateInstanceProfile = struct {
 
     pub const service = service_metadata;
     pub const action = "CreateInstanceProfile";
+    pub const Output = outputs.CreateInstanceProfileResponse;
 };
 
 pub const CreatePolicy = struct {
@@ -66,6 +71,7 @@ pub const CreatePolicy = struct {
 
     pub const service = service_metadata;
     pub const action = "CreatePolicy";
+    pub const Output = outputs.CreatePolicyResponse;
 };
 
 pub const CreateRole = struct {
@@ -91,6 +97,7 @@ pub const CreateRole = struct {
 
     pub const service = service_metadata;
     pub const action = "CreateRole";
+    pub const Output = outputs.CreateRoleResponse;
 };
 
 pub const GetInstanceProfile = struct {
@@ -102,6 +109,7 @@ pub const GetInstanceProfile = struct {
 
     pub const service = service_metadata;
     pub const action = "GetInstanceProfile";
+    pub const Output = outputs.GetInstanceProfileResponse;
 };
 
 pub const GetPolicy = struct {
@@ -113,6 +121,7 @@ pub const GetPolicy = struct {
 
     pub const service = service_metadata;
     pub const action = "GetPolicy";
+    pub const Output = outputs.GetPolicyResponse;
 };
 
 pub const GetPolicyVersion = struct {
@@ -125,6 +134,7 @@ pub const GetPolicyVersion = struct {
 
     pub const service = service_metadata;
     pub const action = "GetPolicyVersion";
+    pub const Output = outputs.GetPolicyVersionResponse;
 };
 
 pub const GetRole = struct {
@@ -136,6 +146,7 @@ pub const GetRole = struct {
 
     pub const service = service_metadata;
     pub const action = "GetRole";
+    pub const Output = outputs.GetRoleResponse;
 };
 
 pub const GetRolePolicy = struct {
@@ -149,6 +160,7 @@ pub const GetRolePolicy = struct {
 
     pub const service = service_metadata;
     pub const action = "GetRolePolicy";
+    pub const Output = outputs.GetRolePolicyResponse;
 };
 
 pub const ListAttachedRolePolicies = struct {
@@ -166,6 +178,7 @@ pub const ListAttachedRolePolicies = struct {
 
     pub const service = service_metadata;
     pub const action = "ListAttachedRolePolicies";
+    pub const Output = outputs.ListAttachedRolePoliciesResponse;
 };
 
 pub const ListRolePolicies = struct {
@@ -181,6 +194,7 @@ pub const ListRolePolicies = struct {
 
     pub const service = service_metadata;
     pub const action = "ListRolePolicies";
+    pub const Output = outputs.ListRolePoliciesResponse;
 };
 
 pub const PutRolePolicy = struct {
@@ -196,6 +210,7 @@ pub const PutRolePolicy = struct {
 
     pub const service = service_metadata;
     pub const action = "PutRolePolicy";
+    pub const Output = void;
 };
 
 pub const Tag = struct {

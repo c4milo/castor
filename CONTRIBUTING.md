@@ -37,10 +37,11 @@ their name. The lint and the example checks still run.
 
 ## Add a request to AWS
 
-Each service has a folder in [lib/aws/](lib/aws), such as [lib/aws/ec2/](lib/aws/ec2). The types in its `types.zig` come
-from AWS's own model of the service, at commit `8dd9701` of [aws/api-models-aws](https://github.com/aws/api-models-aws).
-Add the name of the request to the `operations.zon` of the service. Then get the newest models, and write the types
-again:
+Each service has a folder in [lib/aws/](lib/aws), such as [lib/aws/ec2/](lib/aws/ec2). The types of the requests are in
+its `types.zig`, and those of the answers in its `outputs.zig`. Both come from AWS's own model of the service, at commit
+`8dd9701` of [aws/api-models-aws](https://github.com/aws/api-models-aws). Add the name of the request to the
+`operations.zon` of the service, and the members of the answer that castor reads to `outputs` there. Then get the newest
+models, and write the types again:
 
 ```bash
 tools/aws_update.sh
@@ -49,7 +50,8 @@ tools/aws_update.sh
 The script needs git, curl and jq. It prints the changes, with the new commit for this section. Name the type in the
 file of the service, such as `ec2.zig`, and add its parameters to the test beside it. For a new service, also add the
 folder of its model to [tools/aws_update.sh](tools/aws_update.sh), and its folder in `lib/aws/` to `aws_services` in
-[build.zig](build.zig) and to [lib/aws/aws.zig](lib/aws/aws.zig).
+[build.zig](build.zig), to [lib/aws/aws.zig](lib/aws/aws.zig), and to the last test of
+[lib/aws/response_test.zig](lib/aws/response_test.zig).
 
 The model allows requests that AWS refuses, and requests that AWS accepts but castor must not send. So `operations.zon`
 can also change a type. For example, it can make a member required, or leave one out. `Operations` in
@@ -84,7 +86,7 @@ has a limit that the test does not mention.
 | [src/limits.zig](src/limits.zig) | The limits |
 | [src/show.zig](src/show.zig) | The output of `castor show` |
 | [src/aws/](src/aws) | The resources of AWS and their checks |
-| [lib/aws/](lib/aws) | The library that writes and signs requests to AWS, and its tests with a fake EC2 |
+| [lib/aws/](lib/aws) | The library that writes and signs requests to AWS and reads the answers, and its tests with a fake EC2 |
 | [lib/dique/](lib/dique) | dique, the library that checks the fields of a struct against the rules that the struct declares. It knows nothing about AWS or castor |
 | [test/](test) | The message for each mistake in a file, what `castor show` writes for files that are right, and the comparison of castor's limits with those of AWS's models |
 | [build/](build) and [tools/](tools) | The lint, the check of the commit messages, and the tools that write the types of `lib/aws/` and compare its regions with those of AWS |

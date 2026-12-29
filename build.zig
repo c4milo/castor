@@ -81,7 +81,7 @@ pub fn build(b: *std.Build) void {
     b.step("pre-push", "Run the quick checks that .githooks/pre-push runs").dependOn(tools.step);
 }
 
-/// Each folder in lib/aws whose types.zig comes from its operations.zon.
+/// Each folder in lib/aws whose types.zig and outputs.zig come from its operations.zon.
 const aws_services = [_][]const u8{ "auto_scaling", "ec2", "elastic_load_balancing_v2", "iam" };
 
 fn add_aws_types(b: *std.Build, test_step: *std.Build.Step, filters: []const []const u8) void {
@@ -94,11 +94,11 @@ fn add_aws_types(b: *std.Build, test_step: *std.Build.Step, filters: []const []c
     test_step.dependOn(&b.addRunArtifact(b.addTest(.{ .root_module = generator.root_module, .filters = filters })).step);
     for (aws_services) |service| {
         const run = b.addRunArtifact(generator);
-        // The tool writes types.zig in the source tree, and the build does not know that output.
+        // The tool writes types.zig and outputs.zig in the source tree, and the build does not know these files.
         run.has_side_effects = true;
         if (b.args) |arguments| run.addArgs(arguments);
         run.addFileArg(b.path(b.fmt("lib/aws/{s}/operations.zon", .{service})));
-        run.addArg(b.pathFromRoot(b.fmt("lib/aws/{s}/types.zig", .{service})));
+        for ([_][]const u8{ "types", "outputs" }) |name| run.addArg(b.pathFromRoot(b.fmt("lib/aws/{s}/{s}.zig", .{ service, name })));
         step.dependOn(&run.step);
     }
 }

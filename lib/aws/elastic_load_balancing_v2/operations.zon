@@ -1,4 +1,4 @@
-// What `zig build aws-types` writes to types.zig. The names are those of AWS's model.
+// What `zig build aws-types` writes to types.zig and outputs.zig. The names are those of AWS's model.
 .{
     .model = "elastic-load-balancing-v2/service/2015-12-01/elastic-load-balancing-v2-2015-12-01.json",
     .operations = .{
@@ -20,5 +20,24 @@
     .structures = .{
         // These actions are for application load balancers.
         .{ .name = "Action", .omitted = .{ "AuthenticateCognitoConfig", "AuthenticateOidcConfig", "FixedResponseConfig", "JwtValidationConfig", "RedirectConfig" } },
+    },
+    // What castor reads of the answers. Of these members, the model requires only the type of an action and the ID of a
+    // target.
+    .outputs = .{
+        .{ .name = "CreateListenerOutput", .not_empty = .{"Listeners"} },
+        .{ .name = "CreateLoadBalancerOutput", .not_empty = .{"LoadBalancers"} },
+        .{ .name = "CreateTargetGroupOutput", .not_empty = .{"TargetGroups"} },
+        .{ .name = "Action", .members = .{ "Type", "TargetGroupArn", "ForwardConfig" } },
+        .{ .name = "AvailabilityZone", .members = .{ "ZoneName", "SubnetId", "LoadBalancerAddresses" }, .required = .{"SubnetId"} },
+        .{ .name = "ForwardActionConfig", .members = .{"TargetGroups"} },
+        .{ .name = "Listener", .members = .{ "ListenerArn", "LoadBalancerArn", "Port", "Protocol", "DefaultActions" }, .required = .{"ListenerArn"} },
+        .{ .name = "LoadBalancer", .members = .{ "LoadBalancerArn", "LoadBalancerName", "DNSName", "CanonicalHostedZoneId", "Scheme", "VpcId", "State", "Type", "AvailabilityZones", "SecurityGroups", "IpAddressType" }, .required = .{ "LoadBalancerArn", "State" } },
+        .{ .name = "LoadBalancerAddress", .members = .{ "IpAddress", "AllocationId" } },
+        .{ .name = "LoadBalancerState", .members = .{ "Code", "Reason" }, .required = .{"Code"} },
+        .{ .name = "TagDescription", .members = .{ "ResourceArn", "Tags" }, .required = .{"ResourceArn"} },
+        .{ .name = "TargetDescription", .members = .{ "Id", "Port" } },
+        .{ .name = "TargetGroup", .members = .{ "TargetGroupArn", "TargetGroupName", "Protocol", "Port", "VpcId", "HealthCheckProtocol", "HealthCheckPort", "HealthCheckEnabled", "HealthCheckIntervalSeconds", "HealthCheckTimeoutSeconds", "HealthyThresholdCount", "UnhealthyThresholdCount", "HealthCheckPath", "LoadBalancerArns", "TargetType", "IpAddressType" }, .required = .{"TargetGroupArn"} },
+        .{ .name = "TargetHealth", .members = .{ "State", "Reason", "Description" }, .required = .{"State"} },
+        .{ .name = "TargetHealthDescription", .members = .{ "Target", "TargetHealth" }, .required = .{ "Target", "TargetHealth" } },
     },
 }

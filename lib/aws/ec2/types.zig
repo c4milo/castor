@@ -1,5 +1,6 @@
 //! The requests, from AWS's model of the service. `zig build aws-types` writes this file: change operations.zon,
 //! and not this file.
+const outputs = @import("outputs.zig");
 const Blob = @import("../blob.zig").Blob;
 
 pub const service_metadata = struct {
@@ -7,7 +8,7 @@ pub const service_metadata = struct {
     pub const endpoint_prefix = "ec2";
     pub const api_version = "2016-11-15";
     /// The word before the number of a list element, as in `Tags.member.1.Key`.
-    pub const list_member_name = null;
+    pub const list_member_name: ?[]const u8 = null;
 };
 
 pub const AllocateAddress = struct {
@@ -20,6 +21,7 @@ pub const AllocateAddress = struct {
 
     pub const service = service_metadata;
     pub const action = "AllocateAddress";
+    pub const Output = outputs.AllocateAddressResult;
 };
 
 pub const AssociateAddress = struct {
@@ -30,6 +32,7 @@ pub const AssociateAddress = struct {
 
     pub const service = service_metadata;
     pub const action = "AssociateAddress";
+    pub const Output = outputs.AssociateAddressResult;
 };
 
 pub const AssociateRouteTable = struct {
@@ -39,6 +42,7 @@ pub const AssociateRouteTable = struct {
 
     pub const service = service_metadata;
     pub const action = "AssociateRouteTable";
+    pub const Output = outputs.AssociateRouteTableResult;
 };
 
 pub const AttachInternetGateway = struct {
@@ -48,6 +52,7 @@ pub const AttachInternetGateway = struct {
 
     pub const service = service_metadata;
     pub const action = "AttachInternetGateway";
+    pub const Output = void;
 };
 
 pub const AttachVolume = struct {
@@ -58,6 +63,7 @@ pub const AttachVolume = struct {
 
     pub const service = service_metadata;
     pub const action = "AttachVolume";
+    pub const Output = outputs.VolumeAttachment;
 };
 
 pub const AuthorizeSecurityGroupEgress = struct {
@@ -67,6 +73,7 @@ pub const AuthorizeSecurityGroupEgress = struct {
 
     pub const service = service_metadata;
     pub const action = "AuthorizeSecurityGroupEgress";
+    pub const Output = outputs.AuthorizeSecurityGroupEgressResult;
 };
 
 pub const AuthorizeSecurityGroupIngress = struct {
@@ -76,6 +83,7 @@ pub const AuthorizeSecurityGroupIngress = struct {
 
     pub const service = service_metadata;
     pub const action = "AuthorizeSecurityGroupIngress";
+    pub const Output = outputs.AuthorizeSecurityGroupIngressResult;
 };
 
 pub const CreateInternetGateway = struct {
@@ -88,6 +96,7 @@ pub const CreateInternetGateway = struct {
 
     pub const service = service_metadata;
     pub const action = "CreateInternetGateway";
+    pub const Output = outputs.CreateInternetGatewayResult;
 };
 
 pub const CreateLaunchTemplate = struct {
@@ -103,6 +112,7 @@ pub const CreateLaunchTemplate = struct {
 
     pub const service = service_metadata;
     pub const action = "CreateLaunchTemplate";
+    pub const Output = outputs.CreateLaunchTemplateResult;
 };
 
 pub const CreateLaunchTemplateVersion = struct {
@@ -113,6 +123,7 @@ pub const CreateLaunchTemplateVersion = struct {
 
     pub const service = service_metadata;
     pub const action = "CreateLaunchTemplateVersion";
+    pub const Output = outputs.CreateLaunchTemplateVersionResult;
 };
 
 pub const CreateNatGateway = struct {
@@ -128,6 +139,7 @@ pub const CreateNatGateway = struct {
 
     pub const service = service_metadata;
     pub const action = "CreateNatGateway";
+    pub const Output = outputs.CreateNatGatewayResult;
 };
 
 pub const CreateRoute = struct {
@@ -141,6 +153,7 @@ pub const CreateRoute = struct {
 
     pub const service = service_metadata;
     pub const action = "CreateRoute";
+    pub const Output = outputs.CreateRouteResult;
 };
 
 pub const CreateRouteTable = struct {
@@ -155,6 +168,7 @@ pub const CreateRouteTable = struct {
 
     pub const service = service_metadata;
     pub const action = "CreateRouteTable";
+    pub const Output = outputs.CreateRouteTableResult;
 };
 
 pub const CreateSecurityGroup = struct {
@@ -171,6 +185,7 @@ pub const CreateSecurityGroup = struct {
 
     pub const service = service_metadata;
     pub const action = "CreateSecurityGroup";
+    pub const Output = outputs.CreateSecurityGroupResult;
 };
 
 pub const CreateSubnet = struct {
@@ -194,6 +209,7 @@ pub const CreateSubnet = struct {
 
     pub const service = service_metadata;
     pub const action = "CreateSubnet";
+    pub const Output = outputs.CreateSubnetResult;
 };
 
 pub const CreateTags = struct {
@@ -208,6 +224,7 @@ pub const CreateTags = struct {
 
     pub const service = service_metadata;
     pub const action = "CreateTags";
+    pub const Output = void;
 };
 
 pub const CreateVolume = struct {
@@ -227,6 +244,7 @@ pub const CreateVolume = struct {
 
     pub const service = service_metadata;
     pub const action = "CreateVolume";
+    pub const Output = outputs.Volume;
 };
 
 pub const CreateVpc = struct {
@@ -250,6 +268,7 @@ pub const CreateVpc = struct {
 
     pub const service = service_metadata;
     pub const action = "CreateVpc";
+    pub const Output = outputs.CreateVpcResult;
 };
 
 pub const CreateVpcEndpoint = struct {
@@ -267,6 +286,7 @@ pub const CreateVpcEndpoint = struct {
 
     pub const service = service_metadata;
     pub const action = "CreateVpcEndpoint";
+    pub const Output = outputs.CreateVpcEndpointResult;
 };
 
 pub const DescribeAddresses = struct {
@@ -283,6 +303,7 @@ pub const DescribeAddresses = struct {
 
     pub const service = service_metadata;
     pub const action = "DescribeAddresses";
+    pub const Output = outputs.DescribeAddressesResult;
 };
 
 pub const DescribeAvailabilityZones = struct {
@@ -300,6 +321,7 @@ pub const DescribeAvailabilityZones = struct {
 
     pub const service = service_metadata;
     pub const action = "DescribeAvailabilityZones";
+    pub const Output = outputs.DescribeAvailabilityZonesResult;
 };
 
 pub const DescribeImages = struct {
@@ -322,6 +344,7 @@ pub const DescribeImages = struct {
 
     pub const service = service_metadata;
     pub const action = "DescribeImages";
+    pub const Output = outputs.DescribeImagesResult;
 };
 
 pub const DescribeInstanceTypeOfferings = struct {
@@ -341,6 +364,7 @@ pub const DescribeInstanceTypeOfferings = struct {
 
     pub const service = service_metadata;
     pub const action = "DescribeInstanceTypeOfferings";
+    pub const Output = outputs.DescribeInstanceTypeOfferingsResult;
 };
 
 pub const DescribeInstanceTypes = struct {
@@ -363,6 +387,7 @@ pub const DescribeInstanceTypes = struct {
 
     pub const service = service_metadata;
     pub const action = "DescribeInstanceTypes";
+    pub const Output = outputs.DescribeInstanceTypesResult;
 };
 
 pub const DescribeInstances = struct {
@@ -380,6 +405,7 @@ pub const DescribeInstances = struct {
 
     pub const service = service_metadata;
     pub const action = "DescribeInstances";
+    pub const Output = outputs.DescribeInstancesResult;
 };
 
 pub const DescribeInternetGateways = struct {
@@ -400,6 +426,7 @@ pub const DescribeInternetGateways = struct {
 
     pub const service = service_metadata;
     pub const action = "DescribeInternetGateways";
+    pub const Output = outputs.DescribeInternetGatewaysResult;
 };
 
 pub const DescribeLaunchTemplateVersions = struct {
@@ -426,6 +453,7 @@ pub const DescribeLaunchTemplateVersions = struct {
 
     pub const service = service_metadata;
     pub const action = "DescribeLaunchTemplateVersions";
+    pub const Output = outputs.DescribeLaunchTemplateVersionsResult;
 };
 
 pub const DescribeLaunchTemplates = struct {
@@ -450,6 +478,7 @@ pub const DescribeLaunchTemplates = struct {
 
     pub const service = service_metadata;
     pub const action = "DescribeLaunchTemplates";
+    pub const Output = outputs.DescribeLaunchTemplatesResult;
 };
 
 pub const DescribeNatGateways = struct {
@@ -469,6 +498,7 @@ pub const DescribeNatGateways = struct {
 
     pub const service = service_metadata;
     pub const action = "DescribeNatGateways";
+    pub const Output = outputs.DescribeNatGatewaysResult;
 };
 
 pub const DescribeRouteTables = struct {
@@ -489,6 +519,7 @@ pub const DescribeRouteTables = struct {
 
     pub const service = service_metadata;
     pub const action = "DescribeRouteTables";
+    pub const Output = outputs.DescribeRouteTablesResult;
 };
 
 pub const DescribeSecurityGroupRules = struct {
@@ -509,6 +540,7 @@ pub const DescribeSecurityGroupRules = struct {
 
     pub const service = service_metadata;
     pub const action = "DescribeSecurityGroupRules";
+    pub const Output = outputs.DescribeSecurityGroupRulesResult;
 };
 
 pub const DescribeSecurityGroups = struct {
@@ -531,6 +563,7 @@ pub const DescribeSecurityGroups = struct {
 
     pub const service = service_metadata;
     pub const action = "DescribeSecurityGroups";
+    pub const Output = outputs.DescribeSecurityGroupsResult;
 };
 
 pub const DescribeSubnets = struct {
@@ -551,6 +584,7 @@ pub const DescribeSubnets = struct {
 
     pub const service = service_metadata;
     pub const action = "DescribeSubnets";
+    pub const Output = outputs.DescribeSubnetsResult;
 };
 
 pub const DescribeVolumes = struct {
@@ -568,6 +602,7 @@ pub const DescribeVolumes = struct {
 
     pub const service = service_metadata;
     pub const action = "DescribeVolumes";
+    pub const Output = outputs.DescribeVolumesResult;
 };
 
 pub const DescribeVpcAttribute = struct {
@@ -577,6 +612,7 @@ pub const DescribeVpcAttribute = struct {
 
     pub const service = service_metadata;
     pub const action = "DescribeVpcAttribute";
+    pub const Output = outputs.DescribeVpcAttributeResult;
 };
 
 pub const DescribeVpcEndpoints = struct {
@@ -593,6 +629,7 @@ pub const DescribeVpcEndpoints = struct {
 
     pub const service = service_metadata;
     pub const action = "DescribeVpcEndpoints";
+    pub const Output = outputs.DescribeVpcEndpointsResult;
 };
 
 pub const DescribeVpcs = struct {
@@ -613,6 +650,7 @@ pub const DescribeVpcs = struct {
 
     pub const service = service_metadata;
     pub const action = "DescribeVpcs";
+    pub const Output = outputs.DescribeVpcsResult;
 };
 
 pub const RunInstances = struct {
@@ -637,6 +675,7 @@ pub const RunInstances = struct {
 
     pub const service = service_metadata;
     pub const action = "RunInstances";
+    pub const Output = outputs.Reservation;
 };
 
 pub const ModifySubnetAttribute = struct {
@@ -658,6 +697,7 @@ pub const ModifySubnetAttribute = struct {
 
     pub const service = service_metadata;
     pub const action = "ModifySubnetAttribute";
+    pub const Output = void;
 };
 
 pub const ModifyVpcAttribute = struct {
@@ -670,6 +710,7 @@ pub const ModifyVpcAttribute = struct {
 
     pub const service = service_metadata;
     pub const action = "ModifyVpcAttribute";
+    pub const Output = void;
 };
 
 pub const TagSpecification = struct {

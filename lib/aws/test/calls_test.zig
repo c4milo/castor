@@ -13,6 +13,8 @@ const Session = struct {
     request: aws.Request = undefined,
     body: [8192]u8 = undefined,
     response: [32 << 10]u8 = undefined,
+    /// The memory of the last answer.
+    answer: [32 << 10]u8 = undefined,
 
     fn start() !*Session {
         const session = try testing.allocator.create(Session);
@@ -41,6 +43,16 @@ const Session = struct {
             .content_type = session.header("content-type"),
             .body = session.request.body,
         }, &session.response);
+    }
+
+    /// Sends the request, and reads its answer.
+    fn call(session: *Session, operation: anytype) !@TypeOf(operation).Output {
+        const response = try session.send(operation);
+        const answer = try (aws.Response{ .status = response.status, .body = response.body }).read(@TypeOf(operation), .detect(), &session.answer);
+        return switch (answer) {
+            .output => |output| output,
+            .service_error => error.ServiceError,
+        };
     }
 
     fn header(session: *const Session, name: []const u8) []const u8 {
@@ -93,6 +105,40 @@ test "a network" {
     try session.expect(200, "<attachmentSet><item><vpcId>" ++ vpc_id, ec2.DescribeInternetGateways{ .filters = &.{.{ .name = "tag:team:name", .values = &.{ "api", "web" } }} });
 }
 
+test "the answers" {
+    const session = try Session.start();
+    defer session.end();
+    const vpc = (try session.call(ec2.CreateVpc{ .cidr_block = "10.0.0.0/16", .tag_specifications = &.{.{ .resource_type = .vpc, .tags = &.{.{ .key = "Name", .value = "a&b" }} }} })).vpc;
+    try testing.expectEqualStrings(vpc_id, vpc.vpc_id);
+    try testing.expectEqualStrings("10.0.0.0/16", vpc.cidr_block.?);
+    try testing.expectEqualStrings("a&b", vpc.tags[0].value.?);
+
+    const subnet = (try session.call(ec2.CreateSubnet{ .vpc_id = vpc_id, .cidr_block = "10.0.0.0/24", .availability_zone = "us-east-1a" })).subnet;
+    try testing.expectEqualStrings(subnet_id, subnet.subnet_id);
+    try testing.expectEqual(false, subnet.map_public_ip_on_launch.?);
+    const gateway = (try session.call(ec2.CreateInternetGateway{})).internet_gateway;
+    try testing.expectEqualStrings(gateway_id, gateway.internet_gateway_id);
+    try session.call(ec2.AttachInternetGateway{ .internet_gateway_id = gateway_id, .vpc_id = vpc_id });
+    try session.call(ec2.ModifyVpcAttribute{ .vpc_id = vpc_id, .attribute = .{ .enable_dns_hostnames = .{ .value = true } } });
+
+    const gateways = (try session.call(ec2.DescribeInternetGateways{})).internet_gateways;
+    try testing.expectEqualStrings(vpc_id, gateways[0].attachments[0].vpc_id);
+    const attribute = try session.call(ec2.DescribeVpcAttribute{ .vpc_id = vpc_id, .attribute = .enableDnsHostnames });
+    try testing.expectEqual(true, attribute.enable_dns_hostnames.?.value.?);
+    try testing.expectEqual(null, attribute.enable_dns_support);
+    try testing.expectEqual(1, (try session.call(ec2.DescribeSubnets{})).subnets.len);
+}
+
+test "the answer to a refused request" {
+    const session = try Session.start();
+    defer session.end();
+    const response = try session.send(ec2.CreateVpc{ .cidr_block = "10.0.0.0/8" });
+    const answer = try (aws.Response{ .status = response.status, .body = response.body }).read(ec2.CreateVpc, .detect(), &session.answer);
+    try testing.expectEqualStrings("InvalidVpc.Range", answer.service_error.code);
+    try testing.expectEqualStrings("The fake EC2 refuses this request.", answer.service_error.message);
+    try testing.expectEqualStrings("59dbff89-35bd-4eac-99ed-be587EXAMPLE", answer.service_error.request_id);
+}
+
 test "a long value of a tag" {
     const session = try Session.start();
     defer session.end();
@@ -127,6 +173,8 @@ test "pages" {
     for (0..6) |_| _ = try session.send(ec2.CreateVpc{ .cidr_block = "10.0.0.0/16" });
     try session.expect(200, "<nextToken>5</nextToken>", ec2.DescribeVpcs{ .max_results = 5 });
     try session.expect(200, "<vpcSet><item><vpcId>vpc-00000000000000006", ec2.DescribeVpcs{ .max_results = 5, .next_token = "5" });
+    try testing.expectEqualStrings("5", (try session.call(ec2.DescribeVpcs{ .max_results = 5 })).next_token.?);
+    try testing.expectEqual(null, (try session.call(ec2.DescribeVpcs{ .max_results = 5, .next_token = "5" })).next_token);
 }
 
 test {

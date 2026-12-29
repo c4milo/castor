@@ -61,7 +61,7 @@ pub const DescribeInstanceTypeOfferings = types.DescribeInstanceTypeOfferings;
 pub const DescribeInstanceTypes = types.DescribeInstanceTypes;
 pub const DescribeInstances = types.DescribeInstances;
 pub const DescribeInternetGateways = types.DescribeInternetGateways;
-/// Gives what a launch template says. `DescribeLaunchTemplates` gives none of it.
+/// Gives what a launch template says, with its user data in base64. `DescribeLaunchTemplates` gives none of it.
 pub const DescribeLaunchTemplateVersions = types.DescribeLaunchTemplateVersions;
 pub const DescribeLaunchTemplates = types.DescribeLaunchTemplates;
 pub const DescribeNatGateways = types.DescribeNatGateways;

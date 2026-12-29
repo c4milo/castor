@@ -1,11 +1,13 @@
 //! The requests, from AWS's model of the service. `zig build aws-types` writes this file: change operations.zon,
 //! and not this file.
+const outputs = @import("outputs.zig");
+
 pub const service_metadata = struct {
     /// The first part of the host. It is also the name of the service in a signature.
     pub const endpoint_prefix = "elasticloadbalancing";
     pub const api_version = "2015-12-01";
     /// The word before the number of a list element, as in `Tags.member.1.Key`.
-    pub const list_member_name = "member";
+    pub const list_member_name: ?[]const u8 = "member";
 };
 
 pub const CreateListener = struct {
@@ -26,6 +28,7 @@ pub const CreateListener = struct {
 
     pub const service = service_metadata;
     pub const action = "CreateListener";
+    pub const Output = outputs.CreateListenerOutput;
 };
 
 pub const CreateLoadBalancer = struct {
@@ -48,6 +51,7 @@ pub const CreateLoadBalancer = struct {
 
     pub const service = service_metadata;
     pub const action = "CreateLoadBalancer";
+    pub const Output = outputs.CreateLoadBalancerOutput;
 };
 
 pub const CreateTargetGroup = struct {
@@ -84,6 +88,7 @@ pub const CreateTargetGroup = struct {
 
     pub const service = service_metadata;
     pub const action = "CreateTargetGroup";
+    pub const Output = outputs.CreateTargetGroupOutput;
 };
 
 pub const DescribeListeners = struct {
@@ -98,6 +103,7 @@ pub const DescribeListeners = struct {
 
     pub const service = service_metadata;
     pub const action = "DescribeListeners";
+    pub const Output = outputs.DescribeListenersOutput;
 };
 
 pub const DescribeLoadBalancerAttributes = struct {
@@ -105,6 +111,7 @@ pub const DescribeLoadBalancerAttributes = struct {
 
     pub const service = service_metadata;
     pub const action = "DescribeLoadBalancerAttributes";
+    pub const Output = outputs.DescribeLoadBalancerAttributesOutput;
 };
 
 pub const DescribeLoadBalancers = struct {
@@ -119,6 +126,7 @@ pub const DescribeLoadBalancers = struct {
 
     pub const service = service_metadata;
     pub const action = "DescribeLoadBalancers";
+    pub const Output = outputs.DescribeLoadBalancersOutput;
 };
 
 pub const DescribeTags = struct {
@@ -126,6 +134,7 @@ pub const DescribeTags = struct {
 
     pub const service = service_metadata;
     pub const action = "DescribeTags";
+    pub const Output = outputs.DescribeTagsOutput;
 };
 
 pub const DescribeTargetGroupAttributes = struct {
@@ -133,6 +142,7 @@ pub const DescribeTargetGroupAttributes = struct {
 
     pub const service = service_metadata;
     pub const action = "DescribeTargetGroupAttributes";
+    pub const Output = outputs.DescribeTargetGroupAttributesOutput;
 };
 
 pub const DescribeTargetGroups = struct {
@@ -148,6 +158,7 @@ pub const DescribeTargetGroups = struct {
 
     pub const service = service_metadata;
     pub const action = "DescribeTargetGroups";
+    pub const Output = outputs.DescribeTargetGroupsOutput;
 };
 
 pub const DescribeTargetHealth = struct {
@@ -157,6 +168,7 @@ pub const DescribeTargetHealth = struct {
 
     pub const service = service_metadata;
     pub const action = "DescribeTargetHealth";
+    pub const Output = outputs.DescribeTargetHealthOutput;
 };
 
 pub const ModifyLoadBalancerAttributes = struct {
@@ -169,6 +181,7 @@ pub const ModifyLoadBalancerAttributes = struct {
 
     pub const service = service_metadata;
     pub const action = "ModifyLoadBalancerAttributes";
+    pub const Output = outputs.ModifyLoadBalancerAttributesOutput;
 };
 
 pub const ModifyTargetGroupAttributes = struct {
@@ -177,6 +190,7 @@ pub const ModifyTargetGroupAttributes = struct {
 
     pub const service = service_metadata;
     pub const action = "ModifyTargetGroupAttributes";
+    pub const Output = outputs.ModifyTargetGroupAttributesOutput;
 };
 
 pub const RegisterTargets = struct {
@@ -185,6 +199,7 @@ pub const RegisterTargets = struct {
 
     pub const service = service_metadata;
     pub const action = "RegisterTargets";
+    pub const Output = void;
 };
 
 pub const ProtocolEnum = enum {

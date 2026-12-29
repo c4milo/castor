@@ -55,9 +55,9 @@ const unbounded_loop = rules.unbounded_loop.Rule(.{
     },
 });
 
-// A tool writes each types.zig whole.
+// A tool writes each types.zig and each outputs.zig whole.
 const file_length = rules.file_length.Rule(.{
-    .scope = .{ .extensions = &.{".zig"}, .include_directories = &.{ "build", "lib", "src", "test", "tools" }, .exclude_basenames = &.{"types.zig"} },
+    .scope = .{ .extensions = &.{".zig"}, .include_directories = &.{ "build", "lib", "src", "test", "tools" }, .exclude_basenames = &.{ "types.zig", "outputs.zig" } },
     .lines_max = 500,
     .message_suffix = "; split the file",
 });
