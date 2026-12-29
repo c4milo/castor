@@ -8,23 +8,23 @@ const network = @import("network.zig");
 const scope_module = @import("scope.zig");
 
 const Allocator = std.mem.Allocator;
-const AwsAccount = location.AwsAccount;
-const AwsRegion = location.AwsRegion;
+const Account = location.Account;
+const Region = location.Region;
 const Handle = alondra.Handle;
 const Resource = aws.Resource;
 const Scope = scope_module.Scope;
 
 /// The account and the region of a resource. The resources of IAM and Route 53 have no region.
-pub const Place = struct {
-    account: Handle(AwsAccount),
-    region: ?Handle(AwsRegion) = null,
+pub const Location = struct {
+    account: Handle(Account),
+    region: ?Handle(Region) = null,
 };
 
 /// The index of a handle is a position in one of these lists. The strings and slices of the entries belong to the
 /// evaluator, and stay valid as long as it does.
 pub const ResourceList = struct {
-    accounts: std.ArrayList(AwsAccount),
-    regions: std.ArrayList(AwsRegion),
+    accounts: std.ArrayList(Account),
+    regions: std.ArrayList(Region),
     entries: std.ArrayList(Entry),
 
     pub const Entry = struct {
@@ -34,9 +34,9 @@ pub const ResourceList = struct {
     };
 
     pub fn init(gpa: Allocator) Allocator.Error!ResourceList {
-        var accounts: std.ArrayList(AwsAccount) = try .initCapacity(gpa, limits.accounts_max);
+        var accounts: std.ArrayList(Account) = try .initCapacity(gpa, limits.accounts_max);
         errdefer accounts.deinit(gpa);
-        var regions: std.ArrayList(AwsRegion) = try .initCapacity(gpa, limits.regions_max);
+        var regions: std.ArrayList(Region) = try .initCapacity(gpa, limits.regions_max);
         errdefer regions.deinit(gpa);
         return .{ .accounts = accounts, .regions = regions, .entries = try .initCapacity(gpa, limits.resources_max) };
     }
@@ -59,12 +59,12 @@ pub const ResourceList = struct {
     /// What a handle of a file stands for: a resource, an account or a region.
     pub fn get(list: *const ResourceList, handle: anytype) Target(@TypeOf(handle)) {
         const Type = Target(@TypeOf(handle));
-        if (Type == AwsAccount) return list.accounts.items[handle.index];
-        if (Type == AwsRegion) return list.regions.items[handle.index];
+        if (Type == Account) return list.accounts.items[handle.index];
+        if (Type == Region) return list.regions.items[handle.index];
         return @field(list.entries.items[handle.index].resource, function_of(Type));
     }
 
-    /// The resources of one type, in the order of the files. The check of a resource sees only those before it.
+    /// The resources of one type, in the order of the calls. The check of a resource sees only those before it.
     pub fn all(list: *const ResourceList, comptime Type: type) Iterator(Type) {
         return .{ .entries = list.entries.items };
     }
@@ -85,11 +85,11 @@ pub const ResourceList = struct {
         };
     }
 
-    pub fn place_of(list: *const ResourceList, declared: anytype) Place {
+    pub fn location_of(list: *const ResourceList, declared: anytype) Location {
         const Type = @TypeOf(declared);
         if (@hasField(Type, "region")) return .{ .account = list.get(declared.region).account, .region = declared.region };
         if (@hasField(Type, "account")) return .{ .account = declared.account };
-        return list.place_of(list.parent_of(declared));
+        return list.location_of(list.parent_of(declared));
     }
 
     pub fn vpc_of(list: *const ResourceList, declared: anytype) Handle(network.Vpc) {
@@ -111,7 +111,7 @@ pub const ResourceList = struct {
                 if (entry.resource != tag) continue;
                 if (!list.has_same_key(declared, @field(entry.resource, @tagName(tag)))) continue;
                 const position = entry.trace.call(0).position;
-                return scope.fail("{s}:{d}:{d} already declares one with the same {s}", .{ position.file, position.line, position.column, comptime join(@TypeOf(declared).key.fields) });
+                return scope.fail("{s}:{d}:{d} already declares one with the same {s}{s}", .{ position.file, position.line, position.column, comptime join(@TypeOf(declared).key.fields), if (@TypeOf(declared).key.ignores_case) ". AWS ignores case" else "" });
             },
         }
     }
@@ -121,7 +121,7 @@ pub const ResourceList = struct {
         inline for (key.fields) |name| {
             if (!is_equal(@field(a, name), @field(b, name), key.ignores_case)) return false;
         }
-        return key.is_global or std.meta.eql(list.place_of(a), list.place_of(b));
+        return key.is_global or std.meta.eql(list.location_of(a), list.location_of(b));
     }
 };
 
@@ -147,8 +147,8 @@ fn Parent(comptime Type: type) type {
 
 /// The type that an `alondra.Handle` stands for.
 fn Target(comptime HandleType: type) type {
-    if (HandleType == Handle(AwsAccount)) return AwsAccount;
-    if (HandleType == Handle(AwsRegion)) return AwsRegion;
+    if (HandleType == Handle(Account)) return Account;
+    if (HandleType == Handle(Region)) return Region;
     for (@typeInfo(Resource).@"union".fields) |field| {
         if (HandleType == Handle(field.type)) return field.type;
     }

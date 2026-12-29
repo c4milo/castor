@@ -1,26 +1,25 @@
 //! The resources of AWS that a file can declare. Each one is a Zig struct, whose fields are the named arguments of a
 //! function in Starlark. The function has the name of its field in `Resource`.
 //!
-//! A function has the name of the AWS type: `AWS::EC2::VPCEndpoint` is `aws_vpc_endpoint`. The functions of S3, IAM and
-//! Route 53 have the service in their names too, such as `aws_s3_bucket`. An argument has the name of the AWS property:
-//! `CidrBlock` is `cidr_block`. A property with the ID or the ARN of another resource takes the resource itself: `VpcId`
-//! is `vpc`. These names differ:
+//! The names are those of AWS CloudFormation. A function has the name of the resource type: `AWS::EC2::VPCEndpoint` is
+//! `aws_vpc_endpoint`. The functions of S3, IAM and Route 53 have the service in their names too, such as
+//! `aws_s3_bucket`. An argument has the name of the property: `CidrBlock` is `cidr_block`. A property with the ID or the
+//! ARN of another resource takes the resource itself: `VpcId` is `vpc`. These names differ:
 //!
-//! - `description` of a security group is `GroupDescription`.
-//! - `internet_gateway` of a route is `GatewayId`.
-//! - `eip` is `AllocationId`.
-//! - `subnets` of an auto scaling group is `VPCZoneIdentifier`.
-//! - `target_group` of a listener is the one action in `DefaultActions`.
-//! - `ingress` and `egress` of a security group are `SecurityGroupIngress` and `SecurityGroupEgress`. castor adds `self`.
-//! - `statements` is `PolicyDocument`, and `principal_service` is `Service` in its `Principal`.
-//! - `managed_policies` holds policies of the files. Their ARNs are a part of `ManagedPolicyArns`.
-//! - `role` of an instance profile is the one role in `Roles`.
-//! - `versioning` is `Status` in `VersioningConfiguration`.
-//! - `name` is `RoleName`, `BucketName`, `GroupName` and so on, where AWS puts the type in the name of the property.
-//! - `assume_role_policy` is `AssumeRolePolicyDocument`.
-//! - `actions` and `resources` of a statement are `Action` and `Resource`.
-//! - `load_balancer` of an alias target is its `DNSName` and its `HostedZoneId`.
-//! - `name` becomes the tags `Name` and `castor:name` where AWS has no name for the resource.
+//! - `region` and `account` are castor's own. They say where the resource belongs.
+//! - `name` is `RoleName`, `BucketName`, `GroupName` and so on, where AWS puts the type in the name of the property. Where
+//!   AWS has no name for the resource, it becomes the tags `Name` and `castor:name`.
+//! - EC2: `description` of a security group is `GroupDescription`, and `ingress` and `egress` are `SecurityGroupIngress`
+//!   and `SecurityGroupEgress`. castor adds `self`. `internet_gateway` of a route is `GatewayId`, and `eip` is
+//!   `AllocationId`.
+//! - Auto scaling: `subnets` of a group is `VPCZoneIdentifier`.
+//! - Load balancing: `target_group` of a listener is the one action in `DefaultActions`.
+//! - S3: `versioning` is `Status` in `VersioningConfiguration`.
+//! - IAM: `statements` is `PolicyDocument`, and `assume_role_policy` is `AssumeRolePolicyDocument`. `policies` is a dict
+//!   from `PolicyName` to `PolicyDocument`. `managed_policies` holds policies of the files, whose ARNs are a part of
+//!   `ManagedPolicyArns`. `role` of an instance profile is the one role in `Roles`. In a statement, `actions` is `Action`,
+//!   `resources` is `Resource`, and `principal_service` is `Service` in `Principal`.
+//! - Route 53: `load_balancer` of an alias target is its `DNSName` and its `HostedZoneId`.
 const std = @import("std");
 const alondra = @import("alondra");
 const auto_scaling = @import("auto_scaling.zig");
@@ -43,8 +42,8 @@ const Evaluator = alondra.Evaluator;
 const Handle = alondra.Handle;
 const Scope = scope_module.Scope;
 
-pub const AwsAccount = location.AwsAccount;
-pub const AwsRegion = location.AwsRegion;
+pub const Account = location.Account;
+pub const Region = location.Region;
 pub const ResourceList = resource_list.ResourceList;
 pub const function_of = resource_list.function_of;
 
@@ -73,8 +72,8 @@ pub const Resource = union(enum) {
     aws_iam_managed_policy: iam.IamManagedPolicy,
     aws_iam_role: iam.IamRole,
     aws_iam_instance_profile: iam.IamInstanceProfile,
-    aws_route53_hosted_zone: route53.HostedZone,
-    aws_route53_record_set: route53.RecordSet,
+    aws_route53_hosted_zone: route53.Route53HostedZone,
+    aws_route53_record_set: route53.Route53RecordSet,
 };
 
 /// The types that a file makes values of, or names in an annotation, besides the resources.
@@ -99,8 +98,8 @@ const value_types = .{
 /// Gives the files every function and type of AWS. The functions add to `resources`, which must not move.
 pub fn define(evaluator: *Evaluator, resources: *ResourceList) Error!void {
     inline for (value_types) |Type| try evaluator.define_type(Type);
-    try evaluator.define_type(Handle(AwsAccount));
-    try evaluator.define_type(Handle(AwsRegion));
+    try evaluator.define_type(Handle(Account));
+    try evaluator.define_type(Handle(Region));
     try evaluator.define_function("aws_account", resources, location.declare_account);
     try evaluator.define_function("aws_region", resources, location.declare_region);
     inline for (@typeInfo(Resource).@"union".fields) |field| {
@@ -114,6 +113,7 @@ fn Declaration(comptime function: []const u8, comptime Type: type) type {
         fn add(resources: *ResourceList, evaluator: *Evaluator, declared: Type) Error!Handle(Type) {
             const scope: Scope = .{ .evaluator = evaluator, .resources = resources, .function = function };
             inline for (@typeInfo(Type).@"struct".fields) |argument| try check_lists(scope, argument.name, @field(declared, argument.name));
+            if (@hasField(Type, "tags")) try scope.check_tags(declared.tags);
             try declared.check(scope);
             return .{ .index = try resources.add(scope, @unionInit(Resource, function, declared)) };
         }

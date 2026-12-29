@@ -5,6 +5,7 @@ const ipv4_block = @import("ipv4_block.zig");
 const limits = @import("../limits.zig");
 const location = @import("location.zig");
 const scope_module = @import("scope.zig");
+const text_module = @import("text.zig");
 
 const Error = alondra.Error;
 const Key = scope_module.Key;
@@ -19,7 +20,7 @@ pub const Versioning = enum { Enabled, Suspended };
 /// AWS::S3::Bucket
 pub const S3Bucket = struct {
     name: []const u8,
-    region: alondra.Handle(location.AwsRegion),
+    region: alondra.Handle(location.Region),
     /// Null leaves versioning as AWS has it, which is off for a new bucket.
     versioning: ?Versioning = null,
     tags: Tags = scope_module.no_tags,
@@ -32,7 +33,6 @@ pub const S3Bucket = struct {
             return scope.refuse("name", "\"{s}\" is not a bucket name: {d} to {d} lowercase letters, digits, dots and hyphens, with a letter or a digit at each end, and no two dots together", .{ bucket.name, limits.bucket_name_characters_min, limits.bucket_name_characters_max });
         }
         if (is_reserved(bucket.name)) return scope.refuse("name", "S3 reserves names such as \"{s}\"", .{bucket.name});
-        try scope.check_tags(bucket.tags);
     }
 };
 
@@ -49,15 +49,9 @@ fn is_reserved(name: []const u8) bool {
 
 fn is_bucket_name(name: []const u8) bool {
     if (name.len < limits.bucket_name_characters_min or name.len > limits.bucket_name_characters_max) return false;
-    for (name) |byte| {
-        if (!is_end_character(byte) and byte != '.' and byte != '-') return false;
-    }
+    if (!text_module.has_only(name, text_module.is_lower_or_digit, ".-")) return false;
     if (std.mem.find(u8, name, "..") != null) return false;
-    return is_end_character(name[0]) and is_end_character(name[name.len - 1]);
-}
-
-fn is_end_character(byte: u8) bool {
-    return std.ascii.isLower(byte) or std.ascii.isDigit(byte);
+    return text_module.is_lower_or_digit(name[0]) and text_module.is_lower_or_digit(name[name.len - 1]);
 }
 
 test "the names of buckets" {

@@ -17,7 +17,7 @@ const refused_blocks = [_][]const u8{ "0.0.0.0/8", "127.0.0.0/8", "169.254.0.0/1
 /// AWS::EC2::VPC
 pub const Vpc = struct {
     name: []const u8,
-    region: Handle(location.AwsRegion),
+    region: Handle(location.Region),
     cidr_block: []const u8,
     enable_dns_support: bool = true,
     enable_dns_hostnames: bool = false,
@@ -26,7 +26,7 @@ pub const Vpc = struct {
     pub const key: Key = .{ .fields = &.{"name"} };
 
     pub fn check(vpc: Vpc, scope: Scope) Error!void {
-        try scope.check_tagged(vpc);
+        try scope.check_tag_name(vpc.name);
         const own_block = try scope.check_network_block("cidr_block", vpc.cidr_block);
         for (refused_blocks) |text| {
             if (parse_checked(text).contains(own_block)) return scope.refuse("cidr_block", "{s} is inside {s}, which AWS does not allow", .{ vpc.cidr_block, text });
@@ -53,7 +53,7 @@ pub const Subnet = struct {
     pub const parent = "vpc";
 
     pub fn check(subnet: Subnet, scope: Scope) Error!void {
-        try scope.check_tagged(subnet);
+        try scope.check_tag_name(subnet.name);
         const block = try scope.check_network_block("cidr_block", subnet.cidr_block);
         const vpc = scope.resources.get(subnet.vpc);
         if (!vpc.block().contains(block)) return scope.refuse("cidr_block", "{s} is outside {s}, the block of the VPC {s}", .{ subnet.cidr_block, vpc.cidr_block, vpc.name });
@@ -70,13 +70,13 @@ pub const Subnet = struct {
 /// AWS::EC2::InternetGateway
 pub const InternetGateway = struct {
     name: []const u8,
-    region: Handle(location.AwsRegion),
+    region: Handle(location.Region),
     tags: Tags = scope_module.no_tags,
 
     pub const key: Key = .{ .fields = &.{"name"} };
 
     pub fn check(gateway: InternetGateway, scope: Scope) Error!void {
-        try scope.check_tagged(gateway);
+        try scope.check_tag_name(gateway.name);
     }
 };
 
@@ -90,12 +90,12 @@ pub const VpcGatewayAttachment = struct {
     pub const parent = "vpc";
 
     pub fn check(attachment: VpcGatewayAttachment, scope: Scope) Error!void {
-        try scope.check_same_place(attachment, "internet_gateway", attachment.internet_gateway);
+        try scope.check_same_location(attachment, "internet_gateway", attachment.internet_gateway);
         const vpc = attached_vpc(scope, attachment.internet_gateway) orelse return;
         return scope.refuse("internet_gateway", "it is attached to the VPC {s} already", .{scope.resources.get(vpc).name});
     }
 
-    /// The VPC that a gateway is attached to, or null when no line before this one attaches it.
+    /// The VPC that a gateway is attached to, or null when no earlier call attaches it.
     pub fn attached_vpc(scope: Scope, gateway: Handle(InternetGateway)) ?Handle(Vpc) {
         var attachments = scope.resources.all(VpcGatewayAttachment);
         while (attachments.next()) |attachment| {
@@ -110,12 +110,12 @@ fn parse_checked(text: []const u8) Ipv4Block {
     return Ipv4Block.parse(text) catch unreachable;
 }
 
-/// Refuses a resource with a public address in a VPC that no line before it attaches to an internet gateway.
+/// Refuses a resource with a public address in a VPC that no earlier call attaches to an internet gateway.
 pub fn check_internet(scope: Scope, parameter: []const u8, declared: anytype) Error!void {
     const vpc = scope.resources.vpc_of(declared);
     var attachments = scope.resources.all(VpcGatewayAttachment);
     while (attachments.next()) |attachment| {
         if (attachment.vpc.index == vpc.index) return;
     }
-    return scope.refuse(parameter, "the VPC {s} needs an aws_vpc_gateway_attachment before it", .{scope.resources.get(vpc).name});
+    return scope.refuse(parameter, "the VPC {s} needs an earlier call of aws_vpc_gateway_attachment", .{scope.resources.get(vpc).name});
 }

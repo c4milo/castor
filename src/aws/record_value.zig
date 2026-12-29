@@ -2,6 +2,7 @@
 const std = @import("std");
 const ipv4_block = @import("ipv4_block.zig");
 const limits = @import("../limits.zig");
+const text_module = @import("text.zig");
 
 pub const RecordType = enum { A, AAAA, CAA, CNAME, MX, NS, SRV, TXT };
 
@@ -35,7 +36,7 @@ pub fn example(record_type: RecordType) []const u8 {
 /// RFC 2782 for SRV.
 fn has_numbers_and_host(value: []const u8, numbers: usize) bool {
     var parts = std.mem.tokenizeScalar(u8, value, ' ');
-    for (0..numbers) |_| _ = ipv4_block.parse_number(parts.next() orelse return false, limits.record_number_max) orelse return false;
+    for (0..numbers) |_| _ = text_module.parse_number(parts.next() orelse return false, limits.record_number_max) orelse return false;
     const host = parts.next() orelse return false;
     return parts.next() == null and (std.mem.eql(u8, host, ".") or is_host_name(host));
 }
@@ -43,11 +44,10 @@ fn has_numbers_and_host(value: []const u8, numbers: usize) bool {
 /// Whether the value is a number, a word and a text in quotes. RFC 8659, section 4.1.1.
 fn is_caa(value: []const u8) bool {
     var parts = std.mem.tokenizeScalar(u8, value, ' ');
-    _ = ipv4_block.parse_number(parts.next() orelse return false, limits.record_flags_max) orelse return false;
-    for (parts.next() orelse return false) |byte| {
-        if (!std.ascii.isAlphanumeric(byte)) return false;
-    }
-    return is_quoted_text(parts.rest());
+    _ = text_module.parse_number(parts.next() orelse return false, limits.record_flags_max) orelse return false;
+    if (!text_module.has_only(parts.next() orelse return false, std.ascii.isAlphanumeric, "")) return false;
+    const text = parts.rest();
+    return std.mem.startsWith(u8, text, "\"") and find_closing_quote(text) == text.len - 1;
 }
 
 /// Whether the text is a domain name, with or without the dot of the root at its end.
@@ -61,9 +61,7 @@ pub fn is_domain_name(name: []const u8) bool {
     while (labels.next()) |label| {
         if (label.len == 0 or label.len > limits.domain_label_characters_max) return false;
         if (label[0] == '-' or label[label.len - 1] == '-') return false;
-        for (label) |byte| {
-            if (!std.ascii.isAlphanumeric(byte) and byte != '-' and byte != '_') return false;
-        }
+        if (!text_module.has_only(label, std.ascii.isAlphanumeric, "-_")) return false;
     }
     return true;
 }
@@ -84,14 +82,12 @@ fn count_groups(text: []const u8) ?usize {
     var count: usize = 0;
     while (groups.next()) |group| : (count += 1) {
         if (group.len == 0 or group.len > 4) return null;
-        for (group) |byte| {
-            if (!std.ascii.isHex(byte)) return null;
-        }
+        if (!text_module.has_only(group, std.ascii.isHex, "")) return null;
     }
     return count;
 }
 
-/// Whether the value is one or more texts in quotes, with spaces between them. `\` escapes the character after it. Route
+/// Whether the value is one or more texts in quotes, with or without spaces between them. `\` escapes the character after it. Route
 /// 53 takes a character outside ASCII only as three octal digits after `\`.
 fn is_quoted_text(value: []const u8) bool {
     var rest = value;
@@ -159,6 +155,9 @@ test "the values of a record" {
         .{ .TXT, "\"a\" b", false },
         .{ .TXT, "\"a\\\"b\"", true },
         .{ .TXT, "\"a\\\"", false },
+        .{ .CAA, "0 issue \"a\" \"b\"", false },
+        .{ .CAA, "0 issue \"a\" ", false },
+        .{ .CAA, "0 issue", false },
         .{ .TXT, "\"é\"", false },
         .{ .TXT, "\"" ++ "\\303" ** 255 ++ "\"", true },
         .{ .TXT, "\"" ++ "\\303" ** 256 ++ "\"", false },

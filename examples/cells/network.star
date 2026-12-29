@@ -1,6 +1,6 @@
 # A network with one public and one private subnet in each of three zones.
 
-def network(name: str, region: AwsRegion, region_name: str, prefix: str) -> struct:
+def network(name: str, region: Region, region_name: str, prefix: str) -> struct:
     vpc = aws_vpc(name = name, region = region, cidr_block = prefix + ".0.0/16")
     gateway = aws_internet_gateway(name = name, region = region)
     aws_vpc_gateway_attachment(vpc = vpc, internet_gateway = gateway)

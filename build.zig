@@ -2,9 +2,10 @@
 //!
 //! - `zig build` installs the program, `zig-out/bin/castor`.
 //! - `zig build run -- show <file>` builds the program and runs it.
-//! - `zig build test` runs the tests, the lint and the format check.
+//! - `zig build test` runs the tests, the lint, the format check and `hook-check`, and compares the output of the examples.
 //! - `zig build lint` scores cognitive complexity, runs the rules of tools/lint.zig and checks the format.
 //! - `zig build lint-commits` checks the commit messages that this branch adds.
+//! - `zig build pre-push` runs the lint and the format check.
 //! - `zig build hooks` makes git run .githooks/pre-push before each push.
 const std = @import("std");
 const commits = @import("build/commits.zig");
@@ -48,7 +49,7 @@ pub fn build(b: *std.Build) void {
 
 /// Runs the program on each example, and compares what it prints with the file beside the example.
 fn add_example_checks(b: *std.Build, step: *std.Build.Step, executable: *std.Build.Step.Compile) void {
-    for ([_][]const u8{ "machine", "cells" }) |name| {
+    for ([_][]const u8{ "instance", "cells" }) |name| {
         const run = b.addRunArtifact(executable);
         run.addArg("show");
         run.addFileArg(b.path(b.fmt("examples/{s}.star", .{name})));

@@ -7,10 +7,10 @@ POSTGRES = 5432
 
 def proxy(
         name: str,
-        account: AwsAccount,
-        region: AwsRegion,
+        account: Account,
+        region: Region,
         net: struct,
-        zone: HostedZone,
+        zone: Route53HostedZone,
         domain: str,
         image_id: str) -> SecurityGroup:
     anybody = [Ingress(from_port = POSTGRES, to_port = POSTGRES, cidr_ip = "0.0.0.0/0")]
@@ -21,7 +21,7 @@ def proxy(
         ingress = anybody,
         egress = [Egress(cidr_ip = "0.0.0.0/0")],
     )
-    machines = access(
+    shared = access(
         name = name,
         account = account,
         vpc = net.vpc,
@@ -60,8 +60,8 @@ def proxy(
         region = region,
         image_id = image_id,
         instance_type = "m7a.large",
-        security_groups = [machines.group],
-        iam_instance_profile = machines.profile,
+        security_groups = [shared.group],
+        iam_instance_profile = shared.profile,
     )
     aws_auto_scaling_group(
         name = name,
@@ -73,4 +73,4 @@ def proxy(
         health_check_type = "ELB",
         health_check_grace_period = 60,
     )
-    return machines.group
+    return shared.group

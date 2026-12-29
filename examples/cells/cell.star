@@ -8,7 +8,7 @@ load("cells/service.star", "service")
 def port(number: int, caller: SecurityGroup) -> Ingress:
     return Ingress(from_port = number, to_port = number, source_security_group = caller)
 
-def cell(name: str, account: AwsAccount, region_name: str, prefix: str, image_id: str, domain: str) -> None:
+def cell(name: str, account: Account, region_name: str, prefix: str, image_id: str, domain: str) -> None:
     region = aws_region(account = account, name = region_name)
     net = network(name, region, region_name, prefix)
     zone = aws_route53_hosted_zone(name = domain, account = account)
