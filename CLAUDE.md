@@ -5,6 +5,8 @@ and shows the files. It is a general tool: it names no organization that uses it
 
 ## Read before you change behaviour
 
+- `REVIEW.md`, before you review a pull request or ask for a review: who reviews what, and what stops
+  a merge.
 - `README.md`: what a file can declare.
 - `src/aws/aws.zig`: how the functions of AWS get their names.
 
