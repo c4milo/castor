@@ -1,5 +1,4 @@
-//! The message for each mistake of a file, and the files that are right at the edge of a rule. `show_test.zig` and
-//! `examples/` cover the output.
+//! The message for each mistake of a file, and the files that are right at the edge of a rule. show_test.zig has the output.
 const std = @import("std");
 const castor = @import("castor");
 
@@ -31,8 +30,7 @@ const preamble =
 
 const Case = struct { []const u8, []const u8 };
 
-/// Runs the source after the preamble. Returns the message of its failure, which the caller frees, or null when there is
-/// none.
+/// Runs the source after the preamble. Returns the failure's message, which the caller frees, or null when it has none.
 fn failure_of(source: []const u8) !?[]const u8 {
     const gpa = std.testing.allocator;
     var configuration: castor.Configuration = undefined;
@@ -495,4 +493,8 @@ test "what is right at the edge of a rule" {
         "aws_volume(name = 'c', region = virginia, availability_zone = 'us-east-1a', size = 1, iops = 3000)",
     };
     for (sources) |source| try expect_success(source);
+}
+
+test {
+    _ = castor; // For the reason in comparison_test.zig.
 }

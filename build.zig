@@ -16,14 +16,24 @@ const lint = @import("build/lint.zig");
 pub fn build(b: *std.Build) void {
     const target = b.standardTargetOptions(.{});
     const optimize = b.standardOptimizeOption(.{ .preferred_optimize_mode = .ReleaseSafe });
+    const is_release = optimize != .Debug;
+    const colibri = b.dependency("colibri", .{ .target = target, .release = is_release });
+    // The options of colibri, so that Zig builds one stdx. A program cannot have two, so alondra gets this one too.
+    const stdx = b.dependency("stdx", .{ .target = target, .release = is_release, .crypto = true }).module("stdx");
     const alondra = b.dependency("alondra", .{ .target = target, .optimize = optimize }).module("alondra");
-    // A module of its own, because the program needs the regions alone until it sends requests.
+    alondra.addImport("stdx", stdx);
+    // A module of its own, because a tool prints the regions alone.
     const region = b.createModule(.{ .root_source_file = b.path("lib/aws/region.zig"), .target = target, .optimize = optimize });
+    const aws = b.addModule("aws", .{ .root_source_file = b.path("lib/aws/aws.zig"), .target = target, .optimize = optimize });
+    aws.addImport("colibri", colibri.module("colibri"));
+    aws.addImport("region", region);
+    aws.addImport("stdx", stdx);
     const dique = b.createModule(.{ .root_source_file = b.path("lib/dique/dique.zig"), .target = target, .optimize = optimize });
     const castor = b.createModule(.{ .root_source_file = b.path("src/castor.zig"), .target = target, .optimize = optimize });
     castor.addImport("alondra", alondra);
-    castor.addImport("aws_region", region);
+    castor.addImport("aws", aws);
     castor.addImport("dique", dique);
+    castor.addImport("stdx", stdx);
     const program = b.createModule(.{ .root_source_file = b.path("src/main.zig"), .target = target, .optimize = optimize });
     program.addImport("alondra", alondra);
     program.addImport("castor", castor);
@@ -34,23 +44,23 @@ pub fn build(b: *std.Build) void {
     if (b.args) |arguments| run.addArgs(arguments);
     b.step("run", "Run castor").dependOn(&run.step);
 
-    const is_release = optimize != .Debug;
-    const colibri = b.dependency("colibri", .{ .target = target, .release = is_release });
-    // The options of colibri, so that both get one stdx.
-    const stdx = b.dependency("stdx", .{ .target = target, .release = is_release, .crypto = true }).module("stdx");
-    const aws = b.addModule("aws", .{ .root_source_file = b.path("lib/aws/aws.zig"), .target = target, .optimize = optimize });
-    aws.addImport("colibri", colibri.module("colibri"));
-    aws.addImport("region", region);
-    aws.addImport("stdx", stdx);
     const calls = b.createModule(.{ .root_source_file = b.path("lib/aws/test/calls_test.zig"), .target = target, .optimize = optimize });
     calls.addImport("aws", aws);
     calls.addImport("stdx", stdx);
+    const fake = b.createModule(.{ .root_source_file = b.path("lib/aws/test/fake/fake.zig"), .target = target, .optimize = optimize });
+    fake.addImport("aws", aws);
+    fake.addImport("stdx", stdx);
+    calls.addImport("fake", fake);
 
     const test_step = b.step("test", "Run the tests, the lint and the format check");
     const failures = b.createModule(.{ .root_source_file = b.path("test/configuration_test.zig"), .target = target, .optimize = optimize });
     failures.addImport("castor", castor);
     const outputs = b.createModule(.{ .root_source_file = b.path("test/show_test.zig"), .target = target, .optimize = optimize });
     outputs.addImport("castor", castor);
+    const comparisons = b.createModule(.{ .root_source_file = b.path("test/comparison_test.zig"), .target = target, .optimize = optimize });
+    comparisons.addImport("aws", aws);
+    comparisons.addImport("castor", castor);
+    comparisons.addImport("fake", fake);
     const aws_limits = b.createModule(.{ .root_source_file = b.path("test/aws_limits_test.zig"), .target = target, .optimize = optimize });
     aws_limits.addAnonymousImport("limits", .{ .root_source_file = b.path("src/limits.zig"), .imports = &.{.{ .name = "dique", .module = dique }} });
     // The files of the types, because the module `aws` does not export each type that has limits.
@@ -58,7 +68,7 @@ pub fn build(b: *std.Build) void {
         aws_limits.addAnonymousImport(b.fmt("{s}_types", .{service}), .{ .root_source_file = b.path(b.fmt("lib/aws/{s}/types.zig", .{service})) });
     }
     const filters = b.option([]const []const u8, "test-filter", "Run only the tests whose name has this text") orelse &.{};
-    for ([_]*std.Build.Module{ castor, program, failures, outputs, dique, region, aws, aws_limits, calls }) |module| {
+    for ([_]*std.Build.Module{ castor, program, failures, outputs, dique, region, aws, aws_limits, calls, fake, comparisons }) |module| {
         test_step.dependOn(&b.addRunArtifact(b.addTest(.{ .root_module = module, .filters = filters })).step);
     }
     add_example_checks(b, test_step, executable);

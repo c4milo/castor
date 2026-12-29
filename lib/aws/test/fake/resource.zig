@@ -47,6 +47,8 @@ pub const Tag = struct { key: Text, value: Text };
 pub const Resource = struct {
     type: ResourceType,
     id: Text,
+    /// The state of a VPC, or of the attachment of an internet gateway. AWS can leave out the second.
+    state: ?[]const u8 = "available",
     tags: [limits.tags_max]Tag = undefined,
     tags_len: usize = 0,
     /// The VPC of a subnet, or the one that an internet gateway is attached to.

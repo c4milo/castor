@@ -85,9 +85,9 @@ has a limit that the test does not mention.
 | [src/configuration.zig](src/configuration.zig) | The run of the files |
 | [src/limits.zig](src/limits.zig) | The limits |
 | [src/show.zig](src/show.zig) | The output of `castor show` |
-| [src/aws/](src/aws) | The resources of AWS and their checks |
+| [src/aws/](src/aws) | The resources of AWS, their checks, and the comparison with what AWS has |
 | [lib/aws/](lib/aws) | The library that writes and signs requests to AWS and reads the answers, and its tests with a fake EC2 |
 | [lib/dique/](lib/dique) | dique, the library that checks the fields of a struct against the rules that the struct declares. It knows nothing about AWS or castor |
-| [test/](test) | The message for each mistake in a file, what `castor show` writes for files that are right, and the comparison of castor's limits with those of AWS's models |
+| [test/](test) | The message for each mistake in a file, what `castor show` writes for files that are right, the comparison of declared networks with a fake EC2, and the comparison of castor's limits with those of AWS's models |
 | [build/](build) and [tools/](tools) | The lint, the check of the commit messages, and the tools that write the types of `lib/aws/` and compare its regions with those of AWS |
 | [examples/](examples) | Files that are right, and what `castor show` prints for them |

@@ -73,6 +73,7 @@
         .{ .name = "AllocateAddressResult", .members = .{ "AllocationId", "PublicIp" }, .required = .{"AllocationId"} },
         .{ .name = "AssociateAddressResult", .members = .{"AssociationId"}, .required = .{"AssociationId"} },
         .{ .name = "AssociateRouteTableResult", .members = .{"AssociationId"}, .required = .{"AssociationId"} },
+        // The sample in the API reference has no rules, but that of the AWS CLI has them.
         .{ .name = "AuthorizeSecurityGroupEgressResult", .members = .{"SecurityGroupRules"}, .not_empty = .{"SecurityGroupRules"} },
         .{ .name = "AuthorizeSecurityGroupIngressResult", .members = .{"SecurityGroupRules"}, .not_empty = .{"SecurityGroupRules"} },
         .{ .name = "CreateInternetGatewayResult", .members = .{"InternetGateway"}, .required = .{"InternetGateway"} },
@@ -93,7 +94,7 @@
         .{ .name = "InstanceTypeInfo", .members = .{ "InstanceType", "ProcessorInfo" }, .required = .{"InstanceType"} },
         .{ .name = "InstanceTypeOffering", .members = .{ "InstanceType", "Location" }, .required = .{ "InstanceType", "Location" } },
         .{ .name = "InternetGateway", .members = .{ "InternetGatewayId", "Attachments", "Tags" }, .required = .{"InternetGatewayId"} },
-        .{ .name = "InternetGatewayAttachment", .required = .{ "VpcId", "State" } },
+        .{ .name = "InternetGatewayAttachment", .required = .{"VpcId"} },
         .{ .name = "LaunchTemplate", .members = .{ "LaunchTemplateId", "LaunchTemplateName", "DefaultVersionNumber", "LatestVersionNumber", "Tags" }, .required = .{"LaunchTemplateId"} },
         .{ .name = "LaunchTemplateInstanceMetadataOptions", .members = .{"HttpTokens"} },
         .{ .name = "LaunchTemplateVersion", .members = .{ "LaunchTemplateId", "VersionNumber", "DefaultVersion", "LaunchTemplateData" }, .required = .{ "LaunchTemplateId", "VersionNumber" } },
