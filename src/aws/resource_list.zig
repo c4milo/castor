@@ -1,0 +1,163 @@
+//! What the files declared: the resources in their order, and the accounts and regions that hold them.
+const std = @import("std");
+const alondra = @import("alondra");
+const aws = @import("aws.zig");
+const limits = @import("../limits.zig");
+const location = @import("location.zig");
+const network = @import("network.zig");
+const scope_module = @import("scope.zig");
+
+const Allocator = std.mem.Allocator;
+const AwsAccount = location.AwsAccount;
+const AwsRegion = location.AwsRegion;
+const Handle = alondra.Handle;
+const Resource = aws.Resource;
+const Scope = scope_module.Scope;
+
+/// The account and the region of a resource. The resources of IAM and Route 53 have no region.
+pub const Place = struct {
+    account: Handle(AwsAccount),
+    region: ?Handle(AwsRegion) = null,
+};
+
+/// The index of a handle is a position in one of these lists. The strings and slices of the entries belong to the
+/// evaluator, and stay valid as long as it does.
+pub const ResourceList = struct {
+    accounts: std.ArrayList(AwsAccount),
+    regions: std.ArrayList(AwsRegion),
+    entries: std.ArrayList(Entry),
+
+    pub const Entry = struct {
+        resource: Resource,
+        /// The calls that declared it. The innermost is the first.
+        trace: alondra.StackTrace,
+    };
+
+    pub fn init(gpa: Allocator) Allocator.Error!ResourceList {
+        var accounts: std.ArrayList(AwsAccount) = try .initCapacity(gpa, limits.accounts_max);
+        errdefer accounts.deinit(gpa);
+        var regions: std.ArrayList(AwsRegion) = try .initCapacity(gpa, limits.regions_max);
+        errdefer regions.deinit(gpa);
+        return .{ .accounts = accounts, .regions = regions, .entries = try .initCapacity(gpa, limits.resources_max) };
+    }
+
+    pub fn deinit(list: *ResourceList, gpa: Allocator) void {
+        list.accounts.deinit(gpa);
+        list.regions.deinit(gpa);
+        list.entries.deinit(gpa);
+        list.* = undefined;
+    }
+
+    /// Adds a resource, and returns its position.
+    pub fn add(list: *ResourceList, scope: Scope, resource: Resource) alondra.Error!u32 {
+        try list.refuse_duplicate(scope, resource);
+        if (list.entries.items.len == limits.resources_max) return scope.fail("the files declare more than {d} resources", .{limits.resources_max});
+        list.entries.appendAssumeCapacity(.{ .resource = resource, .trace = try scope.evaluator.capture_trace() });
+        return @intCast(list.entries.items.len - 1);
+    }
+
+    /// What a handle of a file stands for: a resource, an account or a region.
+    pub fn get(list: *const ResourceList, handle: anytype) Target(@TypeOf(handle)) {
+        const Type = Target(@TypeOf(handle));
+        if (Type == AwsAccount) return list.accounts.items[handle.index];
+        if (Type == AwsRegion) return list.regions.items[handle.index];
+        return @field(list.entries.items[handle.index].resource, function_of(Type));
+    }
+
+    /// The resources of one type, in the order of the files. The check of a resource sees only those before it.
+    pub fn all(list: *const ResourceList, comptime Type: type) Iterator(Type) {
+        return .{ .entries = list.entries.items };
+    }
+
+    fn Iterator(comptime Type: type) type {
+        return struct {
+            entries: []const Entry,
+            index: usize = 0,
+
+            pub fn next(iterator: *@This()) ?Type {
+                while (iterator.index < iterator.entries.len) {
+                    const resource = &iterator.entries[iterator.index].resource;
+                    iterator.index += 1;
+                    if (resource.* == @field(std.meta.Tag(Resource), function_of(Type))) return @field(resource, function_of(Type));
+                }
+                return null;
+            }
+        };
+    }
+
+    pub fn place_of(list: *const ResourceList, declared: anytype) Place {
+        const Type = @TypeOf(declared);
+        if (@hasField(Type, "region")) return .{ .account = list.get(declared.region).account, .region = declared.region };
+        if (@hasField(Type, "account")) return .{ .account = declared.account };
+        return list.place_of(list.parent_of(declared));
+    }
+
+    pub fn vpc_of(list: *const ResourceList, declared: anytype) Handle(network.Vpc) {
+        if (@hasField(@TypeOf(declared), "vpc")) return declared.vpc;
+        return list.vpc_of(list.parent_of(declared));
+    }
+
+    /// What the field `parent` of the type names. All the elements of a list are in one VPC, so the first is enough.
+    fn parent_of(list: *const ResourceList, declared: anytype) Parent(@TypeOf(declared)) {
+        const value = @field(declared, @TypeOf(declared).parent);
+        const parent = if (@typeInfo(@TypeOf(value)) == .pointer) value[0] else value;
+        return if (@hasDecl(@TypeOf(parent), "is_handle")) list.get(parent) else parent;
+    }
+
+    /// castor could not tell two such resources apart at AWS.
+    fn refuse_duplicate(list: *const ResourceList, scope: Scope, resource: Resource) alondra.Error!void {
+        switch (resource) {
+            inline else => |declared, tag| for (list.entries.items) |entry| {
+                if (entry.resource != tag) continue;
+                if (!list.has_same_key(declared, @field(entry.resource, @tagName(tag)))) continue;
+                const position = entry.trace.call(0).position;
+                return scope.fail("{s}:{d}:{d} already declares one with the same {s}", .{ position.file, position.line, position.column, comptime join(@TypeOf(declared).key.fields) });
+            },
+        }
+    }
+
+    fn has_same_key(list: *const ResourceList, a: anytype, b: @TypeOf(a)) bool {
+        const key = @TypeOf(a).key;
+        inline for (key.fields) |name| {
+            if (!is_equal(@field(a, name), @field(b, name), key.ignores_case)) return false;
+        }
+        return key.is_global or std.meta.eql(list.place_of(a), list.place_of(b));
+    }
+};
+
+/// Whether two texts, two handles, two numbers or two enum values are equal.
+pub fn is_equal(a: anytype, b: @TypeOf(a), ignores_case: bool) bool {
+    if (@TypeOf(a) == []const u8) return if (ignores_case) std.ascii.eqlIgnoreCase(a, b) else std.mem.eql(u8, a, b);
+    if (@typeInfo(@TypeOf(a)) == .@"struct") return a.index == b.index;
+    return a == b;
+}
+
+fn join(comptime names: []const []const u8) []const u8 {
+    comptime var text: []const u8 = names[0];
+    inline for (names[1..]) |name| text = text ++ " and " ++ name;
+    return text;
+}
+
+/// The type of what the field `parent` of a type names: a resource, or a record that names one.
+fn Parent(comptime Type: type) type {
+    const Field = @FieldType(Type, Type.parent);
+    const Element = if (@typeInfo(Field) == .pointer) std.meta.Child(Field) else Field;
+    return if (@hasDecl(Element, "is_handle")) Target(Element) else Element;
+}
+
+/// The type that an `alondra.Handle` stands for.
+fn Target(comptime HandleType: type) type {
+    if (HandleType == Handle(AwsAccount)) return AwsAccount;
+    if (HandleType == Handle(AwsRegion)) return AwsRegion;
+    for (@typeInfo(Resource).@"union".fields) |field| {
+        if (HandleType == Handle(field.type)) return field.type;
+    }
+    @compileError("no resource has " ++ @typeName(HandleType));
+}
+
+pub fn function_of(comptime Type: type) []const u8 {
+    for (@typeInfo(Resource).@"union".fields) |field| {
+        if (field.type == Type) return field.name;
+    }
+    @compileError(@typeName(Type) ++ " is no resource");
+}

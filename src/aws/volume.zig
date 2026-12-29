@@ -1,0 +1,145 @@
+//! Disks: `aws_volume` and `aws_volume_attachment`. An `aws_volume` stays when AWS terminates its machine.
+const std = @import("std");
+const alondra = @import("alondra");
+const instance_module = @import("instance.zig");
+const ipv4_block = @import("ipv4_block.zig");
+const limits = @import("../limits.zig");
+const location = @import("location.zig");
+const scope_module = @import("scope.zig");
+
+const Error = alondra.Error;
+const Handle = alondra.Handle;
+const Range = limits.Range;
+const Key = scope_module.Key;
+const Scope = scope_module.Scope;
+const Tags = scope_module.Tags;
+
+pub const VolumeType = enum { gp2, gp3, io1, io2, st1, sc1, standard };
+
+/// What AWS allows for a type of volume. A type without `iops` does not take that argument.
+const Allowed = struct {
+    /// In GiB.
+    size: Range,
+    iops: ?Range = null,
+    /// A small volume can have the smallest number of `iops` in any case.
+    iops_per_gib: u32 = 0,
+};
+
+const allowed: std.EnumArray(VolumeType, Allowed) = .init(.{
+    .gp2 = .{ .size = .{ .min = 1, .max = 16_384 } },
+    .gp3 = .{ .size = .{ .min = 1, .max = 65_536 }, .iops = .{ .min = 3_000, .max = 80_000 }, .iops_per_gib = 500 },
+    .io1 = .{ .size = .{ .min = 4, .max = 16_384 }, .iops = .{ .min = 100, .max = 64_000 }, .iops_per_gib = 50 },
+    .io2 = .{ .size = .{ .min = 4, .max = 65_536 }, .iops = .{ .min = 100, .max = 256_000 }, .iops_per_gib = 1_000 },
+    .st1 = .{ .size = .{ .min = 125, .max = 16_384 } },
+    .sc1 = .{ .size = .{ .min = 125, .max = 16_384 } },
+    .standard = .{ .size = .{ .min = 1, .max = 1_024 } },
+});
+
+/// The names in `/dev` that AWS keeps for the root volume of an instance.
+const root_devices = [_][]const u8{ "sda1", "xvda" };
+/// The last number that a device name such as `sdf15` can have at AWS.
+const partition_number_max: u32 = 15;
+
+/// AWS::EC2::Volume
+pub const Volume = struct {
+    name: []const u8,
+    region: Handle(location.AwsRegion),
+    availability_zone: []const u8,
+    /// In GiB.
+    size: u32,
+    /// AWS's own default is `gp2`, the generation before it.
+    volume_type: VolumeType = .gp3,
+    iops: ?u32 = null,
+    /// In MiB per second.
+    throughput: ?u32 = null,
+    encrypted: bool = true,
+    tags: Tags = scope_module.no_tags,
+
+    pub const key: Key = .{ .fields = &.{"name"} };
+
+    pub fn check(volume: Volume, scope: Scope) Error!void {
+        try scope.check_tagged(volume);
+        try scope.check_zone(volume, volume.availability_zone);
+        try scope.check_range("size", volume.size, allowed.get(volume.volume_type).size);
+        try volume.check_iops(scope);
+        try volume.check_throughput(scope);
+    }
+
+    fn check_iops(volume: Volume, scope: Scope) Error!void {
+        const iops = volume.iops orelse {
+            if (volume.volume_type != .io1 and volume.volume_type != .io2) return;
+            return scope.fail("missing argument for iops, which the type {t} needs", .{volume.volume_type});
+        };
+        const of_type = allowed.get(volume.volume_type);
+        const range = of_type.iops orelse return scope.refuse("iops", "the type {t} does not take it", .{volume.volume_type});
+        try scope.check_range("iops", iops, range);
+        const most = @max(range.min, volume.size * of_type.iops_per_gib);
+        if (iops > most) return scope.refuse("iops", "{d} is more than {d}, the most for {d} GiB of {t}", .{ iops, most, volume.size, volume.volume_type });
+    }
+
+    fn check_throughput(volume: Volume, scope: Scope) Error!void {
+        const throughput = volume.throughput orelse return;
+        if (volume.volume_type != .gp3) return scope.refuse("throughput", "only the type gp3 takes it", .{});
+        try scope.check_range("throughput", throughput, limits.volume_throughput);
+        const iops = volume.iops orelse allowed.get(.gp3).iops.?.min;
+        const needed = throughput * limits.volume_iops_per_throughput;
+        if (iops < needed) return scope.refuse("throughput", "{d} needs an iops of {d} or more, and the volume has {d}", .{ throughput, needed, iops });
+    }
+};
+
+/// AWS::EC2::VolumeAttachment
+pub const VolumeAttachment = struct {
+    volume: Handle(Volume),
+    instance: Handle(instance_module.Instance),
+    device: []const u8,
+
+    /// castor attaches a volume to one machine only, and does not offer Multi-Attach.
+    pub const key: Key = .{ .fields = &.{"volume"} };
+    pub const parent = "volume";
+
+    pub fn check(attachment: VolumeAttachment, scope: Scope) Error!void {
+        const volume = scope.resources.get(attachment.volume);
+        const instance = scope.resources.get(attachment.instance);
+        try scope.check_same_place(attachment, "instance", attachment.instance);
+        const subnet = scope.resources.get(instance.subnet);
+        if (!std.mem.eql(u8, volume.availability_zone, subnet.availability_zone)) {
+            return scope.refuse("instance", "{s} is in {s}, and the volume {s} is in {s}", .{ instance.name, subnet.availability_zone, volume.name, volume.availability_zone });
+        }
+        try check_device(scope, attachment.device);
+        var attachments = scope.resources.all(VolumeAttachment);
+        while (attachments.next()) |other| {
+            if (other.instance.index != attachment.instance.index or !std.mem.eql(u8, other.device, attachment.device)) continue;
+            return scope.refuse("device", "{s} of {s} is the volume {s} already", .{ attachment.device, instance.name, scope.resources.get(other.volume).name });
+        }
+    }
+};
+
+fn check_device(scope: Scope, device: []const u8) Error!void {
+    const name = std.mem.cutPrefix(u8, device, "/dev/") orelse "";
+    if (!is_device_name(name)) return scope.refuse("device", "\"{s}\" is not a name such as /dev/sdf", .{device});
+    for (root_devices) |root| {
+        if (std.mem.eql(u8, name, root)) return scope.refuse("device", "AWS keeps {s} for the root volume of the instance", .{device});
+    }
+}
+
+/// Whether the text has the form `sd<letter>`, with a number up to 15 or without one, or `xvd<letter>`. After `xvda` to
+/// `xvdd` there can be a second letter.
+fn is_device_name(name: []const u8) bool {
+    if (std.mem.cutPrefix(u8, name, "sd")) |rest| {
+        if (rest.len == 0 or !std.ascii.isLower(rest[0])) return false;
+        return rest.len == 1 or is_partition_number(rest[1..]);
+    }
+    const letters = std.mem.cutPrefix(u8, name, "xvd") orelse return false;
+    if (letters.len == 0 or !std.ascii.isLower(letters[0])) return false;
+    return letters.len == 1 or (letters.len == 2 and letters[0] <= 'd' and std.ascii.isLower(letters[1]));
+}
+
+fn is_partition_number(text: []const u8) bool {
+    const number = ipv4_block.parse_number(text, partition_number_max) orelse return false;
+    return number > 0;
+}
+
+test "device names" {
+    for ([_][]const u8{ "sdf", "sdz", "sdf1", "sdf15", "xvdf", "xvdba", "xvddz" }) |name| try std.testing.expect(is_device_name(name));
+    for ([_][]const u8{ "", "null", "sd", "sd1", "sdf0", "sdf16", "sdf1_", "sdf1_0", "sdfa", "xvd", "xvdea", "xvdaaa", "xvdF" }) |name| try std.testing.expect(!is_device_name(name));
+}

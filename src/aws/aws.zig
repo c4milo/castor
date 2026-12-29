@@ -1,0 +1,136 @@
+//! The resources of AWS that a file can declare. Each one is a Zig struct, whose fields are the named arguments of a
+//! function in Starlark. The function has the name of its field in `Resource`.
+//!
+//! A function has the name of the AWS type: `AWS::EC2::VPCEndpoint` is `aws_vpc_endpoint`. The functions of S3, IAM and
+//! Route 53 have the service in their names too, such as `aws_s3_bucket`. An argument has the name of the AWS property:
+//! `CidrBlock` is `cidr_block`. A property with the ID or the ARN of another resource takes the resource itself: `VpcId`
+//! is `vpc`. These names differ:
+//!
+//! - `description` of a security group is `GroupDescription`.
+//! - `internet_gateway` of a route is `GatewayId`.
+//! - `eip` is `AllocationId`.
+//! - `subnets` of an auto scaling group is `VPCZoneIdentifier`.
+//! - `target_group` of a listener is the one action in `DefaultActions`.
+//! - `ingress` and `egress` of a security group are `SecurityGroupIngress` and `SecurityGroupEgress`. castor adds `self`.
+//! - `statements` is `PolicyDocument`, and `principal_service` is `Service` in its `Principal`.
+//! - `managed_policies` holds policies of the files. Their ARNs are a part of `ManagedPolicyArns`.
+//! - `role` of an instance profile is the one role in `Roles`.
+//! - `versioning` is `Status` in `VersioningConfiguration`.
+//! - `name` is `RoleName`, `BucketName`, `GroupName` and so on, where AWS puts the type in the name of the property.
+//! - `assume_role_policy` is `AssumeRolePolicyDocument`.
+//! - `actions` and `resources` of a statement are `Action` and `Resource`.
+//! - `load_balancer` of an alias target is its `DNSName` and its `HostedZoneId`.
+//! - `name` becomes the tags `Name` and `castor:name` where AWS has no name for the resource.
+const std = @import("std");
+const alondra = @import("alondra");
+const auto_scaling = @import("auto_scaling.zig");
+const iam = @import("iam.zig");
+const instance = @import("instance.zig");
+const limits = @import("../limits.zig");
+const load_balancer = @import("load_balancer.zig");
+const location = @import("location.zig");
+const network = @import("network.zig");
+const resource_list = @import("resource_list.zig");
+const route = @import("route.zig");
+const route53 = @import("route53.zig");
+const s3_bucket = @import("s3_bucket.zig");
+const scope_module = @import("scope.zig");
+const security_group = @import("security_group.zig");
+const volume = @import("volume.zig");
+
+const Error = alondra.Error;
+const Evaluator = alondra.Evaluator;
+const Handle = alondra.Handle;
+const Scope = scope_module.Scope;
+
+pub const AwsAccount = location.AwsAccount;
+pub const AwsRegion = location.AwsRegion;
+pub const ResourceList = resource_list.ResourceList;
+pub const function_of = resource_list.function_of;
+
+/// One declared resource. The name of the field is the name of the function.
+pub const Resource = union(enum) {
+    aws_vpc: network.Vpc,
+    aws_subnet: network.Subnet,
+    aws_internet_gateway: network.InternetGateway,
+    aws_vpc_gateway_attachment: network.VpcGatewayAttachment,
+    aws_nat_gateway: route.NatGateway,
+    aws_route_table: route.RouteTable,
+    aws_route: route.Route,
+    aws_subnet_route_table_association: route.SubnetRouteTableAssociation,
+    aws_vpc_endpoint: route.VpcEndpoint,
+    aws_security_group: security_group.SecurityGroup,
+    aws_instance: instance.Instance,
+    aws_eip: instance.Eip,
+    aws_launch_template: auto_scaling.LaunchTemplate,
+    aws_auto_scaling_group: auto_scaling.AutoScalingGroup,
+    aws_load_balancer: load_balancer.LoadBalancer,
+    aws_target_group: load_balancer.TargetGroup,
+    aws_listener: load_balancer.Listener,
+    aws_volume: volume.Volume,
+    aws_volume_attachment: volume.VolumeAttachment,
+    aws_s3_bucket: s3_bucket.S3Bucket,
+    aws_iam_managed_policy: iam.IamManagedPolicy,
+    aws_iam_role: iam.IamRole,
+    aws_iam_instance_profile: iam.IamInstanceProfile,
+    aws_route53_hosted_zone: route53.HostedZone,
+    aws_route53_record_set: route53.RecordSet,
+};
+
+/// The types that a file makes values of, or names in an annotation, besides the resources.
+const value_types = .{
+    security_group.IpProtocol,
+    security_group.Ingress,
+    security_group.Egress,
+    auto_scaling.HealthCheckType,
+    load_balancer.LoadBalancerType,
+    load_balancer.Scheme,
+    load_balancer.SubnetMapping,
+    load_balancer.Protocol,
+    load_balancer.HealthCheckProtocol,
+    volume.VolumeType,
+    s3_bucket.Versioning,
+    iam.Effect,
+    iam.Statement,
+    route53.RecordType,
+    route53.AliasTarget,
+};
+
+/// Gives the files every function and type of AWS. The functions add to `resources`, which must not move.
+pub fn define(evaluator: *Evaluator, resources: *ResourceList) Error!void {
+    inline for (value_types) |Type| try evaluator.define_type(Type);
+    try evaluator.define_type(Handle(AwsAccount));
+    try evaluator.define_type(Handle(AwsRegion));
+    try evaluator.define_function("aws_account", resources, location.declare_account);
+    try evaluator.define_function("aws_region", resources, location.declare_region);
+    inline for (@typeInfo(Resource).@"union".fields) |field| {
+        try evaluator.define_type(Handle(field.type));
+        try evaluator.define_function(field.name, resources, Declaration(field.name, field.type).add);
+    }
+}
+
+fn Declaration(comptime function: []const u8, comptime Type: type) type {
+    return struct {
+        fn add(resources: *ResourceList, evaluator: *Evaluator, declared: Type) Error!Handle(Type) {
+            const scope: Scope = .{ .evaluator = evaluator, .resources = resources, .function = function };
+            inline for (@typeInfo(Type).@"struct".fields) |argument| try check_lists(scope, argument.name, @field(declared, argument.name));
+            try declared.check(scope);
+            return .{ .index = try resources.add(scope, @unionInit(Resource, function, declared)) };
+        }
+    };
+}
+
+/// Refuses a list that is too long, also inside another value. The checks compare the elements of a list in pairs.
+fn check_lists(scope: Scope, argument: []const u8, value: anytype) Error!void {
+    const Type = @TypeOf(value);
+    if (Type == []const u8) return;
+    switch (@typeInfo(Type)) {
+        .optional => if (value) |present| try check_lists(scope, argument, present),
+        .pointer => {
+            if (value.len > limits.list_elements_max) return scope.refuse(argument, "{d} elements are more than {d}", .{ value.len, limits.list_elements_max });
+            for (value) |element| try check_lists(scope, argument, element);
+        },
+        .@"struct" => |info| inline for (info.fields) |field| try check_lists(scope, argument, @field(value, field.name)),
+        else => {},
+    }
+}
