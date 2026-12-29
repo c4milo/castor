@@ -163,6 +163,13 @@ pub const DescribeImagesResult = struct {
     };
 };
 
+pub const InstanceAttribute = struct {
+    disable_api_termination: ?AttributeBooleanValue = null,
+    user_data: ?AttributeValue = null,
+
+    pub const xml_name_style = .camel_case;
+};
+
 pub const DescribeInstanceTypeOfferingsResult = struct {
     instance_type_offerings: []const InstanceTypeOffering = &.{},
     next_token: ?[]const u8 = null,
@@ -506,6 +513,18 @@ pub const Image = struct {
     };
 };
 
+pub const AttributeBooleanValue = struct {
+    value: ?bool = null,
+
+    pub const xml_name_style = .camel_case;
+};
+
+pub const AttributeValue = struct {
+    value: ?[]const u8 = null,
+
+    pub const xml_name_style = .camel_case;
+};
+
 pub const InstanceTypeOffering = struct {
     instance_type: []const u8,
     location: []const u8,
@@ -532,12 +551,6 @@ pub const SecurityGroup = struct {
         .tags = .{ .name = "tagSet", .item_name = "item" },
         .description = .{ .name = "groupDescription" },
     };
-};
-
-pub const AttributeBooleanValue = struct {
-    value: ?bool = null,
-
-    pub const xml_name_style = .camel_case;
 };
 
 pub const Instance = struct {
@@ -602,6 +615,7 @@ pub const ResponseLaunchTemplateData = struct {
 pub const NatGatewayAddress = struct {
     allocation_id: ?[]const u8 = null,
     public_ip: ?[]const u8 = null,
+    is_primary: ?bool = null,
 
     pub const xml_name_style = .camel_case;
 };

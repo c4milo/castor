@@ -21,6 +21,8 @@ pub const differences_max: usize = 8 * resources_max;
 pub const different_tags_max: usize = 16 * resources_max;
 /// The rules at AWS of the security groups whose rules differ.
 pub const different_security_group_rules_max: usize = 4 * resources_max;
+/// The IDs of the security groups at AWS of the instances whose groups differ.
+pub const different_ids_max: usize = 4 * resources_max;
 /// The texts that a comparison with AWS keeps: IDs, tags and other values.
 pub const comparison_text_bytes_max: usize = 16 << 20;
 /// The resources, or the rules of a security group, on one page of an answer. AWS allows from 5 to 1000, but 100 at most for

@@ -79,6 +79,18 @@ pub const Volume = struct {
 
     pub const key: Key = .{ .fields = &.{"name"} };
 
+    /// What AWS gives the volume, with its default for a gp3 volume. Null when the type does not take the argument `iops`.
+    pub fn provisioned_iops(volume: Volume) ?u32 {
+        const of_type = allowed.get(volume.volume_type).iops orelse return null;
+        return volume.iops orelse of_type.range.min;
+    }
+
+    /// As `provisioned_iops`, for the argument `throughput`.
+    pub fn provisioned_throughput(volume: Volume) ?u32 {
+        if (volume.volume_type != .gp3) return null;
+        return volume.throughput orelse throughput_range.min;
+    }
+
     pub fn check(volume: Volume, scope: Scope) Error!void {
         try scope.check_zone(volume, volume.availability_zone);
         try dique.check_range(scope, "size", volume.size, allowed.get(volume.volume_type).size);
@@ -104,7 +116,7 @@ pub const Volume = struct {
         const throughput = volume.throughput orelse return;
         if (volume.volume_type != .gp3) return scope.refuse("throughput", "only the type gp3 takes it", .{});
         try dique.check_range(scope, "throughput", throughput, throughput_range);
-        const iops = volume.iops orelse allowed.get(.gp3).iops.?.range.min;
+        const iops = volume.provisioned_iops().?;
         const needed = throughput * iops_per_throughput;
         if (iops < needed) return scope.refuse("throughput", "{d} needs an iops of {d} or more, and the volume has {d}", .{ throughput, needed, iops });
     }
