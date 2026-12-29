@@ -17,8 +17,7 @@ pub fn build(b: *std.Build) void {
     const target = b.standardTargetOptions(.{});
     const optimize = b.standardOptimizeOption(.{ .preferred_optimize_mode = .ReleaseSafe });
     const alondra = b.dependency("alondra", .{ .target = target, .optimize = optimize }).module("alondra");
-    // A module of its own, because castor cannot import `aws` yet: alondra and colibri bring two versions of stdx, and one
-    // program can link only one.
+    // A module of its own, because the program needs the regions alone until it sends requests.
     const region = b.createModule(.{ .root_source_file = b.path("lib/aws/region.zig"), .target = target, .optimize = optimize });
     const dique = b.createModule(.{ .root_source_file = b.path("lib/dique/dique.zig"), .target = target, .optimize = optimize });
     const castor = b.createModule(.{ .root_source_file = b.path("src/castor.zig"), .target = target, .optimize = optimize });
@@ -35,14 +34,16 @@ pub fn build(b: *std.Build) void {
     if (b.args) |arguments| run.addArgs(arguments);
     b.step("run", "Run castor").dependOn(&run.step);
 
-    const colibri = b.dependency("colibri", .{ .target = target, .release = optimize == .ReleaseSafe });
+    const is_release = optimize != .Debug;
+    const colibri = b.dependency("colibri", .{ .target = target, .release = is_release });
+    // The options of colibri, so that both get one stdx.
+    const stdx = b.dependency("stdx", .{ .target = target, .release = is_release, .crypto = true }).module("stdx");
     const aws = b.addModule("aws", .{ .root_source_file = b.path("lib/aws/aws.zig"), .target = target, .optimize = optimize });
     aws.addImport("colibri", colibri.module("colibri"));
     aws.addImport("region", region);
     const calls = b.createModule(.{ .root_source_file = b.path("lib/aws/test/calls_test.zig"), .target = target, .optimize = optimize });
     calls.addImport("aws", aws);
-    // The stdx that colibri uses, because colibri signs with a `crypto.Context` of that version.
-    calls.addImport("stdx", colibri.builder.dependency("stdx", .{ .target = target, .release = optimize == .ReleaseSafe, .crypto = true }).module("stdx"));
+    calls.addImport("stdx", stdx);
 
     const test_step = b.step("test", "Run the tests, the lint and the format check");
     const failures = b.createModule(.{ .root_source_file = b.path("test/configuration_test.zig"), .target = target, .optimize = optimize });
