@@ -93,6 +93,96 @@ pub const CreateRole = struct {
     pub const action = "CreateRole";
 };
 
+pub const GetInstanceProfile = struct {
+    instance_profile_name: []const u8,
+
+    pub const constraints = .{
+        .instance_profile_name = .{ .min = 1, .max = 128 },
+    };
+
+    pub const service = service_metadata;
+    pub const action = "GetInstanceProfile";
+};
+
+pub const GetPolicy = struct {
+    policy_arn: []const u8,
+
+    pub const constraints = .{
+        .policy_arn = .{ .min = 20, .max = 2048 },
+    };
+
+    pub const service = service_metadata;
+    pub const action = "GetPolicy";
+};
+
+pub const GetPolicyVersion = struct {
+    policy_arn: []const u8,
+    version_id: []const u8,
+
+    pub const constraints = .{
+        .policy_arn = .{ .min = 20, .max = 2048 },
+    };
+
+    pub const service = service_metadata;
+    pub const action = "GetPolicyVersion";
+};
+
+pub const GetRole = struct {
+    role_name: []const u8,
+
+    pub const constraints = .{
+        .role_name = .{ .min = 1, .max = 64 },
+    };
+
+    pub const service = service_metadata;
+    pub const action = "GetRole";
+};
+
+pub const GetRolePolicy = struct {
+    role_name: []const u8,
+    policy_name: []const u8,
+
+    pub const constraints = .{
+        .role_name = .{ .min = 1, .max = 64 },
+        .policy_name = .{ .min = 1, .max = 128 },
+    };
+
+    pub const service = service_metadata;
+    pub const action = "GetRolePolicy";
+};
+
+pub const ListAttachedRolePolicies = struct {
+    role_name: []const u8,
+    path_prefix: ?[]const u8 = null,
+    marker: ?[]const u8 = null,
+    max_items: ?i32 = null,
+
+    pub const constraints = .{
+        .role_name = .{ .min = 1, .max = 64 },
+        .path_prefix = .{ .min = 1, .max = 512 },
+        .marker = .{ .min = 1, .max = 320 },
+        .max_items = .{ .min = 1, .max = 1000 },
+    };
+
+    pub const service = service_metadata;
+    pub const action = "ListAttachedRolePolicies";
+};
+
+pub const ListRolePolicies = struct {
+    role_name: []const u8,
+    marker: ?[]const u8 = null,
+    max_items: ?i32 = null,
+
+    pub const constraints = .{
+        .role_name = .{ .min = 1, .max = 64 },
+        .marker = .{ .min = 1, .max = 320 },
+        .max_items = .{ .min = 1, .max = 1000 },
+    };
+
+    pub const service = service_metadata;
+    pub const action = "ListRolePolicies";
+};
+
 pub const PutRolePolicy = struct {
     role_name: []const u8,
     policy_name: []const u8,

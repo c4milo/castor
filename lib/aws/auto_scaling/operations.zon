@@ -4,5 +4,10 @@
     .operations = .{
         // A group starts its instances from one launch template, and not from a mix of types.
         .{ .name = "CreateAutoScalingGroup", .omitted = .{"MixedInstancesPolicy"} },
+        .{ .name = "DescribeAutoScalingGroups" },
+    },
+    // The model requires no member of this structure. A filter without one of them is a mistake.
+    .structures = .{
+        .{ .name = "Filter", .required = .{ "Name", "Values" } },
     },
 }

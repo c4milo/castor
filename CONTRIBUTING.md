@@ -51,6 +51,10 @@ file of the service, such as `ec2.zig`, and add its parameters to the test besid
 folder of its model to [tools/aws_update.sh](tools/aws_update.sh), and its folder in `lib/aws/` to `aws_services` in
 [build.zig](build.zig) and to [lib/aws/aws.zig](lib/aws/aws.zig).
 
+The model allows requests that AWS refuses, and requests that AWS accepts but castor must not send. So `operations.zon`
+can also change a type. For example, it can make a member required, or leave one out. `Operations` in
+[tools/aws_types.zig](tools/aws_types.zig) has every option.
+
 The script also compares the regions with those of the AWS SDK for Go, and prints each difference. Change
 [lib/aws/region.zig](lib/aws/region.zig) by hand, because the SDK does not have the last zone of a region. The list of
 regions that AWS publishes has it. A [job on GitHub](.github/workflows/aws_models.yml) runs the script each Monday, and

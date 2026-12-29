@@ -1,11 +1,44 @@
 //! The requests, from AWS's model of the service. `zig build aws-types` writes this file: change operations.zon,
 //! and not this file.
+const Blob = @import("../blob.zig").Blob;
+
 pub const service_metadata = struct {
     /// The first part of the host. It is also the name of the service in a signature.
     pub const endpoint_prefix = "ec2";
     pub const api_version = "2016-11-15";
     /// The word before the number of a list element, as in `Tags.member.1.Key`.
     pub const list_member_name = null;
+};
+
+pub const AllocateAddress = struct {
+    tag_specifications: []const TagSpecification = &.{},
+    dry_run: ?bool = null,
+
+    pub const query_names = .{
+        .tag_specifications = "TagSpecification",
+    };
+
+    pub const service = service_metadata;
+    pub const action = "AllocateAddress";
+};
+
+pub const AssociateAddress = struct {
+    allocation_id: []const u8,
+    instance_id: []const u8,
+    dry_run: ?bool = null,
+    allow_reassociation: bool,
+
+    pub const service = service_metadata;
+    pub const action = "AssociateAddress";
+};
+
+pub const AssociateRouteTable = struct {
+    dry_run: ?bool = null,
+    subnet_id: []const u8,
+    route_table_id: []const u8,
+
+    pub const service = service_metadata;
+    pub const action = "AssociateRouteTable";
 };
 
 pub const AttachInternetGateway = struct {
@@ -15,6 +48,34 @@ pub const AttachInternetGateway = struct {
 
     pub const service = service_metadata;
     pub const action = "AttachInternetGateway";
+};
+
+pub const AttachVolume = struct {
+    device: []const u8,
+    instance_id: []const u8,
+    volume_id: []const u8,
+    dry_run: ?bool = null,
+
+    pub const service = service_metadata;
+    pub const action = "AttachVolume";
+};
+
+pub const AuthorizeSecurityGroupEgress = struct {
+    dry_run: ?bool = null,
+    group_id: []const u8,
+    ip_permissions: []const IpPermission,
+
+    pub const service = service_metadata;
+    pub const action = "AuthorizeSecurityGroupEgress";
+};
+
+pub const AuthorizeSecurityGroupIngress = struct {
+    group_id: []const u8,
+    ip_permissions: []const IpPermission,
+    dry_run: ?bool = null,
+
+    pub const service = service_metadata;
+    pub const action = "AuthorizeSecurityGroupIngress";
 };
 
 pub const CreateInternetGateway = struct {
@@ -27,6 +88,89 @@ pub const CreateInternetGateway = struct {
 
     pub const service = service_metadata;
     pub const action = "CreateInternetGateway";
+};
+
+pub const CreateLaunchTemplate = struct {
+    dry_run: ?bool = null,
+    client_token: []const u8,
+    launch_template_name: []const u8,
+    launch_template_data: RequestLaunchTemplateData,
+    tag_specifications: []const TagSpecification = &.{},
+
+    pub const query_names = .{
+        .tag_specifications = "TagSpecification",
+    };
+
+    pub const service = service_metadata;
+    pub const action = "CreateLaunchTemplate";
+};
+
+pub const CreateLaunchTemplateVersion = struct {
+    dry_run: ?bool = null,
+    client_token: []const u8,
+    launch_template_id: []const u8,
+    launch_template_data: RequestLaunchTemplateData,
+
+    pub const service = service_metadata;
+    pub const action = "CreateLaunchTemplateVersion";
+};
+
+pub const CreateNatGateway = struct {
+    allocation_id: []const u8,
+    client_token: []const u8,
+    dry_run: ?bool = null,
+    subnet_id: []const u8,
+    tag_specifications: []const TagSpecification = &.{},
+
+    pub const query_names = .{
+        .tag_specifications = "TagSpecification",
+    };
+
+    pub const service = service_metadata;
+    pub const action = "CreateNatGateway";
+};
+
+pub const CreateRoute = struct {
+    dry_run: ?bool = null,
+    route_table_id: []const u8,
+    destination_cidr_block: []const u8,
+    target: union(enum) {
+        gateway_id: []const u8,
+        nat_gateway_id: []const u8,
+    },
+
+    pub const service = service_metadata;
+    pub const action = "CreateRoute";
+};
+
+pub const CreateRouteTable = struct {
+    tag_specifications: []const TagSpecification = &.{},
+    client_token: []const u8,
+    dry_run: ?bool = null,
+    vpc_id: []const u8,
+
+    pub const query_names = .{
+        .tag_specifications = "TagSpecification",
+    };
+
+    pub const service = service_metadata;
+    pub const action = "CreateRouteTable";
+};
+
+pub const CreateSecurityGroup = struct {
+    description: []const u8,
+    group_name: []const u8,
+    vpc_id: []const u8,
+    tag_specifications: []const TagSpecification = &.{},
+    dry_run: ?bool = null,
+
+    pub const query_names = .{
+        .description = "GroupDescription",
+        .tag_specifications = "TagSpecification",
+    };
+
+    pub const service = service_metadata;
+    pub const action = "CreateSecurityGroup";
 };
 
 pub const CreateSubnet = struct {
@@ -66,6 +210,25 @@ pub const CreateTags = struct {
     pub const action = "CreateTags";
 };
 
+pub const CreateVolume = struct {
+    availability_zone: []const u8,
+    encrypted: bool,
+    iops: ?i32 = null,
+    size: i32,
+    volume_type: VolumeType,
+    tag_specifications: []const TagSpecification = &.{},
+    throughput: ?i32 = null,
+    client_token: []const u8,
+    dry_run: ?bool = null,
+
+    pub const query_names = .{
+        .tag_specifications = "TagSpecification",
+    };
+
+    pub const service = service_metadata;
+    pub const action = "CreateVolume";
+};
+
 pub const CreateVpc = struct {
     cidr_block: ?[]const u8 = null,
     ipv6_pool: ?[]const u8 = null,
@@ -89,6 +252,39 @@ pub const CreateVpc = struct {
     pub const action = "CreateVpc";
 };
 
+pub const CreateVpcEndpoint = struct {
+    dry_run: ?bool = null,
+    vpc_id: []const u8,
+    service_name: []const u8,
+    route_table_ids: []const []const u8,
+    client_token: []const u8,
+    tag_specifications: []const TagSpecification = &.{},
+
+    pub const query_names = .{
+        .route_table_ids = "RouteTableId",
+        .tag_specifications = "TagSpecification",
+    };
+
+    pub const service = service_metadata;
+    pub const action = "CreateVpcEndpoint";
+};
+
+pub const DescribeAddresses = struct {
+    public_ips: []const []const u8 = &.{},
+    dry_run: ?bool = null,
+    filters: []const Filter = &.{},
+    allocation_ids: []const []const u8 = &.{},
+
+    pub const query_names = .{
+        .public_ips = "PublicIp",
+        .filters = "Filter",
+        .allocation_ids = "AllocationId",
+    };
+
+    pub const service = service_metadata;
+    pub const action = "DescribeAddresses";
+};
+
 pub const DescribeAvailabilityZones = struct {
     zone_names: []const []const u8 = &.{},
     zone_ids: []const []const u8 = &.{},
@@ -104,6 +300,28 @@ pub const DescribeAvailabilityZones = struct {
 
     pub const service = service_metadata;
     pub const action = "DescribeAvailabilityZones";
+};
+
+pub const DescribeImages = struct {
+    executable_users: []const []const u8 = &.{},
+    image_ids: []const []const u8 = &.{},
+    owners: []const []const u8 = &.{},
+    include_deprecated: ?bool = null,
+    include_disabled: ?bool = null,
+    max_results: ?i32 = null,
+    next_token: ?[]const u8 = null,
+    dry_run: ?bool = null,
+    filters: []const Filter = &.{},
+
+    pub const query_names = .{
+        .executable_users = "ExecutableBy",
+        .image_ids = "ImageId",
+        .owners = "Owner",
+        .filters = "Filter",
+    };
+
+    pub const service = service_metadata;
+    pub const action = "DescribeImages";
 };
 
 pub const DescribeInstanceTypeOfferings = struct {
@@ -123,6 +341,45 @@ pub const DescribeInstanceTypeOfferings = struct {
 
     pub const service = service_metadata;
     pub const action = "DescribeInstanceTypeOfferings";
+};
+
+pub const DescribeInstanceTypes = struct {
+    dry_run: ?bool = null,
+    instance_types: []const []const u8 = &.{},
+    filters: []const Filter = &.{},
+    max_results: ?i32 = null,
+    next_token: ?[]const u8 = null,
+    include_unsupported_in_region: ?bool = null,
+
+    pub const query_names = .{
+        .instance_types = "InstanceType",
+        .filters = "Filter",
+    };
+
+    pub const constraints = .{
+        .instance_types = .{ .min = 0, .max = 100 },
+        .max_results = .{ .min = 5, .max = 100 },
+    };
+
+    pub const service = service_metadata;
+    pub const action = "DescribeInstanceTypes";
+};
+
+pub const DescribeInstances = struct {
+    instance_ids: []const []const u8 = &.{},
+    include_managed_resources: ?bool = null,
+    dry_run: ?bool = null,
+    filters: []const Filter = &.{},
+    next_token: ?[]const u8 = null,
+    max_results: ?i32 = null,
+
+    pub const query_names = .{
+        .instance_ids = "InstanceId",
+        .filters = "Filter",
+    };
+
+    pub const service = service_metadata;
+    pub const action = "DescribeInstances";
 };
 
 pub const DescribeInternetGateways = struct {
@@ -145,6 +402,137 @@ pub const DescribeInternetGateways = struct {
     pub const action = "DescribeInternetGateways";
 };
 
+pub const DescribeLaunchTemplateVersions = struct {
+    dry_run: ?bool = null,
+    launch_template_id: ?[]const u8 = null,
+    launch_template_name: ?[]const u8 = null,
+    versions: []const []const u8 = &.{},
+    min_version: ?[]const u8 = null,
+    max_version: ?[]const u8 = null,
+    next_token: ?[]const u8 = null,
+    max_results: ?i32 = null,
+    filters: []const Filter = &.{},
+    resolve_alias: ?bool = null,
+    include_managed_resources: ?bool = null,
+
+    pub const query_names = .{
+        .versions = "LaunchTemplateVersion",
+        .filters = "Filter",
+    };
+
+    pub const constraints = .{
+        .launch_template_name = .{ .min = 3, .max = 128 },
+    };
+
+    pub const service = service_metadata;
+    pub const action = "DescribeLaunchTemplateVersions";
+};
+
+pub const DescribeLaunchTemplates = struct {
+    dry_run: ?bool = null,
+    launch_template_ids: []const []const u8 = &.{},
+    launch_template_names: []const []const u8 = &.{},
+    filters: []const Filter = &.{},
+    next_token: ?[]const u8 = null,
+    max_results: ?i32 = null,
+    include_managed_resources: ?bool = null,
+
+    pub const query_names = .{
+        .launch_template_ids = "LaunchTemplateId",
+        .launch_template_names = "LaunchTemplateName",
+        .filters = "Filter",
+    };
+
+    pub const constraints = .{
+        .launch_template_names = .{ .element = .{ .min = 3, .max = 128 } },
+        .max_results = .{ .min = 1, .max = 200 },
+    };
+
+    pub const service = service_metadata;
+    pub const action = "DescribeLaunchTemplates";
+};
+
+pub const DescribeNatGateways = struct {
+    dry_run: ?bool = null,
+    filter: []const Filter = &.{},
+    max_results: ?i32 = null,
+    nat_gateway_ids: []const []const u8 = &.{},
+    next_token: ?[]const u8 = null,
+
+    pub const query_names = .{
+        .nat_gateway_ids = "NatGatewayId",
+    };
+
+    pub const constraints = .{
+        .max_results = .{ .min = 5, .max = 1000 },
+    };
+
+    pub const service = service_metadata;
+    pub const action = "DescribeNatGateways";
+};
+
+pub const DescribeRouteTables = struct {
+    next_token: ?[]const u8 = null,
+    max_results: ?i32 = null,
+    dry_run: ?bool = null,
+    route_table_ids: []const []const u8 = &.{},
+    filters: []const Filter = &.{},
+
+    pub const query_names = .{
+        .route_table_ids = "RouteTableId",
+        .filters = "Filter",
+    };
+
+    pub const constraints = .{
+        .max_results = .{ .min = 5, .max = 100 },
+    };
+
+    pub const service = service_metadata;
+    pub const action = "DescribeRouteTables";
+};
+
+pub const DescribeSecurityGroupRules = struct {
+    filters: []const Filter = &.{},
+    security_group_rule_ids: []const []const u8 = &.{},
+    dry_run: ?bool = null,
+    next_token: ?[]const u8 = null,
+    max_results: ?i32 = null,
+
+    pub const query_names = .{
+        .filters = "Filter",
+        .security_group_rule_ids = "SecurityGroupRuleId",
+    };
+
+    pub const constraints = .{
+        .max_results = .{ .min = 5, .max = 1000 },
+    };
+
+    pub const service = service_metadata;
+    pub const action = "DescribeSecurityGroupRules";
+};
+
+pub const DescribeSecurityGroups = struct {
+    group_ids: []const []const u8 = &.{},
+    group_names: []const []const u8 = &.{},
+    next_token: ?[]const u8 = null,
+    max_results: ?i32 = null,
+    dry_run: ?bool = null,
+    filters: []const Filter = &.{},
+
+    pub const query_names = .{
+        .group_ids = "GroupId",
+        .group_names = "GroupName",
+        .filters = "Filter",
+    };
+
+    pub const constraints = .{
+        .max_results = .{ .min = 5, .max = 1000 },
+    };
+
+    pub const service = service_metadata;
+    pub const action = "DescribeSecurityGroups";
+};
+
 pub const DescribeSubnets = struct {
     filters: []const Filter = &.{},
     subnet_ids: []const []const u8 = &.{},
@@ -165,6 +553,23 @@ pub const DescribeSubnets = struct {
     pub const action = "DescribeSubnets";
 };
 
+pub const DescribeVolumes = struct {
+    volume_ids: []const []const u8 = &.{},
+    include_managed_resources: ?bool = null,
+    dry_run: ?bool = null,
+    filters: []const Filter = &.{},
+    next_token: ?[]const u8 = null,
+    max_results: ?i32 = null,
+
+    pub const query_names = .{
+        .volume_ids = "VolumeId",
+        .filters = "Filter",
+    };
+
+    pub const service = service_metadata;
+    pub const action = "DescribeVolumes";
+};
+
 pub const DescribeVpcAttribute = struct {
     attribute: VpcAttributeName,
     vpc_id: []const u8,
@@ -172,6 +577,22 @@ pub const DescribeVpcAttribute = struct {
 
     pub const service = service_metadata;
     pub const action = "DescribeVpcAttribute";
+};
+
+pub const DescribeVpcEndpoints = struct {
+    dry_run: ?bool = null,
+    vpc_endpoint_ids: []const []const u8 = &.{},
+    filters: []const Filter = &.{},
+    max_results: ?i32 = null,
+    next_token: ?[]const u8 = null,
+
+    pub const query_names = .{
+        .vpc_endpoint_ids = "VpcEndpointId",
+        .filters = "Filter",
+    };
+
+    pub const service = service_metadata;
+    pub const action = "DescribeVpcEndpoints";
 };
 
 pub const DescribeVpcs = struct {
@@ -192,6 +613,30 @@ pub const DescribeVpcs = struct {
 
     pub const service = service_metadata;
     pub const action = "DescribeVpcs";
+};
+
+pub const RunInstances = struct {
+    image_id: []const u8,
+    instance_type: []const u8,
+    max_count: i32,
+    min_count: i32,
+    security_group_ids: []const []const u8,
+    subnet_id: []const u8,
+    user_data: ?Blob = null,
+    tag_specifications: []const TagSpecification = &.{},
+    metadata_options: InstanceMetadataOptionsRequest,
+    dry_run: ?bool = null,
+    disable_api_termination: ?bool = null,
+    client_token: []const u8,
+    iam_instance_profile: ?IamInstanceProfileSpecification = null,
+
+    pub const query_names = .{
+        .security_group_ids = "SecurityGroupId",
+        .tag_specifications = "TagSpecification",
+    };
+
+    pub const service = service_metadata;
+    pub const action = "RunInstances";
 };
 
 pub const ModifySubnetAttribute = struct {
@@ -236,9 +681,50 @@ pub const TagSpecification = struct {
     };
 };
 
+pub const IpPermission = struct {
+    ip_protocol: []const u8,
+    from_port: ?i32 = null,
+    to_port: ?i32 = null,
+    peers: union(enum) {
+        user_id_group_pairs: []const UserIdGroupPair,
+        ip_ranges: []const IpRange,
+
+        pub const query_names = .{
+            .user_id_group_pairs = "Groups",
+        };
+    },
+};
+
+pub const RequestLaunchTemplateData = struct {
+    iam_instance_profile: ?LaunchTemplateIamInstanceProfileSpecificationRequest = null,
+    image_id: []const u8,
+    instance_type: []const u8,
+    user_data: ?Blob = null,
+    tag_specifications: []const LaunchTemplateTagSpecificationRequest = &.{},
+    security_group_ids: []const []const u8,
+    metadata_options: LaunchTemplateInstanceMetadataOptionsRequest,
+
+    pub const query_names = .{
+        .tag_specifications = "TagSpecification",
+        .security_group_ids = "SecurityGroupId",
+    };
+};
+
 pub const Tag = struct {
     key: []const u8,
     value: ?[]const u8 = null,
+};
+
+pub const VolumeType = enum {
+    standard,
+    io1,
+    io2,
+    gp2,
+    sc1,
+    st1,
+    gp3,
+    gp3a,
+    io2a,
 };
 
 pub const VpcEncryptionControlConfiguration = struct {
@@ -281,6 +767,14 @@ pub const VpcAttributeName = enum {
     enableDnsSupport,
     enableDnsHostnames,
     enableNetworkAddressUsageMetrics,
+};
+
+pub const InstanceMetadataOptionsRequest = struct {
+    http_tokens: HttpTokensState,
+};
+
+pub const IamInstanceProfileSpecification = struct {
+    name: []const u8,
 };
 
 pub const AttributeBooleanValue = struct {
@@ -415,6 +909,33 @@ pub const ResourceType = enum {
     @"virtual-edge-network-route-server-peer",
 };
 
+pub const UserIdGroupPair = struct {
+    description: ?[]const u8 = null,
+    group_id: []const u8,
+};
+
+pub const IpRange = struct {
+    description: ?[]const u8 = null,
+    cidr_ip: []const u8,
+};
+
+pub const LaunchTemplateIamInstanceProfileSpecificationRequest = struct {
+    name: []const u8,
+};
+
+pub const LaunchTemplateTagSpecificationRequest = struct {
+    resource_type: ResourceType,
+    tags: []const Tag,
+
+    pub const query_names = .{
+        .tags = "Tag",
+    };
+};
+
+pub const LaunchTemplateInstanceMetadataOptionsRequest = struct {
+    http_tokens: LaunchTemplateHttpTokensState,
+};
+
 pub const VpcEncryptionControlMode = enum {
     monitor,
     enforce,
@@ -423,4 +944,14 @@ pub const VpcEncryptionControlMode = enum {
 pub const VpcEncryptionControlExclusionStateInput = enum {
     enable,
     disable,
+};
+
+pub const HttpTokensState = enum {
+    optional,
+    required,
+};
+
+pub const LaunchTemplateHttpTokensState = enum {
+    optional,
+    required,
 };

@@ -1,30 +1,80 @@
 //! Amazon EC2.
+//!
+//! A request with a `client_token` is idempotent: AWS answers a repeat with the resource that the first one made.
+const blob = @import("../blob.zig");
 const types = @import("types.zig");
 
 pub const service = types.service_metadata;
 
+pub const Blob = blob.Blob;
 pub const Filter = types.Filter;
+pub const IpPermission = types.IpPermission;
+pub const IpRange = types.IpRange;
+pub const LaunchTemplateData = types.RequestLaunchTemplateData;
 pub const ResourceType = types.ResourceType;
 pub const Tag = types.Tag;
 pub const TagSpecification = types.TagSpecification;
+pub const UserIdGroupPair = types.UserIdGroupPair;
+pub const VolumeType = types.VolumeType;
 
+/// Not idempotent: two requests take two Elastic IP addresses.
+pub const AllocateAddress = types.AllocateAddress;
+/// Gives an instance an Elastic IP address. With `allow_reassociation`, AWS takes the address from the instance that has it.
+pub const AssociateAddress = types.AssociateAddress;
+/// Not idempotent: AWS refuses it when the subnet has a route table of its own already.
+pub const AssociateRouteTable = types.AssociateRouteTable;
 pub const AttachInternetGateway = types.AttachInternetGateway;
+/// Not idempotent: AWS refuses it when the volume is attached already.
+pub const AttachVolume = types.AttachVolume;
+/// Not idempotent: AWS refuses a rule that the group has already. A new group has a rule that lets all traffic out.
+pub const AuthorizeSecurityGroupEgress = types.AuthorizeSecurityGroupEgress;
+/// Not idempotent: AWS refuses a rule that the group has already.
+pub const AuthorizeSecurityGroupIngress = types.AuthorizeSecurityGroupIngress;
 /// Not idempotent: two requests make two gateways.
 pub const CreateInternetGateway = types.CreateInternetGateway;
+pub const CreateLaunchTemplate = types.CreateLaunchTemplate;
+/// Adds a version, and leaves the default version as it is.
+pub const CreateLaunchTemplateVersion = types.CreateLaunchTemplateVersion;
+/// A public NAT gateway in one zone.
+pub const CreateNatGateway = types.CreateNatGateway;
+/// Not idempotent: AWS refuses a second route to the same destination.
+pub const CreateRoute = types.CreateRoute;
+pub const CreateRouteTable = types.CreateRouteTable;
+/// Not idempotent: AWS refuses a second group with the same name in the VPC.
+pub const CreateSecurityGroup = types.CreateSecurityGroup;
 /// Not idempotent: AWS refuses a second subnet with the same block, because the two overlap.
 pub const CreateSubnet = types.CreateSubnet;
 /// Gives each resource each tag. A tag replaces the one that has the same key.
 pub const CreateTags = types.CreateTags;
+pub const CreateVolume = types.CreateVolume;
 /// Not idempotent: two requests make two VPCs.
 pub const CreateVpc = types.CreateVpc;
+/// A gateway endpoint, which leads from route tables to Amazon S3 or DynamoDB.
+pub const CreateVpcEndpoint = types.CreateVpcEndpoint;
+pub const DescribeAddresses = types.DescribeAddresses;
 /// Lists the zones that the account has in the region.
 pub const DescribeAvailabilityZones = types.DescribeAvailabilityZones;
+pub const DescribeImages = types.DescribeImages;
 /// Lists the instance types that a location has. The location is the region, unless `location_type` asks for zones.
 pub const DescribeInstanceTypeOfferings = types.DescribeInstanceTypeOfferings;
+/// Gives what each instance type has, such as its architecture.
+pub const DescribeInstanceTypes = types.DescribeInstanceTypes;
+pub const DescribeInstances = types.DescribeInstances;
 pub const DescribeInternetGateways = types.DescribeInternetGateways;
+/// Gives what a launch template says. `DescribeLaunchTemplates` gives none of it.
+pub const DescribeLaunchTemplateVersions = types.DescribeLaunchTemplateVersions;
+pub const DescribeLaunchTemplates = types.DescribeLaunchTemplates;
+pub const DescribeNatGateways = types.DescribeNatGateways;
+pub const DescribeRouteTables = types.DescribeRouteTables;
+/// Gives each rule of a group with its ID.
+pub const DescribeSecurityGroupRules = types.DescribeSecurityGroupRules;
+pub const DescribeSecurityGroups = types.DescribeSecurityGroups;
 pub const DescribeSubnets = types.DescribeSubnets;
+pub const DescribeVolumes = types.DescribeVolumes;
 /// Gives one attribute. `DescribeVpcs` gives none of them.
 pub const DescribeVpcAttribute = types.DescribeVpcAttribute;
+pub const DescribeVpcEndpoints = types.DescribeVpcEndpoints;
 pub const DescribeVpcs = types.DescribeVpcs;
 pub const ModifySubnetAttribute = types.ModifySubnetAttribute;
 pub const ModifyVpcAttribute = types.ModifyVpcAttribute;
+pub const RunInstances = types.RunInstances;

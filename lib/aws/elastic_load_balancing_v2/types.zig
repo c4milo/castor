@@ -86,6 +86,79 @@ pub const CreateTargetGroup = struct {
     pub const action = "CreateTargetGroup";
 };
 
+pub const DescribeListeners = struct {
+    load_balancer_arn: ?[]const u8 = null,
+    listener_arns: []const []const u8 = &.{},
+    marker: ?[]const u8 = null,
+    page_size: ?i32 = null,
+
+    pub const constraints = .{
+        .page_size = .{ .min = 1, .max = 400 },
+    };
+
+    pub const service = service_metadata;
+    pub const action = "DescribeListeners";
+};
+
+pub const DescribeLoadBalancerAttributes = struct {
+    load_balancer_arn: []const u8,
+
+    pub const service = service_metadata;
+    pub const action = "DescribeLoadBalancerAttributes";
+};
+
+pub const DescribeLoadBalancers = struct {
+    load_balancer_arns: []const []const u8 = &.{},
+    names: []const []const u8 = &.{},
+    marker: ?[]const u8 = null,
+    page_size: ?i32 = null,
+
+    pub const constraints = .{
+        .page_size = .{ .min = 1, .max = 400 },
+    };
+
+    pub const service = service_metadata;
+    pub const action = "DescribeLoadBalancers";
+};
+
+pub const DescribeTags = struct {
+    resource_arns: []const []const u8,
+
+    pub const service = service_metadata;
+    pub const action = "DescribeTags";
+};
+
+pub const DescribeTargetGroupAttributes = struct {
+    target_group_arn: []const u8,
+
+    pub const service = service_metadata;
+    pub const action = "DescribeTargetGroupAttributes";
+};
+
+pub const DescribeTargetGroups = struct {
+    load_balancer_arn: ?[]const u8 = null,
+    target_group_arns: []const []const u8 = &.{},
+    names: []const []const u8 = &.{},
+    marker: ?[]const u8 = null,
+    page_size: ?i32 = null,
+
+    pub const constraints = .{
+        .page_size = .{ .min = 1, .max = 400 },
+    };
+
+    pub const service = service_metadata;
+    pub const action = "DescribeTargetGroups";
+};
+
+pub const DescribeTargetHealth = struct {
+    target_group_arn: []const u8,
+    targets: []const TargetDescription = &.{},
+    include: []const DescribeTargetHealthInputIncludeEnum = &.{},
+
+    pub const service = service_metadata;
+    pub const action = "DescribeTargetHealth";
+};
+
 pub const ModifyLoadBalancerAttributes = struct {
     load_balancer_arn: []const u8,
     attributes: []const LoadBalancerAttribute,
@@ -225,6 +298,23 @@ pub const TargetGroupIpAddressTypeEnum = enum {
     ipv6,
 };
 
+pub const TargetDescription = struct {
+    id: []const u8,
+    port: ?i32 = null,
+    availability_zone: ?[]const u8 = null,
+    quic_server_id: ?[]const u8 = null,
+
+    pub const constraints = .{
+        .port = .{ .min = 1, .max = 65535 },
+        .quic_server_id = .{ .min = 1, .max = 256 },
+    };
+};
+
+pub const DescribeTargetHealthInputIncludeEnum = enum {
+    AnomalyDetection,
+    All,
+};
+
 pub const LoadBalancerAttribute = struct {
     key: ?[]const u8 = null,
     value: ?[]const u8 = null,
@@ -241,18 +331,6 @@ pub const TargetGroupAttribute = struct {
 
     pub const constraints = .{
         .key = .{ .min = 0, .max = 256 },
-    };
-};
-
-pub const TargetDescription = struct {
-    id: []const u8,
-    port: ?i32 = null,
-    availability_zone: ?[]const u8 = null,
-    quic_server_id: ?[]const u8 = null,
-
-    pub const constraints = .{
-        .port = .{ .min = 1, .max = 65535 },
-        .quic_server_id = .{ .min = 1, .max = 256 },
     };
 };
 

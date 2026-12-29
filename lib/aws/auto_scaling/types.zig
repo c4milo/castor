@@ -71,6 +71,22 @@ pub const CreateAutoScalingGroup = struct {
     pub const action = "CreateAutoScalingGroup";
 };
 
+pub const DescribeAutoScalingGroups = struct {
+    auto_scaling_group_names: []const []const u8 = &.{},
+    include_instances: ?bool = null,
+    include_managed_resources: ?bool = null,
+    next_token: ?[]const u8 = null,
+    max_records: ?i32 = null,
+    filters: []const Filter = &.{},
+
+    pub const constraints = .{
+        .auto_scaling_group_names = .{ .element = .{ .min = 1, .max = 255 } },
+    };
+
+    pub const service = service_metadata;
+    pub const action = "DescribeAutoScalingGroups";
+};
+
 pub const LaunchTemplateSpecification = struct {
     launch_template_id: ?[]const u8 = null,
     launch_template_name: ?[]const u8 = null,
@@ -168,6 +184,11 @@ pub const Operator = struct {
     pub const constraints = .{
         .principal = .{ .min = 1, .max = 128 },
     };
+};
+
+pub const Filter = struct {
+    name: []const u8,
+    values: []const []const u8,
 };
 
 pub const CapacityDistributionStrategy = enum {
