@@ -38,23 +38,23 @@ their name. The lint and the example checks still run.
 ## Add a request to AWS
 
 Each service has a folder in [lib/aws/](lib/aws), such as [lib/aws/ec2/](lib/aws/ec2). The types in its `types.zig` come
-from AWS's own model of the service, at commit `8dd9701` of
-[aws/api-models-aws](https://github.com/aws/api-models-aws). Add the name of the request to the `operations.zon` of the
-service. Then get the newest models, and write the types again:
+from AWS's own model of the service, at commit `8dd9701` of [aws/api-models-aws](https://github.com/aws/api-models-aws).
+Add the name of the request to the `operations.zon` of the service. Then get the newest models, and write the types
+again:
 
 ```bash
-models=$(mktemp -d)
-git clone --depth 1 --filter blob:none --sparse https://github.com/aws/api-models-aws "$models"
-git -C "$models" sparse-checkout set models/{auto-scaling,ec2,elastic-load-balancing-v2,iam}
-zig build aws-types -- "$models/models"
-zig fmt lib
-git -C "$models" rev-parse --short HEAD
+tools/aws_update.sh
 ```
 
-The last line prints the new commit for this section. The command `zig build aws-types` writes the types of every
-service. Name the type in the file of the service, such as `ec2.zig`, and add its parameters to the test beside it. For
-a new service, also add the folder of its model to the `sparse-checkout` command, and its folder in `lib/aws/` to
-`aws_services` in [build.zig](build.zig) and to [lib/aws/aws.zig](lib/aws/aws.zig).
+The script needs git, curl and jq. It prints the changes, with the new commit for this section. Name the type in the
+file of the service, such as `ec2.zig`, and add its parameters to the test beside it. For a new service, also add the
+folder of its model to [tools/aws_update.sh](tools/aws_update.sh), and its folder in `lib/aws/` to `aws_services` in
+[build.zig](build.zig) and to [lib/aws/aws.zig](lib/aws/aws.zig).
+
+The script also compares the regions with those of the AWS SDK for Go, and prints each difference. Change
+[lib/aws/region.zig](lib/aws/region.zig) by hand, because the SDK does not have the last zone of a region. The list of
+regions that AWS publishes has it. A [job on GitHub](.github/workflows/aws_models.yml) runs the script each Monday, and
+opens an issue when it prints something.
 
 The models miss many rules, so castor's own ones stay in `src/aws/`.
 [test/aws_limits_test.zig](test/aws_limits_test.zig) compares castor's limits with those of the models. Add each new
@@ -83,5 +83,5 @@ has a limit that the test does not mention.
 | [lib/aws/](lib/aws) | The library that writes and signs requests to AWS, and its tests with a fake EC2 |
 | [lib/dique/](lib/dique) | dique, the library that checks the fields of a struct against the rules that the struct declares. It knows nothing about AWS or castor |
 | [test/](test) | The message for each mistake in a file, what `castor show` writes for files that are right, and the comparison of castor's limits with those of AWS's models |
-| [build/](build) and [tools/](tools) | The lint, the check of the commit messages, and the tool that writes the types of `lib/aws/` |
+| [build/](build) and [tools/](tools) | The lint, the check of the commit messages, and the tools that write the types of `lib/aws/` and compare its regions with those of AWS |
 | [examples/](examples) | Files that are right, and what `castor show` prints for them |

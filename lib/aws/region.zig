@@ -1,7 +1,8 @@
 //! The regions of AWS, and the zones that each one can have.
 //!
-//! The regions are those of botocore 1.45.9. The zones are those of the list of regions that AWS publishes, read on
-//! 2026-12-29. When AWS opens a region or a zone, change this table.
+//! The regions are those of the AWS SDK for Go. The zones are those of the list of regions that AWS publishes, read on
+//! 2026-12-29. When AWS opens a region or a zone, change this table. tools/aws_update.sh finds a new region, and no new
+//! zone.
 const std = @import("std");
 
 /// A part of AWS with accounts and ARNs of its own. Each value has AWS's name, as in `arn:aws-cn:`.
@@ -15,7 +16,7 @@ pub const Partition = enum {
     @"aws-iso-f",
     @"aws-us-gov",
 
-    /// The end of the name of each host. From botocore too.
+    /// The end of the name of each host. From the AWS SDK for Go too.
     pub fn dns_suffix(partition: Partition) []const u8 {
         return switch (partition) {
             .aws, .@"aws-us-gov" => "amazonaws.com",

@@ -1,0 +1,45 @@
+# Compares the types and the regions of lib/aws with the newest ones of AWS each Monday, and opens an issue when they
+# differ. While that issue is open, a later run writes the new differences in it.
+name: AWS models
+
+on:
+  schedule:
+    - cron: "0 12 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  issues: write
+
+concurrency:
+  group: aws-models
+
+jobs:
+  compare:
+    name: Compare with the newest models
+    runs-on: ubuntu-26.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Install Zig
+        run: tools/install_zig.sh "$RUNNER_TEMP/zig" >> "$GITHUB_PATH"
+      - name: Compare
+        run: tools/aws_update.sh > "$RUNNER_TEMP/changes.md"
+      - name: Open an issue
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TITLE: AWS changed its models or regions
+        run: |
+          [[ -s "$RUNNER_TEMP/changes.md" ]] || exit 0
+          # An issue can have 65,536 characters.
+          {
+            echo "To update castor, follow \"Add a request to AWS\" in [CONTRIBUTING.md]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/blob/main/CONTRIBUTING.md). A long list is cut here, and \`tools/aws_update.sh\` prints all of it."
+            echo
+            head -c 60000 "$RUNNER_TEMP/changes.md"
+          } > "$RUNNER_TEMP/body.md"
+          number="$(gh issue list --state open --author app/github-actions --json number,title --jq 'map(select(.title == env.TITLE))[0].number // empty')"
+          if [[ -n "$number" ]]; then
+            gh issue edit "$number" --body-file "$RUNNER_TEMP/body.md"
+          else
+            gh issue create --title "$TITLE" --body-file "$RUNNER_TEMP/body.md"
+          fi
