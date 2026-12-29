@@ -11,6 +11,8 @@ pub const SourceFiles = struct {
     /// Keeps each source until the program ends.
     arena: Allocator,
     folder: Io.Dir,
+    /// The path of `folder` on the command line, for messages.
+    folder_path: []const u8,
 
     pub const ReadError = Io.Dir.ReadFileAllocError;
 
@@ -26,50 +28,57 @@ pub const SourceFiles = struct {
     /// the reason.
     fn find(context: ?*anyopaque, path: []const u8) ?[]const u8 {
         const files: *const SourceFiles = @ptrCast(@alignCast(context.?));
-        if (!is_inside(path)) return refuse(path, "a path starts at the folder of the first file, and has no empty part, no \".\" and no \"..\"");
-        const is_real = files.is_real_path(path) catch |err| return refuse(path, reason(err));
-        if (!is_real) return refuse(path, "a symbolic link is on the path");
-        return files.read(path) catch |err| refuse(path, reason(err));
+        files.check_path(path) catch |err| return files.refuse(path, err);
+        return files.read(path) catch |err| files.refuse(path, err);
     }
 
-    /// Whether no part of the path is a symbolic link, which could lead out of the folder.
-    fn is_real_path(files: *const SourceFiles, path: []const u8) !bool {
-        const folder = try files.folder.realPathFileAlloc(files.io, ".", files.arena);
-        const file = try files.folder.realPathFileAlloc(files.io, path, files.arena);
-        const expected = try std.fs.path.join(files.arena, &.{ folder, path });
-        return std.mem.eql(u8, file, expected);
+    fn refuse(files: *const SourceFiles, path: []const u8, err: anyerror) ?[]const u8 {
+        std.debug.print("castor: cannot load {f}: {s}\n", .{ castor.VisibleText{ .text = files.shown_path(path) }, reason(err) });
+        return null;
+    }
+
+    /// The path for a message. It starts at the current folder, so that a person can use it in a shell. A path that castor
+    /// refuses for its form stays as it is.
+    pub fn shown_path(files: *const SourceFiles, path: []const u8) []const u8 {
+        if (!castor.path.is_relative(path) or std.mem.eql(u8, files.folder_path, ".")) return path;
+        return std.fs.path.join(files.arena, &.{ files.folder_path, path }) catch path;
+    }
+
+    /// Refuses a path that could lead out of the folder, or that is another way to write a path. alondra runs a file once for
+    /// each path, and a second run would declare its resources again.
+    pub fn check_path(files: *const SourceFiles, path: []const u8) !void {
+        if (!castor.path.is_relative(path)) return error.NotRelativePath;
+        var folder_buffer: [Io.Dir.max_path_bytes]u8 = undefined;
+        const folder = folder_buffer[0..try files.folder.realPath(files.io, &folder_buffer)];
+        var file_buffer: [Io.Dir.max_path_bytes]u8 = undefined;
+        const file = file_buffer[0..try files.folder.realPathFile(files.io, path, &file_buffer)];
+        // Only the root folder ends with a slash.
+        const in_folder = std.mem.cutPrefix(u8, file, std.mem.trimEnd(u8, folder, "/")) orelse return error.SymbolicLinkOnPath;
+        if (in_folder.len == 0 or in_folder[0] != '/' or !std.mem.eql(u8, in_folder[1..], path)) return error.SymbolicLinkOnPath;
     }
 };
-
-fn refuse(path: []const u8, why: []const u8) ?[]const u8 {
-    std.debug.print("castor: cannot load {f}: {s}\n", .{ castor.VisibleText{ .text = path }, why });
-    return null;
-}
 
 /// The words for the error of a file.
 pub fn reason(err: anyerror) []const u8 {
     return switch (err) {
         error.FileNotFound => "there is no such file",
-        error.AccessDenied => "the system does not allow it",
+        error.AccessDenied, error.PermissionDenied => "the system does not allow it",
+        error.ReadOnlyFileSystem => "the disk is read-only",
+        error.NotDir => "a part of the path is a file or a symbolic link, and not a folder",
         error.IsDir => "it is a folder",
+        error.NotExecutable => "it is not executable. Run chmod +x on it",
+        error.NotFile => "it is not a file",
+        error.EndOfStream => "it changed while castor read it",
+        error.NoSpaceLeft => "no space is left on the disk",
+        error.NotRelativePath => "write a relative path from the folder of the file that you give to castor, with no \".\", no \"..\" and no slash at the end",
+        error.FilesChanged => "the files of the image changed during the build",
+        // The header of a tar file has 11 octal digits for the size.
+        error.OctalOverflow => "a file of an image must be smaller than 8 GiB",
+        error.NotImageLayout => "the folder has files that castor did not write. Choose another folder, or empty this one",
+        error.SymbolicLinkOnPath => "a symbolic link is on the path",
         error.StreamTooLong => std.fmt.comptimePrint("it has more than {d} bytes", .{castor.limits.source_bytes_max}),
         else => @errorName(err),
     };
-}
-
-/// Whether the path stays in the folder, and is the only way to write that path. alondra runs a file once for each
-/// name, and a second run would declare its resources again.
-fn is_inside(path: []const u8) bool {
-    var parts = std.mem.splitScalar(u8, path, '/');
-    while (parts.next()) |part| {
-        if (part.len == 0 or std.mem.eql(u8, part, ".") or std.mem.eql(u8, part, "..")) return false;
-    }
-    return true;
-}
-
-test "a path stays in the folder" {
-    for ([_][]const u8{ "network.star", "cells/network.star", "a..b.star" }) |path| try std.testing.expect(is_inside(path));
-    for ([_][]const u8{ "", "/etc/passwd", "../network.star", "cells/../network.star", "./network.star", "cells//network.star" }) |path| try std.testing.expect(!is_inside(path));
 }
 
 test "a path has no symbolic link" {
@@ -81,7 +90,22 @@ test "a path has no symbolic link" {
     try temporary.dir.writeFile(io, .{ .sub_path = "a.star", .data = "" });
     try temporary.dir.symLink(io, "a.star", "link.star", .{});
     try temporary.dir.symLink(io, ".", "folder", .{});
-    const files: SourceFiles = .{ .io = io, .arena = arena.allocator(), .folder = temporary.dir };
-    try std.testing.expect(try files.is_real_path("a.star"));
-    for ([_][]const u8{ "link.star", "folder/a.star" }) |path| try std.testing.expect(!try files.is_real_path(path));
+    const files: SourceFiles = .{ .io = io, .arena = arena.allocator(), .folder = temporary.dir, .folder_path = "." };
+    try files.check_path("a.star");
+    for ([_][]const u8{ "link.star", "folder/a.star" }) |path| try std.testing.expectError(error.SymbolicLinkOnPath, files.check_path(path));
+}
+
+test "a symbolic link cannot lead to a folder whose name starts with the name of this one" {
+    const io = std.testing.io;
+    var temporary = std.testing.tmpDir(.{});
+    defer temporary.cleanup();
+    var arena: std.heap.ArenaAllocator = .init(std.testing.allocator);
+    defer arena.deinit();
+    try temporary.dir.createDirPath(io, "app-secret");
+    try temporary.dir.writeFile(io, .{ .sub_path = "app-secret/key", .data = "" });
+    var folder = try temporary.dir.createDirPathOpen(io, "app", .{});
+    defer folder.close(io);
+    try folder.symLink(io, "../app-secret", "-secret", .{});
+    const files: SourceFiles = .{ .io = io, .arena = arena.allocator(), .folder = folder, .folder_path = "app" };
+    try std.testing.expectError(error.SymbolicLinkOnPath, files.check_path("-secret/key"));
 }

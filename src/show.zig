@@ -1,28 +1,69 @@
-//! Writes the declared resources in the order of the calls, in the notation of the files.
+//! Writes the declared images and then the resources, each in the order of the calls, in the notation of the files.
 const std = @import("std");
+const alondra = @import("alondra");
 const aws = @import("aws/aws.zig");
 const dique = @import("dique");
+const oci_image = @import("oci_image.zig");
 
+const Configuration = @import("configuration.zig").Configuration;
 const Writer = std.Io.Writer;
 const Error = Writer.Error;
 const ResourceList = aws.ResourceList;
 const text_module = dique.text;
 
-pub fn show(resources: *const ResourceList, writer: *Writer) Error!void {
+pub fn show(configuration: *const Configuration, writer: *Writer) Error!void {
+    try show_images(configuration, writer);
+    try show_resources(&configuration.resources, writer);
+    const images = configuration.images.entries.items.len;
+    const resources = configuration.resources.entries.items.len;
+    if (images == 0 or resources > 0) try write_count(writer, resources, "resource");
+    if (images > 0 and resources > 0) try writer.writeAll(" and ");
+    if (images > 0) try write_count(writer, images, "image");
+    try writer.writeByte('\n');
+}
+
+fn write_count(writer: *Writer, count: usize, noun: []const u8) Error!void {
+    try writer.print("{d} {s}{s}", .{ count, noun, if (count == 1) "" else "s" });
+}
+
+fn show_resources(resources: *const ResourceList, writer: *Writer) Error!void {
     const printer: Printer = .{ .resources = resources, .writer = writer };
     for (resources.entries.items) |entry| {
         switch (entry.resource) {
             inline else => |declared, tag| {
-                try write_title(writer, @tagName(tag), declared);
-                const position = entry.trace.call(0).position;
-                try writer.print("  # {f}:{d}\n", .{ VisibleText{ .text = position.file }, position.line });
+                try write_heading(writer, @tagName(tag), declared, &entry.trace);
                 try printer.write_fields(declared);
             },
         }
         try writer.writeByte('\n');
     }
-    const count = resources.entries.items.len;
-    try writer.print("{d} {s}\n", .{ count, if (count == 1) "resource" else "resources" });
+}
+
+/// Writes each image with its digest.
+fn show_images(configuration: *const Configuration, writer: *Writer) Error!void {
+    const printer: Printer = .{ .resources = &configuration.resources, .writer = writer };
+    for (configuration.images.entries.items) |image| {
+        const declaration = image.declaration;
+        try write_heading(writer, oci_image.function, declaration, &image.trace);
+        try writer.writeAll("    files = {\n");
+        for (declaration.files.entries) |file| {
+            try writer.writeAll("        ");
+            try write_text(writer, file.key);
+            try writer.writeAll(": ");
+            try write_text(writer, file.value);
+            try writer.writeAll(",\n");
+        }
+        try writer.print("    }}\n    architecture = \"{t}\"\n    entrypoint = ", .{declaration.architecture});
+        try printer.write_value(declaration.entrypoint);
+        try writer.print("\n    digest = \"{s}\"\n\n", .{image.digest.text()});
+    }
+}
+
+/// Writes the title, and where the files declare it.
+fn write_heading(writer: *Writer, function: []const u8, declared: anytype, trace: *const alondra.StackTrace) Error!void {
+    try write_title(writer, function, declared);
+    const position = trace.call(0).position;
+    try writer.print("  # {f}:{d}\n", .{ VisibleText{ .text = position.file }, position.line });
 }
 
 /// Writes the function, and the name of a resource that has one: `aws_vpc "web"`.

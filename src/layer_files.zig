@@ -1,0 +1,124 @@
+//! Makes the layer of an image from its files: a tar file that depends only on the paths in the image, on the bytes, and
+//! on which files are executable. It leaves out times, owners and every other permission.
+const std = @import("std");
+const castor = @import("castor");
+const oci = @import("oci");
+const stdx = @import("stdx");
+const source_files = @import("source_files.zig");
+
+const FileReader = castor.FileReader;
+const ImageFiles = castor.ImageFiles;
+const Io = std.Io;
+const SourceFiles = source_files.SourceFiles;
+
+/// The mode of a folder and of an executable file.
+const executable_mode = 0o755;
+/// The mode of any other file.
+const file_mode = 0o644;
+
+const File = ImageFiles.Entry;
+
+pub const LayerFiles = struct {
+    /// The paths on this computer start at its folder.
+    sources: *const SourceFiles,
+    crypto: stdx.crypto.Context,
+    /// Why the last call gave `error.Refused`.
+    refusal: FileReader.Refusal = undefined,
+
+    pub fn reader(files: *LayerFiles) FileReader {
+        return .{ .context = files, .read_program = read_program, .hash_layer = hash_layer, .crypto = files.crypto };
+    }
+
+    fn read_program(context: ?*anyopaque, path: []const u8) FileReader.Program {
+        const files: *const LayerFiles = @ptrCast(@alignCast(context.?));
+        const header = files.read_header(path) catch |err| return .{ .refused = files.explain(path, err) };
+        return .{ .file = .{ .path = files.sources.shown_path(path), .header = header } };
+    }
+
+    fn hash_layer(context: ?*anyopaque, image_files: ImageFiles) FileReader.Layer {
+        const files: *LayerFiles = @ptrCast(@alignCast(context.?));
+        var buffer: [4096]u8 = undefined;
+        var discarding: Io.Writer.Discarding = .init(&buffer);
+        return .{ .descriptor = files.write(image_files, &discarding.writer) catch |err| switch (err) {
+            error.Refused => return .{ .refused = files.refusal },
+            error.WriteFailed => unreachable,
+        } };
+    }
+
+    /// Writes the layer to `out`, and returns its descriptor. The order of `image_files` does not change the layer.
+    pub fn write(files: *LayerFiles, image_files: ImageFiles, out: *Io.Writer) error{ Refused, WriteFailed }!oci.Descriptor {
+        var memory: [castor.limits.list_elements_max]File = undefined;
+        const sorted = memory[0..image_files.entries.len];
+        @memcpy(sorted, image_files.entries);
+        std.mem.sort(File, sorted, {}, is_before);
+        var buffer: [64 << 10]u8 = undefined;
+        var blob: oci.BlobWriter = .init(files.crypto, out, &buffer);
+        var tar: std.tar.Writer = .{ .underlying_writer = &blob.hashed.writer };
+        var previous: []const u8 = "/";
+        for (sorted) |file| {
+            write_folders(&tar, previous, file.key) catch |err| return files.refuse(file, err);
+            files.write_file(&tar, file) catch |err| return files.refuse(file, err);
+            previous = file.key;
+        }
+        try tar.finishPedantically();
+        return blob.finish();
+    }
+
+    fn refuse(files: *LayerFiles, file: File, err: anyerror) error{ Refused, WriteFailed } {
+        if (err == error.WriteFailed) return error.WriteFailed;
+        files.refusal = files.explain(file.value, err);
+        return error.Refused;
+    }
+
+    fn explain(files: *const LayerFiles, path: []const u8, err: anyerror) FileReader.Refusal {
+        return .{ .path = files.sources.shown_path(path), .reason = source_files.reason(err) };
+    }
+
+    fn write_file(files: *const LayerFiles, tar: *std.tar.Writer, image_file: File) !void {
+        const io = files.sources.io;
+        const file = try files.open(image_file.value);
+        defer file.close(io);
+        const stat = try file.stat(io);
+        var buffer: [64 << 10]u8 = undefined;
+        var file_reader = file.reader(io, &buffer);
+        tar.writeFileStream(image_file.key[1..], stat.size, &file_reader.interface, .{ .mode = if (is_executable(stat)) executable_mode else file_mode }) catch |err|
+            return if (err == error.ReadFailed) file_reader.err orelse err else err;
+    }
+
+    fn open(files: *const LayerFiles, path: []const u8) !Io.File {
+        try files.sources.check_path(path);
+        const folder = files.sources.folder;
+        // To open a pipe would wait for its other end.
+        const stat = try folder.statFile(files.sources.io, path, .{ .follow_symlinks = false });
+        if (stat.kind == .directory) return error.IsDir;
+        if (stat.kind != .file) return error.NotFile;
+        return folder.openFile(files.sources.io, path, .{ .follow_symlinks = false });
+    }
+
+    fn read_header(files: *const LayerFiles, path: []const u8) ![]const u8 {
+        const io = files.sources.io;
+        const file = try files.open(path);
+        defer file.close(io);
+        if (!is_executable(try file.stat(io))) return error.NotExecutable;
+        const header = try files.sources.arena.alloc(u8, oci.executable.header_bytes);
+        return header[0..try file.readPositionalAll(io, header, 0)];
+    }
+};
+
+/// Writes each folder of `path` that `previous`, the file before it, is not in. In the order of the paths, the files of one folder
+/// follow each other, so this writes each folder once.
+fn write_folders(tar: *std.tar.Writer, previous: []const u8, path: []const u8) !void {
+    var end: usize = 0;
+    while (std.mem.findScalarPos(u8, path, end + 1, '/')) |slash| {
+        if (!std.mem.startsWith(u8, previous, path[0 .. slash + 1])) try tar.writeDir(path[1..slash], .{ .mode = executable_mode });
+        end = slash;
+    }
+}
+
+fn is_before(_: void, a: File, b: File) bool {
+    return std.mem.lessThan(u8, a.key, b.key);
+}
+
+fn is_executable(stat: Io.File.Stat) bool {
+    return stat.permissions.toMode() & 0o100 != 0;
+}

@@ -12,8 +12,19 @@ pub const accounts_max: usize = 64;
 /// The same region in two accounts counts twice.
 pub const regions_max: usize = 512;
 pub const resources_max: usize = 4096;
-/// The elements of one list or dict of a resource. AWS applies up to 1000 rules of security groups to a network interface.
+/// The elements of one list or dict of a resource, or the files of one image. AWS applies up to 1000 rules of security
+/// groups to a network interface.
 pub const list_elements_max: usize = 1000;
+
+pub const images_max: usize = 64;
+/// The distribution specification of OCI advises 255 characters for the name of the registry and the image together.
+pub const image_name_bytes_max: usize = 128;
+/// For each path of `files`, and for each argument of the entrypoint.
+pub const image_path_characters_max: usize = 1024;
+/// The longest name of a file or a folder on Linux.
+pub const image_file_name_bytes_max: usize = 255;
+/// The memory for the configuration, the manifest, the index and Docker's manifest.json of one image.
+pub const image_documents_bytes: usize = 64 << 10;
 
 /// The fields of all resources with another value at AWS than in the files.
 pub const differences_max: usize = 8 * resources_max;

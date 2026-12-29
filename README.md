@@ -1,7 +1,8 @@
 # castor
 
 castor reads Starlark files that declare the resources of an AWS account. The goal is a tool that makes the account
-match the files, with no state file. Today it checks the files and shows what they declare. It does not call AWS yet.
+match the files, with no state file. Today it checks the files, shows what they declare, and builds the
+[OCI images](#oci-images) in them. It does not call AWS yet.
 
 ```python
 production = aws_account(name = "production", id = "222222222222")
@@ -20,7 +21,7 @@ zig build --release
 zig-out/bin/castor show examples/instance.star
 ```
 
-`castor show` prints each resource, in the order of the calls that declare them. This is one of them:
+`castor show` prints each image and then each resource, in the order of the calls. This is one of them:
 
 ```text
 aws_subnet "web-a"  # instance.star:7
@@ -231,15 +232,79 @@ The types are `A`, `AAAA`, `CAA`, `CNAME`, `MX`, `NS`, `SRV` and `TXT`. AWS need
 - `alias_target` is only for the type `A`. `AliasTarget` also takes `evaluate_target_health`, which is `False` by
   default.
 
+## OCI images
+
+`oci_image` declares a container image. It needs no Dockerfile and no Docker:
+
+```python
+image = oci_image(
+    name = "server",
+    files = {
+        "/usr/bin/server": "build/server",
+        "/etc/ssl/certs/ca-certificates.crt": "certificates/ca-certificates.crt",
+    },
+    architecture = "amd64",
+    entrypoint = ["/usr/bin/server", "--port", "8080"],
+)
+```
+
+| Argument | Value |
+| --- | --- |
+| `name` | 128 characters at most: lowercase letters and digits, with `.`, `_`, `__` or hyphens between them, such as `web-server` |
+| `files` | From the path of each file in the image to its path on this computer, which starts at the folder of the file that you give to castor |
+| `architecture` | `"amd64"` or `"arm64"` |
+| `entrypoint` | The program, by its path in the image, and its arguments |
+
+`castor build` writes each image into a folder with its name, and prints its digest:
+
+```console
+$ castor build server.star out
+sha256:7aa18cd1d25e7af3602315bdbd695753d9e6ca0c6c5d403be253d0609d067167  out/server
+```
+
+The folder is an [OCI image layout](https://github.com/opencontainers/image-spec/blob/main/image-layout.md). Podman runs
+it as it is, and Docker and OrbStack can load it:
+
+```sh
+podman run oci:out/server
+tar -C out/server -c . | docker load
+```
+
+The image has no tag. `docker load` prints its ID, and `docker run <ID>` runs it. The computer needs the architecture of
+the image, or an emulator for it.
+
+- **An image has only the files in the list.** There is no base image, so a program that needs a shared library or a
+  certificate needs its file in the list too.
+- **The same declaration and the same files give the same digest** on each computer, with the same version of castor.
+  castor leaves out the time and the owner of each file. An executable file gets the mode `0755`, and any other file
+  `0644`. All of them belong to root.
+- **The program runs as root**, in the folder `/`. The image sets no user and no environment variables. Set them where
+  you run the container.
+- **`image.digest` is the digest**, and a file can use it like any other string. `castor show` reads the files of
+  each image to compute it.
+- **castor does not push an image to a registry yet.** The layer is not compressed, and a tool that compresses it changes
+  the digest.
+- castor refuses an `entrypoint` that cannot run: a file that is missing or not executable, or that is no Linux program
+  for the architecture. To run a script, name its interpreter first, and put it in the list. castor does not look for
+  missing shared libraries.
+- A file must be smaller than 8 GiB.
+- A path on this computer in `files` cannot leave the folder of the file that you give to castor. No part of it can be
+  `.`, `..` or a symbolic link. The image has no symbolic links.
+- `castor build` replaces the image that `out/server` has. It refuses a folder that has files and no image layout, and a
+  layout that another tool such as skopeo wrote.
+- A new build does not delete the blobs of earlier builds in `blobs/sha256`. Delete the folder to free the space.
+- `castor build` fails when the file declares no image.
+
 ## Build your own parts
 
 castor has no function for a service or an environment. You write those as functions in Starlark, and `load` them.
 [examples/cells.star](examples/cells.star) declares 114 resources in two regions with one call for each region.
 
-- The path in `load` starts at the folder of the file that you give to `castor show`, also in a loaded file. No
+- The path in `load` starts at the folder of the file that you give to castor, also in a loaded file. No
   part of the path can be `.`, `..` or a symbolic link.
 - The parameters and the result of each `def` need a type, such as `vpc: Vpc` and `-> Subnet`. The type of a resource
   has the name of its function without `aws_`: `aws_vpc_endpoint` returns a `VpcEndpoint`.
+  `oci_image` returns an `OciImage`, with the fields `name` and `digest`.
 - `struct(...)` groups several values in one result, as in [examples/cells/network.star](examples/cells/network.star).
 
 [Alondra](https://github.com/c4milo/alondra) runs the files. Its README describes the language.
