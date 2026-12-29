@@ -9,6 +9,10 @@ pub const ResourceType = enum {
     @"internet-gateway",
     @"route-table",
     @"security-group",
+    instance,
+    @"elastic-ip",
+    natgateway,
+    volume,
 
     /// What each ID starts with.
     pub fn prefix(resource_type: ResourceType) []const u8 {
@@ -18,6 +22,10 @@ pub const ResourceType = enum {
             .@"internet-gateway" => "igw-",
             .@"route-table" => "rtb-",
             .@"security-group" => "sg-",
+            .instance => "i-",
+            .@"elastic-ip" => "eipalloc-",
+            .natgateway => "nat-",
+            .volume => "vol-",
         };
     }
 
@@ -29,6 +37,10 @@ pub const ResourceType = enum {
             .@"internet-gateway" => "InvalidInternetGatewayID.NotFound",
             .@"route-table" => "InvalidRouteTableID.NotFound",
             .@"security-group" => "InvalidGroup.NotFound",
+            .instance => "InvalidInstanceID.NotFound",
+            .@"elastic-ip" => "InvalidAllocationID.NotFound",
+            .natgateway => "NatGatewayNotFound",
+            .volume => "InvalidVolume.NotFound",
         };
     }
 };
@@ -53,12 +65,14 @@ pub const Tag = struct { key: Text, value: Text };
 pub const Resource = struct {
     type: ResourceType,
     id: Text,
-    /// The state of a VPC, or of the attachment of an internet gateway. AWS can leave out the second.
+    /// The state of the resource, or of the attachment of an internet gateway. AWS can leave out the second.
     state: ?[]const u8 = "available",
     tags: [limits.tags_max]Tag = undefined,
     tags_len: usize = 0,
     /// The VPC of the resource, or the one that an internet gateway is attached to.
     vpc: ?usize = null,
+    /// The instance that has the elastic IP or the volume.
+    instance: ?usize = null,
     cidr_block: Text = .{},
     availability_zone: Text = .{},
     enable_dns_support: bool = true,

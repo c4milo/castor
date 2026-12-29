@@ -8,6 +8,7 @@ const support = @import("comparison_support.zig");
 const ec2 = aws.ec2;
 const expect_text = support.expect_text;
 const lasting = support.lasting;
+const make_group = support.make_group;
 const named = support.named;
 const Test = support.Test;
 const testing = std.testing;
@@ -28,11 +29,6 @@ const source = support.vpc_source ++
 ;
 
 const https: ec2.IpPermission = .{ .ip_protocol = "tcp", .from_port = 443, .to_port = 443, .peers = .{ .ip_ranges = &.{.{ .cidr_ip = "0.0.0.0/0", .description = "HTTPS & more" }} } };
-
-fn make_group(session: *fake.Session, vpc_id: []const u8, name: []const u8, description: []const u8, tags: []const ec2.Tag) ![]const u8 {
-    const output = try session.call(ec2.CreateSecurityGroup{ .group_name = name, .vpc_id = vpc_id, .description = description, .tag_specifications = &.{.{ .resource_type = .@"security-group", .tags = tags }} });
-    return lasting(session, output.group_id);
-}
 
 /// The IDs of what the test made at the fake EC2.
 const Ids = struct { vpc: []const u8, proxy: []const u8, server: []const u8 };
@@ -135,6 +131,7 @@ test "each field of a rule" {
         .{ .group = 0, .is_egress = false, .protocol = .from("tcp"), .from_port = 443, .to_port = 444, .peer = .{ .block = .from("0.0.0.0/0") }, .description = .from("HTTPS & more") },
         .{ .group = 0, .is_egress = false, .protocol = .from("tcp"), .from_port = 443, .to_port = 443, .peer = .{ .block_ipv6 = .from("::/0") }, .description = .from("HTTPS & more") },
         .{ .group = 0, .is_egress = false, .protocol = .from("tcp"), .from_port = 443, .to_port = 443, .peer = .{ .group = .from("sg-1") }, .description = .from("HTTPS & more") },
+        .{ .group = 0, .is_egress = false, .protocol = .from("tcp"), .from_port = 443, .to_port = 443, .peer = .{ .prefix_list = .from("pl-1") }, .description = .from("HTTPS & more") },
         .{ .group = 0, .is_egress = false, .protocol = .from("tcp"), .from_port = 443, .to_port = 443, .peer = .{ .block = .from("0.0.0.0/0") } },
     };
     for (changes) |change| {

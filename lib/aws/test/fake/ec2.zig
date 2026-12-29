@@ -1,11 +1,13 @@
-//! A fake EC2 for tests: the networks and the security groups of one region, in memory.
+//! A fake EC2 for tests: the networks, security groups, instances, elastic IPs and volumes of one region, in memory.
 //!
 //! It responds in the form of EC2's API reference, and refuses some of what the real one refuses: a wrong block, an
-//! overlap, an unknown ID, tags for another type of resource. It ignores a parameter that it does not know, and checks
-//! neither the signature itself nor the name of a zone.
+//! overlap, an unknown ID, tags for another type of resource. It ignores most parameters that it does not know,
+//! and checks neither the signature itself nor the name of a zone.
 const std = @import("std");
+const ec2_instances = @import("ec2_instances.zig");
 const ec2_routes = @import("ec2_routes.zig");
 const ec2_security_groups = @import("ec2_security_groups.zig");
+const ec2_volumes = @import("ec2_volumes.zig");
 const form_module = @import("form.zig");
 const limits = @import("limits.zig");
 const resource_module = @import("resource.zig");
@@ -29,6 +31,10 @@ pub const Ec2 = struct {
     region: []const u8,
     resources: [limits.resources_max]Resource = undefined,
     resources_len: usize = 0,
+    /// Each instance, volume and NAT gateway has the index of its resource in `resources`.
+    instances: [limits.resources_max]ec2_instances.Instance = undefined,
+    volumes: [limits.resources_max]ec2_volumes.Volume = undefined,
+    nat_gateways: [limits.resources_max]ec2_routes.NatGateway = undefined,
     routes: ec2_routes.Routes = .{},
     rules: ec2_security_groups.Rules = .{},
     /// The most resources on a page. AWS can give fewer than a request asks for.
@@ -94,6 +100,17 @@ pub const Ec2 = struct {
             .{ "AuthorizeSecurityGroupEgress", ec2_security_groups.authorize_egress },
             .{ "DescribeSecurityGroups", ec2_security_groups.describe_security_groups },
             .{ "DescribeSecurityGroupRules", ec2_security_groups.describe_security_group_rules },
+            .{ "CreateNatGateway", ec2_routes.create_nat_gateway },
+            .{ "DescribeNatGateways", ec2_routes.describe_nat_gateways },
+            .{ "RunInstances", ec2_instances.run_instances },
+            .{ "DescribeInstances", ec2_instances.describe_instances },
+            .{ "DescribeInstanceAttribute", ec2_instances.describe_instance_attribute },
+            .{ "AllocateAddress", ec2_instances.allocate_address },
+            .{ "AssociateAddress", ec2_instances.associate_address },
+            .{ "DescribeAddresses", ec2_instances.describe_addresses },
+            .{ "CreateVolume", ec2_volumes.create_volume },
+            .{ "AttachVolume", ec2_volumes.attach_volume },
+            .{ "DescribeVolumes", ec2_volumes.describe_volumes },
             .{ "CreateTags", Call.create_tags },
         };
         var buffer: form_module.Form.Buffer = undefined;
@@ -309,10 +326,14 @@ pub const Call = struct {
         return true;
     }
 
-    fn write(call: Call, resource: *const Resource) Writer.Error!void {
+    pub fn write(call: Call, resource: *const Resource) Writer.Error!void {
         const vpc: ?*const Resource = if (resource.vpc) |index| &call.ec2.resources[index] else null;
         switch (resource.type) {
             .@"route-table" => try ec2_routes.write_table(call, resource, vpc.?),
+            .instance => return ec2_instances.write_reservation(call, resource),
+            .@"elastic-ip" => try ec2_instances.write_address(call, resource),
+            .natgateway => try ec2_routes.write_nat_gateway(call, resource),
+            .volume => try ec2_volumes.write_volume(call, resource),
             .@"security-group" => try ec2_security_groups.write_group(call.writer, resource, vpc.?),
             else => try xml.write_network(call.writer, resource, vpc),
         }
@@ -381,7 +402,7 @@ pub const Call = struct {
         return resource - @as([*]const Resource, &call.ec2.resources);
     }
 
-    fn flag(call: Call, comptime name: []const u8) ?bool {
+    pub fn flag(call: Call, comptime name: []const u8) ?bool {
         var buffer: Buffer = undefined;
         const value = call.form.get(&buffer, name, .{}) orelse return null;
         return std.mem.eql(u8, value, "true");
