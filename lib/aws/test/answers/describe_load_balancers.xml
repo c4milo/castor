@@ -1,0 +1,19 @@
+<DescribeLoadBalancersResponse xmlns="http://elasticloadbalancing.amazonaws.com/doc/2015-12-01/">
+  <DescribeLoadBalancersResult>
+    <LoadBalancers>
+      <member>
+        <LoadBalancerArn>arn:aws:elasticloadbalancing:us-east-1:123456789012:loadbalancer/net/web/50dc6c495c0c9188</LoadBalancerArn>
+        <Scheme>internet-facing</Scheme>
+        <DNSName>web-50dc6c495c0c9188.elb.us-east-1.amazonaws.com</DNSName>
+        <AvailabilityZones>
+          <member>
+            <SubnetId>subnet-1</SubnetId>
+            <ZoneName>us-east-1a</ZoneName>
+            <LoadBalancerAddresses><member><AllocationId>eipalloc-1</AllocationId></member></LoadBalancerAddresses>
+          </member>
+        </AvailabilityZones>
+        <State><Code>active</Code></State>
+      </member>
+    </LoadBalancers>
+  </DescribeLoadBalancersResult>
+</DescribeLoadBalancersResponse>

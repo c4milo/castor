@@ -1,0 +1,13 @@
+<RunInstancesResponse xmlns="http://ec2.amazonaws.com/doc/2016-11-15/">
+  <requestId>59dbff89-35bd-4eac-99ed-be587EXAMPLE</requestId>
+  <reservationId>r-1</reservationId>
+  <instancesSet>
+    <item>
+      <instanceId>i-1</instanceId>
+      <instanceState><code>0</code><name>pending</name></instanceState>
+      <instanceType>a.type-that-the-model-does-not-know</instanceType>
+      <groupSet><item><groupId>sg-1</groupId><groupName>web</groupName></item></groupSet>
+      <metadataOptions><state>pending</state><httpTokens>required</httpTokens></metadataOptions>
+    </item>
+  </instancesSet>
+</RunInstancesResponse>

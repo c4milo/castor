@@ -1,0 +1,14 @@
+<GetRoleResponse xmlns="https://iam.amazonaws.com/doc/2010-05-08/">
+  <GetRoleResult>
+    <Role>
+      <Path>/application/</Path>
+      <Arn>arn:aws:iam::123456789012:role/application/web</Arn>
+      <RoleName>web</RoleName>
+      <AssumeRolePolicyDocument>%7B%22Version%22%3A%222012-10-17%22%7D</AssumeRolePolicyDocument>
+      <CreateDate>2026-12-29T12:00:00Z</CreateDate>
+      <RoleId>AIDADBQXKRY2EXAMPLE</RoleId>
+      <Tags><member><Key>team</Key><Value>api</Value></member><member><Key>stage</Key><Value/></member></Tags>
+    </Role>
+  </GetRoleResult>
+  <ResponseMetadata><RequestId>df37e965-9967-11e1-a4c3-270EXAMPLE04</RequestId></ResponseMetadata>
+</GetRoleResponse>
