@@ -42,7 +42,7 @@ pub const Ingress = struct {
     description: ?[]const u8 = null,
 
     pub const rules = traffic_rules;
-    const group_field = "source_security_group";
+    pub const group_field = "source_security_group";
 };
 
 /// Lets traffic out. Exactly one of `cidr_ip`, `destination_security_group` and `self` says to where.
@@ -58,7 +58,7 @@ pub const Egress = struct {
     description: ?[]const u8 = null,
 
     pub const rules = traffic_rules;
-    const group_field = "destination_security_group";
+    pub const group_field = "destination_security_group";
 };
 
 /// AWS::EC2::SecurityGroup
@@ -117,7 +117,8 @@ fn allows_same(a: anytype, b: @TypeOf(a)) bool {
     return std.meta.eql(@field(a, group_field), @field(b, group_field));
 }
 
-fn protocol_of(rule: anytype) IpProtocol {
+/// The protocol of an `Ingress` or an `Egress`, with the default when it names none.
+pub fn protocol_of(rule: anytype) IpProtocol {
     return rule.ip_protocol orelse if (rule.from_port == null) .@"-1" else .tcp;
 }
 

@@ -2,12 +2,15 @@
 pub const Ec2 = @import("ec2.zig").Ec2;
 pub const Request = @import("ec2.zig").Request;
 pub const Response = @import("ec2.zig").Response;
+pub const SecurityGroupRule = @import("ec2_security_groups.zig").Rule;
 pub const Session = @import("session.zig").Session;
 
 test {
     // stdx's C code links only together with its Zig part. `Session` uses that part, but no test of this module does.
     _ = &@import("stdx").crypto.init;
     _ = @import("ec2.zig");
+    _ = @import("ec2_routes.zig");
+    _ = @import("ec2_security_groups.zig");
     _ = @import("form.zig");
     _ = @import("resource.zig");
     _ = @import("session.zig");

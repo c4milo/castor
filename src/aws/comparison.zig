@@ -1,15 +1,17 @@
 //! Compares the resources that the files declare with those that AWS has. It only reads.
 //!
 //! AWS chooses the ID of a network, and castor saves none. So castor finds a resource again by the tag `castor:name`,
-//! which holds its name in the files. It finds a resource without tags, such as an attachment, by the resources that it
-//! joins.
+//! which holds its name in the files. It finds a resource without tags by what identifies it at AWS, such as the route
+//! table and the block of a route.
 const std = @import("std");
 const alondra = @import("alondra");
 const limits = @import("../limits.zig");
 const location = @import("location.zig");
 const network_comparison = @import("network_comparison.zig");
 const resource_list = @import("resource_list.zig");
+const route_comparison = @import("route_comparison.zig");
 const scope = @import("scope.zig");
+const security_group_comparison = @import("security_group_comparison.zig");
 
 const Allocator = std.mem.Allocator;
 const Handle = alondra.Handle;
@@ -19,7 +21,7 @@ const Tags = scope.Tags;
 
 /// What AWS has for one declared resource.
 pub const State = union(enum) {
-    /// castor cannot compare this type of resource yet.
+    /// castor cannot compare this resource yet: its type, or what it refers to, such as the NAT gateway of a route.
     not_compared,
     missing,
     found: Found,
@@ -48,6 +50,24 @@ pub const Value = union(enum) {
     tags: Tags,
     /// The ID of another resource.
     id: []const u8,
+    /// All rules of one direction.
+    security_group_rules: []const SecurityGroupRule,
+    /// AWS has no value.
+    none,
+};
+
+/// A rule of a security group, as AWS has it.
+pub const SecurityGroupRule = struct {
+    id: []const u8,
+    is_egress: bool,
+    ip_protocol: []const u8,
+    /// AWS gives -1, or nothing, for all ports.
+    from_port: ?i32,
+    to_port: ?i32,
+    /// A block, or the ID of a security group or of a prefix list.
+    peer: []const u8,
+    /// Empty when the rule has none.
+    description: []const u8,
 };
 
 pub const Change = enum {
@@ -76,6 +96,7 @@ pub const Comparison = struct {
     /// The memory of the results. `init` gives each list its full capacity, so that no list moves.
     differences: std.ArrayList(Difference),
     tags: std.ArrayList(Tags.Entry),
+    security_group_rules: std.ArrayList(SecurityGroupRule),
     texts: std.ArrayList(u8),
     /// Holds one page of resources, and stays valid while `resource_answer` changes.
     page_answer: []u8,
@@ -91,7 +112,7 @@ pub const Comparison = struct {
     pub const Error = error{
         /// One region has two resources of the same type with the name of a declared one, and castor cannot tell which one is meant.
         SameNameTwice,
-        /// The resources take more pages than `limits.answer_pages_max`.
+        /// A list takes more pages than `limits.answer_pages_max`.
         TooManyPages,
         /// AWS left out a value that it always gives.
         IncompleteAnswer,
@@ -108,6 +129,8 @@ pub const Comparison = struct {
         errdefer differences.deinit(gpa);
         var tags: std.ArrayList(Tags.Entry) = try .initCapacity(gpa, limits.different_tags_max);
         errdefer tags.deinit(gpa);
+        var security_group_rules: std.ArrayList(SecurityGroupRule) = try .initCapacity(gpa, limits.different_security_group_rules_max);
+        errdefer security_group_rules.deinit(gpa);
         var texts: std.ArrayList(u8) = try .initCapacity(gpa, limits.comparison_text_bytes_max);
         errdefer texts.deinit(gpa);
         const page_answer = try gpa.alloc(u8, limits.page_answer_bytes);
@@ -117,6 +140,7 @@ pub const Comparison = struct {
             .undeclared = undeclared,
             .differences = differences,
             .tags = tags,
+            .security_group_rules = security_group_rules,
             .texts = texts,
             .page_answer = page_answer,
             .resource_answer = try gpa.alloc(u8, limits.resource_answer_bytes),
@@ -128,6 +152,7 @@ pub const Comparison = struct {
         comparison.undeclared.deinit(gpa);
         comparison.differences.deinit(gpa);
         comparison.tags.deinit(gpa);
+        comparison.security_group_rules.deinit(gpa);
         comparison.texts.deinit(gpa);
         gpa.free(comparison.page_answer);
         gpa.free(comparison.resource_answer);
@@ -145,10 +170,12 @@ pub const Comparison = struct {
         comparison.states.appendNTimesAssumeCapacity(.not_compared, resources.entries.items.len);
         const reader: Reader(@TypeOf(client)) = .{ .comparison = comparison, .resources = resources, .client = client };
         try network_comparison.compare(reader);
+        try security_group_comparison.compare(reader);
+        try route_comparison.compare(reader);
     }
 
     /// Copies a text out of an answer.
-    fn copy(comparison: *Comparison, text: []const u8) error{TooManyResults}![]const u8 {
+    pub fn copy(comparison: *Comparison, text: []const u8) error{TooManyResults}![]const u8 {
         const start = comparison.texts.items.len;
         comparison.texts.appendSliceBounded(text) catch return error.TooManyResults;
         return comparison.texts.items[start..];
@@ -157,6 +184,13 @@ pub const Comparison = struct {
     /// Starts the list of the differences of one resource.
     pub fn new_differences(comparison: *Comparison) Differences {
         return .{ .comparison = comparison, .start = comparison.differences.items.len };
+    }
+
+    /// Starts a list with the differences that a resource already has, to add more.
+    pub fn continue_differences(comparison: *Comparison, found: State.Found) error{TooManyResults}!Differences {
+        const differences = comparison.new_differences();
+        comparison.differences.appendSliceBounded(found.differences) catch return error.TooManyResults;
+        return differences;
     }
 };
 
@@ -175,7 +209,11 @@ fn Reader(comptime Client: type) type {
         /// - `Declared`: the type in the files, such as `network.Vpc`.
         /// - `Describe`: the request that lists the resources, such as `ec2.DescribeVpcs`. It takes filters and gives pages.
         /// - `list` and `id`: the names of the field of the output with the resources, and of their field with the ID.
-        /// - `fn compare(reader, differences: Differences, declared, actual) !void`: compares all fields but `name` and `tags`.
+        /// - `fn compare(reader, differences: Differences, declared, actual) !void`: compares the fields but `tags`, which the
+        ///   caller compares together with the tag `Name`. It can send requests of its own, with `resource_answer`. It compares
+        ///   `name` only when AWS has it outside the tags too.
+        /// - `fn compare_parts(reader, index: usize, actual) !void`, if the answer also has resources of other types that belong
+        ///   to this one. `index` is the position of this one in the `ResourceList`.
         pub fn compare_tagged(reader: Self, comptime Kind: type) !void {
             reader.set_missing(Kind.Declared);
             for (0..reader.resources.regions.items.len) |index| try compare_region(reader, Kind, .{ .index = @intCast(index) });
@@ -198,6 +236,22 @@ fn Reader(comptime Client: type) type {
             return reader.client.call(reader.resources.get(declared.account), declared.name, operation, answer);
         }
 
+        /// Asks for each page of a list, and gives it to `context.take(output)`.
+        pub fn each_page(reader: Self, region: Handle(Region), operation: anytype, context: anytype) !void {
+            var request = operation;
+            request.max_results = limits.page_resources_max;
+            for (0..limits.answer_pages_max) |_| {
+                const output = try reader.call(region, request, reader.comparison.page_answer);
+                try context.take(output);
+                const token = output.next_token orelse return;
+                // Some operations end the last page with an empty token.
+                if (token.len == 0) return;
+                // The next page replaces this one in memory.
+                request.next_token = try reader.comparison.copy(token);
+            }
+            return error.TooManyPages;
+        }
+
         /// The ID of a declared resource, or null when AWS does not have the resource.
         pub fn id_of(reader: Self, handle: anytype) ?[]const u8 {
             return switch (reader.comparison.states.items[handle.index]) {
@@ -211,21 +265,17 @@ fn Reader(comptime Client: type) type {
 }
 
 fn compare_region(reader: anytype, comptime Kind: type, region: Handle(Region)) !void {
-    var next_token: ?[]const u8 = null;
-    for (0..limits.answer_pages_max) |_| {
-        const output = try reader.call(region, Kind.Describe{
-            .filters = &.{.{ .name = "tag-key", .values = &.{scope.castor_name_tag} }},
-            .max_results = limits.page_resources_max,
-            .next_token = next_token,
-        }, reader.comparison.page_answer);
-        for (@field(output, Kind.list)) |actual| try compare_one(reader, Kind, region, actual);
-        // The next page replaces this one in memory.
-        const token = output.next_token orelse return;
-        // Some operations end the last page with an empty token.
-        if (token.len == 0) return;
-        next_token = try reader.comparison.copy(token);
-    }
-    return error.TooManyPages;
+    const Page = struct {
+        reader: @TypeOf(reader),
+        region: Handle(Region),
+
+        pub fn take(page: @This(), output: Kind.Describe.Output) !void {
+            for (@field(output, Kind.list)) |actual| try compare_one(page.reader, Kind, page.region, actual);
+        }
+    };
+    try reader.each_page(region, Kind.Describe{
+        .filters = &.{.{ .name = "tag-key", .values = &.{scope.castor_name_tag} }},
+    }, Page{ .reader = reader, .region = region });
 }
 
 fn compare_one(reader: anytype, comptime Kind: type, region: Handle(Region), actual: anytype) !void {
@@ -247,12 +297,13 @@ fn compare_one(reader: anytype, comptime Kind: type, region: Handle(Region), act
     try Kind.compare(reader, differences, declared, actual);
     try differences.check_tags(declared.name, declared.tags, actual.tags);
     state.* = .{ .found = .{ .id = id, .differences = differences.all() } };
+    if (@hasDecl(Kind, "compare_parts")) try Kind.compare_parts(reader, index, actual);
 }
 
 fn find_declared(reader: anytype, comptime Declared: type, region: Handle(Region), name: []const u8) ?usize {
     for (reader.resources.entries.items, 0..) |entry, index| {
         const declared = entry.as(Declared) orelse continue;
-        if (std.mem.eql(u8, declared.name, name) and reader.region_of(declared).index == region.index) return index;
+        if (resource_list.is_equal(declared.name, name, Declared.key.ignores_case) and reader.region_of(declared).index == region.index) return index;
     }
     return null;
 }
@@ -285,6 +336,12 @@ pub const Differences = struct {
         try differences.add(field, .{ .id = try differences.comparison.copy(id) }, change);
     }
 
+    /// As `check_id`, for a field that can be empty at AWS.
+    pub fn check_optional_id(differences: Differences, field: []const u8, declared: ?[]const u8, actual: ?[]const u8, change: Change) Comparison.Error!void {
+        if (actual == null) return differences.add(field, .none, change);
+        try differences.check_id(field, declared, actual, change);
+    }
+
     fn check_tags(differences: Differences, name: []const u8, declared: Tags, actual: anytype) Comparison.Error!void {
         // A person can change the tag `Name` in the console of AWS.
         try differences.check_text("name", name, find_tag(actual, scope.name_tag) orelse "", .in_place);
@@ -299,7 +356,7 @@ pub const Differences = struct {
         try differences.add("tags", .{ .tags = .{ .entries = tags.items[start..] } }, .in_place);
     }
 
-    fn add(differences: Differences, field: []const u8, actual: Value, change: Change) error{TooManyResults}!void {
+    pub fn add(differences: Differences, field: []const u8, actual: Value, change: Change) error{TooManyResults}!void {
         differences.comparison.differences.appendBounded(.{ .field = field, .actual = actual, .change = change }) catch return error.TooManyResults;
     }
 };

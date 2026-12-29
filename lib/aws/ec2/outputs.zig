@@ -610,6 +610,7 @@ pub const RouteTableAssociation = struct {
     main: ?bool = null,
     route_table_association_id: []const u8,
     subnet_id: ?[]const u8 = null,
+    association_state: ?RouteTableAssociationState = null,
 
     pub const xml_name_style = .camel_case;
 };
@@ -678,6 +679,12 @@ pub const LaunchTemplateTagSpecification = struct {
 
 pub const LaunchTemplateInstanceMetadataOptions = struct {
     http_tokens: ?[]const u8 = null,
+
+    pub const xml_name_style = .camel_case;
+};
+
+pub const RouteTableAssociationState = struct {
+    state: ?[]const u8 = null,
 
     pub const xml_name_style = .camel_case;
 };

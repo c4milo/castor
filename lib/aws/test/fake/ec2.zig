@@ -1,9 +1,11 @@
-//! A fake EC2 for tests: VPCs, subnets and internet gateways of one region, in memory.
+//! A fake EC2 for tests: the networks and the security groups of one region, in memory.
 //!
 //! It responds in the form of EC2's API reference, and refuses some of what the real one refuses: a wrong block, an
 //! overlap, an unknown ID, tags for another type of resource. It ignores a parameter that it does not know, and checks
 //! neither the signature itself nor the name of a zone.
 const std = @import("std");
+const ec2_routes = @import("ec2_routes.zig");
+const ec2_security_groups = @import("ec2_security_groups.zig");
 const form_module = @import("form.zig");
 const limits = @import("limits.zig");
 const resource_module = @import("resource.zig");
@@ -27,6 +29,8 @@ pub const Ec2 = struct {
     region: []const u8,
     resources: [limits.resources_max]Resource = undefined,
     resources_len: usize = 0,
+    routes: ec2_routes.Routes = .{},
+    rules: ec2_security_groups.Rules = .{},
     /// The most resources on a page. AWS can give fewer than a request asks for.
     page_max: usize = limits.page_max,
     /// Whether the last page has an empty token. Some operations of AWS end a list so.
@@ -81,6 +85,15 @@ pub const Ec2 = struct {
             .{ "CreateInternetGateway", Call.create_internet_gateway },
             .{ "AttachInternetGateway", Call.attach_internet_gateway },
             .{ "DescribeInternetGateways", Call.describe_internet_gateways },
+            .{ "CreateRouteTable", ec2_routes.create_route_table },
+            .{ "CreateRoute", ec2_routes.create_route },
+            .{ "AssociateRouteTable", ec2_routes.associate_route_table },
+            .{ "DescribeRouteTables", ec2_routes.describe_route_tables },
+            .{ "CreateSecurityGroup", ec2_security_groups.create_security_group },
+            .{ "AuthorizeSecurityGroupIngress", ec2_security_groups.authorize_ingress },
+            .{ "AuthorizeSecurityGroupEgress", ec2_security_groups.authorize_egress },
+            .{ "DescribeSecurityGroups", ec2_security_groups.describe_security_groups },
+            .{ "DescribeSecurityGroupRules", ec2_security_groups.describe_security_group_rules },
             .{ "CreateTags", Call.create_tags },
         };
         var buffer: form_module.Form.Buffer = undefined;
@@ -97,13 +110,13 @@ pub const Ec2 = struct {
 };
 
 /// One request. Each operation gives the code of its error, or null after it writes what the response holds.
-const Call = struct {
+pub const Call = struct {
     ec2: *Ec2,
     form: form_module.Form,
     writer: *Writer,
 
-    const Result = Writer.Error!?[]const u8;
-    const Buffer = form_module.Form.Buffer;
+    pub const Result = Writer.Error!?[]const u8;
+    pub const Buffer = form_module.Form.Buffer;
 
     fn create_vpc(call: Call) Result {
         var buffer: Buffer = undefined;
@@ -205,7 +218,7 @@ const Call = struct {
     }
 
     /// The token of the next page is the index in `resources` where the search continues.
-    fn describe(call: Call, resource_type: ResourceType, set: []const u8, comptime id_name: []const u8) Result {
+    pub fn describe(call: Call, resource_type: ResourceType, set: []const u8, comptime id_name: []const u8) Result {
         if (call.check_describe(resource_type, id_name)) |code| return code;
         var buffer: Buffer = undefined;
         const has_ids = call.form.get(&buffer, id_name, .{1}) != null;
@@ -273,6 +286,7 @@ const Call = struct {
 
     fn has_value(call: Call, resource: *const Resource, name: []const u8, value: []const u8) bool {
         if (std.mem.eql(u8, name, "tag-key")) return resource.tag_value(value) != null;
+        if (std.mem.eql(u8, name, "association.subnet-id")) return call.ec2.routes.has_subnet(call.index_of(resource), &call.ec2.resources, value);
         return std.mem.eql(u8, value, call.filtered(resource, name) orelse return false);
     }
 
@@ -289,17 +303,23 @@ const Call = struct {
             const name = call.form.get(&buffer, "Filter.{d}.Name", .{filter}) orelse return true;
             const vpc_filter = if (resource_type == .@"internet-gateway") "attachment.vpc-id" else "vpc-id";
             const is_known = std.mem.startsWith(u8, name, "tag:") or std.mem.eql(u8, name, "tag-key") or std.mem.eql(u8, name, vpc_filter);
-            if (!is_known) return false;
+            const is_association = resource_type == .@"route-table" and std.mem.eql(u8, name, "association.subnet-id");
+            if (!is_known and !is_association) return false;
         }
         return true;
     }
 
     fn write(call: Call, resource: *const Resource) Writer.Error!void {
         const vpc: ?*const Resource = if (resource.vpc) |index| &call.ec2.resources[index] else null;
-        try xml.write_resource(call.writer, resource, vpc);
+        switch (resource.type) {
+            .@"route-table" => try ec2_routes.write_table(call, resource, vpc.?),
+            .@"security-group" => try ec2_security_groups.write_group(call.writer, resource, vpc.?),
+            else => try xml.write_network(call.writer, resource, vpc),
+        }
+        try xml.write_tags(call.writer, resource);
     }
 
-    fn add(call: Call, resource_type: ResourceType) ?*Resource {
+    pub fn add(call: Call, resource_type: ResourceType) ?*Resource {
         const ec2 = call.ec2;
         if (ec2.resources_len == ec2.resources.len) return null;
         const resource = &ec2.resources[ec2.resources_len];
@@ -310,17 +330,20 @@ const Call = struct {
         return resource;
     }
 
-    /// Gives a new resource its tags, and writes it. AWS creates no resource when a tag is wrong.
-    fn finish_create(call: Call, resource: *Resource, element: []const u8) Result {
-        const refusal = if (call.is_valid_tag_specification(resource.type)) call.set_tags(resource, "TagSpecification.1.Tag.{d}") else "InvalidParameterValue";
-        if (refusal) |code| {
-            call.ec2.resources_len -= 1;
-            return code;
-        }
+    /// Gives a new resource its tags, and writes it.
+    pub fn finish_create(call: Call, resource: *Resource, element: []const u8) Result {
+        if (call.add_tags(resource)) |code| return code;
         try call.writer.print("<{s}>", .{element});
         try call.write(resource);
         try call.writer.print("</{s}>", .{element});
         return null;
+    }
+
+    /// Gives a new resource its tags. AWS creates no resource when a tag is wrong.
+    pub fn add_tags(call: Call, resource: *Resource) ?[]const u8 {
+        const refusal = if (call.is_valid_tag_specification(resource.type)) call.set_tags(resource, "TagSpecification.1.Tag.{d}") else "InvalidParameterValue";
+        if (refusal != null) call.ec2.resources_len -= 1;
+        return refusal;
     }
 
     /// The one specification must name the type of the new resource.
@@ -343,18 +366,18 @@ const Call = struct {
         return "TagLimitExceeded";
     }
 
-    fn succeed(call: Call) Result {
+    pub fn succeed(call: Call) Result {
         try call.writer.writeAll("<return>true</return>");
         return null;
     }
 
-    fn find(call: Call, comptime name: []const u8, resource_type: ResourceType) ?*Resource {
+    pub fn find(call: Call, comptime name: []const u8, resource_type: ResourceType) ?*Resource {
         var buffer: Buffer = undefined;
         const resource = call.ec2.find(call.form.get(&buffer, name, .{}) orelse return null) orelse return null;
         return if (resource.type == resource_type) resource else null;
     }
 
-    fn index_of(call: Call, resource: *const Resource) usize {
+    pub fn index_of(call: Call, resource: *const Resource) usize {
         return resource - @as([*]const Resource, &call.ec2.resources);
     }
 
@@ -364,7 +387,13 @@ const Call = struct {
         return std.mem.eql(u8, value, "true");
     }
 
-    fn number(call: Call, comptime name: []const u8) ?usize {
+    /// The port of a permission, or -1, which means all ports, when the request has none.
+    pub fn port(call: Call, comptime name: []const u8, number_of_permission: usize) i32 {
+        var buffer: Buffer = undefined;
+        return std.fmt.parseInt(i32, call.form.get(&buffer, name, .{number_of_permission}) orelse return -1, 10) catch -1;
+    }
+
+    pub fn number(call: Call, comptime name: []const u8) ?usize {
         var buffer: Buffer = undefined;
         return std.fmt.parseInt(usize, call.form.get(&buffer, name, .{}) orelse return null, 10) catch null;
     }

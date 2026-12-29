@@ -106,7 +106,8 @@
         .{ .name = "ResponseLaunchTemplateData", .members = .{ "ImageId", "InstanceType", "SecurityGroupIds", "IamInstanceProfile", "UserData", "MetadataOptions", "TagSpecifications" } },
         .{ .name = "Route", .members = .{ "DestinationCidrBlock", "GatewayId", "NatGatewayId", "State", "Origin" }, .required = .{"State"} },
         .{ .name = "RouteTable", .members = .{ "RouteTableId", "VpcId", "Routes", "Associations", "Tags" }, .required = .{"RouteTableId"} },
-        .{ .name = "RouteTableAssociation", .members = .{ "RouteTableAssociationId", "SubnetId", "Main" }, .required = .{"RouteTableAssociationId"} },
+        .{ .name = "RouteTableAssociation", .members = .{ "RouteTableAssociationId", "SubnetId", "Main", "AssociationState" }, .required = .{"RouteTableAssociationId"} },
+        .{ .name = "RouteTableAssociationState", .members = .{"State"} },
         // DescribeSecurityGroupRules gives the rules, each with its ID.
         .{ .name = "SecurityGroup", .members = .{ "GroupId", "GroupName", "Description", "VpcId", "Tags" }, .required = .{"GroupId"} },
         .{ .name = "SecurityGroupRule", .members = .{ "SecurityGroupRuleId", "GroupId", "IsEgress", "IpProtocol", "FromPort", "ToPort", "CidrIpv4", "CidrIpv6", "PrefixListId", "ReferencedGroupInfo", "Description", "Tags" }, .required = .{ "SecurityGroupRuleId", "GroupId", "IsEgress", "IpProtocol" } },

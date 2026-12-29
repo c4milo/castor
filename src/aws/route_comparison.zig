@@ -1,0 +1,90 @@
+//! Compares the route tables of route.zig, their routes and their associations with those of AWS.
+//!
+//! castor does not list a route or an association that no file declares, because AWS gives them no tags.
+const std = @import("std");
+const aws = @import("aws");
+const comparison = @import("comparison.zig");
+const route = @import("route.zig");
+
+const Differences = comparison.Differences;
+const ec2 = aws.ec2;
+
+/// `reader` is the `Reader` of comparison.zig.
+pub fn compare(reader: anytype) !void {
+    for (reader.resources.entries.items, reader.comparison.states.items) |entry, *state| {
+        const declared = entry.as(route.Route) orelse continue;
+        if (is_comparable(declared)) state.* = .missing;
+    }
+    try reader.compare_tagged(RouteTable);
+    try compare_associations(reader);
+}
+
+/// castor cannot compare a NAT gateway yet, so it does not know the ID that such a route needs.
+fn is_comparable(declared: route.Route) bool {
+    return declared.nat_gateway == null;
+}
+
+const RouteTable = struct {
+    pub const Declared = route.RouteTable;
+    pub const Describe = ec2.DescribeRouteTables;
+    pub const list = "route_tables";
+    pub const id = "route_table_id";
+
+    pub fn compare(reader: anytype, differences: Differences, declared: route.RouteTable, actual: anytype) !void {
+        try differences.check_id("vpc", reader.id_of(declared.vpc), actual.vpc_id, .replacement);
+    }
+
+    /// Compares the routes that the files declare for the table.
+    pub fn compare_parts(reader: anytype, index: usize, actual: anytype) !void {
+        for (reader.resources.entries.items, reader.comparison.states.items) |entry, *state| {
+            const declared = entry.as(route.Route) orelse continue;
+            if (declared.route_table.index != index or !is_comparable(declared)) continue;
+            const actual_route = try find_route(actual.routes, declared.destination_cidr_block) orelse continue;
+            const differences = reader.comparison.new_differences();
+            const gateway_id = reader.id_of(declared.internet_gateway.?);
+            try differences.check_optional_id("internet_gateway", gateway_id, actual_route.gateway_id, .in_place);
+            state.* = .{ .found = .{ .id = null, .differences = differences.all() } };
+        }
+    }
+};
+
+/// The route that a request made. A virtual private gateway can add another one for the same block.
+fn find_route(routes: anytype, block: []const u8) comparison.Comparison.Error!?@typeInfo(@TypeOf(routes)).pointer.child {
+    for (routes) |actual| {
+        if (!std.mem.eql(u8, actual.destination_cidr_block orelse continue, block)) continue;
+        if (std.mem.eql(u8, actual.origin orelse return error.IncompleteAnswer, "CreateRoute")) return actual;
+    }
+    return null;
+}
+
+/// A subnet has at most one association, which can be with a table that castor does not know.
+fn compare_associations(reader: anytype) !void {
+    reader.set_missing(route.SubnetRouteTableAssociation);
+    for (reader.resources.entries.items, reader.comparison.states.items) |entry, *state| {
+        const declared = entry.as(route.SubnetRouteTableAssociation) orelse continue;
+        const subnet_id = reader.id_of(declared.subnet) orelse continue;
+        const output = try reader.call(reader.region_of(declared), ec2.DescribeRouteTables{
+            .filters = &.{.{ .name = "association.subnet-id", .values = &.{subnet_id} }},
+        }, reader.comparison.page_answer); // A table with many routes can be too large for `resource_answer`.
+        for (output.route_tables) |table| {
+            const association_id = find_association(table.associations, subnet_id) orelse continue;
+            const differences = reader.comparison.new_differences();
+            try differences.check_id("route_table", reader.id_of(declared.route_table), table.route_table_id, .in_place);
+            state.* = .{ .found = .{ .id = try reader.comparison.copy(association_id), .differences = differences.all() } };
+        }
+    }
+}
+
+fn find_association(associations: anytype, subnet_id: []const u8) ?[]const u8 {
+    for (associations) |association| {
+        if (!std.mem.eql(u8, association.subnet_id orelse continue, subnet_id)) continue;
+        if (is_in_use(association)) return association.route_table_association_id;
+    }
+    return null;
+}
+
+/// An answer without a state is one of an association in use, as in the samples of the API reference.
+fn is_in_use(association: anytype) bool {
+    const state = (association.association_state orelse return true).state orelse return true;
+    return std.mem.eql(u8, state, "associating") or std.mem.eql(u8, state, "associated");
+}

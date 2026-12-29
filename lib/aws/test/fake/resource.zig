@@ -7,6 +7,8 @@ pub const ResourceType = enum {
     vpc,
     subnet,
     @"internet-gateway",
+    @"route-table",
+    @"security-group",
 
     /// What each ID starts with.
     pub fn prefix(resource_type: ResourceType) []const u8 {
@@ -14,6 +16,8 @@ pub const ResourceType = enum {
             .vpc => "vpc-",
             .subnet => "subnet-",
             .@"internet-gateway" => "igw-",
+            .@"route-table" => "rtb-",
+            .@"security-group" => "sg-",
         };
     }
 
@@ -23,6 +27,8 @@ pub const ResourceType = enum {
             .vpc => "InvalidVpcID.NotFound",
             .subnet => "InvalidSubnetID.NotFound",
             .@"internet-gateway" => "InvalidInternetGatewayID.NotFound",
+            .@"route-table" => "InvalidRouteTableID.NotFound",
+            .@"security-group" => "InvalidGroup.NotFound",
         };
     }
 };
@@ -51,13 +57,16 @@ pub const Resource = struct {
     state: ?[]const u8 = "available",
     tags: [limits.tags_max]Tag = undefined,
     tags_len: usize = 0,
-    /// The VPC of a subnet, or the one that an internet gateway is attached to.
+    /// The VPC of the resource, or the one that an internet gateway is attached to.
     vpc: ?usize = null,
     cidr_block: Text = .{},
     availability_zone: Text = .{},
     enable_dns_support: bool = true,
     enable_dns_hostnames: bool = false,
     map_public_ip_on_launch: bool = false,
+    /// The name and the description of a security group.
+    group_name: Text = .{},
+    description: Text = .{},
 
     /// Adds a tag, or replaces the one with the same key. False when there is no space.
     pub fn set_tag(resource: *Resource, key: []const u8, value: []const u8) bool {
