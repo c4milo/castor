@@ -4,6 +4,7 @@
 //! - `zig build run -- show <file>` builds the program and runs it.
 //! - `zig build test` runs the tests, the lint, the format check and `hook-check`, and compares the output of the examples.
 //! - `zig build aws-types -- <models>` writes the types of lib/aws from AWS's models. See tools/aws_types.zig.
+//! - `zig build aws-regions` prints the regions of lib/aws. tools/aws_update.sh runs both.
 //! - `zig build lint` scores cognitive complexity, runs the rules of tools/lint.zig and checks the format.
 //! - `zig build lint-commits` checks the commit messages that this branch adds.
 //! - `zig build pre-push` runs the lint and the format check.
@@ -61,6 +62,13 @@ pub fn build(b: *std.Build) void {
     add_example_checks(b, test_step, executable);
 
     add_aws_types(b, test_step, filters);
+    const print_regions = b.addExecutable(.{
+        .name = "aws_regions",
+        .root_module = b.createModule(.{ .root_source_file = b.path("tools/aws_regions.zig"), .target = target, .optimize = optimize }),
+    });
+    print_regions.root_module.addImport("region", region);
+    test_step.dependOn(&print_regions.step);
+    b.step("aws-regions", "Print the regions of lib/aws").dependOn(&b.addRunArtifact(print_regions).step);
 
     const pepegrillo = b.lazyDependency("pepegrillo", .{}) orelse return;
     const tools = lint.add(b, pepegrillo.module("pepegrillo"));
