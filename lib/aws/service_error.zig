@@ -8,7 +8,7 @@ pub const ServiceError = struct {
     code: []const u8 = "",
     /// What the service says to a person. Empty when the response has none.
     message: []const u8 = "",
-    /// What the support of AWS asks for. Empty when the response has none.
+    /// What the support of AWS asks for. Empty when the body has none: AWS KMS sends it in the header `x-amzn-requestid`.
     request_id: []const u8 = "",
 
     pub const Kind = enum {

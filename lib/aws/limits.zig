@@ -10,6 +10,22 @@ pub const region_bytes_max: usize = 64;
 pub const endpoint_prefix_bytes_max: usize = 32;
 /// The bytes of a host's name.
 pub const host_bytes_max: usize = endpoint_prefix_bytes_max + ".".len + region_bytes_max + ".amazonaws.com.cn".len;
+/// The bytes of a file with credentials. It can have several profiles, and a session token has no fixed length. Read a file into
+/// a buffer with one byte more, so that `Credentials.parse` can refuse a longer file.
+pub const credentials_file_bytes_max: usize = 16 * 1024;
+/// The bytes of an authentication token for Amazon RDS. Most of it is the session token.
+pub const rds_token_bytes_max: usize = 8 * 1024;
+/// The bytes of the path and the query that such a token starts with. Percent-encoding writes each byte of the user's name in
+/// up to three, so any name of up to 160 bytes fits.
+pub const rds_path_bytes_max: usize = 512;
+/// The bytes that AWS KMS takes to encrypt and to decrypt (AWS KMS API Reference, "Encrypt" and "Decrypt").
+pub const kms_plaintext_bytes_max: usize = 4096;
+pub const kms_ciphertext_bytes_max: usize = 6144;
+/// The least bytes of a ciphertext, a bound of this library: AWS does not document one. The ciphertext of one byte is longer,
+/// because KMS adds metadata to it.
+pub const kms_ciphertext_bytes_min: usize = 64;
+/// The bytes of a key's ID, ARN or alias (AWS KMS API Reference, "Decrypt").
+pub const kms_key_id_bytes_max: usize = 2048;
 /// What the XML of an answer may have. AWS's own answers use no attribute but `xmlns`, and no document type.
 pub const response_xml: xml.Limits = .{
     .token_len = 0,
