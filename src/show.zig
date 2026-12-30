@@ -2,85 +2,72 @@
 const std = @import("std");
 const alondra = @import("alondra");
 const aws = @import("resources/aws.zig");
-const dique = @import("dique");
 const oci_image = @import("oci_image.zig");
+const uikit = @import("uikit");
 
+const Canvas = uikit.Canvas;
 const Configuration = @import("configuration.zig").Configuration;
-const Writer = std.Io.Writer;
-const Error = Writer.Error;
+const Error = uikit.Error;
 const ResourceList = aws.ResourceList;
-const text_module = dique.text;
 
-pub fn show(configuration: *const Configuration, writer: *Writer) Error!void {
-    try show_images(configuration, writer);
-    try show_resources(&configuration.resources, writer);
-    const images = configuration.images.entries.items.len;
-    const resources = configuration.resources.entries.items.len;
-    if (images == 0 or resources > 0) try write_count(writer, resources, "resource");
-    if (images > 0 and resources > 0) try writer.writeAll(" and ");
-    if (images > 0) try write_count(writer, images, "image");
-    try writer.writeByte('\n');
-}
+/// The columns of a line. A longer value takes a line for each of its parts, as `castor fmt` writes it.
+const line_columns = 100;
 
-fn write_count(writer: *Writer, count: usize, noun: []const u8) Error!void {
-    try writer.print("{d} {s}{s}", .{ count, noun, if (count == 1) "" else "s" });
-}
-
-fn show_resources(resources: *const ResourceList, writer: *Writer) Error!void {
-    const printer: Printer = .{ .resources = resources, .writer = writer };
-    for (resources.entries.items) |entry| {
+pub fn show(configuration: *const Configuration, terminal: std.Io.Terminal) Error!void {
+    const printer: Printer = .{ .resources = &configuration.resources, .canvas = .{ .terminal = terminal } };
+    for (configuration.images.entries.items) |*image| try printer.write_image(image);
+    for (configuration.resources.entries.items) |entry| {
         switch (entry.resource) {
             inline else => |declared, tag| {
-                try write_heading(writer, @tagName(tag), declared, &entry.trace);
+                try write_heading(printer.canvas, @tagName(tag), declared, &entry.trace);
                 try printer.write_fields(declared);
             },
         }
-        try writer.writeByte('\n');
+        try printer.canvas.end_line();
     }
-}
-
-/// Writes each image with its digest.
-fn show_images(configuration: *const Configuration, writer: *Writer) Error!void {
-    const printer: Printer = .{ .resources = &configuration.resources, .writer = writer };
-    for (configuration.images.entries.items) |image| {
-        const declaration = image.declaration;
-        try write_heading(writer, oci_image.function, declaration, &image.trace);
-        try writer.writeAll("    files        = {\n");
-        var columns: usize = 0;
-        for (declaration.files.entries) |file| columns = @max(columns, columns_of(file.key));
-        for (declaration.files.entries) |file| {
-            try writer.writeAll("        ");
-            try write_text(writer, file.key);
-            try writer.writeAll(": ");
-            try writer.splatByteAll(' ', columns - columns_of(file.key));
-            try write_text(writer, file.value);
-            try writer.writeAll(",\n");
-        }
-        try writer.print("    }}\n    architecture = \"{t}\"\n    entrypoint   = ", .{declaration.architecture});
-        try printer.write_value(declaration.entrypoint);
-        try writer.print("\n    digest       = \"{s}\"\n\n", .{image.digest.text()});
-    }
+    const images = configuration.images.entries.items.len;
+    const resources = configuration.resources.entries.items.len;
+    const counts = [_]uikit.Count{ .{ .count = resources, .noun = "resource" }, .{ .count = images, .noun = "image" } };
+    const first: usize = if (resources == 0 and images > 0) 1 else 0;
+    const summary: uikit.Summary = .{ .counts = counts[first..if (images > 0) 2 else 1] };
+    try summary.write(printer.canvas);
 }
 
 /// Writes the title, and where the files declare it.
-pub fn write_heading(writer: *Writer, function: []const u8, declared: anytype, trace: *const alondra.StackTrace) Error!void {
-    try write_title(writer, function, declared);
+pub fn write_heading(canvas: Canvas, function: []const u8, declared: anytype, trace: *const alondra.StackTrace) Error!void {
+    try title_of(function, declared).write(canvas);
+    try canvas.write(.plain, "  ");
     const position = trace.call(0).position;
-    try writer.print("  # {f}:{d}\n", .{ VisibleText{ .text = position.file }, position.line });
+    try (uikit.Position{ .file = position.file, .line = position.line }).write(canvas);
+    try canvas.end_line();
 }
 
-/// Writes the function, and the name of a resource that has one: `aws_vpc "web"`.
-pub fn write_title(writer: *Writer, function: []const u8, declared: anytype) Error!void {
-    try writer.writeAll(function);
-    if (!@hasField(@TypeOf(declared), "name")) return;
-    try writer.writeByte(' ');
-    try write_text(writer, declared.name);
+/// The function, and the name of a resource that has one: `aws_vpc "web"`.
+pub fn title_of(function: []const u8, declared: anytype) uikit.Title {
+    return .{ .kind = function, .name = if (@hasField(@TypeOf(declared), "name")) declared.name else null };
 }
 
 /// Writes the values of the resources. A reference needs the list, to name what it stands for.
 pub const Printer = struct {
     resources: *const ResourceList,
-    writer: *Writer,
+    canvas: Canvas,
+
+    /// Writes an image with its digest. Each of its files has a line.
+    fn write_image(printer: Printer, image: *const oci_image.Image) Error!void {
+        const canvas = printer.canvas;
+        const declaration = image.declaration;
+        const columns = "architecture".len;
+        try write_heading(canvas, oci_image.function, declaration, &image.trace);
+        try canvas.start_line(1);
+        try (uikit.Key{ .name = "files", .columns = columns }).write(canvas);
+        try printer.write_dict_lines(declaration.files, 1);
+        try canvas.end_line();
+        try printer.write_field("architecture", columns, declaration.architecture);
+        try printer.write_field("entrypoint", columns, declaration.entrypoint);
+        const digest: []const u8 = &image.digest.text();
+        try printer.write_field("digest", columns, digest);
+        try canvas.end_line();
+    }
 
     /// Writes a line for each field that has a value. The values start in one column.
     fn write_fields(printer: Printer, declared: anytype) Error!void {
@@ -90,25 +77,117 @@ pub const Printer = struct {
             if (is_shown(field, declared)) columns = @max(columns, field.name.len);
         }
         inline for (fields) |field| {
-            const value = @field(declared, field.name);
-            if (is_shown(field, declared)) {
-                try printer.writer.writeAll("    " ++ field.name);
-                try printer.writer.splatByteAll(' ', columns - field.name.len);
-                try printer.writer.writeAll(" = ");
-                try printer.write_value(value);
-                try printer.writer.writeByte('\n');
-            }
+            if (is_shown(field, declared)) try printer.write_field(field.name, columns, @field(declared, field.name));
         }
     }
 
-    pub fn write_value(printer: Printer, value: anytype) Error!void {
+    fn write_field(printer: Printer, name: []const u8, columns: usize, value: anytype) Error!void {
+        try printer.canvas.start_line(1);
+        try printer.write_key_value(name, columns, value, 1);
+        try printer.canvas.end_line();
+    }
+
+    fn write_key_value(printer: Printer, name: []const u8, columns: usize, value: anytype, depth: usize) Error!void {
+        try (uikit.Key{ .name = name, .columns = columns }).write(printer.canvas);
+        const start = depth * Canvas.indent_columns + columns + uikit.Key.separator_columns;
+        try printer.write_fitted(value, depth, start);
+    }
+
+    /// Writes a value that starts in the column `start` of a line. When the line would be too long, each part of the
+    /// value takes a line one level deeper than `depth`.
+    fn write_fitted(printer: Printer, value: anytype, depth: usize, start: usize) Error!void {
         const Type = @TypeOf(value);
-        if (Type == []const u8) return write_text(printer.writer, value);
+        if (Type == []const u8 or start + try printer.columns_of_value(value) <= line_columns) return printer.write_value(value);
         switch (@typeInfo(Type)) {
-            .bool => try printer.writer.writeAll(if (value) "True" else "False"),
-            .int => try printer.writer.print("{d}", .{value}),
-            .@"enum" => try write_text(printer.writer, @tagName(value)),
-            .optional => if (value) |inner| try printer.write_value(inner) else try printer.writer.writeAll("None"),
+            .optional => return printer.write_fitted(value.?, depth, start),
+            .pointer => if (value.len > 0) return printer.write_list_lines(value, depth),
+            .@"struct" => {
+                if (@hasDecl(Type, "is_dict")) return printer.write_dict_lines(value, depth);
+                if (!@hasDecl(Type, "is_handle")) return printer.write_record_lines(value, depth);
+            },
+            else => {},
+        }
+        try printer.write_value(value);
+    }
+
+    /// The columns of the value on one line. A character that is not ASCII counts as its bytes, so its value can split early.
+    fn columns_of_value(printer: Printer, value: anytype) Error!usize {
+        var counter: std.Io.Writer.Discarding = .init(&.{});
+        const measure: Printer = .{ .resources = printer.resources, .canvas = .plain(&counter.writer) };
+        try measure.write_value(value);
+        return @intCast(counter.fullCount());
+    }
+
+    fn write_list_lines(printer: Printer, items: anytype, depth: usize) Error!void {
+        try printer.start_lines("[");
+        for (items) |item| {
+            try printer.canvas.start_line(depth + 1);
+            // The comma takes a column.
+            try printer.write_fitted(item, depth + 1, (depth + 1) * Canvas.indent_columns + 1);
+            try printer.end_item();
+        }
+        try printer.end_lines("]", depth);
+    }
+
+    fn write_dict_lines(printer: Printer, dict: anytype, depth: usize) Error!void {
+        var columns: usize = 0;
+        for (dict.entries) |entry| columns = @max(columns, uikit.columns_of(entry.key));
+        try printer.start_lines("{");
+        for (dict.entries) |entry| {
+            try printer.canvas.start_line(depth + 1);
+            try printer.canvas.write_quoted(.plain, entry.key);
+            try printer.canvas.write(.quiet, ": ");
+            try printer.canvas.terminal.writer.splatByteAll(' ', columns - uikit.columns_of(entry.key));
+            // The two quotes, the colon, its space and the comma.
+            try printer.write_fitted(entry.value, depth + 1, (depth + 1) * Canvas.indent_columns + columns + 5);
+            try printer.end_item();
+        }
+        try printer.end_lines("}", depth);
+    }
+
+    fn write_record_lines(printer: Printer, record: anytype, depth: usize) Error!void {
+        const fields = @typeInfo(@TypeOf(record)).@"struct".fields;
+        var columns: usize = 0;
+        inline for (fields) |field| {
+            if (is_in_record(field, record)) columns = @max(columns, field.name.len);
+        }
+        try printer.canvas.write(.record, comptime name_of_record(@TypeOf(record)));
+        try printer.start_lines("(");
+        inline for (fields) |field| {
+            if (is_in_record(field, record)) {
+                try printer.canvas.start_line(depth + 1);
+                try printer.write_key_value(field.name, columns, @field(record, field.name), depth + 1);
+                try printer.end_item();
+            }
+        }
+        try printer.end_lines(")", depth);
+    }
+
+    fn start_lines(printer: Printer, bracket: []const u8) Error!void {
+        try printer.canvas.write(.quiet, bracket);
+        try printer.canvas.end_line();
+    }
+
+    fn end_item(printer: Printer) Error!void {
+        try printer.canvas.write(.quiet, ",");
+        try printer.canvas.end_line();
+    }
+
+    fn end_lines(printer: Printer, bracket: []const u8, depth: usize) Error!void {
+        try printer.canvas.start_line(depth);
+        try printer.canvas.write(.quiet, bracket);
+    }
+
+    /// Writes a value on one line.
+    pub fn write_value(printer: Printer, value: anytype) Error!void {
+        const canvas = printer.canvas;
+        const Type = @TypeOf(value);
+        if (Type == []const u8) return canvas.write_quoted(.string, value);
+        switch (@typeInfo(Type)) {
+            .bool => try canvas.write(.literal, if (value) "True" else "False"),
+            .int => try canvas.print(.literal, "{d}", .{value}),
+            .@"enum" => try canvas.write_quoted(.string, @tagName(value)),
+            .optional => if (value) |inner| try printer.write_value(inner) else try canvas.write(.literal, "None"),
             .pointer => try printer.write_list(value),
             .@"struct" => {
                 if (@hasDecl(Type, "is_dict")) return printer.write_dict(value);
@@ -120,42 +199,39 @@ pub const Printer = struct {
     }
 
     fn write_list(printer: Printer, items: anytype) Error!void {
-        try printer.writer.writeByte('[');
+        try printer.canvas.write(.quiet, "[");
         for (items, 0..) |item, index| {
-            if (index > 0) try printer.writer.writeAll(", ");
+            if (index > 0) try printer.canvas.write(.quiet, ", ");
             try printer.write_value(item);
         }
-        try printer.writer.writeByte(']');
+        try printer.canvas.write(.quiet, "]");
     }
 
     fn write_dict(printer: Printer, dict: anytype) Error!void {
-        try printer.writer.writeByte('{');
+        try printer.canvas.write(.quiet, "{");
         for (dict.entries, 0..) |entry, index| {
-            if (index > 0) try printer.writer.writeAll(", ");
-            try write_text(printer.writer, entry.key);
-            try printer.writer.writeAll(": ");
+            if (index > 0) try printer.canvas.write(.quiet, ", ");
+            try printer.canvas.write_quoted(.plain, entry.key);
+            try printer.canvas.write(.quiet, ": ");
             try printer.write_value(entry.value);
         }
-        try printer.writer.writeByte('}');
+        try printer.canvas.write(.quiet, "}");
     }
 
     /// Writes a value such as `Ingress(from_port = 443, to_port = 443, cidr_ip = "0.0.0.0/0")`.
     fn write_record(printer: Printer, record: anytype) Error!void {
-        const full_name = @typeName(@TypeOf(record));
-        try printer.writer.writeAll(comptime full_name[std.mem.findScalarLast(u8, full_name, '.').? + 1 ..]);
-        try printer.writer.writeByte('(');
+        try printer.canvas.write(.record, comptime name_of_record(@TypeOf(record)));
+        try printer.canvas.write(.quiet, "(");
         var is_first = true;
         inline for (@typeInfo(@TypeOf(record)).@"struct".fields) |field| {
-            const value = @field(record, field.name);
-            const is_default = if (field.type == bool) value == field.defaultValue() else false;
-            if (has_value(field, value) and !is_default) {
-                if (!is_first) try printer.writer.writeAll(", ");
+            if (is_in_record(field, record)) {
+                if (!is_first) try printer.canvas.write(.quiet, ", ");
                 is_first = false;
-                try printer.writer.writeAll(field.name ++ " = ");
-                try printer.write_value(value);
+                try (uikit.Key{ .name = field.name, .columns = field.name.len }).write(printer.canvas);
+                try printer.write_value(@field(record, field.name));
             }
         }
-        try printer.writer.writeByte(')');
+        try printer.canvas.write(.quiet, ")");
     }
 
     /// Writes what a handle stands for: `aws_vpc "web"`, or `aws_region "us-east-1" in aws_account "production" (111122223333)`.
@@ -163,20 +239,26 @@ pub const Printer = struct {
     fn write_reference(printer: Printer, handle: anytype) Error!void {
         const target = printer.resources.get(handle);
         if (@TypeOf(target) == aws.Account) {
-            try write_title(printer.writer, "aws_account", target);
-            return printer.writer.print(" ({s})", .{target.id});
+            try printer.write_reference_title("aws_account", target);
+            return printer.canvas.print(.quiet, " ({s})", .{target.id});
         }
         if (@TypeOf(target) == aws.Region) {
-            try write_title(printer.writer, "aws_region", target);
-            try printer.writer.writeAll(" in ");
+            try printer.write_reference_title("aws_region", target);
+            try printer.canvas.write(.quiet, " in ");
             return printer.write_reference(target.account);
         }
-        try write_title(printer.writer, comptime aws.function_of(@TypeOf(target)), target);
+        try printer.write_reference_title(comptime aws.function_of(@TypeOf(target)), target);
         if (!printer.has_unique_name(target)) {
             const location = printer.resources.location_of(target);
-            try printer.writer.writeAll(" in ");
+            try printer.canvas.write(.quiet, " in ");
             if (location.region) |region| try printer.write_reference(region) else try printer.write_reference(location.account);
         }
+    }
+
+    fn write_reference_title(printer: Printer, function: []const u8, target: anytype) Error!void {
+        var title = title_of(function, target);
+        title.is_reference = true;
+        try title.write(printer.canvas);
     }
 
     /// Whether no other account or region has a resource with the same type and name.
@@ -196,6 +278,19 @@ fn is_shown(comptime field: std.builtin.Type.StructField, declared: anytype) boo
     return has_value(field, @field(declared, field.name));
 }
 
+/// Whether a record on a line has the field. A boolean with its default says nothing.
+fn is_in_record(comptime field: std.builtin.Type.StructField, record: anytype) bool {
+    const value = @field(record, field.name);
+    if (field.type == bool and value == field.defaultValue()) return false;
+    return has_value(field, value);
+}
+
+/// `Ingress`, for the type `aws.security_group.Ingress`.
+fn name_of_record(comptime Record: type) []const u8 {
+    const full_name = @typeName(Record);
+    return full_name[std.mem.findScalarLast(u8, full_name, '.').? + 1 ..];
+}
+
 /// Whether a value says something. An empty list does when the file must give the list: `egress = []` lets
 /// no traffic out.
 fn has_value(comptime field: std.builtin.Type.StructField, value: field.type) bool {
@@ -205,114 +300,4 @@ fn has_value(comptime field: std.builtin.Type.StructField, value: field.type) bo
         .@"struct" => !@hasDecl(field.type, "is_dict") or value.entries.len > 0,
         else => true,
     };
-}
-
-fn write_text(writer: *Writer, text: []const u8) Error!void {
-    try writer.writeByte('"');
-    try write_visible(writer, text, .quoted);
-    try writer.writeByte('"');
-}
-
-/// What a text is part of: a string in quotes, lines that a file prints, or a line of castor, such as a path.
-const Context = enum { quoted, printed, line };
-
-/// Writes a text. It escapes the control characters, which a terminal could obey, the characters that a reader cannot
-/// see or takes for a space, and the bytes that are not UTF-8. A printed text keeps its line ends and its tabs.
-fn write_visible(writer: *Writer, text: []const u8, context: Context) Error!void {
-    var rest = text;
-    while (rest.len > 0) {
-        const length = visible_length(rest, context);
-        if (length == 0) try write_escaped(writer, rest[0]) else try writer.writeAll(rest[0..length]);
-        rest = rest[@max(length, 1)..];
-    }
-}
-
-/// The columns that `write_visible` takes for a quoted text, when each character takes one.
-fn columns_of(text: []const u8) usize {
-    var columns: usize = 0;
-    var rest = text;
-    while (rest.len > 0) {
-        const length = visible_length(rest, .quoted);
-        columns += if (length > 0) 1 else switch (rest[0]) {
-            '\n', '\t', '"', '\\' => 2,
-            else => 4,
-        };
-        rest = rest[@max(length, 1)..];
-    }
-    return columns;
-}
-
-/// Formats a text from a file, so that a terminal obeys nothing in it.
-pub const VisibleText = struct {
-    text: []const u8,
-    context: Context = .line,
-
-    pub fn format(visible: VisibleText, writer: *Writer) Error!void {
-        try write_visible(writer, visible.text, visible.context);
-    }
-};
-
-/// The bytes of the first character, or 0 when `write_visible` escapes its first byte.
-fn visible_length(text: []const u8, context: Context) usize {
-    const length = std.unicode.utf8ByteSequenceLength(text[0]) catch return 0;
-    if (length > text.len) return 0;
-    const character = std.unicode.utf8Decode(text[0..length]) catch return 0;
-    if (is_invisible(character)) return 0;
-    const is_escaped = switch (context) {
-        .quoted => text_module.is_control(character) or character == '"' or character == '\\',
-        .line => text_module.is_control(character),
-        .printed => text_module.is_control(character) and character != '\n' and character != '\t',
-    };
-    return if (is_escaped) 0 else length;
-}
-
-/// Whether a reader cannot see the character, or takes it for a space. Some of these characters also change the order of the text around them, so
-/// that a line does not show what AWS gets.
-fn is_invisible(character: u21) bool {
-    return switch (character) {
-        // The property Default_Ignorable_Code_Point of Unicode.
-        0xad, 0x34f, 0x61c, 0x115f...0x1160, 0x17b4...0x17b5, 0x180b...0x180f, 0x200b...0x200f, 0x202a...0x202e => true,
-        0x2060...0x206f, 0x3164, 0xfe00...0xfe0f, 0xfeff, 0xffa0, 0xfff0...0xfff8 => true,
-        0x1bca0...0x1bca3, 0x1d173...0x1d17a, 0xe0000...0xe0fff => true,
-        // What looks like the ASCII space.
-        0xa0, 0x1680, 0x2000...0x200a, 0x202f, 0x205f, 0x2800, 0x3000 => true,
-        // The separators of lines and paragraphs, and the annotations.
-        0x2028...0x2029, 0xfff9...0xfffb => true,
-        else => false,
-    };
-}
-
-fn write_escaped(writer: *Writer, byte: u8) Error!void {
-    switch (byte) {
-        '\n' => try writer.writeAll("\\n"),
-        '\t' => try writer.writeAll("\\t"),
-        '"', '\\' => try writer.print("\\{c}", .{byte}),
-        else => try writer.print("\\x{x:0>2}", .{byte}),
-    }
-}
-
-test "a text shows its control characters and its invisible characters" {
-    var buffer: [64]u8 = undefined;
-    var writer: Writer = .fixed(&buffer);
-    try write_text(&writer, "a\"\\\n\x1b[31m é\u{9b}1m\xff\u{202e}\u{a0}");
-    try std.testing.expectEqualStrings("\"a\\\"\\\\\\n\\x1b[31m é\\xc2\\x9b1m\\xff\\xe2\\x80\\xae\\xc2\\xa0\"", writer.buffered());
-}
-
-test "the columns of a text are those of what a reader sees" {
-    try std.testing.expectEqual(3, columns_of("é/a"));
-    try std.testing.expectEqual("\\\"\\n\\x1b\\xff".len, columns_of("\"\n\x1b\xff"));
-}
-
-test "a printed line keeps its tabs, line ends and quotes" {
-    var buffer: [64]u8 = undefined;
-    var writer: Writer = .fixed(&buffer);
-    try writer.print("{f}", .{VisibleText{ .text = "a\t\"b\"\n\x1b[31m\\", .context = .printed }});
-    try std.testing.expectEqualStrings("a\t\"b\"\n\\x1b[31m\\", writer.buffered());
-}
-
-test "a path shows its line ends" {
-    var buffer: [64]u8 = undefined;
-    var writer: Writer = .fixed(&buffer);
-    try writer.print("{f}", .{VisibleText{ .text = "a\n\x1b[8m.star" }});
-    try std.testing.expectEqualStrings("a\\n\\x1b[8m.star", writer.buffered());
 }

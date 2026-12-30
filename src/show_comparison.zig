@@ -2,22 +2,23 @@
 const std = @import("std");
 const comparison_module = @import("resources/comparison.zig");
 const show = @import("show.zig");
+const uikit = @import("uikit");
 
 const Comparison = comparison_module.Comparison;
 const Configuration = @import("configuration.zig").Configuration;
 const Difference = comparison_module.Difference;
-const Error = Writer.Error;
+const Error = uikit.Error;
 const Printer = show.Printer;
 const SecurityGroupRule = comparison_module.SecurityGroupRule;
 const State = comparison_module.State;
-const VisibleText = show.VisibleText;
+const VisibleText = uikit.VisibleText;
 const Writer = std.Io.Writer;
 
 const Outcome = enum { same, different, missing, not_compared };
 
 /// `comparison` is the result of a run with the resources of `configuration`.
 pub fn show_comparison(configuration: *const Configuration, comparison: *const Comparison, writer: *Writer) Error!void {
-    const printer: Printer = .{ .resources = &configuration.resources, .writer = writer };
+    const printer: Printer = .{ .resources = &configuration.resources, .canvas = .plain(writer) };
     var counts: std.EnumArray(Outcome, usize) = .initFill(0);
     for (configuration.resources.entries.items, comparison.states.items) |entry, state| {
         const outcome = outcome_of(state);
@@ -25,7 +26,7 @@ pub fn show_comparison(configuration: *const Configuration, comparison: *const C
         if (outcome == .same) continue;
         switch (entry.resource) {
             inline else => |declared, tag| {
-                try show.write_heading(writer, @tagName(tag), declared, &entry.trace);
+                try show.write_heading(printer.canvas, @tagName(tag), declared, &entry.trace);
                 try write_state(printer, declared, state);
             },
         }
@@ -46,7 +47,7 @@ pub fn show_comparison(configuration: *const Configuration, comparison: *const C
 /// Writes which resource AWS has twice, after `error.SameNameTwice`.
 pub fn show_same_name(configuration: *const Configuration, same_name: Comparison.SameName, writer: *Writer) Error!void {
     switch (configuration.resources.entries.items[same_name.index].resource) {
-        inline else => |declared, tag| try show.write_title(writer, @tagName(tag), declared),
+        inline else => |declared, tag| try show.title_of(@tagName(tag), declared).write(.plain(writer)),
     }
     try writer.print(" is two resources at AWS, {f} and {f}. Remove the tag castor:name from one of them\n", .{
         VisibleText{ .text = same_name.ids[0] }, VisibleText{ .text = same_name.ids[1] },
@@ -62,7 +63,7 @@ fn outcome_of(state: State) Outcome {
 }
 
 fn write_state(printer: Printer, declared: anytype, state: State) Error!void {
-    const writer = printer.writer;
+    const writer = printer.canvas.terminal.writer;
     const found = switch (state) {
         .not_compared => return writer.writeAll("    castor cannot compare this type yet\n"),
         .missing => return writer.writeAll("    missing\n"),
@@ -73,7 +74,7 @@ fn write_state(printer: Printer, declared: anytype, state: State) Error!void {
 }
 
 fn write_difference(printer: Printer, declared: anytype, difference: Difference) Error!void {
-    const writer = printer.writer;
+    const writer = printer.canvas.terminal.writer;
     try writer.print("    {s}: {s}\n", .{ difference.field, change_text(difference.change) });
     // The value can have 16 KiB, and AWS gives it in base 64.
     if (difference.actual == .base64) return;
@@ -103,7 +104,7 @@ fn write_declared(printer: Printer, declared: anytype, name: []const u8) Error!v
 }
 
 fn write_actual(printer: Printer, actual: comparison_module.Value) Error!void {
-    const writer = printer.writer;
+    const writer = printer.canvas.terminal.writer;
     switch (actual) {
         inline .text, .boolean, .number, .tags => |value| try printer.write_value(value),
         .base64 => unreachable,
@@ -131,7 +132,7 @@ fn separator(index: usize) []const u8 {
 
 /// Writes a rule such as `tcp 443-443 10.0.0.0/16 "web"`, or `-1 10.0.0.0/16` for all protocols and ports.
 fn write_rule(printer: Printer, rule: SecurityGroupRule) Error!void {
-    const writer = printer.writer;
+    const writer = printer.canvas.terminal.writer;
     try writer.print("{f}", .{VisibleText{ .text = rule.ip_protocol }});
     const has_ports = rule.from_port != null and rule.to_port != null and rule.from_port.? != -1;
     if (has_ports) try writer.print(" {d}-{d}", .{ rule.from_port.?, rule.to_port.? });

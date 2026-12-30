@@ -93,7 +93,7 @@ fn format(init: std.process.Init, arguments: []const [:0]const u8, output: *Io.W
         .gpa = init.gpa,
         .evaluator = &evaluator,
         .output = output,
-        .stderr = .{ .writer = &stderr.interface, .mode = try find_mode(init) },
+        .stderr = .{ .writer = &stderr.interface, .mode = try find_mode(init, .stderr()) },
         .is_check = is_check,
         .formatted = formatted,
     };
@@ -176,7 +176,7 @@ fn run_file(init: std.process.Init, command: Command, output: *Io.Writer) !bool 
         return false;
     };
     switch (command.action) {
-        .show => try castor.show(&configuration, output),
+        .show => try castor.show(&configuration, .{ .writer = output, .mode = try find_mode(init, .stdout()) }),
         .compare => return compare(init, &configuration, layers.crypto, output),
         .build => |path| {
             const images = configuration.images.entries.items;
@@ -264,13 +264,13 @@ fn refuse_file(path: []const u8, err: anyerror) bool {
 fn write_failure(init: std.process.Init, configuration: *const castor.Configuration) !void {
     var buffer: [4096]u8 = undefined;
     var stderr = Io.File.stderr().writerStreaming(init.io, &buffer);
-    try configuration.evaluator.failure.render(.{ .writer = &stderr.interface, .mode = try find_mode(init) });
+    try configuration.evaluator.failure.render(.{ .writer = &stderr.interface, .mode = try find_mode(init, .stderr()) });
     try stderr.interface.flush();
 }
 
-/// Whether a mistake has colors on the standard error.
-fn find_mode(init: std.process.Init) !Io.Terminal.Mode {
-    return .detect(init.io, .stderr(), init.environ_map.contains("NO_COLOR"), init.environ_map.contains("CLICOLOR_FORCE"));
+/// Whether what castor writes to the file has colors.
+fn find_mode(init: std.process.Init, file: Io.File) !Io.Terminal.Mode {
+    return .detect(init.io, file, init.environ_map.contains("NO_COLOR"), init.environ_map.contains("CLICOLOR_FORCE"));
 }
 
 /// What a file prints goes to the standard error, so that the standard output has only what the command writes.

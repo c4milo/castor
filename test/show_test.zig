@@ -13,7 +13,7 @@ fn expect_output(source: []const u8, expected: []const u8) !void {
     };
     var output: std.Io.Writer.Allocating = .init(gpa);
     defer output.deinit();
-    try castor.show(&configuration, &output.writer);
+    try castor.show(&configuration, .{ .writer = &output.writer, .mode = .no_color });
     try std.testing.expectEqualStrings(expected, output.written());
 }
 
@@ -72,12 +72,66 @@ test "a resource shows the values that it has" {
         \\
         \\aws_iam_role "a"  # a.star:5
         \\    account            = aws_account "production" (222222222222)
-        \\    assume_role_policy = [Statement(effect = "Allow", actions = ["sts:AssumeRole"], principal_service = "ec2.amazonaws.com")]
+        \\    assume_role_policy = [
+        \\        Statement(
+        \\            effect            = "Allow",
+        \\            actions           = ["sts:AssumeRole"],
+        \\            principal_service = "ec2.amazonaws.com",
+        \\        ),
+        \\    ]
         \\    policies           = {"all": [Statement(effect = "Allow", actions = ["*"], resources = ["*"])]}
         \\
         \\3 resources
         \\
     );
+}
+
+test "a value takes more lines when its line has more than 100 columns" {
+    try expect_output(
+        \\production = aws_account(name = "production", id = "222222222222")
+        \\zone = aws_route53_hosted_zone(name = "example.com", account = production)
+        \\addresses = ["192.0.2.100", "192.0.2.101", "192.0.2.102", "192.0.2.103"]
+        \\aws_route53_record_set(hosted_zone = zone, name = "a.example.com", type = "A", ttl = 60, resource_records = addresses + ["192.100.2.104"])
+        \\aws_route53_record_set(hosted_zone = zone, name = "b.example.com", type = "A", ttl = 60, resource_records = addresses + ["192.100.20.104"])
+    ,
+        \\aws_route53_hosted_zone "example.com"  # a.star:2
+        \\    account = aws_account "production" (222222222222)
+        \\
+        \\aws_route53_record_set "a.example.com"  # a.star:4
+        \\    hosted_zone      = aws_route53_hosted_zone "example.com"
+        \\    type             = "A"
+        \\    ttl              = 60
+        \\    resource_records = ["192.0.2.100", "192.0.2.101", "192.0.2.102", "192.0.2.103", "192.100.2.104"]
+        \\
+        \\aws_route53_record_set "b.example.com"  # a.star:5
+        \\    hosted_zone      = aws_route53_hosted_zone "example.com"
+        \\    type             = "A"
+        \\    ttl              = 60
+        \\    resource_records = [
+        \\        "192.0.2.100",
+        \\        "192.0.2.101",
+        \\        "192.0.2.102",
+        \\        "192.0.2.103",
+        \\        "192.100.20.104",
+        \\    ]
+        \\
+        \\3 resources
+        \\
+    );
+}
+
+test "a terminal gets the same words in the same columns, with colors, a rail and a mark" {
+    const gpa = std.testing.allocator;
+    var configuration: castor.Configuration = undefined;
+    try configuration.init(gpa, .{});
+    defer configuration.deinit(gpa);
+    try configuration.run("a.star", "aws_route53_hosted_zone(name = 'example.com', account = aws_account(name = 'a', id = '222222222222'))");
+    var output: std.Io.Writer.Allocating = .init(gpa);
+    defer output.deinit();
+    try castor.show(&configuration, .{ .writer = &output.writer, .mode = .escape_codes });
+    try std.testing.expectEqualStrings("\x1b[1m\x1b[35maws_route53_hosted_zone\x1b[0m \x1b[1m\"example.com\"\x1b[0m  \x1b[2m# a.star:1\x1b[0m\n" ++
+        "\x1b[2m│\x1b[0m   account\x1b[2m = \x1b[0m\x1b[35maws_account\x1b[0m \"a\"\x1b[2m (222222222222)\x1b[0m\n" ++
+        "\n\x1b[32m✓ \x1b[0m\x1b[1m1\x1b[0m resource\n", output.written());
 }
 
 test "a reference says its place when its name is not the only one" {

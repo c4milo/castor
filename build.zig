@@ -34,12 +34,16 @@ pub fn build(b: *std.Build) void {
     const dique = b.createModule(.{ .root_source_file = b.path("src/dique/dique.zig"), .target = target, .optimize = optimize });
     const oci = b.createModule(.{ .root_source_file = b.path("src/oci/oci.zig"), .target = target, .optimize = optimize });
     oci.addImport("stdx", stdx);
+    // A module of its own, because it knows nothing about castor.
+    const uikit = b.createModule(.{ .root_source_file = b.path("src/uikit/uikit.zig"), .target = target, .optimize = optimize });
+    uikit.addImport("dique", dique);
     const castor = b.createModule(.{ .root_source_file = b.path("src/castor.zig"), .target = target, .optimize = optimize });
     castor.addImport("alondra", alondra);
     castor.addImport("aws", aws);
     castor.addImport("dique", dique);
     castor.addImport("oci", oci);
     castor.addImport("stdx", stdx);
+    castor.addImport("uikit", uikit);
     const io = b.createModule(.{ .root_source_file = b.path("src/io/io.zig"), .target = target, .optimize = optimize });
     io.addImport("alondra", alondra);
     io.addImport("aws", aws);
@@ -86,7 +90,7 @@ pub fn build(b: *std.Build) void {
         aws_limits.addAnonymousImport(b.fmt("{s}_types", .{service}), .{ .root_source_file = b.path(b.fmt("src/aws/{s}/types.zig", .{service})) });
     }
     const filters = b.option([]const []const u8, "test-filter", "Run only the tests whose name has this text") orelse &.{};
-    for ([_]*std.Build.Module{ castor, io, program, failures, outputs, images, dique, oci, region, aws, aws_limits, calls, fake, comparisons }) |module| {
+    for ([_]*std.Build.Module{ castor, io, program, failures, outputs, images, dique, uikit, oci, region, aws, aws_limits, calls, fake, comparisons }) |module| {
         test_step.dependOn(&b.addRunArtifact(b.addTest(.{ .root_module = module, .filters = filters })).step);
     }
     add_example_checks(b, test_step, executable);
