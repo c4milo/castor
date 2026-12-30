@@ -2,7 +2,7 @@
 
 ## Check a change
 
-You need Zig 0.16.0 and git. The first build fetches the other tools.
+You need Zig 0.16.0, git and bash. The first build fetches the other tools.
 
 ```sh
 zig build test
@@ -19,7 +19,7 @@ zig build run -- show examples/instance.star > examples/instance.txt
 ```
 
 `zig build test -Dtest-filter="volumes"` leaves out the unit tests that do not have that text in
-their name. The lint and the example checks still run.
+their name. The lint, the example checks and `test/command_test.sh` still run.
 
 ## Add a resource
 
@@ -82,12 +82,15 @@ has a limit that the test does not mention.
 | Path | Holds |
 | --- | --- |
 | [src/main.zig](src/main.zig) and [src/source_files.zig](src/source_files.zig) | The program: its command line, and the files that it reads |
+| [src/oci_image.zig](src/oci_image.zig) | `oci_image`, its checks, and the list of images |
+| [src/layer_files.zig](src/layer_files.zig) and [src/image_layout.zig](src/image_layout.zig) | The part of the program that reads the files of an image, and writes the image |
 | [src/configuration.zig](src/configuration.zig) | The run of the files |
 | [src/limits.zig](src/limits.zig) | The limits |
 | [src/show.zig](src/show.zig) | The output of `castor show` |
 | [src/aws/](src/aws) | The resources of AWS, their checks, and the comparison with what AWS has |
 | [lib/aws/](lib/aws) | The library that writes and signs requests to AWS and reads the answers, and its tests with a fake EC2 |
+| [lib/oci/](lib/oci) | The library that writes the documents of an OCI image. It knows nothing about castor, and does no I/O |
 | [lib/dique/](lib/dique) | dique, the library that checks the fields of a struct against the rules that the struct declares. It knows nothing about AWS or castor |
-| [test/](test) | The message for each mistake in a file, what `castor show` writes for files that are right, the comparison of declared resources with a fake EC2, and the comparison of castor's limits with those of AWS's models |
+| [test/](test) | The message for each mistake in a file, also in an image, the command line, what `castor show` writes for files that are right, the comparison of declared resources with a fake EC2, and the comparison of castor's limits with those of AWS's models |
 | [build/](build) and [tools/](tools) | The lint, the check of the commit messages, and the tools that write the types of `lib/aws/` and compare its regions with those of AWS |
 | [examples/](examples) | Files that are right, and what `castor show` prints for them |

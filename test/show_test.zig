@@ -13,7 +13,7 @@ fn expect_output(source: []const u8, expected: []const u8) !void {
     };
     var output: std.Io.Writer.Allocating = .init(gpa);
     defer output.deinit();
-    try castor.show(&configuration.resources, &output.writer);
+    try castor.show(&configuration, &output.writer);
     try std.testing.expectEqualStrings(expected, output.written());
 }
 

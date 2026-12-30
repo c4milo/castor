@@ -1,7 +1,7 @@
 # castor rules
 
 castor is a tool in Zig 0.16 that will make a cloud account match the Starlark files that declare it. Today it checks
-and shows the files. It is a general tool: it names no organization that uses it.
+and shows the files, and builds the images in them. It is a general tool: it names no organization that uses it.
 
 ## Read before you change behaviour
 
@@ -14,11 +14,12 @@ and shows the files. It is a general tool: it names no organization that uses it
 
 1. **castor offers the plain resources of a provider.** It has no function for a service or an environment. A
    person composes those in Starlark.
-2. **castor only applies changes.** It has no rollouts, no health checks and no layers.
+2. **castor only applies changes and builds images.** It has no rollouts, no health checks and no layers. It builds an
+   image from finished files: it compiles nothing, and it runs no command inside an image.
 3. **There is no state file.**
 4. **A mistake in a file is an error before any call to a provider**, with its position.
-5. **No I/O, no clock and no random number in `src/`,** except in `main.zig` and `source_files.zig`. The lint rules `io`
-   and `determinism` check it.
+5. **No I/O, no clock and no random number in `src/`,** except in `main.zig`, `source_files.zig`, `layer_files.zig`, its
+   test, and `image_layout.zig`. The lint rules `io` and `determinism` check it.
 6. **Each list has a limit in `src/limits.zig`,** and its memory is allocated in `init`.
 
 ## Conventions
