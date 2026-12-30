@@ -6,7 +6,7 @@ const query = @import("query.zig");
 const Endpoint = colibri.sigv4.Endpoint;
 const Field = colibri.http.Field;
 
-const content_type: Field = .{ .name = "content-type", .value = "application/x-www-form-urlencoded; charset=utf-8" };
+const query_headers = [_]Field{.{ .name = "content-type", .value = "application/x-www-form-urlencoded; charset=utf-8" }};
 
 /// The caller places one, calls `sign`, and sends `method()`, `target()`, `headers()` and `body` to the endpoint's
 /// host over TLS. The request keeps slices of itself, of the buffer and of the endpoint. So none of them may move or
@@ -27,10 +27,16 @@ pub const Request = struct {
     pub fn sign(request: *Request, buffer: []u8, endpoint: *const Endpoint, unix_seconds: u64, operation: anytype) Error!void {
         const Operation = @TypeOf(operation);
         std.debug.assert(std.mem.eql(u8, endpoint.service, Operation.service.endpoint_prefix));
-        var writer: colibri.core.Writer = .init(buffer);
-        try query.write_body(&writer, Operation.service, Operation.action, operation);
-        request.body = writer.written();
-        try request.signed.sign(endpoint, unix_seconds, &.{ .method = "POST", .headers = &.{content_type}, .body = request.body });
+        const has_json = @hasDecl(Operation.service, "target_prefix");
+        if (has_json) {
+            request.body = try operation.write_body(buffer, endpoint.crypto.features);
+        } else {
+            var writer: colibri.core.Writer = .init(buffer);
+            try query.write_body(&writer, Operation.service, Operation.action, operation);
+            request.body = writer.written();
+        }
+        const message_headers = if (has_json) &json_headers(Operation) else &query_headers;
+        try request.signed.sign(endpoint, unix_seconds, &.{ .method = "POST", .headers = message_headers, .body = request.body });
     }
 
     pub fn method(request: *const Request) []const u8 {
@@ -41,9 +47,16 @@ pub const Request = struct {
         return request.signed.target();
     }
 
-    /// The headers for a client that writes `content-length` and the host itself. One of them can hold the session
-    /// token, which is a secret.
-    pub fn headers(request: *const Request) []const Field {
+    /// The headers for a client that writes `content-length` and the host itself. One of them can hold the session token,
+    /// which is a secret, so they go in `never_indexed` of colibri's `client.Request`.
+    pub fn headers(request: *const Request) colibri.http.NeverIndexed {
         return request.signed.client_headers();
     }
 };
+
+fn json_headers(comptime Operation: type) [2]Field {
+    return .{
+        .{ .name = "content-type", .value = "application/x-amz-json-1.1" },
+        .{ .name = "x-amz-target", .value = Operation.service.target_prefix ++ Operation.action },
+    };
+}

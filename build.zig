@@ -18,16 +18,19 @@ pub fn build(b: *std.Build) void {
     const optimize = b.standardOptimizeOption(.{ .preferred_optimize_mode = .ReleaseSafe });
     const is_release = optimize != .Debug;
     const colibri = b.dependency("colibri", .{ .target = target, .release = is_release });
-    // The options of colibri, so that Zig builds one stdx. A program cannot have two, so alondra gets this one too.
+    // The options of colibri, so that Zig builds one stdx. A program cannot have two, so each module that needs stdx gets this one.
     const stdx = b.dependency("stdx", .{ .target = target, .release = is_release, .crypto = true }).module("stdx");
-    const alondra = b.dependency("alondra", .{ .target = target, .optimize = optimize }).module("alondra");
-    alondra.addImport("stdx", stdx);
     // A module of its own, because a tool prints the regions alone.
     const region = b.createModule(.{ .root_source_file = b.path("lib/aws/region.zig"), .target = target, .optimize = optimize });
     const aws = b.addModule("aws", .{ .root_source_file = b.path("lib/aws/aws.zig"), .target = target, .optimize = optimize });
     aws.addImport("colibri", colibri.module("colibri"));
     aws.addImport("region", region);
     aws.addImport("stdx", stdx);
+    // Another project gets only `aws`, and does not fetch alondra.
+    if (b.pkg_hash.len != 0) return;
+    const alondra_package = b.lazyDependency("alondra", .{ .target = target, .optimize = optimize }) orelse return;
+    const alondra = alondra_package.module("alondra");
+    alondra.addImport("stdx", stdx);
     const dique = b.createModule(.{ .root_source_file = b.path("lib/dique/dique.zig"), .target = target, .optimize = optimize });
     const oci = b.createModule(.{ .root_source_file = b.path("lib/oci/oci.zig"), .target = target, .optimize = optimize });
     oci.addImport("stdx", stdx);

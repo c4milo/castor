@@ -4,11 +4,17 @@
 //! It depends on colibri and stdx alone, holds no state between two requests, and allocates nothing. In the file of a
 //! service, each operation is a struct with the name that AWS gives it, and its fields are the parameters. Its
 //! `Output` is the type of the answer.
+//!
+//! Another project imports the module `aws` of `b.dependency("castor", .{ .target = target, .release = is_release })`. A
+//! program can link only one colibri and one stdx, so a project that has its own gives them to the module with `addImport`.
+pub const Credentials = @import("credentials.zig").Credentials;
 pub const auto_scaling = @import("auto_scaling/auto_scaling.zig");
 pub const ec2 = @import("ec2/ec2.zig");
 pub const endpoint = @import("endpoint.zig");
 pub const elastic_load_balancing_v2 = @import("elastic_load_balancing_v2/elastic_load_balancing_v2.zig");
 pub const iam = @import("iam/iam.zig");
+pub const kms = @import("kms.zig");
+pub const rds = @import("rds.zig");
 pub const region = @import("region");
 pub const limits = @import("limits.zig");
 pub const ServiceError = @import("service_error.zig").ServiceError;
@@ -17,8 +23,8 @@ pub const Request = @import("request.zig").Request;
 pub const Response = @import("response.zig").Response;
 
 test {
-    // colibri's C code links only together with its Zig part. No test of this module signs a request, so this line names a
-    // function that uses that part.
+    // colibri's C code links only together with its Zig part. `-Dtest-filter` can leave out every test that signs, so this
+    // line names a function that uses that part.
     _ = &@import("colibri").sigv4.Request.sign;
     _ = auto_scaling;
     _ = @import("auto_scaling/auto_scaling_test.zig");
@@ -30,8 +36,11 @@ test {
     _ = @import("elastic_load_balancing_v2/elastic_load_balancing_v2_test.zig");
     _ = iam;
     _ = @import("iam/iam_test.zig");
+    _ = kms;
+    _ = @import("credentials.zig");
     _ = @import("parameter_name.zig");
     _ = @import("query.zig");
+    _ = rds;
     _ = @import("request.zig");
     _ = @import("response.zig");
     _ = @import("response_test.zig");

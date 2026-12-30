@@ -63,7 +63,7 @@ pub const Session = struct {
     }
 
     fn header(session: *const Session, name: []const u8) []const u8 {
-        for (session.request.headers()) |field| {
+        for (session.request.headers().headers) |field| {
             if (std.mem.eql(u8, field.name, name)) return field.value;
         }
         return "";

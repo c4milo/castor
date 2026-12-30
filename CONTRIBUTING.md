@@ -57,6 +57,9 @@ The model allows requests that AWS refuses, and requests that AWS accepts but ca
 can also change a type. For example, it can make a member required, or leave one out. `Operations` in
 [tools/aws_types.zig](tools/aws_types.zig) has every option.
 
+AWS KMS uses JSON, which the tool does not support. castor has only its request `Decrypt`, written by hand in
+[lib/aws/kms.zig](lib/aws/kms.zig).
+
 The script also compares the regions with those of the AWS SDK for Go, and prints each difference. Change
 [lib/aws/region.zig](lib/aws/region.zig) by hand, because the SDK does not have the last zone of a region. The list of
 regions that AWS publishes has it. A [job on GitHub](.github/workflows/aws_models.yml) runs the script each Monday, and
@@ -88,7 +91,7 @@ has a limit that the test does not mention.
 | [src/limits.zig](src/limits.zig) | The limits |
 | [src/show.zig](src/show.zig) | The output of `castor show` |
 | [src/aws/](src/aws) | The resources of AWS, their checks, and the comparison with what AWS has |
-| [lib/aws/](lib/aws) | The library that writes and signs requests to AWS and reads the answers, and its tests with a fake EC2 |
+| [lib/aws/](lib/aws) | The library that writes and signs requests to AWS, reads the answers and a credentials file, and makes login tokens for RDS. Its tests have a fake EC2 |
 | [lib/oci/](lib/oci) | The library that writes the documents of an OCI image. It knows nothing about castor, and does no I/O |
 | [lib/dique/](lib/dique) | dique, the library that checks the fields of a struct against the rules that the struct declares. It knows nothing about AWS or castor |
 | [test/](test) | The message for each mistake in a file, also in an image, the command line, what `castor show` writes for files that are right, the comparison of declared resources with a fake EC2, and the comparison of castor's limits with those of AWS's models |
