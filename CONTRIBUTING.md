@@ -1,5 +1,11 @@
 # Contributing
 
+## Before you write code
+
+- **A small fix** needs no issue. Open the pull request.
+- **A new resource, a dependency, or a change of a function or a limit** needs an issue first.
+- **A security bug** goes through the private route of [SECURITY.md](SECURITY.md), not an issue or a pull request.
+
 ## Check a change
 
 You need Zig 0.16.0, git and bash. The first build fetches the other tools.
@@ -33,7 +39,8 @@ their name. The lint, the example checks and `test/command_test.sh` still run.
 4. Add a field to `Resource` in [src/aws/aws.zig](src/aws/aws.zig). The name of the field is the name of the
    function. Add each new record or enum that a file uses to `value_types` there.
 5. Add each new limit to [src/limits.zig](src/limits.zig), and each mistake to
-   [test/configuration_test.zig](test/configuration_test.zig). Add the function to the README.
+   [test/configuration_test.zig](test/configuration_test.zig). Add the function to the table in the
+   README, and its arguments to [docs/aws.md](docs/aws.md).
 
 ## Add a request to AWS
 

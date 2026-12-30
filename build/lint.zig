@@ -7,7 +7,15 @@ const std = @import("std");
 /// Never raise it: split the function.
 const cognitive_complexity_max = "15";
 const source_paths = [_][]const u8{ "build", "lib", "src", "test", "tools" };
-const document_paths = [_][]const u8{ "README.md", "CONTRIBUTING.md", "CLAUDE.md", "REVIEW.md", ".github/pull_request_template.md" };
+const document_paths = [_][]const u8{
+    "README.md",
+    "CONTRIBUTING.md",
+    "CODE_OF_CONDUCT.md",
+    "SECURITY.md",
+    "CLAUDE.md",
+    "REVIEW.md",
+    ".github/pull_request_template.md",
+};
 
 /// One `if` over the limit: five nested ones score 15, and the last scores 1.
 const complex_source =
@@ -79,6 +87,7 @@ fn add_rules(b: *std.Build, step: *std.Build.Step, module: *std.Build.Module) vo
     const rules = b.addRunArtifact(program);
     for (source_paths) |path| rules.addDirectoryArg(b.path(path));
     for (document_paths) |path| rules.addFileArg(b.path(path));
+    rules.addDirectoryArg(b.path("docs"));
     step.dependOn(&rules.step);
 
     const tree = b.addWriteFiles();

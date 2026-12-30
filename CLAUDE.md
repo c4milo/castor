@@ -7,7 +7,7 @@ and shows the files, and builds the images in them. It is a general tool: it nam
 
 - `REVIEW.md`, before you review a pull request or ask for a review: who reviews what, and what stops
   a merge.
-- `README.md`: what a file can declare.
+- `README.md`, `docs/aws.md` and `docs/images.md`: what a file can declare.
 - `src/aws/aws.zig`: how the functions of AWS get their names.
 
 ## Non-negotiables
