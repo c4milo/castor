@@ -40,11 +40,16 @@ pub fn build(b: *std.Build) void {
     castor.addImport("dique", dique);
     castor.addImport("oci", oci);
     castor.addImport("stdx", stdx);
+    const io = b.createModule(.{ .root_source_file = b.path("src/io/io.zig"), .target = target, .optimize = optimize });
+    io.addImport("alondra", alondra);
+    io.addImport("aws", aws);
+    io.addImport("castor", castor);
+    io.addImport("oci", oci);
+    io.addImport("stdx", stdx);
     const program = b.createModule(.{ .root_source_file = b.path("src/cli/main.zig"), .target = target, .optimize = optimize });
     program.addImport("alondra", alondra);
-    program.addImport("aws", aws);
     program.addImport("castor", castor);
-    program.addImport("oci", oci);
+    program.addImport("io", io);
     program.addImport("stdx", stdx);
 
     const executable = b.addExecutable(.{ .name = "castor", .root_module = program });
@@ -81,7 +86,7 @@ pub fn build(b: *std.Build) void {
         aws_limits.addAnonymousImport(b.fmt("{s}_types", .{service}), .{ .root_source_file = b.path(b.fmt("lib/aws/{s}/types.zig", .{service})) });
     }
     const filters = b.option([]const []const u8, "test-filter", "Run only the tests whose name has this text") orelse &.{};
-    for ([_]*std.Build.Module{ castor, program, failures, outputs, images, dique, oci, region, aws, aws_limits, calls, fake, comparisons }) |module| {
+    for ([_]*std.Build.Module{ castor, io, program, failures, outputs, images, dique, oci, region, aws, aws_limits, calls, fake, comparisons }) |module| {
         test_step.dependOn(&b.addRunArtifact(b.addTest(.{ .root_module = module, .filters = filters })).step);
     }
     add_example_checks(b, test_step, executable);

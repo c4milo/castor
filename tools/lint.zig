@@ -9,7 +9,7 @@ const library: lint.Scope = .{
     .extensions = &.{".zig"},
     .include_directories = &.{ "lib", "src" },
     // The program reads, formats and runs the files, reads the command line, writes the images, and sends the requests.
-    .exclude_directories = &.{"src/cli"},
+    .exclude_directories = &.{ "src/cli", "src/io" },
 };
 
 const heap_names = [_][]const u8{"std.heap"};
