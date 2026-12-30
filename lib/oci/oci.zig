@@ -167,7 +167,7 @@ const DockerManifest = struct { Config: []const u8, Layers: []const []const u8 }
 
 /// The texts of an image must be UTF-8.
 fn encode(crypto: Context, memory: []u8, document: anytype) error{NoSpaceLeft}![]const u8 {
-    return json.encode_value(@TypeOf(document), &document, memory, .{ .framing = .text, .whitespace = .minified, .null_members = .omitted }, crypto.features) catch |err| switch (err) {
+    return json.encode_value(@TypeOf(document), &document, memory, .{ .framing = .text, .escapes = .required, .whitespace = .minified, .null_members = .omitted }, crypto.features) catch |err| switch (err) {
         error.NoSpaceLeft => error.NoSpaceLeft,
         else => unreachable,
     };

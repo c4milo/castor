@@ -4,13 +4,13 @@
 
 ```python
 image = oci_image(
-    name = "server",
-    files = {
-        "/usr/bin/server": "build/server",
+    name         = "server",
+    files        = {
+        "/usr/bin/server":                    "build/server",
         "/etc/ssl/certs/ca-certificates.crt": "certificates/ca-certificates.crt",
     },
     architecture = "amd64",
-    entrypoint = ["/usr/bin/server", "--port", "8080"],
+    entrypoint   = ["/usr/bin/server", "--port", "8080"],
 )
 ```
 

@@ -1,7 +1,9 @@
 //! The program `castor`.
 const std = @import("std");
 const aws_client = @import("aws_client.zig");
+const alondra = @import("alondra");
 const castor = @import("castor");
+const format_files = @import("format_files.zig");
 const image_layout = @import("image_layout.zig");
 const source_files = @import("source_files.zig");
 const stdx = @import("stdx");
@@ -17,6 +19,7 @@ const usage =
     \\  castor show <file>             Check the file, and print each resource and image that it declares
     \\  castor build <file> <folder>   Write each image that the file declares into the folder
     \\  castor compare <file>          Print what differs between the file and an AWS emulator
+    \\  castor fmt [--check] <path>... Format each file, or each .star file in a folder. With --check, only list them
     \\  castor help                    Print this text
     \\
     \\castor does not call AWS yet. For compare, start an emulator on this computer, and set
@@ -42,13 +45,63 @@ fn run(init: std.process.Init, output: *Io.Writer) !u8 {
         try output.flush();
         return 0;
     }
-    const command = parse_command(arguments[1..]) orelse {
-        std.debug.print("\n{s}", .{usage});
-        return usage_status;
-    };
-    const is_done = try run_file(init, command, output);
+    const is_done = if (arguments.len > 1 and std.mem.eql(u8, arguments[1], "fmt")) blk: {
+        const paths = parse_format(arguments[2..]) orelse return show_usage();
+        break :blk try format(init, paths, output);
+    } else try run_file(init, parse_command(arguments[1..]) orelse return show_usage(), output);
     try output.flush();
     return if (is_done) 0 else 1;
+}
+
+fn show_usage() u8 {
+    std.debug.print("\n{s}", .{usage});
+    return usage_status;
+}
+
+const check_option = "--check";
+
+/// The arguments of `castor fmt`, or null after it has printed what is wrong with them.
+fn parse_format(arguments: []const [:0]const u8) ?[]const [:0]const u8 {
+    var paths_len: usize = 0;
+    for (arguments) |argument| {
+        if (std.mem.eql(u8, argument, check_option)) continue;
+        if (std.mem.startsWith(u8, argument, "-")) return refuse_format("Unknown option: ", argument);
+        paths_len += 1;
+    }
+    return if (paths_len > 0) arguments else refuse_format("fmt needs a file or a folder", "");
+}
+
+fn refuse_format(first: []const u8, second: []const u8) ?[]const [:0]const u8 {
+    _ = refuse_usage(first, second);
+    return null;
+}
+
+/// Formats each path, and returns whether each file is right.
+fn format(init: std.process.Init, arguments: []const [:0]const u8, output: *Io.Writer) !bool {
+    var is_check = false;
+    for (arguments) |argument| {
+        if (std.mem.eql(u8, argument, check_option)) is_check = true;
+    }
+    var evaluator: alondra.Evaluator = undefined;
+    try evaluator.init(init.gpa, .{ .heap_bytes = castor.limits.heap_bytes });
+    defer evaluator.deinit(init.gpa);
+    var buffer: [4096]u8 = undefined;
+    var stderr = Io.File.stderr().writerStreaming(init.io, &buffer);
+    const formatter: format_files.Formatter = .{
+        .io = init.io,
+        .gpa = init.gpa,
+        .evaluator = &evaluator,
+        .output = output,
+        .stderr = .{ .writer = &stderr.interface, .mode = try find_mode(init) },
+        .is_check = is_check,
+    };
+    var is_right = true;
+    for (arguments) |argument| {
+        if (std.mem.eql(u8, argument, check_option)) continue;
+        if (!try formatter.format_path(argument)) is_right = false;
+    }
+    try stderr.interface.flush();
+    return is_right;
 }
 
 const Command = struct {
@@ -209,11 +262,14 @@ fn refuse_file(path: []const u8, err: anyerror) bool {
 
 fn write_failure(init: std.process.Init, configuration: *const castor.Configuration) !void {
     var buffer: [4096]u8 = undefined;
-    const file = Io.File.stderr();
-    var stderr = file.writerStreaming(init.io, &buffer);
-    const mode = try Io.Terminal.Mode.detect(init.io, file, init.environ_map.contains("NO_COLOR"), init.environ_map.contains("CLICOLOR_FORCE"));
-    try configuration.evaluator.failure.render(.{ .writer = &stderr.interface, .mode = mode });
+    var stderr = Io.File.stderr().writerStreaming(init.io, &buffer);
+    try configuration.evaluator.failure.render(.{ .writer = &stderr.interface, .mode = try find_mode(init) });
     try stderr.interface.flush();
+}
+
+/// Whether a mistake has colors on the standard error.
+fn find_mode(init: std.process.Init) !Io.Terminal.Mode {
+    return .detect(init.io, .stderr(), init.environ_map.contains("NO_COLOR"), init.environ_map.contains("CLICOLOR_FORCE"));
 }
 
 /// What a file prints goes to the standard error, so that the standard output has only what the command writes.

@@ -71,7 +71,7 @@ chmod +x app/server
 digest=sha256:95764f200d09ebccb57fd0a15492acf4f5a2c166879acd0863c26d18effbe71b
 expect 0 "$digest  out/web" build app/image.star out
 [[ -f out/web/blobs/sha256/${digest#sha256:} ]]
-[[ $("$castor" show app/image.star) == *"digest = \"$digest\""*$'\n1 image' ]]
+[[ $("$castor" show app/image.star) == *"digest       = \"$digest\""*$'\n1 image' ]]
 
 mkdir site site/web
 echo mine > site/web/notes
@@ -86,3 +86,28 @@ rm -r out/web
 ln -s ../other out/web
 expect 1 'castor: cannot write out/web: a part of the path is a file or a symbolic link, and not a folder' build app/image.star out
 [[ -z $(ls other) ]]
+
+expect_usage 'castor: fmt needs a file or a folder' fmt
+expect_usage 'castor: fmt needs a file or a folder' fmt --check
+expect_usage 'castor: Unknown option: --force' fmt --force app
+mkdir -p files/deep files/.hidden
+printf 'f(a=1,long_name=2,)\n' > files/deep/a.star
+cp files/deep/a.star files/.hidden/a.star
+cp files/deep/a.star files/a.txt
+cp files/deep/a.star outside.star
+ln -s ../outside.star files/link.star
+chmod 600 files/deep/a.star
+expect 1 'files/deep/a.star' fmt --check files
+[[ $(< files/deep/a.star) == 'f(a=1,long_name=2,)' ]]
+expect 0 'files/deep/a.star' fmt files
+formatted=$'f(\n    a         = 1,\n    long_name = 2,\n)'
+[[ $(< files/deep/a.star) == "$formatted" && $(ls -l files/deep/a.star) == -rw-------* ]]
+expect 0 '' fmt --check files
+# Only the file changed that is neither hidden, nor behind a link, nor of another type.
+for file in files/.hidden/a.star files/a.txt outside.star; do [[ $(< "$file") == 'f(a=1,long_name=2,)' ]]; done
+expect 1 'castor: cannot read none: there is no such file' fmt none
+# A mistake in one file does not stop the others, and that file stays as it is.
+printf 'x = = 1\n' > files/deep/b.star
+printf 'x=1\n' > files/deep/c.star
+refused=$("$castor" fmt files 2>&1) && exit 1
+[[ $refused == *"got '='"*'files/deep/b.star:1:5'* && $refused == *'files/deep/c.star'* && $(< files/deep/b.star) == 'x = = 1' ]]

@@ -117,16 +117,16 @@ test "a file reads the digest of an image, and castor shows it" {
     try castor.show(&configuration, &output.writer);
     try testing.expectEqualStrings(
         \\oci_image "web"  # a.star:1
-        \\    files = {
-        \\        "/bin/web": "build/web",
+        \\    files        = {
+        \\        "/bin/web":     "build/web",
         \\        "/bin/web-old": "data",
-        \\        "/data": "data",
-        \\        "/notes": "notes",
-        \\        "/start": "start",
+        \\        "/data":        "data",
+        \\        "/notes":       "notes",
+        \\        "/start":       "start",
         \\    }
         \\    architecture = "amd64"
-        \\    entrypoint = ["/bin/web", "serve"]
-        \\    digest = "
+        \\    entrypoint   = ["/bin/web", "serve"]
+        \\    digest       = "
     ++ digest ++
         \\"
         \\

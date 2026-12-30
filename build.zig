@@ -133,6 +133,12 @@ fn add_aws_types(b: *std.Build, test_step: *std.Build.Step, filters: []const []c
 
 /// Runs the program on each example, and compares what it prints with the file beside the example.
 fn add_example_checks(b: *std.Build, step: *std.Build.Step, executable: *std.Build.Step.Compile) void {
+    const format_check = b.addRunArtifact(executable);
+    format_check.addArgs(&.{ "fmt", "--check", "examples" });
+    format_check.setCwd(b.path("."));
+    // The build does not see the files in the folder.
+    format_check.has_side_effects = true;
+    step.dependOn(&format_check.step);
     for ([_][]const u8{ "instance", "network_interface", "cells" }) |name| {
         const run = b.addRunArtifact(executable);
         run.addArg("show");

@@ -26,7 +26,12 @@ production = aws_account(name = "production", id = "222222222222")
 virginia = aws_region(account = production, name = "us-east-1")
 
 vpc = aws_vpc(name = "web", region = virginia, cidr_block = "10.0.0.0/16")
-subnet = aws_subnet(name = "web-a", vpc = vpc, cidr_block = "10.1.0.0/24", availability_zone = "us-east-1a")
+subnet = aws_subnet(
+    name              = "web-a",
+    vpc               = vpc,
+    cidr_block        = "10.1.0.0/24",
+    availability_zone = "us-east-1a",
+)
 ```
 
 `castor show web.star` refuses the file, and shows the place:
@@ -35,7 +40,7 @@ subnet = aws_subnet(name = "web-a", vpc = vpc, cidr_block = "10.1.0.0/24", avail
   ✗ aws_subnet: for parameter cidr_block: 10.1.0.0/24 is outside 10.0.0.0/16, the block of the VPC web
     web.star:5:20
 
-    5 │ subnet = aws_subnet(name = "web-a", vpc = vpc, cidr_block = "10.1.0.0/24", availability_zone = "us-e…
+    5 │ subnet = aws_subnet(
       │                    ^
 ```
 
@@ -59,6 +64,7 @@ The program is `zig-out/bin/castor`. The other examples call it `castor`, as if 
 | `castor show <file>` | Checks the file, and prints each image and then each resource that it declares |
 | `castor build <file> <folder>` | Checks the file, and writes each image that it declares into the folder |
 | `castor compare <file>` | Checks the file, and prints what differs between it and an emulator of AWS |
+| `castor fmt <path>...` | Formats each file, and each `.star` file in a folder |
 | `castor help` | Prints the commands |
 
 `castor show` prints a resource with the line that declares it, and with castor's defaults for the arguments that the file
@@ -66,13 +72,34 @@ leaves out:
 
 ```text
 aws_subnet "web-a"  # instance.star:7
-    vpc = aws_vpc "web"
-    cidr_block = "10.0.0.0/24"
-    availability_zone = "us-east-1a"
+    vpc                     = aws_vpc "web"
+    cidr_block              = "10.0.0.0/24"
+    availability_zone       = "us-east-1a"
     map_public_ip_on_launch = False
 ```
 
 The exit status is 1 when a file has a mistake or castor cannot finish, and 2 when the command line is wrong.
+
+### Format the files
+
+`castor fmt` gives each file the same layout, and prints the name of each file that it changes. When a call has a line
+for each argument, the values start in one column:
+
+```python
+subnet = aws_subnet(
+    name              = "web-a",
+    vpc               = vpc,
+    cidr_block        = "10.0.0.0/24",
+    availability_zone = "us-east-1a",
+)
+```
+
+A call that fits on one line goes on one line. To keep a line for each argument, put a comma after the last one. A blank
+line between two arguments starts a new column.
+
+`castor fmt --check` changes nothing. It prints the name of each file that is not formatted, and then its exit status
+is 1. In a folder, castor skips hidden folders and symbolic links. The formatter is that of
+[alondra](https://github.com/c4milo/alondra#the-formatter), which has all its rules.
 
 ### Compare a file with an emulator
 
@@ -162,8 +189,22 @@ load("cells/cell.star", "cell")
 
 production = aws_account(name = "production", id = "222222222222")
 
-cell("us-east", production, "us-east-1", prefix = "10.16", image_id = "ami-0123456789abcdef0", domain = "us-east.example.com")
-cell("eu-west", production, "eu-west-1", prefix = "10.17", image_id = "ami-0fedcba9876543210", domain = "eu-west.example.com")
+cell(
+    "us-east",
+    production,
+    "us-east-1",
+    prefix   = "10.16",
+    image_id = "ami-0123456789abcdef0",
+    domain   = "us-east.example.com",
+)
+cell(
+    "eu-west",
+    production,
+    "eu-west-1",
+    prefix   = "10.17",
+    image_id = "ami-0fedcba9876543210",
+    domain   = "eu-west.example.com",
+)
 ```
 
 - Every path in `load` starts at the folder of the file that you give to castor, also in a loaded file. No part of the

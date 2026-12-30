@@ -45,17 +45,20 @@ fn show_images(configuration: *const Configuration, writer: *Writer) Error!void 
     for (configuration.images.entries.items) |image| {
         const declaration = image.declaration;
         try write_heading(writer, oci_image.function, declaration, &image.trace);
-        try writer.writeAll("    files = {\n");
+        try writer.writeAll("    files        = {\n");
+        var columns: usize = 0;
+        for (declaration.files.entries) |file| columns = @max(columns, columns_of(file.key));
         for (declaration.files.entries) |file| {
             try writer.writeAll("        ");
             try write_text(writer, file.key);
             try writer.writeAll(": ");
+            try writer.splatByteAll(' ', columns - columns_of(file.key));
             try write_text(writer, file.value);
             try writer.writeAll(",\n");
         }
-        try writer.print("    }}\n    architecture = \"{t}\"\n    entrypoint = ", .{declaration.architecture});
+        try writer.print("    }}\n    architecture = \"{t}\"\n    entrypoint   = ", .{declaration.architecture});
         try printer.write_value(declaration.entrypoint);
-        try writer.print("\n    digest = \"{s}\"\n\n", .{image.digest.text()});
+        try writer.print("\n    digest       = \"{s}\"\n\n", .{image.digest.text()});
     }
 }
 
@@ -79,16 +82,21 @@ pub const Printer = struct {
     resources: *const ResourceList,
     writer: *Writer,
 
-    /// Writes a line for each field that has a value.
+    /// Writes a line for each field that has a value. The values start in one column.
     fn write_fields(printer: Printer, declared: anytype) Error!void {
-        inline for (@typeInfo(@TypeOf(declared)).@"struct".fields) |field| {
+        const fields = @typeInfo(@TypeOf(declared)).@"struct".fields;
+        var columns: usize = 0;
+        inline for (fields) |field| {
+            if (is_shown(field, declared)) columns = @max(columns, field.name.len);
+        }
+        inline for (fields) |field| {
             const value = @field(declared, field.name);
-            if (comptime !std.mem.eql(u8, field.name, "name")) {
-                if (has_value(field, value)) {
-                    try printer.writer.writeAll("    " ++ field.name ++ " = ");
-                    try printer.write_value(value);
-                    try printer.writer.writeByte('\n');
-                }
+            if (is_shown(field, declared)) {
+                try printer.writer.writeAll("    " ++ field.name);
+                try printer.writer.splatByteAll(' ', columns - field.name.len);
+                try printer.writer.writeAll(" = ");
+                try printer.write_value(value);
+                try printer.writer.writeByte('\n');
             }
         }
     }
@@ -182,6 +190,12 @@ pub const Printer = struct {
     }
 };
 
+/// Whether a resource has a line for the field. Its title has the name.
+fn is_shown(comptime field: std.builtin.Type.StructField, declared: anytype) bool {
+    if (comptime std.mem.eql(u8, field.name, "name")) return false;
+    return has_value(field, @field(declared, field.name));
+}
+
 /// Whether a value says something. An empty list does when the file must give the list: `egress = []` lets
 /// no traffic out.
 fn has_value(comptime field: std.builtin.Type.StructField, value: field.type) bool {
@@ -211,6 +225,21 @@ fn write_visible(writer: *Writer, text: []const u8, context: Context) Error!void
         if (length == 0) try write_escaped(writer, rest[0]) else try writer.writeAll(rest[0..length]);
         rest = rest[@max(length, 1)..];
     }
+}
+
+/// The columns that `write_visible` takes for a quoted text, when each character takes one.
+fn columns_of(text: []const u8) usize {
+    var columns: usize = 0;
+    var rest = text;
+    while (rest.len > 0) {
+        const length = visible_length(rest, .quoted);
+        columns += if (length > 0) 1 else switch (rest[0]) {
+            '\n', '\t', '"', '\\' => 2,
+            else => 4,
+        };
+        rest = rest[@max(length, 1)..];
+    }
+    return columns;
 }
 
 /// Formats a text from a file, so that a terminal obeys nothing in it.
@@ -267,6 +296,11 @@ test "a text shows its control characters and its invisible characters" {
     var writer: Writer = .fixed(&buffer);
     try write_text(&writer, "a\"\\\n\x1b[31m é\u{9b}1m\xff\u{202e}\u{a0}");
     try std.testing.expectEqualStrings("\"a\\\"\\\\\\n\\x1b[31m é\\xc2\\x9b1m\\xff\\xe2\\x80\\xae\\xc2\\xa0\"", writer.buffered());
+}
+
+test "the columns of a text are those of what a reader sees" {
+    try std.testing.expectEqual(3, columns_of("é/a"));
+    try std.testing.expectEqual("\\\"\\n\\x1b\\xff".len, columns_of("\"\n\x1b\xff"));
 }
 
 test "a printed line keeps its tabs, line ends and quotes" {

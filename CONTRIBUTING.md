@@ -16,8 +16,8 @@ zig build test --release=safe
 ```
 
 The first command runs the tests, the lint and the format check. It also compares what `castor show` prints for
-each `.star` file directly in `examples/` with the `.txt` file beside it. For a new example, add its
-name to `add_example_checks` in [build.zig](build.zig). After a change that alters the output on purpose, write the
+each `.star` file directly in `examples/` with the `.txt` file beside it. It also fails when an example is
+not formatted, so run `zig build run -- fmt examples` after you change one. For a new example, add its name to `add_example_checks` in [build.zig](build.zig). After a change that alters the output on purpose, write the
 file again:
 
 ```sh
@@ -105,6 +105,7 @@ has a limit that the test does not mention.
 | [src/oci_image.zig](src/oci_image.zig) | `oci_image`, its checks, and the list of images |
 | [src/layer_files.zig](src/layer_files.zig) and [src/image_layout.zig](src/image_layout.zig) | The part of the program that reads the files of an image, and writes the image |
 | [src/aws_client.zig](src/aws_client.zig) | The part of the program that sends signed requests to an emulator of AWS |
+| [src/format_files.zig](src/format_files.zig) | The part of the program that runs `castor fmt` |
 | [src/configuration.zig](src/configuration.zig) | The run of the files |
 | [src/limits.zig](src/limits.zig) | The limits |
 | [src/show.zig](src/show.zig) | The output of `castor show` |
