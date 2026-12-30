@@ -20,7 +20,7 @@ The latest commit of `main` gets fixes. There is no release yet.
 
 ## In scope
 
-The program and the libraries in `src/` and `lib/`. For example:
+The program and the libraries in `src/`. For example:
 
 - A Starlark file that makes castor read a file outside its folder, or write outside the folder of `castor build`.
 - A Starlark file that crashes castor, or that passes a limit of [src/limits.zig](src/limits.zig).

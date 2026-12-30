@@ -1,7 +1,7 @@
 //! Runs the files of a configuration, and keeps what they declare.
 const std = @import("std");
 const alondra = @import("alondra");
-const aws = @import("aws/aws.zig");
+const aws = @import("resources/aws.zig");
 const limits = @import("limits.zig");
 const oci_image = @import("oci_image.zig");
 

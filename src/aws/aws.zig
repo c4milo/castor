@@ -1,125 +1,48 @@
-//! The resources of AWS that a file can declare. Each one is a Zig struct, whose fields are the named arguments of a
-//! function in Starlark. The function has the name of its field in `Resource`.
+//! A client of the APIs of Amazon Web Services, with no I/O. It writes and signs a request, the caller sends it,
+//! and the client reads the response.
 //!
-//! The names are those of AWS CloudFormation. A function has the name of the resource type: `AWS::EC2::VPCEndpoint` is
-//! `aws_vpc_endpoint`. The functions of S3, IAM and Route 53 have the service in their names too, such as
-//! `aws_s3_bucket`. An argument has the name of the property: `CidrBlock` is `cidr_block`. A property with the ID or the
-//! ARN of another resource takes the resource itself: `VpcId` is `vpc`. These names differ:
+//! It depends on colibri and stdx alone, holds no state between two requests, and allocates nothing. In the file of a
+//! service, each operation is a struct with the name that AWS gives it, and its fields are the parameters. Its
+//! `Output` is the type of the answer.
 //!
-//! - `region` and `account` are castor's own. They say where the resource belongs.
-//! - `name` is `RoleName`, `BucketName`, `GroupName` and so on, where AWS puts the type in the name of the property. Where
-//!   AWS has no name for the resource, it becomes the tags `Name` and `castor:name`.
-//! - EC2: `description` of a security group is `GroupDescription`, and `ingress` and `egress` are `SecurityGroupIngress`
-//!   and `SecurityGroupEgress`. castor adds `self`. `internet_gateway` of a route is `GatewayId`, and `eip` is
-//!   `AllocationId`. `security_groups` of a network interface is `GroupSet`. `tags` of a launch template is `TagSpecifications`.
-//! - Auto scaling: `subnets` of a group is `VPCZoneIdentifier`.
-//! - Load balancing: `target_group` of a listener is the one action in `DefaultActions`.
-//! - S3: `versioning` is `Status` in `VersioningConfiguration`.
-//! - IAM: `statements` is `PolicyDocument`, and `assume_role_policy` is `AssumeRolePolicyDocument`. `policies` is a dict
-//!   from `PolicyName` to `PolicyDocument`. `managed_policies` holds policies of the files, whose ARNs are a part of
-//!   `ManagedPolicyArns`. `role` of an instance profile is the one role in `Roles`. In a statement, `actions` is `Action`,
-//!   `resources` is `Resource`, and `principal_service` is `Service` in `Principal`.
-//! - Route 53: `load_balancer` of an alias target is its `DNSName` and its `HostedZoneId`. `tags` of a hosted zone is
-//!   `HostedZoneTags`.
-const alondra = @import("alondra");
-const auto_scaling = @import("auto_scaling.zig");
-const dique = @import("dique");
-const ec2_instance = @import("ec2_instance.zig");
-const iam = @import("iam.zig");
-const load_balancer = @import("load_balancer.zig");
-const location = @import("location.zig");
-const network = @import("network.zig");
-const network_interface = @import("network_interface.zig");
-const resource_list = @import("resource_list.zig");
-const route = @import("route.zig");
-const route53 = @import("route53.zig");
-const s3_bucket = @import("s3_bucket.zig");
-const scope_module = @import("scope.zig");
-const security_group = @import("security_group.zig");
-const volume = @import("volume.zig");
+//! Another project imports the module `aws` of `b.dependency("castor", .{ .target = target, .release = is_release })`. A
+//! program can link only one colibri and one stdx, so a project that has its own gives them to the module with `addImport`.
+pub const Credentials = @import("credentials.zig").Credentials;
+pub const auto_scaling = @import("auto_scaling/auto_scaling.zig");
+pub const ec2 = @import("ec2/ec2.zig");
+pub const endpoint = @import("endpoint.zig");
+pub const elastic_load_balancing_v2 = @import("elastic_load_balancing_v2/elastic_load_balancing_v2.zig");
+pub const iam = @import("iam/iam.zig");
+pub const kms = @import("kms.zig");
+pub const rds = @import("rds.zig");
+pub const region = @import("region");
+pub const limits = @import("limits.zig");
+pub const ServiceError = @import("service_error.zig").ServiceError;
+pub const Answer = @import("response.zig").Answer;
+pub const Request = @import("request.zig").Request;
+pub const Response = @import("response.zig").Response;
 
-const Error = alondra.Error;
-const Evaluator = alondra.Evaluator;
-const Handle = alondra.Handle;
-const Scope = scope_module.Scope;
-
-pub const Account = location.Account;
-pub const Region = location.Region;
-pub const ResourceList = resource_list.ResourceList;
-pub const function_of = resource_list.function_of;
-
-/// One declared resource. The name of the field is the name of the function.
-pub const Resource = union(enum) {
-    aws_vpc: network.Vpc,
-    aws_subnet: network.Subnet,
-    aws_internet_gateway: network.InternetGateway,
-    aws_vpc_gateway_attachment: network.VpcGatewayAttachment,
-    aws_nat_gateway: route.NatGateway,
-    aws_route_table: route.RouteTable,
-    aws_route: route.Route,
-    aws_subnet_route_table_association: route.SubnetRouteTableAssociation,
-    aws_vpc_endpoint: route.VpcEndpoint,
-    aws_security_group: security_group.SecurityGroup,
-    aws_instance: ec2_instance.Instance,
-    aws_eip: ec2_instance.Eip,
-    aws_network_interface: network_interface.NetworkInterface,
-    aws_network_interface_attachment: network_interface.NetworkInterfaceAttachment,
-    aws_eip_association: network_interface.EipAssociation,
-    aws_launch_template: auto_scaling.LaunchTemplate,
-    aws_auto_scaling_group: auto_scaling.AutoScalingGroup,
-    aws_load_balancer: load_balancer.LoadBalancer,
-    aws_target_group: load_balancer.TargetGroup,
-    aws_listener: load_balancer.Listener,
-    aws_volume: volume.Volume,
-    aws_volume_attachment: volume.VolumeAttachment,
-    aws_s3_bucket: s3_bucket.S3Bucket,
-    aws_iam_managed_policy: iam.IamManagedPolicy,
-    aws_iam_role: iam.IamRole,
-    aws_iam_instance_profile: iam.IamInstanceProfile,
-    aws_route53_hosted_zone: route53.Route53HostedZone,
-    aws_route53_record_set: route53.Route53RecordSet,
-};
-
-/// The types that a file makes values of, or names in an annotation, besides the resources.
-const value_types = .{
-    security_group.IpProtocol,
-    security_group.Ingress,
-    security_group.Egress,
-    auto_scaling.HealthCheckType,
-    load_balancer.LoadBalancerType,
-    load_balancer.Scheme,
-    load_balancer.SubnetMapping,
-    load_balancer.Protocol,
-    load_balancer.HealthCheckProtocol,
-    volume.VolumeType,
-    s3_bucket.Versioning,
-    iam.Effect,
-    iam.Statement,
-    route53.RecordType,
-    route53.AliasTarget,
-};
-
-/// Gives the files every function and type of AWS. The functions add to `resources`, which must not move.
-pub fn define(evaluator: *Evaluator, resources: *ResourceList) Error!void {
-    inline for (value_types) |Type| try evaluator.define_type(Type);
-    try evaluator.define_type(Handle(Account));
-    try evaluator.define_type(Handle(Region));
-    try evaluator.define_function("aws_account", resources, location.declare_account);
-    try evaluator.define_function("aws_region", resources, location.declare_region);
-    inline for (@typeInfo(Resource).@"union".fields) |field| {
-        try evaluator.define_type(Handle(field.type));
-        try evaluator.define_function(field.name, resources, Declaration(field.name, field.type).add);
-    }
-}
-
-fn Declaration(comptime function: []const u8, comptime Type: type) type {
-    return struct {
-        fn add(resources: *ResourceList, evaluator: *Evaluator, declared: Type) Error!Handle(Type) {
-            const scope: Scope = .{ .evaluator = evaluator, .resources = resources, .function = function };
-            try dique.check(scope, declared);
-            if (@hasField(Type, "tags")) try scope.check_tags(declared.tags);
-            if (@hasDecl(Type, "check")) try declared.check(scope);
-            return .{ .index = try resources.add(scope, @unionInit(Resource, function, declared)) };
-        }
-    };
+test {
+    // colibri's C code links only together with its Zig part. `-Dtest-filter` can leave out every test that signs, so this
+    // line names a function that uses that part.
+    _ = &@import("colibri").sigv4.Request.sign;
+    _ = auto_scaling;
+    _ = @import("auto_scaling/auto_scaling_test.zig");
+    _ = ec2;
+    _ = @import("ec2/ec2_instance_test.zig");
+    _ = @import("ec2/ec2_test.zig");
+    _ = endpoint;
+    _ = elastic_load_balancing_v2;
+    _ = @import("elastic_load_balancing_v2/elastic_load_balancing_v2_test.zig");
+    _ = iam;
+    _ = @import("iam/iam_test.zig");
+    _ = kms;
+    _ = @import("credentials.zig");
+    _ = @import("parameter_name.zig");
+    _ = @import("query.zig");
+    _ = rds;
+    _ = @import("request.zig");
+    _ = @import("response.zig");
+    _ = @import("response_test.zig");
+    _ = @import("service_error.zig");
 }

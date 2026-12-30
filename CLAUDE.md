@@ -9,7 +9,7 @@ general tool: it names no organization that uses it.
 - `REVIEW.md`, before you review a pull request or ask for a review: who reviews what, and what stops
   a merge.
 - `README.md`, `docs/aws.md` and `docs/images.md`: what a file can declare.
-- `src/aws/aws.zig`: how the functions of AWS get their names.
+- `src/resources/aws.zig`: how the functions of AWS get their names.
 
 ## Non-negotiables
 
@@ -19,8 +19,8 @@ general tool: it names no organization that uses it.
    image from finished files: it compiles nothing, and it runs no command inside an image.
 3. **There is no state file.**
 4. **A mistake in a file is an error before any call to a provider**, with its position.
-5. **No I/O, no clock and no random number in `src/`,** except in `src/io/`, and in `src/cli/`, which holds the command
-   line. The lint rules `io` and `determinism` check it.
+5. **No I/O, no clock and no random number in `src/`,** except in `src/main.zig`, `src/cli/` and `src/io/`.
+   The lint rules `io` and `determinism` check it.
 6. **Each list has a limit in `src/limits.zig`,** and its memory is allocated in `init`.
 
 ## Conventions

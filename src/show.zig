@@ -1,7 +1,7 @@
 //! Writes the declared images and then the resources, each in the order of the calls, in the notation of the files.
 const std = @import("std");
 const alondra = @import("alondra");
-const aws = @import("aws/aws.zig");
+const aws = @import("resources/aws.zig");
 const dique = @import("dique");
 const oci_image = @import("oci_image.zig");
 
