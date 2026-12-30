@@ -6,9 +6,11 @@
 const std = @import("std");
 const alondra = @import("alondra");
 const ec2_instance_comparison = @import("ec2_instance_comparison.zig");
+const eip_comparison = @import("eip_comparison.zig");
 const limits = @import("../limits.zig");
 const location = @import("location.zig");
 const network_comparison = @import("network_comparison.zig");
+const network_interface_comparison = @import("network_interface_comparison.zig");
 const resource_list = @import("resource_list.zig");
 const route_comparison = @import("route_comparison.zig");
 const scope = @import("scope.zig");
@@ -29,7 +31,7 @@ pub const State = union(enum) {
     found: Found,
 
     pub const Found = struct {
-        /// The ID at AWS, such as `vpc-0a1b2c3d`. Null for a resource that has none, such as an attachment.
+        /// The ID at AWS, such as `vpc-0a1b2c3d`. Null for a resource that has none, such as the attachment of a volume.
         id: ?[]const u8,
         /// Empty when AWS has what the files declare.
         differences: []const Difference,
@@ -186,6 +188,8 @@ pub const Comparison = struct {
         try network_comparison.compare(reader);
         try security_group_comparison.compare(reader);
         try ec2_instance_comparison.compare(reader);
+        try network_interface_comparison.compare(reader);
+        try eip_comparison.compare(reader);
         try volume_comparison.compare(reader);
         try route_comparison.compare(reader);
     }
@@ -226,6 +230,7 @@ fn Reader(comptime Client: type) type {
         /// - `Describe`: the request that lists the resources, such as `ec2.DescribeVpcs`. It takes filters.
         /// - `list` and `id`: the names of the field of the output with the resources, and of their field with the ID.
         /// - `groups`, if the output has the resources in groups: the name of the field with the groups. Each group has `list`.
+        /// - `tags`, if the name of the field with the tags is another one than `tags`.
         /// - `failed_state`, if AWS has one: the state of a resource that AWS could not make, or that it lost.
         /// - `fn compare(reader, differences: Differences, declared, actual) !void`: compares the fields but `tags`, which the
         ///   caller compares together with the tag `Name`. It can send requests of its own, with `resource_answer`. It compares
@@ -257,6 +262,15 @@ fn Reader(comptime Client: type) type {
         /// Asks for each page of a list, and gives it to `context.take(output)`. Some lists of AWS have no pages.
         pub fn each_page(reader: Self, region: Handle(Region), operation: anytype, context: anytype) !void {
             return read_pages(reader, region, operation, context);
+        }
+
+        /// The one resource of type `Part` whose field `parent` has the resource at `index`, or null when the files declare none.
+        pub fn part_of(reader: Self, comptime Part: type, index: usize) ?struct { declared: Part, state: *State } {
+            for (reader.resources.entries.items, reader.comparison.states.items) |*entry, *state| {
+                const declared = entry.as(Part) orelse continue;
+                if (@field(declared, Part.parent).index == index) return .{ .declared = declared, .state = state };
+            }
+            return null;
         }
 
         /// The ID of a declared resource, or null when AWS does not have the resource.
@@ -312,7 +326,8 @@ fn compare_one(reader: anytype, comptime Kind: type, region: Handle(Region), act
     const comparison = reader.comparison;
     if (is_gone(Kind, actual)) return;
     const id = try comparison.copy(@field(actual, Kind.id));
-    const name = find_tag(actual.tags, scope.castor_name_tag) orelse return error.IncompleteAnswer;
+    const tags = @field(actual, if (@hasDecl(Kind, "tags")) Kind.tags else "tags");
+    const name = find_tag(tags, scope.castor_name_tag) orelse return error.IncompleteAnswer;
     const index = find_declared(reader, Kind.Declared, region, name) orelse {
         const function = comptime resource_list.function_of(Kind.Declared);
         return comparison.undeclared.appendBounded(.{ .function = function, .region = region, .id = id, .name = try comparison.copy(name) }) catch error.TooManyResults;
@@ -325,9 +340,14 @@ fn compare_one(reader: anytype, comptime Kind: type, region: Handle(Region), act
     const declared = reader.resources.entries.items[index].as(Kind.Declared).?;
     const differences = comparison.new_differences();
     try Kind.compare(reader, differences, declared, actual);
-    try differences.check_tags(declared.name, declared.tags, actual.tags);
+    try differences.check_tags(declared.name, declared.tags, tags);
     state.* = .{ .found = .{ .id = id, .differences = differences.all() } };
     if (@hasDecl(Kind, "compare_parts")) try Kind.compare_parts(reader, index, actual);
+}
+
+/// Whether AWS has removed an attachment that has this state, or is about to.
+pub fn is_detached(state: []const u8) bool {
+    return std.mem.eql(u8, state, "detaching") or std.mem.eql(u8, state, "detached");
 }
 
 /// Whether the resource failed, or AWS has deleted it, or will do so soon. AWS lists some resources for an hour after that.

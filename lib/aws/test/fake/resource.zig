@@ -13,6 +13,7 @@ pub const ResourceType = enum {
     @"elastic-ip",
     natgateway,
     volume,
+    @"network-interface",
 
     /// What each ID starts with.
     pub fn prefix(resource_type: ResourceType) []const u8 {
@@ -26,6 +27,7 @@ pub const ResourceType = enum {
             .@"elastic-ip" => "eipalloc-",
             .natgateway => "nat-",
             .volume => "vol-",
+            .@"network-interface" => "eni-",
         };
     }
 
@@ -41,6 +43,7 @@ pub const ResourceType = enum {
             .@"elastic-ip" => "InvalidAllocationID.NotFound",
             .natgateway => "NatGatewayNotFound",
             .volume => "InvalidVolume.NotFound",
+            .@"network-interface" => "InvalidNetworkInterfaceID.NotFound",
         };
     }
 };
@@ -71,15 +74,18 @@ pub const Resource = struct {
     tags_len: usize = 0,
     /// The VPC of the resource, or the one that an internet gateway is attached to.
     vpc: ?usize = null,
-    /// The instance that has the elastic IP or the volume.
+    /// The instance that has the elastic IP, the volume or the network interface.
     instance: ?usize = null,
+    /// The network interface that has the elastic IP.
+    network_interface: ?usize = null,
     cidr_block: Text = .{},
     availability_zone: Text = .{},
     enable_dns_support: bool = true,
     enable_dns_hostnames: bool = false,
     map_public_ip_on_launch: bool = false,
-    /// The name and the description of a security group.
+    /// The name of a security group.
     group_name: Text = .{},
+    /// The description of a security group or of a network interface.
     description: Text = .{},
 
     /// Adds a tag, or replaces the one with the same key. False when there is no space.

@@ -34,17 +34,13 @@ const Volume = struct {
 
     /// Compares the attachment that the files declare for the volume.
     pub fn compare_parts(reader: anytype, index: usize, actual: anytype) !void {
-        for (reader.resources.entries.items, reader.comparison.states.items) |entry, *state| {
-            const declared = entry.as(volume.VolumeAttachment) orelse continue;
-            if (declared.volume.index != index) continue;
-            const instance_id = reader.id_of(declared.instance);
-            const attachment = find_attachment(actual.attachments, instance_id orelse "") orelse return;
-            const differences = reader.comparison.new_differences();
-            try differences.check_optional_id("instance", instance_id, attachment.instance_id, .replacement);
-            try differences.check_text("device", declared.device, attachment.device orelse "", .replacement);
-            state.* = .{ .found = .{ .id = null, .differences = differences.all() } };
-            return;
-        }
+        const part = reader.part_of(volume.VolumeAttachment, index) orelse return;
+        const instance_id = reader.id_of(part.declared.instance);
+        const attachment = find_attachment(actual.attachments, instance_id orelse "") orelse return;
+        const differences = reader.comparison.new_differences();
+        try differences.check_optional_id("instance", instance_id, attachment.instance_id, .replacement);
+        try differences.check_text("device", part.declared.device, attachment.device orelse "", .replacement);
+        part.state.* = .{ .found = .{ .id = null, .differences = differences.all() } };
     }
 };
 
@@ -62,8 +58,5 @@ fn find_attachment(attachments: anytype, instance_id: []const u8) ?aws.ec2.Attac
 
 /// Whether AWS has removed the attachment, or is about to. It is `busy` while the instance still uses the volume.
 fn is_removed(state: []const u8) bool {
-    for ([_][]const u8{ "busy", "detaching", "detached" }) |removed| {
-        if (std.mem.eql(u8, state, removed)) return true;
-    }
-    return false;
+    return comparison.is_detached(state) or std.mem.eql(u8, state, "busy");
 }

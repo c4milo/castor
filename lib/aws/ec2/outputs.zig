@@ -21,6 +21,12 @@ pub const AssociateRouteTableResult = struct {
     pub const xml_name_style = .camel_case;
 };
 
+pub const AttachNetworkInterfaceResult = struct {
+    attachment_id: []const u8,
+
+    pub const xml_name_style = .camel_case;
+};
+
 pub const VolumeAttachment = struct {
     volume_id: ?[]const u8 = null,
     instance_id: ?[]const u8 = null,
@@ -75,6 +81,12 @@ pub const CreateLaunchTemplateVersionResult = struct {
 
 pub const CreateNatGatewayResult = struct {
     nat_gateway: NatGateway,
+
+    pub const xml_name_style = .camel_case;
+};
+
+pub const CreateNetworkInterfaceResult = struct {
+    network_interface: NetworkInterface,
 
     pub const xml_name_style = .camel_case;
 };
@@ -237,6 +249,16 @@ pub const DescribeNatGatewaysResult = struct {
     pub const xml_name_style = .camel_case;
     pub const xml_fields: xml.Fields(@This()) = .{
         .nat_gateways = .{ .name = "natGatewaySet", .item_name = "item" },
+    };
+};
+
+pub const DescribeNetworkInterfacesResult = struct {
+    network_interfaces: []const NetworkInterface = &.{},
+    next_token: ?[]const u8 = null,
+
+    pub const xml_name_style = .camel_case;
+    pub const xml_fields: xml.Fields(@This()) = .{
+        .network_interfaces = .{ .name = "networkInterfaceSet", .item_name = "item" },
     };
 };
 
@@ -409,6 +431,24 @@ pub const NatGateway = struct {
     };
 };
 
+pub const NetworkInterface = struct {
+    attachment: ?NetworkInterfaceAttachment = null,
+    description: ?[]const u8 = null,
+    groups: []const GroupIdentifier = &.{},
+    network_interface_id: []const u8,
+    private_ip_address: ?[]const u8 = null,
+    source_dest_check: ?bool = null,
+    status: []const u8,
+    subnet_id: ?[]const u8 = null,
+    tag_set: []const Tag = &.{},
+
+    pub const xml_name_style = .camel_case;
+    pub const xml_fields: xml.Fields(@This()) = .{
+        .groups = .{ .name = "groupSet", .item_name = "item" },
+        .tag_set = .{ .item_name = "item" },
+    };
+};
+
 pub const RouteTable = struct {
     associations: []const RouteTableAssociation = &.{},
     route_table_id: []const u8,
@@ -478,6 +518,7 @@ pub const VpcEndpoint = struct {
 pub const Address = struct {
     allocation_id: []const u8,
     association_id: ?[]const u8 = null,
+    network_interface_id: ?[]const u8 = null,
     tags: []const Tag = &.{},
     instance_id: ?[]const u8 = null,
     public_ip: ?[]const u8 = null,
@@ -620,6 +661,23 @@ pub const NatGatewayAddress = struct {
     pub const xml_name_style = .camel_case;
 };
 
+pub const NetworkInterfaceAttachment = struct {
+    attachment_id: []const u8,
+    delete_on_termination: ?bool = null,
+    device_index: ?i32 = null,
+    instance_id: ?[]const u8 = null,
+    status: []const u8,
+
+    pub const xml_name_style = .camel_case;
+};
+
+pub const GroupIdentifier = struct {
+    group_id: ?[]const u8 = null,
+    group_name: ?[]const u8 = null,
+
+    pub const xml_name_style = .camel_case;
+};
+
 pub const RouteTableAssociation = struct {
     main: ?bool = null,
     route_table_association_id: []const u8,
@@ -651,13 +709,6 @@ pub const ProcessorInfo = struct {
 pub const IamInstanceProfile = struct {
     arn: ?[]const u8 = null,
     id: ?[]const u8 = null,
-
-    pub const xml_name_style = .camel_case;
-};
-
-pub const GroupIdentifier = struct {
-    group_id: ?[]const u8 = null,
-    group_name: ?[]const u8 = null,
 
     pub const xml_name_style = .camel_case;
 };

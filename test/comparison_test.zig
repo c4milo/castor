@@ -280,6 +280,7 @@ test "the second page" {
 
 test {
     _ = @import("ec2_instance_comparison_test.zig");
+    _ = @import("network_interface_comparison_test.zig");
     _ = @import("route_comparison_test.zig");
     _ = @import("security_group_comparison_test.zig");
     _ = @import("show_comparison_test.zig");

@@ -39,13 +39,25 @@ group = aws_security_group(
     egress = [Egress(cidr_ip = "0.0.0.0/0")],
 )
 aws_eip(name = "web", region = region)
-aws_instance(
+server = aws_instance(
     name = "server",
     subnet = subnet,
     image_id = "ami-0123456789abcdef0",
     instance_type = "m7a.large",
     security_groups = [group],
 )
+router = aws_network_interface(
+    name = "router",
+    subnet = subnet,
+    security_groups = [group],
+    description = "Router",
+    private_ip_address = "10.0.0.10",
+    source_dest_check = False,
+)
+# moto ignores a request that changes `DeleteOnTermination`, so this file has the value that moto gives.
+aws_network_interface_attachment(network_interface = router, instance = server, device_index = 1, delete_on_termination = False)
+public = aws_eip(name = "router", region = region)
+aws_eip_association(eip = public, network_interface = router)
 aws_volume(name = "data", region = region, availability_zone = "us-east-1a", size = 10)
 """
 
@@ -115,15 +127,24 @@ def make_resources(ec2):
         AvailabilityZone="us-east-1a", Size=10, VolumeType="gp3", Iops=3000, Throughput=125, Encrypted=True,
         TagSpecifications=tags("volume", "data"),
     )["VolumeId"]
-    make_instance(ec2, ids)
+    make_router(ec2, ids)
     return ids
 
 
-def make_instance(ec2, ids):
-    ec2.run_instances(
+def make_router(ec2, ids):
+    """Makes an instance, and a second network interface for it with an elastic IP."""
+    ids["instance"] = ec2.run_instances(
         ImageId="ami-0123456789abcdef0", InstanceType="m7a.large", MinCount=1, MaxCount=1, SubnetId=ids["subnet"],
         SecurityGroupIds=[ids["group"]], TagSpecifications=tags("instance", "server"),
-    )
+    )["Instances"][0]["InstanceId"]
+    ids["interface"] = ec2.create_network_interface(
+        SubnetId=ids["subnet"], Groups=[ids["group"]], Description="Router", PrivateIpAddress="10.0.0.10",
+        TagSpecifications=tags("network-interface", "router"),
+    )["NetworkInterface"]["NetworkInterfaceId"]
+    ec2.modify_network_interface_attribute(NetworkInterfaceId=ids["interface"], SourceDestCheck={"Value": False})
+    ec2.attach_network_interface(NetworkInterfaceId=ids["interface"], InstanceId=ids["instance"], DeviceIndex=1)
+    ids["public"] = ec2.allocate_address(TagSpecifications=tags("elastic-ip", "router"))["AllocationId"]
+    ec2.associate_address(AllocationId=ids["public"], NetworkInterfaceId=ids["interface"])
 
 
 class Castor:
@@ -170,22 +191,24 @@ def run(program, folder):
         castor.expect(1, "the emulator answered with the status 401\n")
 
         castor.write_credentials(credentials)
-        castor.expect(0, "0 the same, 0 different, 8 missing")
+        castor.expect(0, "0 the same, 0 different, 12 missing")
 
         ids = make_resources(ec2)
-        castor.expect(0, "8 the same, 0 different, 0 missing, 0 not compared, 0 not declared")
+        castor.expect(0, "12 the same, 0 different, 0 missing, 0 not compared, 0 not declared")
 
         ec2.modify_subnet_attribute(SubnetId=ids["subnet"], MapPublicIpOnLaunch={"Value": True})
         ec2.create_tags(Resources=[ids["vpc"]], Tags=[{"Key": "team", "Value": "other"}])
         ec2.delete_volume(VolumeId=ids["volume"])
         ec2.create_vpc(CidrBlock="10.1.0.0/16", TagSpecifications=tags("vpc", "old"))
+        ec2.modify_network_interface_attribute(NetworkInterfaceId=ids["interface"], SourceDestCheck={"Value": True})
         castor.expect(
             0,
+            "source_dest_check: AWS can change it\n        file: False\n        AWS:  True",
             "map_public_ip_on_launch: AWS can change it\n        file: False\n        AWS:  True",
             'file: {"team": "web"}\n        AWS:  {"team": "other"}',
             'aws_volume "data"',
             'aws_vpc "old" is vpc-',
-            "5 the same, 2 different, 1 missing, 0 not compared, 1 not declared",
+            "8 the same, 3 different, 1 missing, 0 not compared, 1 not declared",
         )
     finally:
         emulator.server.stop()

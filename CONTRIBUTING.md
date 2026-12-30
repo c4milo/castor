@@ -47,7 +47,7 @@ uv run test/emulator_test.py zig-out/bin/castor
 4. Add a field to `Resource` in [src/aws/aws.zig](src/aws/aws.zig). The name of the field is the name of the
    function. Add each new record or enum that a file uses to `value_types` there.
 5. Add each new limit to [src/limits.zig](src/limits.zig), and each mistake to
-   [test/configuration_test.zig](test/configuration_test.zig). Add the function to the table in the
+   [test/configuration_test.zig](test/configuration_test.zig), or to a test that it imports. Add the function to the table in the
    README, and its arguments to [docs/aws.md](docs/aws.md).
 
 ## Add a request to AWS

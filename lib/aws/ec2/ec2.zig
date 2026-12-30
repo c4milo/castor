@@ -19,11 +19,15 @@ pub const VolumeType = types.VolumeType;
 
 /// Not idempotent: two requests take two Elastic IP addresses.
 pub const AllocateAddress = types.AllocateAddress;
-/// Gives an instance an Elastic IP address. With `allow_reassociation`, AWS takes the address from the instance that has it.
+/// Gives an instance or a network interface an Elastic IP address. With `allow_reassociation`, AWS takes the address from
+/// the one that has it.
 pub const AssociateAddress = types.AssociateAddress;
 /// Not idempotent: AWS refuses it when the subnet has a route table of its own already.
 pub const AssociateRouteTable = types.AssociateRouteTable;
 pub const AttachInternetGateway = types.AttachInternetGateway;
+/// Not idempotent: AWS refuses it when the interface is attached already. When AWS terminates the instance, it keeps an
+/// interface that this request attached.
+pub const AttachNetworkInterface = types.AttachNetworkInterface;
 /// Not idempotent: AWS refuses it when the volume is attached already.
 pub const AttachVolume = types.AttachVolume;
 /// Not idempotent: AWS refuses a rule that the group has already. A new group has a rule that lets all traffic out.
@@ -37,6 +41,7 @@ pub const CreateLaunchTemplate = types.CreateLaunchTemplate;
 pub const CreateLaunchTemplateVersion = types.CreateLaunchTemplateVersion;
 /// A public NAT gateway in one zone.
 pub const CreateNatGateway = types.CreateNatGateway;
+pub const CreateNetworkInterface = types.CreateNetworkInterface;
 /// Not idempotent: AWS refuses a second route to the same destination.
 pub const CreateRoute = types.CreateRoute;
 pub const CreateRouteTable = types.CreateRouteTable;
@@ -67,6 +72,7 @@ pub const DescribeInternetGateways = types.DescribeInternetGateways;
 pub const DescribeLaunchTemplateVersions = types.DescribeLaunchTemplateVersions;
 pub const DescribeLaunchTemplates = types.DescribeLaunchTemplates;
 pub const DescribeNatGateways = types.DescribeNatGateways;
+pub const DescribeNetworkInterfaces = types.DescribeNetworkInterfaces;
 pub const DescribeRouteTables = types.DescribeRouteTables;
 /// Gives each rule of a group with its ID.
 pub const DescribeSecurityGroupRules = types.DescribeSecurityGroupRules;

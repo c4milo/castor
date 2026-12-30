@@ -1,5 +1,6 @@
 //! Compares the security groups of security_group.zig, and their rules, with those of AWS.
 const std = @import("std");
+const alondra = @import("alondra");
 const aws = @import("aws");
 const comparison = @import("comparison.zig");
 const security_group = @import("security_group.zig");
@@ -8,6 +9,7 @@ const Actual = comparison.SecurityGroupRule;
 const Comparison = comparison.Comparison;
 const Differences = comparison.Differences;
 const ec2 = aws.ec2;
+const Groups = []const alondra.Handle(security_group.SecurityGroup);
 
 /// `reader` is the `Reader` of comparison.zig.
 pub fn compare(reader: anytype) !void {
@@ -110,4 +112,27 @@ fn is_same_rule(rule: anytype, peer: []const u8, actual: Actual) bool {
     if (!std.mem.eql(u8, rule.description orelse "", actual.description)) return false;
     // A rule for every protocol is for all ports.
     return protocol == .@"-1" or (rule.from_port.? == actual.from_port and rule.to_port.? == actual.to_port);
+}
+
+/// Compares the groups that a resource names, such as those of an instance.
+pub fn check_security_groups(reader: anytype, differences: Differences, declared: Groups, actual: anytype) !void {
+    if (try has_same_groups(reader, declared, actual)) return;
+    const results = differences.comparison;
+    const start = results.ids.items.len;
+    for (actual) |group| {
+        results.ids.appendBounded(try results.copy(group.group_id.?)) catch return error.TooManyResults;
+    }
+    try differences.add("security_groups", .{ .ids = results.ids.items[start..] }, .in_place);
+}
+
+/// Whether AWS has the declared groups and no others, in any order. Neither side has a group twice.
+fn has_same_groups(reader: anytype, declared: Groups, actual: anytype) !bool {
+    var known: usize = 0;
+    for (actual) |group| {
+        const group_id = group.group_id orelse return error.IncompleteAnswer;
+        for (declared) |handle| {
+            known += @intFromBool(std.mem.eql(u8, reader.id_of(handle) orelse continue, group_id));
+        }
+    }
+    return known == actual.len and known == declared.len;
 }

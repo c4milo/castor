@@ -65,16 +65,21 @@ pub const Subnet = struct {
     pub const parent = "vpc";
 
     pub fn check(subnet: Subnet, scope: Scope) Error!void {
-        const block = try scope.check_network_block("cidr_block", subnet.cidr_block);
+        const own_block = try scope.check_network_block("cidr_block", subnet.cidr_block);
         const vpc = scope.resources.get(subnet.vpc);
-        if (!vpc.block().contains(block)) return scope.refuse("cidr_block", "{s} is outside {s}, the block of the VPC {s}", .{ subnet.cidr_block, vpc.cidr_block, vpc.name });
+        if (!vpc.block().contains(own_block)) return scope.refuse("cidr_block", "{s} is outside {s}, the block of the VPC {s}", .{ subnet.cidr_block, vpc.cidr_block, vpc.name });
         try scope.check_zone(subnet, subnet.availability_zone);
         var subnets = scope.resources.all(Subnet);
         while (subnets.next()) |other| {
             if (other.vpc.index != subnet.vpc.index) continue;
-            const other_block = parse_checked(other.cidr_block);
-            if (block.contains(other_block) or other_block.contains(block)) return scope.refuse("cidr_block", "{s} overlaps {s}, the block of the subnet {s}", .{ subnet.cidr_block, other.cidr_block, other.name });
+            const other_block = other.block();
+            if (own_block.contains(other_block) or other_block.contains(own_block)) return scope.refuse("cidr_block", "{s} overlaps {s}, the block of the subnet {s}", .{ subnet.cidr_block, other.cidr_block, other.name });
         }
+    }
+
+    /// The block of a subnet that passed its check.
+    pub fn block(subnet: Subnet) Ipv4Block {
+        return parse_checked(subnet.cidr_block);
     }
 };
 

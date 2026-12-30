@@ -57,6 +57,9 @@ Most names are those of the resource types of AWS CloudFormation, with underscor
 | --- | --- |
 | `aws_instance` * | `name`, `subnet`, `image_id`, `instance_type`, `security_groups`, `iam_instance_profile?`, `user_data?`, `disable_api_termination?` |
 | `aws_eip` * | `name`, `region`, `instance?` |
+| `aws_eip_association` | `eip`, `network_interface` |
+| `aws_network_interface` * | `name`, `subnet`, `security_groups`, `description?`, `private_ip_address?`, `source_dest_check?` |
+| `aws_network_interface_attachment` | `network_interface`, `instance`, `device_index`, `delete_on_termination?` |
 | `aws_volume` * | `name`, `region`, `availability_zone`, `size` in GiB, `volume_type?`, `iops?`, `throughput?`, `encrypted?` |
 | `aws_volume_attachment` | `volume`, `instance`, `device` |
 | `aws_launch_template` * | `name`, `region`, `image_id`, `instance_type`, `security_groups`, `iam_instance_profile?`, `user_data?` |
@@ -65,6 +68,25 @@ Most names are those of the resource types of AWS CloudFormation, with underscor
 `iops` is for the volume types `gp3`, `io1` and `io2`, and the last two need it. `throughput`, in MiB per second, is
 only for `gp3`. `user_data` has 16 KiB or less. Put no secret in it, because each person who may describe the instance
 can read it.
+
+AWS makes the first network interface of an instance, with the `device_index` 0. An `aws_network_interface` is one more:
+
+```python
+router = aws_network_interface(name = "router", subnet = subnet, security_groups = [group], source_dest_check = False)
+aws_network_interface_attachment(network_interface = router, instance = server, device_index = 1)
+aws_eip_association(eip = address, network_interface = router)
+```
+
+- The subnets of the network interface and of the instance must be in the same availability zone.
+- `private_ip_address` must be in the block of the subnet, and cannot be one of its first four addresses or the last one.
+  Without it, AWS chooses an address.
+- `device_index` is 1 or more, and each network interface of an instance has a different one.
+- A network interface can have only one `aws_network_interface_attachment` and one `aws_eip_association`.
+- `source_dest_check` is `True` by default. Set it to `False` for an instance that forwards traffic, such as a router or a
+  NAT instance.
+- An `aws_eip` with an `instance` belongs to the first network interface of that instance. To give the address to an
+  `aws_network_interface`, leave out `instance` and use `aws_eip_association`.
+- The number of network interfaces that an instance can have depends on its type. castor does not check it.
 
 ### Load balancers and DNS
 
@@ -94,8 +116,10 @@ castor differs from the defaults of AWS in these cases:
 - `aws_volume` has the type `gp3` and is encrypted, unless the file says otherwise.
 - `aws_security_group` needs `egress`. Without it, AWS lets all traffic out.
 - `aws_load_balancer` needs `type` and `scheme`. Without them, AWS makes a public application load balancer.
-- `aws_instance`, `aws_launch_template` and `aws_load_balancer` need a security group. Without one, AWS gives an
-  instance the default group of the VPC, and a network load balancer none.
+- `aws_instance`, `aws_launch_template`, `aws_network_interface` and `aws_load_balancer` need a security group. Without
+  one, AWS gives an instance or a network interface the default group of the VPC, and a network load balancer none.
+- `aws_network_interface_attachment` has `delete_on_termination = True`, as in CloudFormation: AWS deletes the network
+  interface when it terminates the instance. The default of the EC2 API is `False`.
 
 ## Names
 
@@ -112,11 +136,12 @@ For security groups and IAM, `Web` and `web` are the same name.
 
 ## Order of the calls
 
-Four things need an earlier call of `aws_vpc_gateway_attachment` for their VPC, because AWS refuses them without it:
+Five things need an earlier call of `aws_vpc_gateway_attachment` for their VPC, because AWS refuses them without it:
 
 - a NAT gateway
 - a public load balancer
 - an `aws_eip` with an `instance`
+- an `aws_eip_association`
 - a route to an internet gateway
 
 ## Security group rules

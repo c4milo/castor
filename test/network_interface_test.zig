@@ -1,0 +1,63 @@
+//! The message for each mistake in a network interface, its attachment or its elastic IP.
+const support = @import("mistake_support.zig");
+
+const expect_failures = support.expect_failures;
+const expect_success = support.expect_success;
+
+const interface = "interface = aws_network_interface(name = 'a', subnet = subnet, security_groups = [group])\n";
+const second_interface = "second = aws_network_interface(name = 'b', subnet = subnet, security_groups = [group])\n";
+const address = "address = aws_eip(name = 'a', region = virginia)\n";
+const far_interface =
+    \\far_vpc = aws_vpc(name = "far", region = ireland, cidr_block = "10.0.0.0/16")
+    \\far_subnet = aws_subnet(name = "far", vpc = far_vpc, cidr_block = "10.0.0.0/24", availability_zone = "eu-west-1a")
+    \\far_group = aws_security_group(name = "far", vpc = far_vpc, description = "far", ingress = [], egress = [])
+    \\far = aws_network_interface(name = "far", subnet = far_subnet, security_groups = [far_group])
+    \\
+;
+
+fn with_address(comptime text: []const u8) []const u8 {
+    return "aws_network_interface(name = 'x', subnet = subnet, security_groups = [group], private_ip_address = '" ++ text ++ "')";
+}
+
+test "network interfaces" {
+    try expect_failures(&.{
+        .{ "aws_network_interface(name = 'x', subnet = subnet, security_groups = [])", "aws_network_interface: for parameter security_groups: a network interface needs a security group" },
+        .{ "aws_network_interface(name = 'x', subnet = subnet, security_groups = [other_group])", "aws_network_interface: for parameter security_groups[0]: b is in the VPC b, and not in a" },
+        .{ "aws_network_interface(name = 'x', subnet = subnet, security_groups = [group, group])", "aws_network_interface: for parameter security_groups[1]: the list has it already" },
+        .{ "aws_network_interface(name = 'x', subnet = subnet, security_groups = [group], description = 'x' * 256)", "aws_network_interface: for parameter description: the text has 256 characters, and the limit is 255" },
+        .{ interface ++ "aws_network_interface(name = 'a', subnet = subnet, security_groups = [group])", "aws_network_interface: a.star:22:34 already declares one with the same name" },
+        .{ with_address("10.0.0.10/32"), "aws_network_interface: for parameter private_ip_address: \"10.0.0.10/32\" is not an IPv4 address such as 10.0.0.10" },
+        .{ with_address("10.0.1.10"), "aws_network_interface: for parameter private_ip_address: 10.0.1.10 is outside 10.0.0.0/24, the block of the subnet a" },
+        .{ with_address("10.0.0.3"), "aws_network_interface: for parameter private_ip_address: AWS keeps 10.0.0.3, because it is one of the first four addresses of the subnet, or the last one" },
+        .{ with_address("10.0.0.255"), "aws_network_interface: for parameter private_ip_address: AWS keeps 10.0.0.255, because it is one of the first four addresses of the subnet, or the last one" },
+        .{ "[aws_network_interface(name = name, subnet = subnet, security_groups = [group], private_ip_address = '10.0.0.10') for name in ['x', 'y']]", "aws_network_interface: for parameter private_ip_address: 10.0.0.10 is the address of the network interface x" },
+    });
+    try expect_success(with_address("10.0.0.4"));
+    try expect_success(with_address("10.0.0.254"));
+}
+
+test "attachments of network interfaces" {
+    try expect_failures(&.{
+        .{ interface ++ "aws_network_interface_attachment(network_interface = interface, instance = instance, device_index = 0)", "aws_network_interface_attachment: for parameter device_index: 0 is the network interface that AWS makes with the instance. Use 1 or more" },
+        .{ interface ++ second_interface ++ "[aws_network_interface_attachment(network_interface = i, instance = instance, device_index = 1) for i in [interface, second]]", "aws_network_interface_attachment: for parameter device_index: 1 of a is the network interface a already" },
+        .{ interface ++ "[aws_network_interface_attachment(network_interface = interface, instance = instance, device_index = i) for i in [1, 2]]", "aws_network_interface_attachment: a.star:23:34 already declares one with the same network_interface" },
+        .{ far_interface ++ "aws_network_interface_attachment(network_interface = far, instance = instance, device_index = 1)", "aws_network_interface_attachment: for parameter instance: a is in another account or region" },
+        .{ "zone_b = aws_subnet(name = 'b', vpc = vpc, cidr_block = '10.0.1.0/24', availability_zone = 'us-east-1b')\naws_network_interface_attachment(network_interface = aws_network_interface(name = 'x', subnet = zone_b, security_groups = [group]), instance = instance, device_index = 1)", "aws_network_interface_attachment: for parameter instance: a is in us-east-1a, and the network interface x is in us-east-1b" },
+    });
+    try expect_success(interface ++ second_interface ++ "[aws_network_interface_attachment(network_interface = i, instance = instance, device_index = d) for i, d in [(interface, 1), (second, 2)]]");
+    // AWS lets an instance have a network interface in another VPC of the same zone.
+    try expect_success("other_subnet = aws_subnet(name = 'b', vpc = other_vpc, cidr_block = '10.1.0.0/24', availability_zone = 'us-east-1a')\naws_network_interface_attachment(network_interface = aws_network_interface(name = 'x', subnet = other_subnet, security_groups = [other_group]), instance = instance, device_index = 1)");
+}
+
+test "elastic IPs of network interfaces" {
+    const association = interface ++ address ++ "aws_eip_association(eip = address, network_interface = interface)\n";
+    try expect_failures(&.{
+        .{ association ++ second_interface ++ "aws_eip_association(eip = address, network_interface = second)", "aws_eip_association: for parameter eip: a is the address of the network interface a" },
+        .{ association ++ "aws_eip_association(eip = aws_eip(name = 'b', region = virginia), network_interface = interface)", "aws_eip_association: for parameter network_interface: the network interface a has the address a already" },
+        .{ association ++ "aws_nat_gateway(name = 'b', subnet = subnet, eip = address)", "aws_nat_gateway: for parameter eip: a is the address of the network interface a" },
+        .{ interface ++ "aws_eip_association(eip = aws_eip(name = 'b', region = virginia, instance = instance), network_interface = interface)", "aws_eip_association: for parameter eip: b is the address of the instance a" },
+        .{ interface ++ "aws_eip_association(eip = aws_eip(name = 'b', region = ireland), network_interface = interface)", "aws_eip_association: for parameter network_interface: a is in another account or region" },
+        .{ address ++ "other_subnet = aws_subnet(name = 'b', vpc = other_vpc, cidr_block = '10.1.0.0/24', availability_zone = 'us-east-1a')\naws_eip_association(eip = address, network_interface = aws_network_interface(name = 'x', subnet = other_subnet, security_groups = [other_group]))", "aws_eip_association: for parameter network_interface: the VPC b needs an earlier call of aws_vpc_gateway_attachment" },
+    });
+    try expect_success(association ++ second_interface ++ "aws_eip_association(eip = aws_eip(name = 'b', region = virginia), network_interface = second)");
+}
