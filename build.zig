@@ -40,7 +40,7 @@ pub fn build(b: *std.Build) void {
     castor.addImport("dique", dique);
     castor.addImport("oci", oci);
     castor.addImport("stdx", stdx);
-    const program = b.createModule(.{ .root_source_file = b.path("src/main.zig"), .target = target, .optimize = optimize });
+    const program = b.createModule(.{ .root_source_file = b.path("src/cli/main.zig"), .target = target, .optimize = optimize });
     program.addImport("alondra", alondra);
     program.addImport("aws", aws);
     program.addImport("castor", castor);

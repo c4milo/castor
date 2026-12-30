@@ -27,7 +27,7 @@ zig build run -- show examples/instance.star > examples/instance.txt
 `zig build test -Dtest-filter="volumes"` leaves out the unit tests that do not have that text in
 their name. The lint, the example checks and `test/command_test.sh` still run.
 
-After a change to `castor compare` or to `src/aws_client.zig`, also run castor against moto, an emulator of AWS. You need
+After a change to `castor compare` or to `src/cli/aws_client.zig`, also run castor against moto, an emulator of AWS. You need
 [uv](https://docs.astral.sh/uv/), which gets Python and moto. CI does not run this test:
 
 ```sh
@@ -101,11 +101,11 @@ has a limit that the test does not mention.
 
 | Path | Holds |
 | --- | --- |
-| [src/main.zig](src/main.zig) and [src/source_files.zig](src/source_files.zig) | The program: its command line, and the files that it reads |
+| [src/cli/main.zig](src/cli/main.zig) and [src/cli/source_files.zig](src/cli/source_files.zig) | The program: its command line, and the files that it reads |
 | [src/oci_image.zig](src/oci_image.zig) | `oci_image`, its checks, and the list of images |
-| [src/layer_files.zig](src/layer_files.zig) and [src/image_layout.zig](src/image_layout.zig) | The part of the program that reads the files of an image, and writes the image |
-| [src/aws_client.zig](src/aws_client.zig) | The part of the program that sends signed requests to an emulator of AWS |
-| [src/format_files.zig](src/format_files.zig) | The part of the program that runs `castor fmt` |
+| [src/cli/layer_files.zig](src/cli/layer_files.zig) and [src/cli/image_layout.zig](src/cli/image_layout.zig) | The part of the program that reads the files of an image, and writes the image |
+| [src/cli/aws_client.zig](src/cli/aws_client.zig) | The part of the program that sends signed requests to an emulator of AWS |
+| [src/cli/format_files.zig](src/cli/format_files.zig) | The part of the program that runs `castor fmt` |
 | [src/configuration.zig](src/configuration.zig) | The run of the files |
 | [src/limits.zig](src/limits.zig) | The limits |
 | [src/show.zig](src/show.zig) | The output of `castor show` |
