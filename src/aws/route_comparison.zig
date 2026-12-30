@@ -1,4 +1,4 @@
-//! Compares the route tables of route.zig, their routes and their associations with those of AWS.
+//! Compares the NAT gateways and the route tables of route.zig, with their routes and associations, with those of AWS.
 //!
 //! castor does not list a route or an association that no file declares, because AWS gives them no tags.
 const std = @import("std");
@@ -11,17 +11,32 @@ const ec2 = aws.ec2;
 
 /// `reader` is the `Reader` of comparison.zig.
 pub fn compare(reader: anytype) !void {
-    for (reader.resources.entries.items, reader.comparison.states.items) |entry, *state| {
-        const declared = entry.as(route.Route) orelse continue;
-        if (is_comparable(declared)) state.* = .missing;
-    }
+    try reader.compare_tagged(NatGateway);
+    reader.set_missing(route.Route);
     try reader.compare_tagged(RouteTable);
     try compare_associations(reader);
 }
 
-/// castor cannot compare a NAT gateway yet, so it does not know the ID that such a route needs.
-fn is_comparable(declared: route.Route) bool {
-    return declared.nat_gateway == null;
+const NatGateway = struct {
+    pub const Declared = route.NatGateway;
+    pub const Describe = ec2.DescribeNatGateways;
+    pub const list = "nat_gateways";
+    pub const id = "nat_gateway_id";
+    pub const failed_state = "failed";
+
+    pub fn compare(reader: anytype, differences: Differences, declared: route.NatGateway, actual: anytype) !void {
+        // A gateway for a whole region has no subnet.
+        try differences.check_optional_id("subnet", reader.id_of(declared.subnet), actual.subnet_id, .replacement);
+        try differences.check_optional_id("eip", reader.id_of(declared.eip), find_primary_address(actual.nat_gateway_addresses), .replacement);
+    }
+};
+
+/// The allocation ID of the address that AWS gave the gateway first. A person can add more, but not change this one.
+fn find_primary_address(addresses: anytype) ?[]const u8 {
+    for (addresses) |address| {
+        if (address.is_primary orelse true) return address.allocation_id;
+    }
+    return null;
 }
 
 const RouteTable = struct {
@@ -38,11 +53,14 @@ const RouteTable = struct {
     pub fn compare_parts(reader: anytype, index: usize, actual: anytype) !void {
         for (reader.resources.entries.items, reader.comparison.states.items) |entry, *state| {
             const declared = entry.as(route.Route) orelse continue;
-            if (declared.route_table.index != index or !is_comparable(declared)) continue;
+            if (declared.route_table.index != index) continue;
             const actual_route = try find_route(actual.routes, declared.destination_cidr_block) orelse continue;
             const differences = reader.comparison.new_differences();
-            const gateway_id = reader.id_of(declared.internet_gateway.?);
-            try differences.check_optional_id("internet_gateway", gateway_id, actual_route.gateway_id, .in_place);
+            if (declared.internet_gateway) |gateway| {
+                try differences.check_optional_id("internet_gateway", reader.id_of(gateway), actual_route.gateway_id, .in_place);
+            } else {
+                try differences.check_optional_id("nat_gateway", reader.id_of(declared.nat_gateway.?), actual_route.nat_gateway_id, .in_place);
+            }
             state.* = .{ .found = .{ .id = null, .differences = differences.all() } };
         }
     }

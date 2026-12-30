@@ -103,9 +103,36 @@ pub fn make_gateway(session: *fake.Session, tags: []const ec2.Tag) ![]const u8 {
     return lasting(session, output.internet_gateway.internet_gateway_id);
 }
 
+pub fn make_group(session: *fake.Session, vpc_id: []const u8, name: []const u8, description: []const u8, tags: []const ec2.Tag) ![]const u8 {
+    const output = try session.call(ec2.CreateSecurityGroup{ .group_name = name, .vpc_id = vpc_id, .description = description, .tag_specifications = &.{.{ .resource_type = .@"security-group", .tags = tags }} });
+    return lasting(session, output.group_id);
+}
+
+/// Makes the elastic IP `web`.
+pub fn make_address(session: *fake.Session) ![]const u8 {
+    const output = try session.call(ec2.AllocateAddress{ .tag_specifications = &.{.{ .resource_type = .@"elastic-ip", .tags = &named("web") }} });
+    return lasting(session, output.allocation_id);
+}
+
+/// Makes an instance of the image `ami-0123456789abcdef0` with the name `server`.
+pub fn make_instance(session: *fake.Session, subnet_id: []const u8, group_ids: []const []const u8) ![]const u8 {
+    const output = try session.call(ec2.RunInstances{ .image_id = "ami-0123456789abcdef0", .instance_type = "m7a.large", .min_count = 1, .max_count = 1, .subnet_id = subnet_id, .security_group_ids = group_ids, .iam_instance_profile = .{ .name = "Server" }, .user_data = .{ .bytes = "#!/bin/sh\necho hi" }, .metadata_options = .{ .http_tokens = .required }, .disable_api_termination = true, .client_token = "token", .tag_specifications = &.{.{ .resource_type = .instance, .tags = &named("server") }} });
+    return lasting(session, output.instances[0].instance_id);
+}
+
+/// The place of a resource in the memory of the service.
+pub fn place_of(session: *fake.Session, id: []const u8) usize {
+    const resource = session.service.find(id).?;
+    return resource - @as([*]const @TypeOf(resource.*), &session.service.resources);
+}
+
 /// The ID in the memory of the service, because the next answer replaces the last one.
 pub fn lasting(session: *fake.Session, id: []const u8) []const u8 {
     return session.service.find(id).?.id.slice();
+}
+
+pub fn expect_missing(self: *const Test, index: usize) !void {
+    try testing.expectEqual(.missing, std.meta.activeTag(self.states()[index]));
 }
 
 pub fn expect_text(field: []const u8, text: []const u8, change: castor.comparison.Change, difference: Difference) !void {

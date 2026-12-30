@@ -347,6 +347,16 @@ pub const DescribeImages = struct {
     pub const Output = outputs.DescribeImagesResult;
 };
 
+pub const DescribeInstanceAttribute = struct {
+    dry_run: ?bool = null,
+    instance_id: []const u8,
+    attribute: InstanceAttributeName,
+
+    pub const service = service_metadata;
+    pub const action = "DescribeInstanceAttribute";
+    pub const Output = outputs.InstanceAttribute;
+};
+
 pub const DescribeInstanceTypeOfferings = struct {
     dry_run: ?bool = null,
     location_type: ?LocationType = null,
@@ -795,6 +805,25 @@ pub const Filter = struct {
     pub const query_names = .{
         .values = "Value",
     };
+};
+
+pub const InstanceAttributeName = enum {
+    instanceType,
+    kernel,
+    ramdisk,
+    userData,
+    disableApiTermination,
+    instanceInitiatedShutdownBehavior,
+    rootDeviceName,
+    blockDeviceMapping,
+    productCodes,
+    sourceDestCheck,
+    groupSet,
+    ebsOptimized,
+    sriovNetSupport,
+    enaSupport,
+    enclaveOptions,
+    disableApiStop,
 };
 
 pub const LocationType = enum {

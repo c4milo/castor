@@ -55,6 +55,8 @@ pub const DescribeAddresses = types.DescribeAddresses;
 /// Lists the zones that the account has in the region.
 pub const DescribeAvailabilityZones = types.DescribeAvailabilityZones;
 pub const DescribeImages = types.DescribeImages;
+/// Gives one attribute. `DescribeInstances` gives neither the user data nor the protection from termination.
+pub const DescribeInstanceAttribute = types.DescribeInstanceAttribute;
 /// Lists the instance types that a location has. The location is the region, unless `location_type` asks for zones.
 pub const DescribeInstanceTypeOfferings = types.DescribeInstanceTypeOfferings;
 /// Gives what each instance type has, such as its architecture.

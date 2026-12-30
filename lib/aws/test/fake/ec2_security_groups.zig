@@ -22,7 +22,7 @@ pub const Rule = struct {
     /// Empty when the rule has none.
     description: Text = .{},
 
-    pub const Peer = union(enum) { block: Text, block_ipv6: Text, group: Text };
+    pub const Peer = union(enum) { block: Text, block_ipv6: Text, group: Text, prefix_list: Text };
 };
 
 pub const Rules = struct {
@@ -148,6 +148,7 @@ fn write_rule(call: Call, index: usize) Writer.Error!void {
         .block => |*text| try writer.print("<cidrIpv4>{s}</cidrIpv4>", .{text.slice()}),
         .block_ipv6 => |*text| try writer.print("<cidrIpv6>{s}</cidrIpv6>", .{text.slice()}),
         .group => |*text| try writer.print("<referencedGroupInfo><groupId>{s}</groupId><userId>111122223333</userId></referencedGroupInfo>", .{text.slice()}),
+        .prefix_list => |*text| try writer.print("<prefixListId>{s}</prefixListId>", .{text.slice()}),
     }
     if (rule.description.len > 0) {
         try writer.writeAll("<description>");

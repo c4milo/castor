@@ -1,4 +1,4 @@
-//! The route tables of the fake EC2, with their routes and associations.
+//! The NAT gateways and the route tables of the fake EC2, with their routes and associations.
 const std = @import("std");
 const ec2_module = @import("ec2.zig");
 const limits = @import("limits.zig");
@@ -9,6 +9,15 @@ const Resource = resource_module.Resource;
 const ResourceType = resource_module.ResourceType;
 const Text = resource_module.Text;
 const Writer = std.Io.Writer;
+
+/// What a NAT gateway has besides the fields of `Resource`.
+pub const NatGateway = struct {
+    /// The indexes in `Ec2.resources`. A gateway for a whole region has no subnet.
+    subnet: ?usize,
+    address: ?usize,
+    /// An address that a person added.
+    second_address: ?Text = null,
+};
 
 pub const Route = struct {
     /// The index of the route table in `Ec2.resources`.
@@ -51,6 +60,32 @@ pub const Routes = struct {
         return false;
     }
 };
+
+pub fn create_nat_gateway(call: Call) Call.Result {
+    const subnet = call.find("SubnetId", .subnet) orelse return ResourceType.subnet.not_found_code();
+    const address = call.find("AllocationId", .@"elastic-ip") orelse return ResourceType.@"elastic-ip".not_found_code();
+    const gateway = call.add(.natgateway) orelse return "NatGatewayLimitExceeded";
+    gateway.vpc = subnet.vpc;
+    call.ec2.nat_gateways[call.index_of(gateway)] = .{ .subnet = call.index_of(subnet), .address = call.index_of(address) };
+    return call.finish_create(gateway, "natGateway");
+}
+
+pub fn describe_nat_gateways(call: Call) Call.Result {
+    return call.describe(.natgateway, "natGatewaySet", "NatGatewayId.{d}");
+}
+
+/// Writes what a NAT gateway has besides its tags.
+pub fn write_nat_gateway(call: Call, resource: *const Resource) Writer.Error!void {
+    const writer = call.writer;
+    const resources = &call.ec2.resources;
+    const gateway = &call.ec2.nat_gateways[call.index_of(resource)];
+    try writer.print("<natGatewayId>{s}</natGatewayId><state>{s}</state><vpcId>{s}</vpcId>", .{ resource.id.slice(), resource.state.?, resources[resource.vpc.?].id.slice() });
+    if (gateway.subnet) |subnet| try writer.print("<subnetId>{s}</subnetId>", .{resources[subnet].id.slice()});
+    try writer.writeAll("<natGatewayAddressSet>");
+    if (gateway.second_address) |*id| try writer.print("<item><allocationId>{s}</allocationId><isPrimary>false</isPrimary></item>", .{id.slice()});
+    if (gateway.address) |address| try writer.print("<item><allocationId>{s}</allocationId><isPrimary>true</isPrimary></item>", .{resources[address].id.slice()});
+    try writer.writeAll("</natGatewayAddressSet>");
+}
 
 pub fn create_route_table(call: Call) Call.Result {
     const vpc = call.find("VpcId", .vpc) orelse return ResourceType.vpc.not_found_code();

@@ -3,17 +3,21 @@ const std = @import("std");
 const alondra = @import("alondra");
 const aws = @import("aws/aws.zig");
 const limits = @import("limits.zig");
+const oci_image = @import("oci_image.zig");
 
 const Allocator = std.mem.Allocator;
 
 pub const Configuration = struct {
-    /// Owns the strings and the slices of `resources`. After an error, its `failure` tells what is wrong.
+    /// Owns the strings and the slices of `resources` and `images`. After an error, its `failure` tells what is wrong.
     evaluator: alondra.Evaluator,
     resources: aws.ResourceList,
+    images: oci_image.ImageList,
 
     pub const Options = struct {
         /// Gives the files that `load` names.
         loader: ?alondra.Loader = null,
+        /// Reads the files of the images. Without it, a file that declares an image fails.
+        file_reader: ?oci_image.FileReader = null,
         /// Takes what the files print.
         printer: ?alondra.Printer = null,
     };
@@ -21,6 +25,8 @@ pub const Configuration = struct {
     pub fn init(configuration: *Configuration, gpa: Allocator, options: Options) Allocator.Error!void {
         configuration.resources = try .init(gpa);
         errdefer configuration.resources.deinit(gpa);
+        configuration.images = try .init(gpa, options.file_reader);
+        errdefer configuration.images.deinit(gpa);
         try configuration.evaluator.init(gpa, .{
             .heap_bytes = limits.heap_bytes,
             .dialect = .{ .types = .required },
@@ -32,6 +38,7 @@ pub const Configuration = struct {
     pub fn deinit(configuration: *Configuration, gpa: Allocator) void {
         configuration.evaluator.deinit(gpa);
         configuration.resources.deinit(gpa);
+        configuration.images.deinit(gpa);
         configuration.* = undefined;
     }
 
@@ -47,5 +54,6 @@ pub const Configuration = struct {
         const evaluator = &configuration.evaluator;
         try evaluator.define("struct", alondra.struct_constructor());
         try aws.define(evaluator, &configuration.resources);
+        try configuration.images.define(evaluator);
     }
 };

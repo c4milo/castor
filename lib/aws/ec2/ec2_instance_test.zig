@@ -118,6 +118,15 @@ test "instances" {
     );
     try expect_body(
         &.{
+            .{ .name = "Action", .value = "DescribeInstanceAttribute" },
+            .{ .name = "Version", .value = "2016-11-15" },
+            .{ .name = "InstanceId", .value = "i-1" },
+            .{ .name = "Attribute", .value = "userData" },
+        },
+        ec2.DescribeInstanceAttribute{ .instance_id = "i-1", .attribute = .userData },
+    );
+    try expect_body(
+        &.{
             .{ .name = "Action", .value = "DescribeInstanceTypes" },
             .{ .name = "Version", .value = "2016-11-15" },
             .{ .name = "InstanceType.1", .value = "m7a.large" },

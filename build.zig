@@ -32,14 +32,19 @@ pub fn build(b: *std.Build) void {
     const alondra = alondra_package.module("alondra");
     alondra.addImport("stdx", stdx);
     const dique = b.createModule(.{ .root_source_file = b.path("lib/dique/dique.zig"), .target = target, .optimize = optimize });
+    const oci = b.createModule(.{ .root_source_file = b.path("lib/oci/oci.zig"), .target = target, .optimize = optimize });
+    oci.addImport("stdx", stdx);
     const castor = b.createModule(.{ .root_source_file = b.path("src/castor.zig"), .target = target, .optimize = optimize });
     castor.addImport("alondra", alondra);
     castor.addImport("aws", aws);
     castor.addImport("dique", dique);
+    castor.addImport("oci", oci);
     castor.addImport("stdx", stdx);
     const program = b.createModule(.{ .root_source_file = b.path("src/main.zig"), .target = target, .optimize = optimize });
     program.addImport("alondra", alondra);
     program.addImport("castor", castor);
+    program.addImport("oci", oci);
+    program.addImport("stdx", stdx);
 
     const executable = b.addExecutable(.{ .name = "castor", .root_module = program });
     b.installArtifact(executable);
@@ -60,6 +65,10 @@ pub fn build(b: *std.Build) void {
     failures.addImport("castor", castor);
     const outputs = b.createModule(.{ .root_source_file = b.path("test/show_test.zig"), .target = target, .optimize = optimize });
     outputs.addImport("castor", castor);
+    const images = b.createModule(.{ .root_source_file = b.path("test/oci_image_test.zig"), .target = target, .optimize = optimize });
+    images.addImport("castor", castor);
+    images.addImport("oci", oci);
+    images.addImport("stdx", stdx);
     const comparisons = b.createModule(.{ .root_source_file = b.path("test/comparison_test.zig"), .target = target, .optimize = optimize });
     comparisons.addImport("aws", aws);
     comparisons.addImport("castor", castor);
@@ -71,10 +80,15 @@ pub fn build(b: *std.Build) void {
         aws_limits.addAnonymousImport(b.fmt("{s}_types", .{service}), .{ .root_source_file = b.path(b.fmt("lib/aws/{s}/types.zig", .{service})) });
     }
     const filters = b.option([]const []const u8, "test-filter", "Run only the tests whose name has this text") orelse &.{};
-    for ([_]*std.Build.Module{ castor, program, failures, outputs, dique, region, aws, aws_limits, calls, fake, comparisons }) |module| {
+    for ([_]*std.Build.Module{ castor, program, failures, outputs, images, dique, oci, region, aws, aws_limits, calls, fake, comparisons }) |module| {
         test_step.dependOn(&b.addRunArtifact(b.addTest(.{ .root_module = module, .filters = filters })).step);
     }
     add_example_checks(b, test_step, executable);
+    const command_test = b.addSystemCommand(&.{"bash"});
+    command_test.addFileArg(b.path("test/command_test.sh"));
+    command_test.addFileArg(executable.getEmittedBin());
+    command_test.expectExitCode(0);
+    test_step.dependOn(&command_test.step);
 
     add_aws_types(b, test_step, filters);
     const print_regions = b.addExecutable(.{

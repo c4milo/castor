@@ -5,6 +5,7 @@
 //! table and the block of a route.
 const std = @import("std");
 const alondra = @import("alondra");
+const ec2_instance_comparison = @import("ec2_instance_comparison.zig");
 const limits = @import("../limits.zig");
 const location = @import("location.zig");
 const network_comparison = @import("network_comparison.zig");
@@ -12,6 +13,7 @@ const resource_list = @import("resource_list.zig");
 const route_comparison = @import("route_comparison.zig");
 const scope = @import("scope.zig");
 const security_group_comparison = @import("security_group_comparison.zig");
+const volume_comparison = @import("volume_comparison.zig");
 
 const Allocator = std.mem.Allocator;
 const Handle = alondra.Handle;
@@ -21,7 +23,7 @@ const Tags = scope.Tags;
 
 /// What AWS has for one declared resource.
 pub const State = union(enum) {
-    /// castor cannot compare this resource yet: its type, or what it refers to, such as the NAT gateway of a route.
+    /// castor cannot compare resources of this type yet.
     not_compared,
     missing,
     found: Found,
@@ -46,10 +48,15 @@ pub const Difference = struct {
 pub const Value = union(enum) {
     text: []const u8,
     boolean: bool,
+    number: i32,
+    /// User data, as AWS gives it. The bytes can be other than text.
+    base64: []const u8,
     /// All tags but those that AWS or castor sets.
     tags: Tags,
-    /// The ID of another resource.
+    /// The ID of another resource, or the ARN of an instance profile.
     id: []const u8,
+    /// The IDs of all resources in a list, such as the security groups of an instance.
+    ids: []const []const u8,
     /// All rules of one direction.
     security_group_rules: []const SecurityGroupRule,
     /// AWS has no value.
@@ -72,7 +79,9 @@ pub const SecurityGroupRule = struct {
 
 pub const Change = enum {
     in_place,
-    /// AWS cannot change the field of a resource. Only a new resource can have the declared value.
+    /// AWS changes the field of an instance only while the instance is stopped.
+    while_stopped,
+    /// AWS cannot change the field to the declared value. Only a new resource can have it.
     replacement,
 };
 
@@ -96,9 +105,10 @@ pub const Comparison = struct {
     /// The memory of the results. `init` gives each list its full capacity, so that no list moves.
     differences: std.ArrayList(Difference),
     tags: std.ArrayList(Tags.Entry),
+    ids: std.ArrayList([]const u8),
     security_group_rules: std.ArrayList(SecurityGroupRule),
     texts: std.ArrayList(u8),
-    /// Holds one page of resources, and stays valid while `resource_answer` changes.
+    /// Holds one page of a list, or another answer that can be large. It stays valid while `resource_answer` changes.
     page_answer: []u8,
     /// Holds the answer about one resource.
     resource_answer: []u8,
@@ -129,6 +139,8 @@ pub const Comparison = struct {
         errdefer differences.deinit(gpa);
         var tags: std.ArrayList(Tags.Entry) = try .initCapacity(gpa, limits.different_tags_max);
         errdefer tags.deinit(gpa);
+        var ids: std.ArrayList([]const u8) = try .initCapacity(gpa, limits.different_ids_max);
+        errdefer ids.deinit(gpa);
         var security_group_rules: std.ArrayList(SecurityGroupRule) = try .initCapacity(gpa, limits.different_security_group_rules_max);
         errdefer security_group_rules.deinit(gpa);
         var texts: std.ArrayList(u8) = try .initCapacity(gpa, limits.comparison_text_bytes_max);
@@ -140,6 +152,7 @@ pub const Comparison = struct {
             .undeclared = undeclared,
             .differences = differences,
             .tags = tags,
+            .ids = ids,
             .security_group_rules = security_group_rules,
             .texts = texts,
             .page_answer = page_answer,
@@ -152,6 +165,7 @@ pub const Comparison = struct {
         comparison.undeclared.deinit(gpa);
         comparison.differences.deinit(gpa);
         comparison.tags.deinit(gpa);
+        comparison.ids.deinit(gpa);
         comparison.security_group_rules.deinit(gpa);
         comparison.texts.deinit(gpa);
         gpa.free(comparison.page_answer);
@@ -171,6 +185,8 @@ pub const Comparison = struct {
         const reader: Reader(@TypeOf(client)) = .{ .comparison = comparison, .resources = resources, .client = client };
         try network_comparison.compare(reader);
         try security_group_comparison.compare(reader);
+        try ec2_instance_comparison.compare(reader);
+        try volume_comparison.compare(reader);
         try route_comparison.compare(reader);
     }
 
@@ -207,8 +223,10 @@ fn Reader(comptime Client: type) type {
         /// Compares the resources of an EC2 type that has tags. `Kind` declares:
         ///
         /// - `Declared`: the type in the files, such as `network.Vpc`.
-        /// - `Describe`: the request that lists the resources, such as `ec2.DescribeVpcs`. It takes filters and gives pages.
+        /// - `Describe`: the request that lists the resources, such as `ec2.DescribeVpcs`. It takes filters.
         /// - `list` and `id`: the names of the field of the output with the resources, and of their field with the ID.
+        /// - `groups`, if the output has the resources in groups: the name of the field with the groups. Each group has `list`.
+        /// - `failed_state`, if AWS has one: the state of a resource that AWS could not make, or that it lost.
         /// - `fn compare(reader, differences: Differences, declared, actual) !void`: compares the fields but `tags`, which the
         ///   caller compares together with the tag `Name`. It can send requests of its own, with `resource_answer`. It compares
         ///   `name` only when AWS has it outside the tags too.
@@ -236,20 +254,9 @@ fn Reader(comptime Client: type) type {
             return reader.client.call(reader.resources.get(declared.account), declared.name, operation, answer);
         }
 
-        /// Asks for each page of a list, and gives it to `context.take(output)`.
+        /// Asks for each page of a list, and gives it to `context.take(output)`. Some lists of AWS have no pages.
         pub fn each_page(reader: Self, region: Handle(Region), operation: anytype, context: anytype) !void {
-            var request = operation;
-            request.max_results = limits.page_resources_max;
-            for (0..limits.answer_pages_max) |_| {
-                const output = try reader.call(region, request, reader.comparison.page_answer);
-                try context.take(output);
-                const token = output.next_token orelse return;
-                // Some operations end the last page with an empty token.
-                if (token.len == 0) return;
-                // The next page replaces this one in memory.
-                request.next_token = try reader.comparison.copy(token);
-            }
-            return error.TooManyPages;
+            return read_pages(reader, region, operation, context);
         }
 
         /// The ID of a declared resource, or null when AWS does not have the resource.
@@ -264,23 +271,46 @@ fn Reader(comptime Client: type) type {
     };
 }
 
+fn read_pages(reader: anytype, region: Handle(Region), operation: anytype, context: anytype) !void {
+    if (!@hasField(@TypeOf(operation), "max_results")) return context.take(try reader.call(region, operation, reader.comparison.page_answer));
+    var request = operation;
+    request.max_results = limits.page_resources_max;
+    for (0..limits.answer_pages_max) |_| {
+        const output = try reader.call(region, request, reader.comparison.page_answer);
+        try context.take(output);
+        const token = output.next_token orelse return;
+        // Some operations end the last page with an empty token.
+        if (token.len == 0) return;
+        // The next page replaces this one in memory.
+        request.next_token = try reader.comparison.copy(token);
+    }
+    return error.TooManyPages;
+}
+
 fn compare_region(reader: anytype, comptime Kind: type, region: Handle(Region)) !void {
     const Page = struct {
         reader: @TypeOf(reader),
         region: Handle(Region),
 
         pub fn take(page: @This(), output: Kind.Describe.Output) !void {
-            for (@field(output, Kind.list)) |actual| try compare_one(page.reader, Kind, page.region, actual);
+            if (!@hasDecl(Kind, "groups")) return page.take_list(@field(output, Kind.list));
+            for (@field(output, Kind.groups)) |group| try page.take_list(@field(group, Kind.list));
+        }
+
+        fn take_list(page: @This(), list: anytype) !void {
+            for (list) |actual| try compare_one(page.reader, Kind, page.region, actual);
         }
     };
-    try reader.each_page(region, Kind.Describe{
-        .filters = &.{.{ .name = "tag-key", .values = &.{scope.castor_name_tag} }},
-    }, Page{ .reader = reader, .region = region });
+    var request: Kind.Describe = .{};
+    // AWS names this parameter in the singular for NAT gateways.
+    const parameter = comptime if (@hasField(Kind.Describe, "filters")) "filters" else "filter";
+    @field(request, parameter) = &.{.{ .name = "tag-key", .values = &.{scope.castor_name_tag} }};
+    try reader.each_page(region, request, Page{ .reader = reader, .region = region });
 }
 
 fn compare_one(reader: anytype, comptime Kind: type, region: Handle(Region), actual: anytype) !void {
     const comparison = reader.comparison;
-    if (@hasField(@TypeOf(actual), "state") and std.mem.eql(u8, actual.state, "deleting")) return;
+    if (is_gone(Kind, actual)) return;
     const id = try comparison.copy(@field(actual, Kind.id));
     const name = find_tag(actual.tags, scope.castor_name_tag) orelse return error.IncompleteAnswer;
     const index = find_declared(reader, Kind.Declared, region, name) orelse {
@@ -298,6 +328,17 @@ fn compare_one(reader: anytype, comptime Kind: type, region: Handle(Region), act
     try differences.check_tags(declared.name, declared.tags, actual.tags);
     state.* = .{ .found = .{ .id = id, .differences = differences.all() } };
     if (@hasDecl(Kind, "compare_parts")) try Kind.compare_parts(reader, index, actual);
+}
+
+/// Whether the resource failed, or AWS has deleted it, or will do so soon. AWS lists some resources for an hour after that.
+fn is_gone(comptime Kind: type, actual: anytype) bool {
+    if (!@hasField(@TypeOf(actual), "state")) return false;
+    const state = if (@TypeOf(actual.state) == []const u8) actual.state else actual.state.name;
+    if (@hasDecl(Kind, "failed_state") and std.mem.eql(u8, state, Kind.failed_state)) return true;
+    for ([_][]const u8{ "deleting", "deleted", "shutting-down", "terminated" }) |gone| {
+        if (std.mem.eql(u8, state, gone)) return true;
+    }
+    return false;
 }
 
 fn find_declared(reader: anytype, comptime Declared: type, region: Handle(Region), name: []const u8) ?usize {
@@ -327,6 +368,11 @@ pub const Differences = struct {
     pub fn check_boolean(differences: Differences, field: []const u8, declared: bool, actual: ?bool, change: Change) Comparison.Error!void {
         const value = actual orelse return error.IncompleteAnswer;
         if (declared != value) try differences.add(field, .{ .boolean = value }, change);
+    }
+
+    pub fn check_number(differences: Differences, field: []const u8, declared: u32, actual: ?i32, change: Change) Comparison.Error!void {
+        const value = actual orelse return differences.add(field, .none, change);
+        if (declared != value) try differences.add(field, .{ .number = value }, change);
     }
 
     /// Compares a reference to another resource. `declared` is null when AWS does not have that resource.

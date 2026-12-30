@@ -9,8 +9,10 @@ test {
     // stdx's C code links only together with its Zig part. `Session` uses that part, but no test of this module does.
     _ = &@import("stdx").crypto.init;
     _ = @import("ec2.zig");
+    _ = @import("ec2_instances.zig");
     _ = @import("ec2_routes.zig");
     _ = @import("ec2_security_groups.zig");
+    _ = @import("ec2_volumes.zig");
     _ = @import("form.zig");
     _ = @import("resource.zig");
     _ = @import("session.zig");
