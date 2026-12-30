@@ -133,7 +133,7 @@ fn add_aws_types(b: *std.Build, test_step: *std.Build.Step, filters: []const []c
 
 /// Runs the program on each example, and compares what it prints with the file beside the example.
 fn add_example_checks(b: *std.Build, step: *std.Build.Step, executable: *std.Build.Step.Compile) void {
-    for ([_][]const u8{ "instance", "cells" }) |name| {
+    for ([_][]const u8{ "instance", "network_interface", "cells" }) |name| {
         const run = b.addRunArtifact(executable);
         run.addArg("show");
         run.addFileArg(b.path(b.fmt("examples/{s}.star", .{name})));

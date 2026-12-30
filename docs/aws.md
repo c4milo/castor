@@ -77,6 +77,9 @@ aws_network_interface_attachment(network_interface = router, instance = server, 
 aws_eip_association(eip = address, network_interface = router)
 ```
 
+[examples/network_interface.star](../examples/network_interface.star) uses them for a server that keeps its addresses when
+you replace it. These rules apply:
+
 - The subnets of the network interface and of the instance must be in the same availability zone.
 - `private_ip_address` must be in the block of the subnet, and cannot be one of its first four addresses or the last one.
   Without it, AWS chooses an address.
