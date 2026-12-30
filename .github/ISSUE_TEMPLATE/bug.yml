@@ -1,0 +1,31 @@
+name: Bug
+description: castor refuses a file that is right, accepts one that is wrong, or gives a wrong result.
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Do not report a vulnerability here. [SECURITY.md](https://github.com/c4milo/castor/blob/main/SECURITY.md) says where to send it.
+        Remove account IDs, secrets and private names from what you paste.
+  - type: textarea
+    id: file
+    attributes:
+      label: The Starlark file
+      description: The smallest file that shows the bug.
+      render: python
+    validations:
+      required: true
+  - type: textarea
+    id: actual
+    attributes:
+      label: The command, what you expected, and what castor printed
+      description: When AWS accepts or refuses something that castor does not, link AWS's documentation.
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Versions
+      description: The commit of castor, the output of `zig version`, and your system.
+    validations:
+      required: true

@@ -1,0 +1,16 @@
+name: Feature
+description: Ask for an AWS resource, an argument, or something else that castor does not have.
+labels: [enhancement]
+body:
+  - type: textarea
+    id: need
+    attributes:
+      label: What you want to do
+      description: What you need, and the Starlark file as you would like to write it. For an AWS resource, also give its CloudFormation type, such as `AWS::RDS::DBInstance`.
+    validations:
+      required: true
+  - type: textarea
+    id: today
+    attributes:
+      label: What you do today
+      description: How you do it without castor.
