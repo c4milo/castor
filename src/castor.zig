@@ -14,6 +14,9 @@ pub const limits = @import("limits.zig");
 pub const path = @import("path.zig");
 /// Writes what the files declare, for a person to read.
 pub const show = @import("show.zig").show;
+/// Writes what differs between the files and AWS, for a person to read.
+pub const show_comparison = @import("show_comparison.zig").show_comparison;
+pub const show_same_name = @import("show_comparison.zig").show_same_name;
 pub const VisibleText = @import("show.zig").VisibleText;
 
 comptime {

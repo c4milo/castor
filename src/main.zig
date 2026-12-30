@@ -1,5 +1,6 @@
 //! The program `castor`.
 const std = @import("std");
+const aws_client = @import("aws_client.zig");
 const castor = @import("castor");
 const image_layout = @import("image_layout.zig");
 const source_files = @import("source_files.zig");
@@ -9,14 +10,18 @@ const Io = std.Io;
 const LayerFiles = @import("layer_files.zig").LayerFiles;
 
 const usage =
-    \\castor shows the AWS resources that a Starlark file declares, and builds its OCI images.
+    \\castor shows the AWS resources that a Starlark file declares, builds its OCI images,
+    \\and compares the resources with those of an AWS emulator.
     \\
     \\Usage:
     \\  castor show <file>             Check the file, and print each resource and image that it declares
     \\  castor build <file> <folder>   Write each image that the file declares into the folder
+    \\  castor compare <file>          Print what differs between the file and an AWS emulator
     \\  castor help                    Print this text
     \\
-    \\castor does not call AWS yet.
+    \\castor does not call AWS yet. For compare, start an emulator on this computer, and set
+    \\AWS_ENDPOINT_URL to its URL, such as http://127.0.0.1:4566, and AWS_SHARED_CREDENTIALS_FILE to a
+    \\file with temporary credentials. Set AWS_PROFILE to use a profile other than default.
     \\
 ;
 
@@ -49,22 +54,32 @@ fn run(init: std.process.Init, output: *Io.Writer) !u8 {
 const Command = struct {
     /// The Starlark file.
     path: []const u8,
-    /// Where to write the images, or null to print what the file declares.
-    images_path: ?[]const u8,
+    action: Action,
+
+    const Action = union(enum) {
+        show,
+        compare,
+        /// Where to write the images.
+        build: []const u8,
+    };
 };
 
 fn parse_command(arguments: []const []const u8) ?Command {
     if (arguments.len == 0) return refuse_usage("No command", "");
-    const is_build = std.mem.eql(u8, arguments[0], "build");
-    if (!is_build and !std.mem.eql(u8, arguments[0], "show")) return refuse_usage("Unknown command: ", arguments[0]);
+    const action = std.meta.stringToEnum(std.meta.Tag(Command.Action), arguments[0]) orelse return refuse_usage("Unknown command: ", arguments[0]);
     for (arguments[1..]) |argument| {
         if (std.mem.startsWith(u8, argument, "-")) return refuse_usage("Unknown option: ", argument);
     }
     if (arguments.len < 2) return refuse_usage(arguments[0], " needs a file");
+    const is_build = action == .build;
     if (is_build and arguments.len < 3) return refuse_usage("build needs a folder to write the images into", "");
     const expected: usize = if (is_build) 3 else 2;
     if (arguments.len > expected) return refuse_usage("Unexpected argument: ", arguments[expected]);
-    return .{ .path = arguments[1], .images_path = if (is_build) arguments[2] else null };
+    return .{ .path = arguments[1], .action = switch (action) {
+        .show => .show,
+        .compare => .compare,
+        .build => .{ .build = arguments[2] },
+    } };
 }
 
 fn refuse_usage(first: []const u8, second: []const u8) ?Command {
@@ -106,14 +121,54 @@ fn run_file(init: std.process.Init, command: Command, output: *Io.Writer) !bool 
         try write_failure(init, &configuration);
         return false;
     };
-    if (command.images_path) |path| {
-        const images = configuration.images.entries.items;
-        if (images.len > 0) return build_images(&layers, images, path, output);
-        std.debug.print("castor: {f} declares no image. Declare one with oci_image\n", .{castor.VisibleText{ .text = command.path }});
-        return false;
+    switch (command.action) {
+        .show => try castor.show(&configuration, output),
+        .compare => return compare(init, &configuration, layers.crypto, output),
+        .build => |path| {
+            const images = configuration.images.entries.items;
+            if (images.len > 0) return build_images(&layers, images, path, output);
+            std.debug.print("castor: {f} declares no image. Declare one with oci_image\n", .{castor.VisibleText{ .text = command.path }});
+            return false;
+        },
     }
-    try castor.show(&configuration, output);
     return true;
+}
+
+/// Compares the resources with those of the emulator, and prints what differs. Returns whether castor could compare them.
+fn compare(init: std.process.Init, configuration: *const castor.Configuration, crypto: stdx.crypto.Context, output: *Io.Writer) !bool {
+    const options = aws_client.AwsClient.Options.from_environment(init.environ_map, crypto) catch |err| return refuse_comparison(aws_client.reason(err));
+    if (configuration.resources.accounts.items.len > 1) return refuse_comparison("the files name more than one account, and castor can compare only one");
+    var client: aws_client.AwsClient = undefined;
+    try client.init(init.gpa, init.io, options);
+    defer client.deinit(init.gpa);
+    var comparison: castor.Comparison = try .init(init.gpa);
+    defer comparison.deinit(init.gpa);
+    comparison.run(&configuration.resources, &client) catch |err| {
+        if (comparison.same_name) |same_name| return refuse_same_name(init.io, configuration, same_name);
+        if (err != error.ServiceError) return refuse_comparison(aws_client.reason(err));
+        const answer = client.service_error;
+        std.debug.print("castor: cannot compare: the emulator answered with the status {d}", .{answer.status});
+        // A proxy, or moto for a wrong signature, answers without an error in the form of EC2.
+        if (answer.code.len > 0) std.debug.print(" and {f}: {f}", .{ castor.VisibleText{ .text = answer.code }, castor.VisibleText{ .text = answer.message } });
+        std.debug.print("\n", .{});
+        return false;
+    };
+    try castor.show_comparison(configuration, &comparison, output);
+    return true;
+}
+
+fn refuse_comparison(reason: []const u8) bool {
+    std.debug.print("castor: cannot compare: {s}\n", .{reason});
+    return false;
+}
+
+fn refuse_same_name(io: Io, configuration: *const castor.Configuration, same_name: castor.Comparison.SameName) !bool {
+    var buffer: [4096]u8 = undefined;
+    var stderr = Io.File.stderr().writerStreaming(io, &buffer);
+    try stderr.interface.writeAll("castor: cannot compare: ");
+    try castor.show_same_name(configuration, same_name, &stderr.interface);
+    try stderr.interface.flush();
+    return false;
 }
 
 /// Writes each image into a folder with its name, and prints its digest and that folder.
@@ -168,6 +223,7 @@ fn print(_: ?*anyopaque, line: []const u8) void {
 
 test {
     // `-Dtest-filter` can leave out every test that uses castor, and castor names what stdx needs to link.
+    _ = aws_client;
     _ = castor;
     _ = image_layout;
     _ = source_files;

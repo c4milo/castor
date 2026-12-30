@@ -27,6 +27,14 @@ zig build run -- show examples/instance.star > examples/instance.txt
 `zig build test -Dtest-filter="volumes"` leaves out the unit tests that do not have that text in
 their name. The lint, the example checks and `test/command_test.sh` still run.
 
+After a change to `castor compare` or to `src/aws_client.zig`, also run castor against moto, an emulator of AWS. You need
+[uv](https://docs.astral.sh/uv/), which gets Python and moto. CI does not run this test:
+
+```sh
+zig build
+uv run test/emulator_test.py zig-out/bin/castor
+```
+
 ## Add a resource
 
 1. Write a struct in `src/aws/` with the arguments of the function. Their names are those of the properties in the
@@ -94,13 +102,15 @@ has a limit that the test does not mention.
 | [src/main.zig](src/main.zig) and [src/source_files.zig](src/source_files.zig) | The program: its command line, and the files that it reads |
 | [src/oci_image.zig](src/oci_image.zig) | `oci_image`, its checks, and the list of images |
 | [src/layer_files.zig](src/layer_files.zig) and [src/image_layout.zig](src/image_layout.zig) | The part of the program that reads the files of an image, and writes the image |
+| [src/aws_client.zig](src/aws_client.zig) | The part of the program that sends signed requests to an emulator of AWS |
 | [src/configuration.zig](src/configuration.zig) | The run of the files |
 | [src/limits.zig](src/limits.zig) | The limits |
 | [src/show.zig](src/show.zig) | The output of `castor show` |
+| [src/show_comparison.zig](src/show_comparison.zig) | The output of `castor compare` |
 | [src/aws/](src/aws) | The resources of AWS, their checks, and the comparison with what AWS has |
 | [lib/aws/](lib/aws) | The library that writes and signs requests to AWS, reads the answers and a credentials file, and makes login tokens for RDS. Its tests have a fake EC2 |
 | [lib/oci/](lib/oci) | The library that writes the documents of an OCI image. It knows nothing about castor, and does no I/O |
 | [lib/dique/](lib/dique) | dique, the library that checks the fields of a struct against the rules that the struct declares. It knows nothing about AWS or castor |
-| [test/](test) | The message for each mistake in a file, also in an image, the command line, what `castor show` writes for files that are right, the comparison of declared resources with a fake EC2, and the comparison of castor's limits with those of AWS's models |
+| [test/](test) | The message for each mistake in a file, also in an image, the command line, what `castor show` writes for files that are right, the comparison of declared resources with a fake EC2, the comparison of castor's limits with those of AWS's models, and the test of `castor compare` with moto, which CI does not run |
 | [build/](build) and [tools/](tools) | The lint, the check of the commit messages, and the tools that write the types of `lib/aws/` and compare its regions with those of AWS |
 | [examples/](examples) | Files that are right, and what `castor show` prints for them |

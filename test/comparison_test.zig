@@ -282,6 +282,7 @@ test {
     _ = @import("ec2_instance_comparison_test.zig");
     _ = @import("route_comparison_test.zig");
     _ = @import("security_group_comparison_test.zig");
+    _ = @import("show_comparison_test.zig");
     _ = @import("volume_comparison_test.zig");
     // `-Dtest-filter` can leave out every test that uses castor, and castor names what stdx needs to link.
     _ = castor;

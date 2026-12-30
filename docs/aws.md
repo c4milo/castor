@@ -99,8 +99,8 @@ castor differs from the defaults of AWS in these cases:
 
 ## Names
 
-castor will find a resource again by its name. So two resources of one function cannot have the same `name` in one
-region, with these exceptions:
+castor finds a resource again by its name. When AWS has no name for a resource, castor uses the tag `castor:name`. So two
+resources of one function cannot have the same `name` in one region, with these exceptions:
 
 - The name of an IAM resource or a hosted zone must be unique in the account, because it has no region.
 - The name of a bucket must be unique in all regions and accounts.

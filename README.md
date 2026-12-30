@@ -16,8 +16,8 @@ These are the main differences from Terraform:
 
 > [!WARNING]
 > castor is in development, and there is no release yet. Today it checks the files, shows what they declare, and builds
-> [container images](docs/images.md) in the OCI format, without Docker. It does not call AWS yet, so it cannot create or
-> change a resource.
+> [container images](docs/images.md) in the OCI format, without Docker. It can also compare a file with an emulator of AWS
+> on your computer. It does not call AWS yet, so it cannot create or change a resource.
 
 This file, `web.star`, has a mistake. The subnet is outside its VPC:
 
@@ -58,6 +58,7 @@ The program is `zig-out/bin/castor`. The other examples call it `castor`, as if 
 | --- | --- |
 | `castor show <file>` | Checks the file, and prints each image and then each resource that it declares |
 | `castor build <file> <folder>` | Checks the file, and writes each image that it declares into the folder |
+| `castor compare <file>` | Checks the file, and prints what differs between it and an emulator of AWS |
 | `castor help` | Prints the commands |
 
 `castor show` prints a resource with the line that declares it, and with castor's defaults for the arguments that the file
@@ -72,6 +73,69 @@ aws_subnet "web-a"  # instance.star:7
 ```
 
 The exit status is 1 when a file has a mistake or castor cannot finish, and 2 when the command line is wrong.
+
+### Compare a file with an emulator
+
+`castor compare` sends signed requests to an emulator such as [moto](https://github.com/getmoto/moto), and changes
+nothing there. It accepts only an `http` URL on this computer, so it cannot send a request to AWS.
+
+Start moto with [uv](https://docs.astral.sh/uv/):
+
+```sh
+uvx --from 'moto[server]' moto_server -p 4566
+```
+
+Write a file `credentials`. By default, moto accepts any values, but castor needs all three:
+
+```ini
+[default]
+aws_access_key_id = test
+aws_secret_access_key = test
+aws_session_token = test
+```
+
+Then, in another terminal, run castor:
+
+```sh
+export AWS_ENDPOINT_URL=http://127.0.0.1:4566
+export AWS_SHARED_CREDENTIALS_FILE=credentials
+castor compare examples/instance.star
+```
+
+In an empty emulator, each resource is missing. castor reads these variables:
+
+| Variable | Value |
+| --- | --- |
+| `AWS_ENDPOINT_URL` | The URL of the emulator |
+| `AWS_SHARED_CREDENTIALS_FILE` | A file with temporary credentials for the emulator. castor does not read `~/.aws/credentials` by default |
+| `AWS_PROFILE` | The profile in that file. Without it, castor uses `default` |
+
+castor finds a resource by its tag `castor:name`, which has the `name` from the file. castor cannot create resources yet,
+so make them in the emulator with another tool, such as the AWS CLI, and give them this tag. The tag `Name` must have the
+same value. castor reports a resource without the tag `castor:name` as missing. It finds a resource that has no tags, such
+as a route, by what identifies it at AWS.
+
+For each field that differs, castor prints the value in the file, the value in the emulator, and whether AWS can change
+the field. For a reference to another resource, the second value is an ID. For `user_data`, castor prints no values:
+
+```text
+aws_subnet "web-a"  # network.star:5
+    ID subnet-0a1b2c3d4e5f60718
+    map_public_ip_on_launch: AWS can change it
+        file: False
+        AWS:  True
+```
+
+castor also prints each resource that is missing from the emulator, each one that it cannot compare yet, and each one
+that has the tag `castor:name` but is not in the files. The last line has the totals:
+
+```text
+8 the same, 3 different, 1 missing, 0 not compared, 1 not declared
+```
+
+castor compares the functions of the rows "Networks" and "Instances and volumes" [below](#what-a-file-can-declare), except
+`aws_vpc_endpoint`, `aws_launch_template` and `aws_auto_scaling_group`. It can compare only files that name one account. A
+difference does not change the exit status.
 
 ## What a file can declare
 
