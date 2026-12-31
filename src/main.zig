@@ -29,16 +29,18 @@ const usage =
     \\  castor build [--secure-boot-key <key file>] <file> <folder>
     \\                                 Write each image that the file declares into the folder. An ISO image
     \\                                 needs the private key of its certificate, a PEM file
-    \\  castor compare [--json] <file> Print what differs between the file and an AWS emulator
+    \\  castor apply --dry-run [--json] <file>
+    \\                                 Print what differs between the file and an AWS emulator, and change nothing.
+    \\                                 castor cannot change a resource yet, so apply needs this option
     \\  castor fmt [--check] <path>... Format each file, or each .star file in a folder. With --check, only list them
     \\  castor help                    Print this text
     \\
-    \\show, build and compare also take --arguments <values.json>. castor then calls the function main of the file,
+    \\show, build and apply also take --arguments <values.json>. castor then calls the function main of the file,
     \\with the members of the JSON object in values.json as its arguments. For the standard input, write - as the path.
     \\
-    \\With --json, show and compare print JSON Lines: one JSON object on each line, for a program to read.
+    \\With --json, show and apply print JSON Lines: one JSON object on each line, for a program to read.
     \\
-    \\castor does not call AWS yet. For compare, start an emulator on this computer, and set
+    \\castor does not call AWS yet. For apply, start an emulator on this computer, and set
     \\AWS_ENDPOINT_URL to its URL, such as http://127.0.0.1:4566, and AWS_SHARED_CREDENTIALS_FILE to a
     \\file with temporary credentials. Set AWS_PROFILE to use a profile other than default.
     \\
@@ -84,6 +86,7 @@ fn show_usage() u8 {
 
 const check_option = "--check";
 const json_option = "--json";
+const dry_run_option = "--dry-run";
 const arguments_option = "--arguments";
 const key_option = "--secure-boot-key";
 
@@ -139,7 +142,8 @@ const Command = struct {
 
     const Action = union(enum) {
         show,
-        compare,
+        /// Only a dry run, because castor cannot change a resource yet.
+        apply,
         build: Build,
     };
 };
@@ -151,7 +155,7 @@ const Build = struct {
     key: ?[]const u8,
 };
 
-/// The options and the paths of `show`, `build` and `compare`, in any order.
+/// The options and the paths of `show`, `build` and `apply`, in any order.
 const CommandLine = struct {
     action: std.meta.Tag(Command.Action),
     paths: [2][]const u8 = undefined,
@@ -159,6 +163,7 @@ const CommandLine = struct {
     arguments_path: ?[]const u8 = null,
     key_path: ?[]const u8 = null,
     is_json: bool = false,
+    is_dry_run: bool = false,
 
     fn paths_max(line: *const CommandLine) usize {
         return if (line.action == .build) 2 else 1;
@@ -174,6 +179,11 @@ const CommandLine = struct {
             line.is_json = true;
             return 1;
         }
+        if (line.action == .apply and std.mem.eql(u8, argument, dry_run_option)) {
+            line.is_dry_run = true;
+            return 1;
+        }
+        if (line.action == .apply and std.mem.startsWith(u8, argument, dry_run_option ++ "=")) return refuse_usage("--dry-run takes no value", "");
         if (std.mem.startsWith(u8, argument, "-")) {
             // The text after the name can be a key, as in --secure-boot-key=<text>.
             return refuse_usage("Unknown option: ", argument[0 .. std.mem.findScalar(u8, argument, '=') orelse argument.len]);
@@ -206,11 +216,12 @@ fn parse_command(arguments: []const []const u8) error{Usage}!Command {
     var line: CommandLine = .{ .action = action };
     var index: usize = 1;
     while (index < arguments.len) index += try line.take(arguments[index..]);
+    if (action == .apply and !line.is_dry_run) return refuse_usage("apply cannot change a resource yet. Give --dry-run to print what differs", "");
     if (line.paths_len == 0) return refuse_usage(arguments[0], " needs a file");
     if (line.paths_len < line.paths_max()) return refuse_usage("build needs a folder to write the images into", "");
     return .{ .path = line.paths[0], .is_json = line.is_json, .arguments_path = line.arguments_path, .action = switch (action) {
         .show => .show,
-        .compare => .compare,
+        .apply => .apply,
         .build => .{ .build = .{ .folder = line.paths[1], .key = line.key_path } },
     } };
 }
@@ -264,7 +275,7 @@ fn run_file(init: std.process.Init, command: Command, output: *Io.Writer) !bool 
     if (skips_main) std.debug.print("castor: {f} declares nothing. It has a function main, which castor calls only with --arguments <values.json>\n", .{castor.VisibleText{ .text = command.path }});
     switch (command.action) {
         .show => try reporter.show(&configuration),
-        .compare => return compare(init, &configuration, layers.crypto, reporter),
+        .apply => return compare(init, &configuration, layers.crypto, reporter),
         .build => |options| {
             if (configuration.images.entries.items.len > 0) return build(init.gpa, &layers, &configuration, options, output);
             if (!skips_main) std.debug.print("castor: {f} declares no image. Declare one with oci_image\n", .{visible(command.path)});

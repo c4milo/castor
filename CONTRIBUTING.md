@@ -34,8 +34,8 @@ CI compares its output with `expected.txt`:
 `zig build test -Dtest-filter="volumes"` leaves out the unit tests that do not have that text in
 their name. The lint, the example checks and `test/command_test.sh` still run.
 
-After a change to `castor compare` or to `src/io/aws_client.zig`, also run castor against moto, an emulator of AWS. You need
-[uv](https://docs.astral.sh/uv/), which gets Python and moto. CI does not run this test:
+After a change to `castor apply --dry-run` or to `src/io/aws_client.zig`, also run castor against moto, an emulator of
+AWS. You need [uv](https://docs.astral.sh/uv/), which gets Python and moto. CI does not run this test:
 
 ```sh
 zig build
@@ -154,7 +154,7 @@ explains how to take a newer schema, and how to refuse a key.
 | [src/builtin/](src/builtin) | The [built-in functions](docs/functions.md) that belong to no cloud provider, and the computation under them |
 | [src/limits.zig](src/limits.zig) | The limits |
 | [src/show.zig](src/show.zig) | The output of `castor show` |
-| [src/show_comparison.zig](src/show_comparison.zig) | The output of `castor compare` |
+| [src/show_comparison.zig](src/show_comparison.zig) | The output of `castor apply --dry-run` |
 | [src/json_show.zig](src/json_show.zig) and [src/json_lines.zig](src/json_lines.zig) | The output of both with `--json`. After a change, also change [docs/json.md](docs/json.md) |
 | [src/cli/reporter.zig](src/cli/reporter.zig) | The choice between text and JSON |
 | [src/resources/](src/resources) | The resources and their checks, with a folder for each provider. [aws/](src/resources/aws) also has the comparison with what AWS has. The files outside the folders serve all providers |
@@ -164,6 +164,6 @@ explains how to take a newer schema, and how to refuse a key.
 | [src/disk/](src/disk) | The library that writes a partition table, a FAT32 volume and an ISO 9660 image. The installer uses it too |
 | [src/dique/](src/dique) | dique, the library that checks the fields of a struct against the rules that the struct declares. It knows nothing about AWS or castor |
 | [src/uikit/](src/uikit) | uikit, the styles and the parts of what castor prints, such as a title and a summary. It knows nothing about castor, and does no I/O |
-| [test/](test) | The message for each mistake in a file, also in an image, the command line, the start of an ISO image in a virtual machine, what `castor show` writes for files that are right, the comparison of declared resources with a fake EC2, the comparison of castor's limits with those of AWS's models, and the test of `castor compare` with moto, which CI does not run. [library_test.zig](test/library_test.zig) tests what another program uses |
+| [test/](test) | The message for each mistake in a file, also in an image, the command line, the start of an ISO image in a virtual machine, what `castor show` writes for files that are right, the comparison of declared resources with a fake EC2, the comparison of castor's limits with those of AWS's models, and the test of `castor apply --dry-run` with moto, which CI does not run. [library_test.zig](test/library_test.zig) tests what another program uses |
 | [build/](build) and [tools/](tools) | The lint, the check of the commit messages, and the tools that write the types of `src/aws/` and compare its regions with those of AWS |
 | [examples/](examples) | Files that are right, and what `castor show` prints for them. [network_service](examples/network_service) is a program that uses castor as a library |
