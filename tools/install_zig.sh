@@ -3,6 +3,9 @@
 # install_zig.sh: install the Zig release that castor builds with, checked against a pinned SHA-256,
 # on a hosted runner of Linux, on x86-64 or arm64. It prints the directory to add to PATH.
 #
+# CI keeps the tarball in a cache. When the right tarball is already in the directory, the script does
+# not download it. The script always checks its SHA-256.
+#
 # Usage: tools/install_zig.sh <install-dir>
 
 set -euo pipefail
@@ -26,11 +29,13 @@ esac
 
 name="zig-${platform}-${version}"
 mkdir -p "$install_dir"
-# ziglang.org sometimes stops in the middle of a transfer, and curl then waits forever. With these
-# limits, curl stops a transfer that is slower than 100 kB/s for 20 seconds, and tries again.
-curl --fail --silent --show-error --location --connect-timeout 20 \
-  --speed-limit 100000 --speed-time 20 --retry 8 --retry-delay 2 --retry-all-errors \
-  --output "${install_dir}/${name}.tar.xz" "https://ziglang.org/download/${version}/${name}.tar.xz"
+if ! echo "${expected}  ${install_dir}/${name}.tar.xz" | sha256sum --check &> /dev/null; then
+  # ziglang.org sometimes stops in the middle of a transfer, and curl then waits forever. With these
+  # limits, curl stops a transfer that is slower than 100 kB/s for 20 seconds, and tries again.
+  curl --fail --silent --show-error --location --connect-timeout 20 \
+    --speed-limit 100000 --speed-time 20 --retry 8 --retry-delay 2 --retry-all-errors \
+    --output "${install_dir}/${name}.tar.xz" "https://ziglang.org/download/${version}/${name}.tar.xz"
+fi
 actual="$(sha256sum "${install_dir}/${name}.tar.xz" | cut -d' ' -f1)"
 if [[ "$actual" != "$expected" ]]; then
   echo "install_zig.sh: ${name}.tar.xz has SHA-256 ${actual}, but ${expected} is pinned" >&2

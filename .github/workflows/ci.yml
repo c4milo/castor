@@ -30,6 +30,10 @@ jobs:
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}/zig/*.tar.xz
+          key: ${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('tools/install_zig.sh') }}
       - name: Install Zig
         run: tools/install_zig.sh "$RUNNER_TEMP/zig" >> "$GITHUB_PATH"
       # The first step that builds, so that it finds a build that works only after Zig has fetched alondra.
@@ -37,12 +41,15 @@ jobs:
         if: matrix.mode == 'Debug'
         run: (cd examples/network_service && zig build run | diff -u expected.txt -)
         shell: bash
+      # When as many steps run as the limit allows, Zig runs the next step in a thread that starts others, and those wait.
+      # `-j` sets the limit. With 32, up to 19 compilers ran at one time. With 8, one compiler ran alone for minutes on 4
+      # cores. The peak memory with 32 is 12 GB of 16.
       - name: Test and lint
         if: matrix.mode == 'Debug'
-        run: zig build test --summary all
+        run: zig build test -j32 --summary all
       - name: Test in ReleaseSafe
         if: matrix.mode == 'ReleaseSafe'
-        run: zig build test --release=safe
+        run: zig build test --release=safe -j32 --summary all
 
   boot:
     name: Install from an ISO image
@@ -50,6 +57,10 @@ jobs:
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}/zig/*.tar.xz
+          key: ${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('tools/install_zig.sh') }}
       - name: Install Zig
         run: tools/install_zig.sh "$RUNNER_TEMP/zig" >> "$GITHUB_PATH"
       - name: Get the kernels
@@ -71,6 +82,10 @@ jobs:
         with:
           ref: ${{ github.event.pull_request.head.sha }}
           fetch-depth: 0
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}/zig/*.tar.xz
+          key: ${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('tools/install_zig.sh') }}
       - name: Install Zig
         run: tools/install_zig.sh "$RUNNER_TEMP/zig" >> "$GITHUB_PATH"
       - run: zig build lint-commits
