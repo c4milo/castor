@@ -972,6 +972,12 @@ aws_listener(load_balancer = balancer, port = 443, protocol = "TCP", target_grou
 
 - An application load balancer needs subnets in two availability zones or more, each with a block of /27 or larger.
   Its zones must have one type: availability zones, local zones or Wavelength zones.
+- A network load balancer takes no subnet in a
+  [Wavelength zone](https://docs.aws.amazon.com/wavelength/latest/developerguide/architecture.html), and none in a local
+  zone except Phoenix, `us-west-2-phx-2a`. AWS's pages do not agree about Phoenix. The
+  [guide](https://docs.aws.amazon.com/elasticloadbalancing/latest/network/availability-zones.html) allows no local zone,
+  but the [list of services](https://aws.amazon.com/about-aws/global-infrastructure/localzones/features/) shows network
+  load balancers there.
 - `eip` gives an internet-facing load balancer a fixed address in that subnet. Without it, AWS chooses one. An
   internal load balancer takes no `eip`, and neither does an application load balancer.
 - The instances come from the `targets` of the target group, or from an auto scaling group that names it in
