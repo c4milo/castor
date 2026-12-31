@@ -95,7 +95,9 @@ pub const Subnet = struct {
         var blocks: vpc_cidr_block.BlockIterator = .init(scope, subnet.vpc);
         var count: usize = 0;
         while (blocks.next()) |block_of_vpc| : (count += 1) {
-            if (parse_checked(block_of_vpc).contains(own_block)) return;
+            if (!parse_checked(block_of_vpc).contains(own_block)) continue;
+            if (blocks.association) |association| scope.depend_on(association);
+            return;
         }
         const vpc = scope.resources.get(subnet.vpc);
         if (count == 1) return scope.refuse("cidr_block", "{s} is outside {s}, the block of the VPC {s}", .{ subnet.cidr_block, vpc.cidr_block, vpc.name });
@@ -105,7 +107,7 @@ pub const Subnet = struct {
     fn check_ipv6_index(subnet: Subnet, scope: Scope, index: u32) Error!void {
         const parameter = "ipv6_cidr_block_index";
         const vpc = scope.resources.get(subnet.vpc);
-        if (!vpc_cidr_block.has_ipv6_block(scope, subnet.vpc)) return scope.refuse(parameter, "the VPC {s} needs an earlier call of aws_vpc_cidr_block with amazon_provided_ipv6_cidr_block = True", .{vpc.name});
+        _ = try scope.need(vpc_cidr_block.find_ipv6_block(scope, subnet.vpc), parameter, "the VPC {s} needs an earlier call of aws_vpc_cidr_block with amazon_provided_ipv6_cidr_block = True", .{vpc.name});
         // An IPv6 block belongs to one network border group too, as an elastic IP does. See `check_address_zone`.
         if (!is_in_availability_zone(scope, subnet)) return scope.refuse(parameter, "the subnet is in {s}, and castor has no IPv6 blocks for a local zone or a Wavelength zone yet", .{subnet.availability_zone});
         var subnets = scope.resources.all(Subnet);
@@ -172,7 +174,7 @@ pub const VpcGatewayAttachment = struct {
 
     fn check_gateway(attachment: VpcGatewayAttachment, scope: Scope, comptime field: []const u8, handle: anytype) Error!void {
         try checks.check_same_location(scope, attachment, field, handle);
-        if (attached_vpc(scope, field, handle)) |vpc| return scope.refuse(field, "it is attached to the VPC {s} already", .{scope.resources.get(vpc).name});
+        if (find(scope, field, handle)) |other| return scope.refuse(field, "it is attached to the VPC {s} already", .{scope.resources.get(scope.resources.get(other).vpc).name});
         // A VPC can have one gateway of each type, so the VPC and the type identify the attachment.
         for (scope.resources.entries.items) |*entry| {
             const other = entry.as(VpcGatewayAttachment) orelse continue;
@@ -180,23 +182,23 @@ pub const VpcGatewayAttachment = struct {
         }
     }
 
-    /// The VPC that a gateway is attached to, or null when no earlier call attaches it. `field` is that of the gateway.
-    pub fn attached_vpc(scope: Scope, comptime field: []const u8, gateway: anytype) ?Handle(Vpc) {
+    /// The attachment of a gateway, or null when no earlier call attaches it. `field` is that of the gateway.
+    pub fn find(scope: Scope, comptime field: []const u8, gateway: anytype) ?Handle(VpcGatewayAttachment) {
         var attachments = scope.resources.all(VpcGatewayAttachment);
         while (attachments.next()) |attachment| {
             const attached = @field(attachment, field) orelse continue;
-            if (attached.index == gateway.index) return attachment.vpc;
+            if (attached.index == gateway.index) return attachments.handle();
         }
         return null;
     }
 
-    /// Whether an earlier call attaches an internet gateway to the VPC.
-    fn has_internet_gateway(scope: Scope, vpc: Handle(Vpc)) bool {
+    /// The attachment of an internet gateway to the VPC, or null when no earlier call makes it.
+    pub fn find_internet_gateway(scope: Scope, vpc: Handle(Vpc)) ?Handle(VpcGatewayAttachment) {
         var attachments = scope.resources.all(VpcGatewayAttachment);
         while (attachments.next()) |attachment| {
-            if (attachment.vpc.index == vpc.index and attachment.internet_gateway != null) return true;
+            if (attachment.vpc.index == vpc.index and attachment.internet_gateway != null) return attachments.handle();
         }
-        return false;
+        return null;
     }
 };
 
@@ -246,6 +248,5 @@ pub fn vpc_of(resources: *const ResourceList, declared: anytype) Handle(Vpc) {
 /// Refuses a resource with a public address in a VPC that no earlier call attaches to an internet gateway.
 pub fn check_internet(scope: Scope, parameter: []const u8, declared: anytype) Error!void {
     const vpc = vpc_of(scope.resources, declared);
-    if (VpcGatewayAttachment.has_internet_gateway(scope, vpc)) return;
-    return scope.refuse(parameter, "the VPC {s} needs an earlier call of aws_vpc_gateway_attachment with an internet_gateway", .{scope.resources.get(vpc).name});
+    _ = try scope.need(VpcGatewayAttachment.find_internet_gateway(scope, vpc), parameter, "the VPC {s} needs an earlier call of aws_vpc_gateway_attachment with an internet_gateway", .{scope.resources.get(vpc).name});
 }

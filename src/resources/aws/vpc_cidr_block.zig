@@ -36,8 +36,10 @@ pub const VpcCidrBlock = struct {
 
     pub fn check(association: VpcCidrBlock, scope: Scope) Error!void {
         if ((association.cidr_block != null) == association.amazon_provided_ipv6_cidr_block) return scope.fail("the call needs exactly one of cidr_block and amazon_provided_ipv6_cidr_block = True", .{});
+        // What AWS allows depends on the blocks that the VPC has, and castor checked them in the order of the files.
+        scope.depend_on_all(VpcCidrBlock, "vpc", association.vpc);
         const text = association.cidr_block orelse {
-            if (!has_ipv6_block(scope, association.vpc)) return;
+            if (find_ipv6_block(scope, association.vpc) == null) return;
             // With two blocks, the index of a subnet would not say which one it means.
             return scope.refuse("amazon_provided_ipv6_cidr_block", "the VPC {s} has an IPv6 block already, and castor offers only one", .{scope.resources.get(association.vpc).name});
         };
@@ -106,6 +108,8 @@ pub const BlockIterator = struct {
     vpc: Handle(network.Vpc),
     first: ?[]const u8,
     associations: resource_list.ResourceList.Iterator(VpcCidrBlock),
+    /// The call that gives the VPC the block that `next` returned last. Null for the first block.
+    association: ?Handle(VpcCidrBlock) = null,
 
     pub fn init(scope: Scope, vpc: Handle(network.Vpc)) BlockIterator {
         return .{ .vpc = vpc, .first = scope.resources.get(vpc).cidr_block, .associations = scope.resources.all(VpcCidrBlock) };
@@ -117,7 +121,9 @@ pub const BlockIterator = struct {
             return first;
         }
         while (iterator.associations.next()) |association| {
-            if (association.vpc.index == iterator.vpc.index) return association.cidr_block orelse continue;
+            if (association.vpc.index != iterator.vpc.index) continue;
+            iterator.association = iterator.associations.handle();
+            return association.cidr_block orelse continue;
         }
         return null;
     }
@@ -132,11 +138,11 @@ pub fn find_overlap(scope: Scope, vpc: Handle(network.Vpc), block: Ipv4Block) ?[
     return null;
 }
 
-/// Whether an earlier call gives the VPC an IPv6 block.
-pub fn has_ipv6_block(scope: Scope, vpc: Handle(network.Vpc)) bool {
+/// The call that gives the VPC an IPv6 block, or null when no earlier one does.
+pub fn find_ipv6_block(scope: Scope, vpc: Handle(network.Vpc)) ?Handle(VpcCidrBlock) {
     var associations = scope.resources.all(VpcCidrBlock);
     while (associations.next()) |association| {
-        if (association.vpc.index == vpc.index and association.amazon_provided_ipv6_cidr_block) return true;
+        if (association.vpc.index == vpc.index and association.amazon_provided_ipv6_cidr_block) return associations.handle();
     }
-    return false;
+    return null;
 }

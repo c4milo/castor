@@ -20,8 +20,9 @@ These are the main differences from Terraform:
 > castor is in development, and there is no release yet. Today it formats and checks the files, shows what they
 > declare, and builds [container images](docs/images.md) in the OCI format, without Docker. From them, it makes
 > [ISO images](docs/iso_images.md) that install them on a computer, and [disk images](docs/disk_images.md) that a virtual
-> machine starts from. With `castor apply --dry-run`, it also prints what differs between a file and an emulator of AWS on
-> your computer. It does not call AWS or CoreWeave yet, so it cannot create or change a resource.
+> machine starts from. With `castor apply --dry-run`, it also prints what it would create, change or replace in an emulator
+> of AWS on your computer, and in which order. It does not call AWS or CoreWeave yet, so it cannot create or change a
+> resource.
 
 This 43-second video shows the [JSON](docs/json.md) that castor prints for files with mistakes and for a correct file.
 Since the video, an error has more members, such as `headline` and `help`:
@@ -78,7 +79,7 @@ The program is `zig-out/bin/castor`. The other examples call it `castor`, as if 
 | --- | --- |
 | `castor show [--json] [--arguments <values.json>] <file>` | Checks the file, and prints each image and then each resource that it declares |
 | `castor build [--arguments <values.json>] [--secure-boot-key <key file>] <file> <folder>` | Checks the file, and writes each image that it declares into the folder. An ISO image, and a disk image with a certificate, need the private key of the certificate |
-| `castor apply --dry-run [--json] [--arguments <values.json>] <file>` | Checks the file, and prints what differs between it and an emulator of AWS |
+| `castor apply --dry-run [--json] [--arguments <values.json>] <file>` | Checks the file, and prints what castor would create, change or replace in an emulator of AWS, and in which order |
 | `castor fmt <path>...` | Formats each file, and each `.star` file in a folder |
 | `castor help` | Prints the commands |
 
@@ -125,12 +126,12 @@ line between two arguments starts a new column.
 is 1. In a folder, castor skips hidden folders and symbolic links. castor uses the
 formatter of [alondra](https://github.com/c4milo/alondra#the-formatter), whose README lists all the rules.
 
-### See what differs from an emulator
+### See what castor would change in an emulator
 
 `castor apply` will make the provider match your files. castor cannot change a resource yet, so the command works only
-with `--dry-run`, which prints what differs and changes nothing. It sends signed requests to an emulator of AWS, such as
-[moto](https://github.com/getmoto/moto). It accepts only an `http` URL on this computer, so it cannot send a request to
-AWS.
+with `--dry-run`, which prints what castor would do and changes nothing. It sends signed requests to an emulator of
+AWS, such as [moto](https://github.com/getmoto/moto). It accepts only an `http` URL on this computer, so it cannot send
+a request to AWS.
 
 Start moto with [uv](https://docs.astral.sh/uv/):
 
@@ -155,7 +156,7 @@ export AWS_SHARED_CREDENTIALS_FILE=credentials
 castor apply --dry-run examples/instance.star
 ```
 
-In an empty emulator, each resource is missing. castor reads these variables:
+In an empty emulator, castor prints `create` for each resource. castor reads these variables:
 
 | Variable | Value |
 | --- | --- |
@@ -165,8 +166,21 @@ In an empty emulator, each resource is missing. castor reads these variables:
 
 castor finds a resource by its tag `castor:name`, which has the `name` from the file. castor cannot create resources yet,
 so make them in the emulator with another tool, such as the AWS CLI, and give them this tag. The tag `Name` must have the
-same value. castor reports a resource without the tag `castor:name` as missing. It finds a resource that has no tags, such
-as a route, by what identifies it at AWS.
+same value. castor cannot find a resource without the tag `castor:name`, and prints `create` for it. It finds a resource
+that has no tags, such as a route, by what identifies it at AWS.
+
+For each resource that is missing or different, castor prints what it would do: `create`, `change` or `replace`. After
+it, castor names the resources that it must finish first, and those that it cannot compare yet. For one without a name,
+it prints the function and the line of the call. When one line declares several, as in a loop, their number is before
+the function:
+
+```text
+aws_nat_gateway "web-a"  # network.star:12
+    create, after aws_subnet "web-a", aws_eip "web-a", aws_vpc_gateway_attachment (network.star:8)
+```
+
+castor leaves out a resource that is the same in the emulator, because it is ready. [Order of the
+calls](docs/aws.md#order-of-the-calls) says how castor finds the others.
 
 For each field that differs, castor prints the value in the file, the value in the emulator, and whether AWS can change
 the field. For a reference to another resource, the second value is an ID, an ARN or the name of a service. For
@@ -174,17 +188,18 @@ the field. For a reference to another resource, the second value is an ID, an AR
 
 ```text
 aws_subnet "web-a"  # network.star:5
+    change
     ID subnet-0a1b2c3d4e5f60718
     map_public_ip_on_launch: AWS can change it
         file: False
         AWS:  True
 ```
 
-castor also prints each resource that is missing from the emulator, each one that it cannot compare yet, and each one
-that has the tag `castor:name` but is not in the files. The last line has the totals:
+castor also prints each resource that it cannot compare yet, and each one that has the tag `castor:name` but is not in the
+files. The last line has the totals:
 
 ```text
-8 the same, 3 different, 1 missing, 0 not compared, 1 not declared
+1 to create, 3 to change, 0 to replace, 8 the same, 0 not compared, 1 not declared
 ```
 
 castor compares the functions of the rows "Networks" and "Instances and volumes" [below](#what-a-file-can-declare), except
@@ -196,7 +211,8 @@ change the exit status.
 
 With `--json`, `castor show` and `castor apply --dry-run` print one JSON object on each line, for a script or an AI
 agent to read. Each resource has its place in the files, its account and region or its zone, and its arguments. For
-`apply`, it also has what differs. This prints the ingress rules of the example:
+`apply`, it also has the action, the resources that it waits for, and the differences. This prints the ingress rules of
+the example:
 
 ```console
 $ castor show --json examples/instance.star |

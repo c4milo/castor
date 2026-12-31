@@ -58,7 +58,8 @@ $ castor show --json examples/instance.star | jq 'select(.function == "aws_subne
 A reference to another resource is an object with `ref`, the function of that resource, and its `name`, `account` and
 `region`. For a resource of CoreWeave, it has `zone` instead of the last two, or neither when the resource belongs to the
 whole organization. One to an OCI image or a disk image has only `ref` and `name`. A reference to an account has `ref`, `name` and `id`. One to a region has `ref`, `name` and `account`.
-A listener has no name, so a reference to one has `name: null`, and also its `load_balancer` and its `port`.
+A reference to a resource without a name has `name: null`, and also the arguments that identify it. For a listener, these
+are its `load_balancer` and its `port`. One that the file does not give is `null`.
 A public hosted zone and a private one can have the same name, so a reference to a private zone also has its `vpcs`.
 
 A function or a loop can declare several resources without a name on one line of the file. Their `arguments` tell them
@@ -92,8 +93,12 @@ For `castor apply --dry-run`, a `resource` line also has these members:
 | Member | Value |
 | --- | --- |
 | `status` | `different`, `missing`, or `not_compared` for a type that castor cannot compare yet |
+| `action` | What castor would do: `create`, `change` or `replace`. It is not there when `status` is `not_compared` |
+| `after` | A list of references to the resources that castor must finish first, in the order of the files. It also has those that castor cannot compare yet, and leaves out those that are the same in the emulator. It is there when `action` is |
 | `id` | Its ID in the emulator, when it is `different`. It is `null` for a resource that has no ID there, such as a route |
 | `differences` | A list with an object for each field that differs, when it is `different` |
+
+When `action` is `replace`, castor does not show yet which resources inside this one need a replacement too.
 
 ```json
 {"field":"instance_type","declared":"m7a.xlarge","actual":"m7a.large","change":"while_stopped"}
@@ -120,10 +125,10 @@ ports are `-1` or `null` for all ports. For ICMP, they are the type and the code
 | `replacement` | AWS cannot change it, so the resource needs a replacement |
 
 An `undeclared` line has `function`, `name`, `account`, `region` and `id`. The `summary` of `apply` counts the
-resources by `status`, with the number that are the same and the number that are not declared:
+resources by `action` and by `status`, with the number that are the same and the number that are not declared:
 
 ```json
-{"type":"summary","same":8,"different":3,"missing":1,"not_compared":0,"undeclared":1}
+{"type":"summary","create":1,"change":3,"replace":0,"same":8,"different":3,"missing":1,"not_compared":0,"undeclared":1}
 ```
 
 ## Errors

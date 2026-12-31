@@ -491,10 +491,10 @@ def run(program, folder):
         castor.expect(1, "the emulator answered with the status 401\n")
 
         castor.write_credentials(credentials)
-        castor.expect(0, "0 the same, 0 different, 12 missing")
+        castor.expect(0, "12 to create, 0 to change, 0 to replace, 0 the same")
 
         ids = make_resources(ec2)
-        castor.expect(0, "12 the same, 0 different, 0 missing, 0 not compared, 0 not declared")
+        castor.expect(0, "0 to create, 0 to change, 0 to replace, 12 the same, 0 not compared, 0 not declared")
 
         ec2.modify_subnet_attribute(SubnetId=ids["subnet"], MapPublicIpOnLaunch={"Value": True})
         ec2.create_tags(Resources=[ids["vpc"]], Tags=[{"Key": "team", "Value": "other"}])
@@ -508,11 +508,11 @@ def run(program, folder):
             'file: {"team": "web"}\n        AWS:  {"team": "other"}',
             'aws_volume "data"',
             'aws_vpc "old" is vpc-',
-            "8 the same, 3 different, 1 missing, 0 not compared, 1 not declared",
+            "1 to create, 3 to change, 0 to replace, 8 the same, 0 not compared, 1 not declared",
         )
 
         lines = castor.compare_as_json()
-        assert lines[-1] == {"type": "summary", "same": 8, "different": 3, "missing": 1, "not_compared": 0, "undeclared": 1}, lines
+        assert lines[-1] == {"type": "summary", "create": 1, "change": 3, "replace": 0, "same": 8, "different": 3, "missing": 1, "not_compared": 0, "undeclared": 1}, lines
         subnet = next(line for line in lines if line.get("function") == "aws_subnet")
         assert subnet["id"] == ids["subnet"], subnet
         assert subnet["differences"] == [{"field": "map_public_ip_on_launch", "declared": False, "actual": True, "change": "in_place"}], subnet
@@ -530,13 +530,13 @@ def run(program, folder):
 def compare_connections(castor, ec2, elb):
     """Compares CONNECTIONS with what an empty region has, then with the same resources, and then with changed ones."""
     (castor.folder / "web.star").write_text(CONNECTIONS)
-    castor.expect(0, "0 the same, 0 different, 15 missing, 1 not compared, 0 not declared")
+    castor.expect(0, "15 to create, 0 to change, 0 to replace, 0 the same, 1 not compared, 0 not declared")
     ids = make_connections(ec2, elb)
     # moto gives a network load balancer the ARN of an application load balancer, so the endpoint service differs.
     castor.expect(
         0,
         "network_load_balancers: AWS can change it\n        file: [aws_load_balancer \"app\"]\n        AWS:  [arn:aws:elasticloadbalancing:",
-        "14 the same, 1 different, 0 missing, 1 not compared, 0 not declared",
+        "0 to create, 1 to change, 0 to replace, 14 the same, 1 not compared, 0 not declared",
     )
     # moto removes the name of the list when the request does not repeat it.
     ec2.modify_managed_prefix_list(
@@ -549,20 +549,20 @@ def compare_connections(castor, ec2, elb):
         'AWS:  [PrefixListEntry(cidr = "198.51.100.0/24")]',
         "acceptance_required: AWS can change it\n        file: True\n        AWS:  False",
         'aws_vpc_peering_connection "app-data"',
-        "1 missing, 1 not compared, 0 not declared",
+        "1 to create, 3 to change, 0 to replace, 11 the same, 1 not compared, 0 not declared",
     )
 
 
 def compare_ipv6(castor, ec2):
     """Compares IPV6 with what an empty region has, then with the same resources, and then with changed ones."""
     (castor.folder / "web.star").write_text(IPV6)
-    castor.expect(0, "0 the same, 0 different, 7 missing, 0 not compared, 0 not declared")
+    castor.expect(0, "7 to create, 0 to change, 0 to replace, 0 the same, 0 not compared, 0 not declared")
     ids = make_ipv6(ec2)
     # moto writes the state of a subnet's block as `{'State': 'associated'}`, so castor sees no block in use.
     castor.expect(
         0,
         "ipv6_cidr_block_index: AWS can change it\n        file: 10\n        AWS:  None",
-        "6 the same, 1 different, 0 missing, 0 not compared, 0 not declared",
+        "0 to create, 1 to change, 0 to replace, 6 the same, 0 not compared, 0 not declared",
     )
     ec2.modify_subnet_attribute(SubnetId=ids["subnet"], AssignIpv6AddressOnCreation={"Value": True})
     ec2.delete_egress_only_internet_gateway(EgressOnlyInternetGatewayId=ids["outbound"])
@@ -577,30 +577,30 @@ def compare_ipv6(castor, ec2):
 def compare_vpn(castor, ec2):
     """Compares VPN with what an empty region has, then with the same resources, and then with changed ones."""
     (castor.folder / "web.star").write_text(VPN)
-    castor.expect(0, "0 the same, 0 different, 14 missing, 0 not compared, 0 not declared")
+    castor.expect(0, "14 to create, 0 to change, 0 to replace, 0 the same, 0 not compared, 0 not declared")
     ids = make_vpn(ec2)
     # moto says that each attachment follows the default route table, and it leaves out the attachment of a route.
     castor.expect(
         0,
         "transit_gateway_route_table: only a new resource can have the value of the file",
         "transit_gateway_attachment: AWS can change it\n        file: aws_transit_gateway_attachment \"web\"\n        AWS:  None",
-        "12 the same, 2 different, 0 missing, 0 not compared, 0 not declared",
+        "0 to create, 1 to change, 1 to replace, 12 the same, 0 not compared, 0 not declared",
     )
     ec2.delete_transit_gateway_route(TransitGatewayRouteTableId=ids["table"], DestinationCidrBlock="10.9.0.0/16")
     ec2.delete_vpn_connection(VpnConnectionId=ids["side-link"])
-    castor.expect(0, 'aws_vpn_connection "side"', "10 the same, 2 different, 2 missing, 0 not compared, 0 not declared")
+    castor.expect(0, 'aws_vpn_connection "side"', "2 to create, 1 to change, 1 to replace, 10 the same, 0 not compared, 0 not declared")
 
 
 def compare_images(castor, ec2):
     """Compares IMAGES with what an empty region has, then with the same resources, and then with an old AMI."""
     write_system(castor.folder)
     (castor.folder / "web.star").write_text(IMAGES)
-    castor.expect(0, "0 the same, 0 different, 5 missing, 0 not compared, 0 not declared")
+    castor.expect(0, "5 to create, 0 to change, 0 to replace, 0 the same, 0 not compared, 0 not declared")
     show = subprocess.run([castor.program, "show", "--json", str(castor.folder / "web.star")], capture_output=True, text=True, check=True)
     lines = [json.loads(line) for line in show.stdout.splitlines()]
     ami_name = next(line["ami_name"] for line in lines if line.get("function") == "aws_image")
     ids = make_images(ec2, ami_name)
-    castor.expect(0, "5 the same, 0 different, 0 missing, 0 not compared, 0 not declared")
+    castor.expect(0, "0 to create, 0 to change, 0 to replace, 5 the same, 0 not compared, 0 not declared")
     ec2.deregister_image(ImageId=ids["image"])
     register_image(ec2, "web-old")
     castor.expect(
@@ -609,16 +609,17 @@ def compare_images(castor, ec2):
         f'file: "{ami_name}"',
         'AWS:  "web-old"',
         "image: only a new resource can have the value of the file",
-        "3 the same, 2 different, 0 missing, 0 not compared, 0 not declared",
+        'replace, after aws_image "web"',
+        "0 to create, 0 to change, 2 to replace, 3 the same, 0 not compared, 0 not declared",
     )
 
 
 def compare_controls(castor, ec2):
     """Compares CONTROLS with what an empty region has, then with the same resources, and then with changed ones."""
     (castor.folder / "web.star").write_text(CONTROLS)
-    castor.expect(0, "0 the same, 0 different, 9 missing, 1 not compared, 0 not declared")
+    castor.expect(0, "9 to create, 0 to change, 0 to replace, 0 the same, 1 not compared, 0 not declared")
     ids = make_controls(ec2)
-    castor.expect(0, "9 the same, 0 different, 0 missing, 1 not compared, 0 not declared")
+    castor.expect(0, "0 to create, 0 to change, 0 to replace, 9 the same, 1 not compared, 0 not declared")
     ec2.replace_network_acl_entry(
         NetworkAclId=ids["acl"], RuleNumber=100, Egress=False, Protocol="17", RuleAction="allow",
         CidrBlock="10.0.0.0/8", PortRange={"From": 443, "To": 444},
@@ -631,7 +632,7 @@ def compare_controls(castor, ec2):
         "to_port: AWS can change it\n        file: 443\n        AWS:  444",
         "dhcp_options: AWS can change it",
         'aws_flow_log "web"',
-        "6 the same, 2 different, 1 missing, 1 not compared, 0 not declared",
+        "1 to create, 2 to change, 0 to replace, 6 the same, 1 not compared, 0 not declared",
     )
 
 

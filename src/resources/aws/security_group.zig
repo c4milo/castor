@@ -141,7 +141,7 @@ pub const SecurityGroup = struct {
         if (other.vpc.index == group.vpc.index) return;
         const vpc = scope.resources.get(group.vpc);
         const other_vpc = scope.resources.get(other.vpc);
-        if (VpcPeeringConnection.find(scope, group.vpc, other.vpc) == null) return scope.refuse(parameter, "{s} is in the VPC {s}, and the rule needs an earlier call of aws_vpc_peering_connection between {s} and {s}", .{ other.name, other_vpc.name, vpc.name, other_vpc.name });
+        _ = try scope.need(VpcPeeringConnection.find(scope, group.vpc, other.vpc), parameter, "{s} is in the VPC {s}, and the rule needs an earlier call of aws_vpc_peering_connection between {s} and {s}", .{ other.name, other_vpc.name, vpc.name, other_vpc.name });
         const region = location.region_name_of(scope, group);
         const other_region = location.region_name_of(scope, other);
         if (!std.mem.eql(u8, region, other_region)) return scope.refuse(parameter, "{s} is in {s}, and a rule can name a group of a peer VPC only in {s}, the region of its own group", .{ other.name, other_region, region });

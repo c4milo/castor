@@ -138,7 +138,7 @@ fn Declaration(comptime function: []const u8, comptime Type: type, comptime chec
         fn add(resources: *ResourceList, evaluator: *Evaluator, given: Type) Error!Handle(Type) {
             // Some defaults depend on another argument.
             const declared = if (@hasDecl(Type, "with_defaults")) given.with_defaults() else given;
-            const scope: Scope = .{ .evaluator = evaluator, .resources = resources, .mistake = &resources.mistake, .function = function };
+            const scope: Scope = .init(resources, evaluator, function);
             try dique.check(scope, declared);
             if (check_tags) |check| if (@hasField(Type, "tags")) try check(scope, declared.tags);
             if (@hasDecl(Type, "check")) try declared.check(scope);
