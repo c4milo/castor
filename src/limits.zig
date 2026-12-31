@@ -6,6 +6,8 @@ pub const Range = @import("dique").Range;
 // The limits of castor.
 
 pub const source_bytes_max: usize = 1 << 20;
+/// The `.star` files in one folder and its subfolders that one run of `castor fmt` formats.
+pub const folder_files_max: usize = 10_000;
 /// The memory for the values and the compiled code of all the files of a run.
 pub const heap_bytes: usize = 256 << 20;
 pub const accounts_max: usize = 64;

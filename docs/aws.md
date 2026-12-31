@@ -73,7 +73,12 @@ can read it.
 AWS makes the first network interface of an instance, with the `device_index` 0. An `aws_network_interface` is one more:
 
 ```python
-router = aws_network_interface(name = "router", subnet = subnet, security_groups = [group], source_dest_check = False)
+router = aws_network_interface(
+    name              = "router",
+    subnet            = subnet,
+    security_groups   = [group],
+    source_dest_check = False,
+)
 aws_network_interface_attachment(network_interface = router, instance = server, device_index = 1)
 aws_eip_association(eip = address, network_interface = router)
 ```
@@ -175,16 +180,27 @@ A policy is a list of `Statement`. A role can have inline policies, in `policies
 
 ```python
 read_files = aws_iam_managed_policy(
-    name = "read-files",
-    account = production,
-    statements = [Statement(actions = ["s3:GetObject"], resources = ["arn:aws:s3:::example-files/*"])],
+    name       = "read-files",
+    account    = production,
+    statements = [Statement(
+        actions   = ["s3:GetObject"],
+        resources = ["arn:aws:s3:::example-files/*"],
+    )],
 )
 role = aws_iam_role(
-    name = "storage",
-    account = production,
-    assume_role_policy = [Statement(actions = ["sts:AssumeRole"], principal_service = "ec2.amazonaws.com")],
-    policies = {"write-logs": [Statement(actions = ["s3:PutObject"], resources = ["arn:aws:s3:::example-logs/*"])]},
-    managed_policies = [read_files],
+    name                = "storage",
+    account             = production,
+    assume_role_policy  = [Statement(
+        actions           = ["sts:AssumeRole"],
+        principal_service = "ec2.amazonaws.com",
+    )],
+    policies            = {
+        "write-logs": [Statement(
+            actions   = ["s3:PutObject"],
+            resources = ["arn:aws:s3:::example-logs/*"],
+        )],
+    },
+    managed_policies    = [read_files],
     managed_policy_arns = ["arn:aws:iam::aws:policy/AmazonSSMManagedInstanceCore"],
 )
 ```
@@ -213,9 +229,9 @@ castor offers network load balancers, `type = "network"`. The `scheme` is `"inte
 
 ```python
 balancer = aws_load_balancer(
-    name = "web",
-    type = "network",
-    scheme = "internet-facing",
+    name            = "web",
+    type            = "network",
+    scheme          = "internet-facing",
     subnet_mappings = [SubnetMapping(subnet = subnet, eip = address)],
     security_groups = [front],
 )
@@ -244,8 +260,19 @@ balancer:
 
 ```python
 zone = aws_route53_hosted_zone(name = "example.com", account = production)
-aws_route53_record_set(hosted_zone = zone, name = "www.example.com", type = "A", alias_target = AliasTarget(load_balancer = balancer))
-aws_route53_record_set(hosted_zone = zone, name = "example.com", type = "TXT", ttl = 300, resource_records = ['"v=spf1 -all"'])
+aws_route53_record_set(
+    hosted_zone  = zone,
+    name         = "www.example.com",
+    type         = "A",
+    alias_target = AliasTarget(load_balancer = balancer),
+)
+aws_route53_record_set(
+    hosted_zone      = zone,
+    name             = "example.com",
+    type             = "TXT",
+    ttl              = 300,
+    resource_records = ['"v=spf1 -all"'],
+)
 ```
 
 The types are `A`, `AAAA`, `CAA`, `CNAME`, `MX`, `NS`, `SRV` and `TXT`. AWS needs the quotes inside a `TXT` value.

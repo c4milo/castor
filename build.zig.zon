@@ -6,19 +6,19 @@
     .dependencies = .{
         // The interpreter of the Starlark files, for castor's own build alone.
         .alondra = .{
-            .url = "git+https://github.com/c4milo/alondra#6fc3168ee085539a421637b47a1656f283422637",
-            .hash = "alondra-0.1.0-ZFmVPRIQDADbf8RK0cGr0RW103KO1yzPEuK4KV8nJSee",
+            .url = "git+https://github.com/c4milo/alondra#68fd0182b5be28eceb0f52eae68c26369cad2a36",
+            .hash = "alondra-0.1.0-ZFmVPcEPDgBQkIBeyMi8rsg4np6f0aPgNHWWzMJS3Q2m",
             .lazy = true,
         },
         // Writes and signs the requests to AWS, for the library `aws` and its tests.
         .colibri = .{
-            .url = "git+https://github.com/c4milo/colibri#bb8d4ec36c04deca6cd9ed97842e44f4431ecadb",
-            .hash = "colibri-0.30.0-Wo-AvicZ4wSgjZ88m4ghtUH4j8RBtTKJXF8sDRfcCDo9",
+            .url = "git+https://github.com/c4milo/colibri#51e9c60c8d304199625f0f27dea461ac1c1a730d",
+            .hash = "colibri-0.30.0-Wo-AvicZ4wS-tXJ3Sz4hGjPzuflp0eQv1TO422fLmGHR",
         },
         // The commit that alondra and colibri pin too, because one program can link only one stdx.
         .stdx = .{
-            .url = "git+https://github.com/c4milo/stdx#36423959ad0e642a4eb932214429f4aedfc67025",
-            .hash = "stdx-0.14.0-BD60tl5pegCQA9J0Z3NsWvDm0uX1354-IIkX7QH-sS0g",
+            .url = "git+https://github.com/c4milo/stdx#3955cf74032f1ef69cc7811416c69d21efbe2547",
+            .hash = "stdx-0.14.0-BD60toFpfADha4T14Ftissgu3uBQppHwkjm2TqOE7dQx",
         },
         // The linters, for castor's own build alone.
         .pepegrillo = .{

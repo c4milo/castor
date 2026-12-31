@@ -1,49 +1,49 @@
 aws_vpc "web"  # instance.star:6
-    region = aws_region "us-east-1" in aws_account "production" (222222222222)
-    cidr_block = "10.0.0.0/16"
-    enable_dns_support = True
+    region               = aws_region "us-east-1" in aws_account "production" (222222222222)
+    cidr_block           = "10.0.0.0/16"
+    enable_dns_support   = True
     enable_dns_hostnames = False
 
 aws_subnet "web-a"  # instance.star:7
-    vpc = aws_vpc "web"
-    cidr_block = "10.0.0.0/24"
-    availability_zone = "us-east-1a"
+    vpc                     = aws_vpc "web"
+    cidr_block              = "10.0.0.0/24"
+    availability_zone       = "us-east-1a"
     map_public_ip_on_launch = False
 
-aws_internet_gateway "web"  # instance.star:10
+aws_internet_gateway "web"  # instance.star:15
     region = aws_region "us-east-1" in aws_account "production" (222222222222)
 
-aws_vpc_gateway_attachment  # instance.star:11
-    vpc = aws_vpc "web"
+aws_vpc_gateway_attachment  # instance.star:16
+    vpc              = aws_vpc "web"
     internet_gateway = aws_internet_gateway "web"
 
-aws_route_table "web"  # instance.star:12
+aws_route_table "web"  # instance.star:17
     vpc = aws_vpc "web"
 
-aws_route  # instance.star:13
-    route_table = aws_route_table "web"
+aws_route  # instance.star:18
+    route_table            = aws_route_table "web"
     destination_cidr_block = "0.0.0.0/0"
-    internet_gateway = aws_internet_gateway "web"
+    internet_gateway       = aws_internet_gateway "web"
 
-aws_subnet_route_table_association  # instance.star:14
-    subnet = aws_subnet "web-a"
+aws_subnet_route_table_association  # instance.star:19
+    subnet      = aws_subnet "web-a"
     route_table = aws_route_table "web"
 
-aws_security_group "web"  # instance.star:16
-    vpc = aws_vpc "web"
+aws_security_group "web"  # instance.star:21
+    vpc         = aws_vpc "web"
     description = "Lets anybody open the website"
-    ingress = [Ingress(from_port = 443, to_port = 443, cidr_ip = "0.0.0.0/0")]
-    egress = [Egress(cidr_ip = "0.0.0.0/0")]
+    ingress     = [Ingress(from_port = 443, to_port = 443, cidr_ip = "0.0.0.0/0")]
+    egress      = [Egress(cidr_ip = "0.0.0.0/0")]
 
-aws_instance "web-1"  # instance.star:23
-    subnet = aws_subnet "web-a"
-    image_id = "ami-0123456789abcdef0"
-    instance_type = "m7a.large"
-    security_groups = [aws_security_group "web"]
+aws_instance "web-1"  # instance.star:28
+    subnet                  = aws_subnet "web-a"
+    image_id                = "ami-0123456789abcdef0"
+    instance_type           = "m7a.large"
+    security_groups         = [aws_security_group "web"]
     disable_api_termination = False
 
-aws_eip "web-1"  # instance.star:30
-    region = aws_region "us-east-1" in aws_account "production" (222222222222)
+aws_eip "web-1"  # instance.star:35
+    region   = aws_region "us-east-1" in aws_account "production" (222222222222)
     instance = aws_instance "web-1"
 
 10 resources

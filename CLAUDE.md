@@ -1,7 +1,7 @@
 # castor rules
 
-castor is a tool in Zig 0.16 that will make a cloud account match the Starlark files that declare it. Today it checks
-and shows the files, builds the images in them, and compares the resources with those of an AWS emulator. It is a
+castor is a tool in Zig 0.16 that will make a cloud account match the Starlark files that declare it. Today it formats,
+checks and shows the files, builds the images in them, and compares the resources with those of an AWS emulator. It is a
 general tool: it names no organization that uses it.
 
 ## Read before you change behaviour
@@ -20,7 +20,7 @@ general tool: it names no organization that uses it.
 3. **There is no state file.**
 4. **A mistake in a file is an error before any call to a provider**, with its position.
 5. **No I/O, no clock and no random number in `src/`,** except in `main.zig`, `aws_client.zig`, `source_files.zig`,
-   `layer_files.zig`, its test, and `image_layout.zig`. The lint rules `io` and `determinism` check it.
+   `format_files.zig`, `layer_files.zig`, its test, and `image_layout.zig`. The lint rules `io` and `determinism` check it.
 6. **Each list has a limit in `src/limits.zig`,** and its memory is allocated in `init`.
 
 ## Conventions
