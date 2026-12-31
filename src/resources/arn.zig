@@ -45,7 +45,7 @@ pub fn name_of(arn: []const u8) []const u8 {
     return arn[if (std.mem.findScalarLast(u8, arn, '/')) |slash| slash + 1 else 0..];
 }
 
-fn has_wildcard(text: []const u8) bool {
+pub fn has_wildcard(text: []const u8) bool {
     return std.mem.findAny(u8, text, "*?") != null;
 }
 

@@ -2,10 +2,10 @@
 //!
 //! An OIDC provider such as GitHub signs tokens for each of its customers. A trust policy that names only the provider lets
 //! all of them assume the role. AWS refuses such a policy when it has no condition on the customer. castor also
-//! refuses a condition that a token of another customer can match.
+//! refuses a condition that a token of another customer can match, and a value that no token can have.
 const std = @import("std");
 const alondra = @import("alondra");
-const Arn = @import("arn.zig").Arn;
+const arn_module = @import("arn.zig");
 const condition = @import("condition.zig");
 const limits = @import("../limits.zig");
 const location = @import("location.zig");
@@ -14,11 +14,13 @@ const policy_document = @import("policy_document.zig");
 const scope_module = @import("scope.zig");
 const statement_module = @import("statement.zig");
 
+const Arn = arn_module.Arn;
 const Error = alondra.Error;
 const Handle = alondra.Handle;
 const Principal = statement_module.Principal;
 const Scope = scope_module.Scope;
 const Statement = statement_module.Statement;
+const has_wildcard = arn_module.has_wildcard;
 
 const parameter = "assume_role_policy";
 const remove_resources = "Remove the argument. A trust policy is always for the role that has it";
@@ -40,9 +42,47 @@ const SharedProvider = struct {
     /// The claims that name a customer at the start of the value. Empty when castor does not know the form of the value.
     /// Such a value takes no wildcard.
     customer_claims: []const []const u8 = &.{},
+    /// The other claims whose values never have `*`, `?` or `:` in them.
+    claims_without_wildcard: []const []const u8 = &.{},
     /// Who could assume the role.
     customer: []const u8 = "customer of the provider",
     hint: []const u8 = "Use a complete value, without a wildcard or a variable",
+
+    fn check(provider: SharedProvider, scope: Scope, conditions: condition.Conditions) Error!void {
+        try provider.check_limit(scope, conditions);
+        for (conditions.entries) |entry| {
+            const comparison = condition.Operator.parse(entry.key).?.comparison;
+            if (comparison != .StringEquals and comparison != .StringEqualsIgnoreCase) continue;
+            const inner = scope.at(.{ .list = "conditions", .key = entry.key });
+            for (entry.value.entries) |known| {
+                if (provider.has_key(known.key)) try provider.check_wildcards(inner, comparison, known);
+            }
+        }
+    }
+
+    /// Refuses a value that no token can have, because the comparison takes its wildcard for a plain character.
+    fn check_wildcards(provider: SharedProvider, scope: Scope, comparison: condition.Operator.Comparison, known: condition.Keys.Entry) Error!void {
+        for (known.value) |value| {
+            if (!provider.matches_no_token(value)) continue;
+            explain_wildcard(scope.mistake, comparison, value);
+            return scope.fail_with_help("Use StringLike for every value of this key, or a complete value without a wildcard", "no token has exactly the value \"{s}\" of {s}, because {t} takes no wildcard", .{ value, known.key, comparison });
+        }
+    }
+
+    /// The value is a list of claims, each with its value: `repo:octo-org/octo-repo:ref:refs/heads/main`. No token has a
+    /// wildcard in the name of a claim, or in the value of a claim in the two lists of the provider. castor does not know
+    /// which characters another claim can have, such as `environment` of GitHub, so the search ends there.
+    fn matches_no_token(provider: SharedProvider, value: []const u8) bool {
+        // A variable can stand for any text.
+        if (provider.customer_claims.len == 0 or std.mem.find(u8, value, "${") != null) return false;
+        var parts = std.mem.splitScalar(u8, value, ':');
+        while (parts.next()) |claim| {
+            if (has_wildcard(claim)) return true;
+            if (!contains_text(provider.customer_claims, claim) and !contains_text(provider.claims_without_wildcard, claim)) return false;
+            if (has_wildcard(parts.next() orelse return false)) return true;
+        }
+        return false;
+    }
 
     /// Every condition must hold, so one that limits the key is enough.
     fn check_limit(provider: SharedProvider, scope: Scope, conditions: condition.Conditions) Error!void {
@@ -75,10 +115,7 @@ const SharedProvider = struct {
             mistake.headline.print("The value of {s} is empty", .{value.key});
             return mistake.note.print("no token has an empty value", .{});
         }
-        if (value.comparison != .StringLike and std.mem.findAny(u8, value.text, "*?") != null) {
-            mistake.headline.print("{t} takes no wildcard", .{value.comparison});
-            return mistake.note.print("no token has exactly the value \"{s}\"", .{value.text});
-        }
+        if (value.comparison != .StringLike and has_wildcard(value.text)) return explain_wildcard(mistake, value.comparison, value.text);
         if (provider.has_wildcard_in_name(value.text)) return mistake.note.print("\"{s}\" has a wildcard before the end of the name", .{value.text});
         mistake.note.print("\"{s}\" does not say which customer", .{value.text});
     }
@@ -105,26 +142,32 @@ const SharedProvider = struct {
         const is_exact = end == value.len and value.len > 0;
         if (provider.customer_claims.len == 0) return !is_exact;
         const claim, const rest = std.mem.cutScalar(u8, value[0..end], ':') orelse return !is_exact;
-        if (!provider.has_customer_claim(claim)) return true;
+        if (!contains_text(provider.customer_claims, claim)) return true;
         const name_length = std.mem.findAny(u8, rest, "/@:") orelse if (is_exact) rest.len else 0;
         return name_length == 0;
-    }
-
-    fn has_customer_claim(provider: SharedProvider, claim: []const u8) bool {
-        for (provider.customer_claims) |known| {
-            if (std.mem.eql(u8, known, claim)) return true;
-        }
-        return false;
     }
 
     /// Whether an open value names the claim of the customer, and has a wildcard in the name after it, as in `repo:octo*`.
     fn has_wildcard_in_name(provider: SharedProvider, value: []const u8) bool {
         const claim, const rest = std.mem.cutScalar(u8, value, ':') orelse return false;
-        if (!provider.has_customer_claim(claim)) return false;
+        if (!contains_text(provider.customer_claims, claim)) return false;
         const end = std.mem.findAny(u8, rest, "/@:*?$") orelse return false;
         return rest[end] == '*' or rest[end] == '?';
     }
 };
+
+fn explain_wildcard(mistake: *Mistake, comparison: condition.Operator.Comparison, value: []const u8) void {
+    mistake.value = value;
+    mistake.headline.print("{t} takes no wildcard", .{comparison});
+    mistake.note.print("no token has exactly the value \"{s}\"", .{value});
+}
+
+fn contains_text(texts: []const []const u8, text: []const u8) bool {
+    for (texts) |known| {
+        if (std.mem.eql(u8, known, text)) return true;
+    }
+    return false;
+}
 
 /// A role that trusts one of these needs a condition on the key. The first three are open to everybody with an account
 /// there. AWS refuses a trust policy for the others without the condition: they are the list of "Identity-provider controls
@@ -138,14 +181,22 @@ const shared_providers = [_]SharedProvider{
         .issuer = "token.actions.githubusercontent.com",
         .key = "token.actions.githubusercontent.com:sub",
         .customer_claims = &.{ "repo", "repository", "repository_id", "repository_owner", "repository_owner_id" },
+        // Git allows none of the three characters in the name of a branch or a tag.
+        .claims_without_wildcard = &.{"ref"},
         .customer = "repository on GitHub",
         .hint = "Start with the complete name of the owner, as in repo:octo-org/octo-repo:*",
     },
-    .{ .issuer = "gitlab.com", .key = "gitlab.com:sub", .customer_claims = &.{ "project_path", "project_id" }, .hint = "Start with the complete name of the group, as in project_path:group/project:*" },
-    with_customer("app.terraform.io", "organization"),
-    with_customer("agent.buildkite.com", "organization"),
-    with_customer("oidc.codefresh.io", "account"),
-    with_customer("scalr.io", "account"),
+    .{
+        .issuer = "gitlab.com",
+        .key = "gitlab.com:sub",
+        .customer_claims = &.{ "project_path", "project_id" },
+        .claims_without_wildcard = &.{ "ref_type", "ref" },
+        .hint = "Start with the complete name of the group, as in project_path:group/project:*",
+    },
+    with_customer("app.terraform.io", "organization", &.{ "project", "workspace", "run_phase" }),
+    with_customer("agent.buildkite.com", "organization", &.{"pipeline"}),
+    with_customer("oidc.codefresh.io", "account", &.{"pipeline"}),
+    with_customer("scalr.io", "account", &.{}),
     with_claim("cognito-identity.amazonaws.com", "aud"),
     .{ .issuer = "sts.windows.net/33e01921-4d64-4f8c-a055-5bdaffd5e33d", .key = "sts:RoleSessionName" },
     with_claim("studio.datachain.ai/api", "sub"),
@@ -165,8 +216,8 @@ const shared_providers = [_]SharedProvider{
 };
 
 /// A provider whose `sub` starts with this claim and the name of the customer.
-fn with_customer(comptime issuer: []const u8, comptime claim: []const u8) SharedProvider {
-    return .{ .issuer = issuer, .key = issuer ++ ":sub", .customer_claims = &.{claim}, .hint = "Start with the complete name of the customer, as in " ++ claim ++ ":example:*" };
+fn with_customer(comptime issuer: []const u8, comptime claim: []const u8, comptime claims_without_wildcard: []const []const u8) SharedProvider {
+    return .{ .issuer = issuer, .key = issuer ++ ":sub", .customer_claims = &.{claim}, .claims_without_wildcard = claims_without_wildcard, .hint = "Start with the complete name of the customer, as in " ++ claim ++ ":example:*" };
 }
 
 fn with_claim(comptime issuer: []const u8, comptime claim: []const u8) SharedProvider {
@@ -275,12 +326,12 @@ fn is_same_character(pattern: u8, character: u8) bool {
     return pattern == '?' or std.ascii.toLower(pattern) == std.ascii.toLower(character);
 }
 
-/// Refuses a statement that lets every customer of a shared OIDC provider assume the role.
+/// Refuses a statement that lets every customer of a shared OIDC provider assume the role, or that has a value that no token can have.
 fn check_customers(scope: Scope, statement: Statement) Error!void {
     if (!allows(statement, assume_role_with_web_identity)) return;
     for (statement.principals) |principal| {
         const issuer = principal.issuer(scope.resources) orelse continue;
-        if (find_shared(issuer)) |provider| try provider.check_limit(scope, statement.conditions);
+        if (find_shared(issuer)) |provider| try provider.check(scope, statement.conditions);
     }
 }
 
@@ -329,5 +380,28 @@ test "the values that name a customer" {
         const issuer, const closed, const open = case;
         for (closed) |value| try std.testing.expect(!find_shared(issuer).?.is_open(value));
         for (open) |value| try std.testing.expect(find_shared(issuer).?.is_open(value));
+    }
+}
+
+test "a wildcard that no token can have" {
+    const Case = struct { []const u8, []const []const u8, []const []const u8 };
+    for ([_]Case{
+        .{
+            "token.actions.githubusercontent.com",
+            &.{ "repo:octo-org/octo-repo:*", "repo:octo-org/*", "repo:octo-org/octo-rep?", "repo:octo-org/octo-repo:ref:refs/heads/*", "repo:octo-org/octo-repo:ref:*", "repo:octo-org/octo-repo:environ*", "repository_owner:octo-org:*", "repo:octo-org/octo-repo:ref:refs/heads/main:*" },
+            // The search ends at `environment` and at `job_workflow_ref`.
+            &.{ "repo:octo-org/octo-repo:pull_request", "repo:octo-org/octo-repo:environment:*", "repo:octo-org/octo-repo:job_workflow_ref:octo-org/a/*", "repo:octo-org/${*}", "repository_owner:octo-org", "" },
+        },
+        .{ "gitlab.com", &.{ "project_path:group/*", "project_path:group/project:*", "project_id:22:ref_type:branch:ref:*" }, &.{ "project_path:group/project:ref_type:branch:ref:main", "project_id:22:environment:*" } },
+        .{ "app.terraform.io", &.{ "organization:example:*", "organization:example:project:*:workspace:web:run_phase:apply", "organization:example:project:web:workspace:web:run_phase:*" }, &.{ "organization:example:project:Default Project:workspace:web:run_phase:apply", "organization:example:module:*" } },
+        .{ "agent.buildkite.com", &.{ "organization:example:*", "organization:example:pipeline:web:*" }, &.{ "organization:example:pipeline:web:ref:*", "0184990a-477b-4fa8-9968-496074483cee" } },
+        .{ "oidc.codefresh.io", &.{"account:1:pipeline:2:*"}, &.{"account:1:pipeline:2:scm_repo_url:https://example.com/*"} },
+        .{ "scalr.io", &.{"account:example:*"}, &.{"account:example:environment:web-*:workspace:*"} },
+        // castor does not know the form of the value.
+        .{ "accounts.google.com", &.{}, &.{"*"} },
+    }) |case| {
+        const issuer, const impossible, const possible = case;
+        for (impossible) |value| try std.testing.expect(find_shared(issuer).?.matches_no_token(value));
+        for (possible) |value| try std.testing.expect(!find_shared(issuer).?.matches_no_token(value));
     }
 }
