@@ -33,6 +33,10 @@ jobs:
           repository: canonical/cloud-init
           ref: 905d10891051496bd196798b2a8e0d77f161db74 # 22.2.2
           path: cloud-init/22.2.2
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}/zig/*.tar.xz
+          key: ${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('tools/install_zig.sh') }}
       - name: Install Zig
         run: tools/install_zig.sh "$RUNNER_TEMP/zig" >> "$GITHUB_PATH"
       - name: Install the packages of cloud-init
