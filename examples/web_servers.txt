@@ -1,0 +1,69 @@
+aws_vpc "web"  # web_servers.star:6
+    region               = aws_region "us-east-1" in aws_account "production" (222222222222)
+    cidr_block           = "10.0.0.0/16"
+    enable_dns_support   = True
+    enable_dns_hostnames = False
+
+aws_internet_gateway "web"  # web_servers.star:7
+    region = aws_region "us-east-1" in aws_account "production" (222222222222)
+
+aws_vpc_gateway_attachment  # web_servers.star:8
+    vpc              = aws_vpc "web"
+    internet_gateway = aws_internet_gateway "web"
+
+aws_route_table "web"  # web_servers.star:9
+    vpc = aws_vpc "web"
+
+aws_route  # web_servers.star:10
+    route_table            = aws_route_table "web"
+    destination_cidr_block = "0.0.0.0/0"
+    internet_gateway       = aws_internet_gateway "web"
+
+aws_security_group "web"  # web_servers.star:12
+    vpc         = aws_vpc "web"
+    description = "Lets anybody open the website, and the office log in"
+    ingress     = [
+        Ingress(from_port = 80, to_port = 80, cidr_ip = "0.0.0.0/0"),
+        Ingress(from_port = 22, to_port = 22, cidr_ip = "192.0.2.0/24"),
+    ]
+    egress      = [Egress(cidr_ip = "0.0.0.0/0")]
+
+aws_subnet "web-1"  # web_servers.star:68
+    vpc                             = aws_vpc "web"
+    cidr_block                      = "10.0.0.0/24"
+    availability_zone               = "us-east-1a"
+    map_public_ip_on_launch         = True
+    assign_ipv6_address_on_creation = False
+
+aws_subnet_route_table_association  # web_servers.star:80
+    subnet      = aws_subnet "web-1"
+    route_table = aws_route_table "web"
+
+aws_instance "web-1"  # web_servers.star:81
+    subnet                  = aws_subnet "web-1"
+    image_id                = "ami-0123456789abcdef0"
+    instance_type           = "m7a.large"
+    security_groups         = [aws_security_group "web"]
+    user_data               = "#cloud-config\n{\"hostname\":\"web-1\",\"ntp\":{\"servers\":[\"169.254.169.123\"]},\"package_update\":true,\"packages\":[\"nginx\"],\"runcmd\":[[\"systemctl\",\"enable\",\"--now\",\"nginx\"]],\"users\":[{\"name\":\"ana\",\"shell\":\"/bin/bash\",\"ssh_authorized_keys\":[\"ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIExampleExampleExampleExampleExampleExample ana\"],\"sudo\":\"ALL=(ALL) NOPASSWD:ALL\"},{\"name\":\"bo\",\"shell\":\"/bin/bash\",\"ssh_authorized_keys\":[\"ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIExampleExampleExampleExampleExampleSample bo\"],\"sudo\":\"ALL=(ALL) NOPASSWD:ALL\"}],\"write_files\":[{\"path\":\"/var/www/html/index.html\",\"content\":\"<h1>Welcome to web-1</h1>\\n\",\"permissions\":\"0644\",\"defer\":true}]}"
+    disable_api_termination = False
+
+aws_subnet "web-2"  # web_servers.star:68
+    vpc                             = aws_vpc "web"
+    cidr_block                      = "10.0.1.0/24"
+    availability_zone               = "us-east-1b"
+    map_public_ip_on_launch         = True
+    assign_ipv6_address_on_creation = False
+
+aws_subnet_route_table_association  # web_servers.star:80
+    subnet      = aws_subnet "web-2"
+    route_table = aws_route_table "web"
+
+aws_instance "web-2"  # web_servers.star:81
+    subnet                  = aws_subnet "web-2"
+    image_id                = "ami-0123456789abcdef0"
+    instance_type           = "m7a.large"
+    security_groups         = [aws_security_group "web"]
+    user_data               = "#cloud-config\n{\"hostname\":\"web-2\",\"ntp\":{\"servers\":[\"169.254.169.123\"]},\"package_update\":true,\"packages\":[\"nginx\"],\"runcmd\":[[\"systemctl\",\"enable\",\"--now\",\"nginx\"]],\"users\":[{\"name\":\"ana\",\"shell\":\"/bin/bash\",\"ssh_authorized_keys\":[\"ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIExampleExampleExampleExampleExampleExample ana\"],\"sudo\":\"ALL=(ALL) NOPASSWD:ALL\"},{\"name\":\"bo\",\"shell\":\"/bin/bash\",\"ssh_authorized_keys\":[\"ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIExampleExampleExampleExampleExampleSample bo\"],\"sudo\":\"ALL=(ALL) NOPASSWD:ALL\"}],\"write_files\":[{\"path\":\"/var/www/html/index.html\",\"content\":\"<h1>Welcome to web-2</h1>\\n\",\"permissions\":\"0644\",\"defer\":true}]}"
+    disable_api_termination = False
+
+12 resources

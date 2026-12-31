@@ -273,6 +273,21 @@ bucket("payments-invoices-prod")
 A name that does not match stops the run. [Built-in functions](docs/functions.md#check-and-read-names) explains the
 pattern, and how to find, replace and split with `regex`.
 
+## Set up an instance
+
+`cloud_config` writes the user data that cloud-init reads when an instance starts for the first time. castor checks the
+names and the values before the instance starts. For a mistake, cloud-init only writes a warning to a log on the instance:
+
+```python
+user_data = cloud_config(
+    packages    = ["nginx"],
+    write_files = [cloud_init.WriteFile(path = "/etc/motd", content = "Welcome\n", permissions = "0644")],
+)
+```
+
+[User data for cloud-init](docs/cloud_config.md) explains the function, and what castor cannot check.
+[examples/web_servers.star](examples/web_servers.star) sets up two web servers with it.
+
 ## Write your own functions
 
 For cloud resources, castor has functions only for the plain resources of a provider, and none for a service or an

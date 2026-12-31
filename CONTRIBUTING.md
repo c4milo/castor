@@ -108,7 +108,7 @@ as `default`. When AWS requires a member and the model does not, add the member 
 ## Change the settings of cloud-init
 
 A program writes the types of `cloud_config` from the schema of cloud-init. Do not edit
-`src/builtin/cloud_init/types.zig` by hand. [tools/cloud_init/](tools/cloud_init/README.md)
+`src/builtin/cloud_init/types.zig` or `docs/cloud_init_types.md` by hand. [tools/cloud_init/](tools/cloud_init/README.md)
 explains how to take a newer schema, and how to refuse a key.
 
 ## Commits

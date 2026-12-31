@@ -89,7 +89,9 @@ starts a script, and `#cloud-config` starts settings in YAML. castor refuses two
 - White space or a line break before `#!`. Linux runs a script only when `#!` is at the start of the text. Write `#!`
   directly after the opening `"""`, because a new line there puts a line break before it.
 
-[examples/network_interface.star](../examples/network_interface.star) starts a program with `#cloud-config`.
+[`cloud_config`](cloud_config.md) writes the settings for you and checks their names and values.
+[examples/web_servers.star](../examples/web_servers.star) uses it for two web servers, and
+[examples/network_interface.star](../examples/network_interface.star) has `#cloud-config` text written by hand.
 
 castor accepts every other first line, because some images take another format, such as TOML on Bottlerocket.
 

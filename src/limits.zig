@@ -22,6 +22,11 @@ pub const resources_max: usize = 4096;
 /// The elements of one list or dict of a resource, the files of one image, or the blocks of one `cidr_overlaps`. AWS
 /// applies up to 1000 rules of security groups to a network interface.
 pub const list_elements_max: usize = 1000;
+/// The levels of lists and dicts in a value of `cloud_config` for which cloud-init has no type.
+pub const cloud_config_depth_max: usize = 32;
+/// The characters of a key of `cloud_config`, as JSON writes it. PyYAML, which reads the file for cloud-init, allows 1024 with
+/// the quotes.
+pub const cloud_config_key_characters_max: usize = 1022;
 
 pub const images_max: usize = 64;
 /// The distribution specification of OCI advises 255 characters for the name of the registry and the image together.

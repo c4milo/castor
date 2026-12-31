@@ -1,5 +1,6 @@
 //! The rules for a text that several arguments of CoreWeave share.
 const std = @import("std");
+const calendar = @import("../../calendar.zig");
 const dique = @import("dique");
 const limits = @import("../../limits.zig");
 const stdx = @import("stdx");
@@ -158,18 +159,7 @@ fn is_utc_time(text: []const u8) bool {
     }
     const year = read_digits(text[0..4]);
     const day = read_digits(text[8..10]);
-    return day >= 1 and day <= count_days(year, read_digits(text[5..7])) and read_digits(text[11..13]) < 24 and read_digits(text[14..16]) < 60 and read_digits(text[17..19]) < 60;
-}
-
-/// The days of a month in the Gregorian calendar, or 0 when no month has the number.
-fn count_days(year: u16, month: u16) u16 {
-    const is_leap_year = year % 4 == 0 and (year % 100 != 0 or year % 400 == 0);
-    return switch (month) {
-        1, 3, 5, 7, 8, 10, 12 => 31,
-        4, 6, 9, 11 => 30,
-        2 => if (is_leap_year) 29 else 28,
-        else => 0,
-    };
+    return day >= 1 and day <= calendar.count_days(year, read_digits(text[5..7])) and read_digits(text[11..13]) < 24 and read_digits(text[14..16]) < 60 and read_digits(text[17..19]) < 60;
 }
 
 fn read_digits(digits: []const u8) u16 {

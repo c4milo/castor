@@ -1,6 +1,7 @@
 # Built-in functions
 
 castor has functions for blocks of IP addresses, and functions that [check and read names](#check-and-read-names).
+[`cloud_config`](cloud_config.md) writes the user data of an instance, and has its own page.
 
 ## Blocks of addresses
 
