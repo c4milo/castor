@@ -114,6 +114,7 @@ has a limit that the test does not mention.
 | [src/aws/](src/aws) | The library that writes and signs requests to AWS, reads the answers and a credentials file, and makes login tokens for RDS. Its tests have a fake EC2 |
 | [src/oci/](src/oci) | The library that writes the documents of an OCI image. It knows nothing about castor, and does no I/O |
 | [src/dique/](src/dique) | dique, the library that checks the fields of a struct against the rules that the struct declares. It knows nothing about AWS or castor |
+| [src/uikit/](src/uikit) | uikit, the styles and the parts of what castor prints, such as a title and a summary. It knows nothing about castor, and does no I/O |
 | [test/](test) | The message for each mistake in a file, also in an image, the command line, what `castor show` writes for files that are right, the comparison of declared resources with a fake EC2, the comparison of castor's limits with those of AWS's models, and the test of `castor compare` with moto, which CI does not run |
 | [build/](build) and [tools/](tools) | The lint, the check of the commit messages, and the tools that write the types of `src/aws/` and compare its regions with those of AWS |
 | [examples/](examples) | Files that are right, and what `castor show` prints for them |

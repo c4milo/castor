@@ -108,11 +108,26 @@ aws_s3_bucket "example-us-east-files"  # cells/cell.star:24
 
 aws_iam_managed_policy "example-us-east-files-read"  # cells/cell.star:25
     account    = aws_account "production" (222222222222)
-    statements = [Statement(effect = "Allow", actions = ["s3:ListBucket"], resources = ["arn:aws:s3:::example-us-east-files"]), Statement(effect = "Allow", actions = ["s3:GetObject"], resources = ["arn:aws:s3:::example-us-east-files/*"])]
+    statements = [
+        Statement(
+            effect    = "Allow",
+            actions   = ["s3:ListBucket"],
+            resources = ["arn:aws:s3:::example-us-east-files"],
+        ),
+        Statement(
+            effect    = "Allow",
+            actions   = ["s3:GetObject"],
+            resources = ["arn:aws:s3:::example-us-east-files/*"],
+        ),
+    ]
 
 aws_iam_managed_policy "example-us-east-files-write"  # cells/cell.star:33
     account    = aws_account "production" (222222222222)
-    statements = [Statement(effect = "Allow", actions = ["s3:PutObject", "s3:DeleteObject"], resources = ["arn:aws:s3:::example-us-east-files/*"])]
+    statements = [Statement(
+        effect    = "Allow",
+        actions   = ["s3:PutObject", "s3:DeleteObject"],
+        resources = ["arn:aws:s3:::example-us-east-files/*"],
+    )]
 
 aws_security_group "us-east-proxy-front"  # cells/proxy.star:18
     vpc         = aws_vpc "us-east"
@@ -123,12 +138,20 @@ aws_security_group "us-east-proxy-front"  # cells/proxy.star:18
 aws_security_group "us-east-proxy"  # cells/access.star:10
     vpc         = aws_vpc "us-east"
     description = "The instances of us-east-proxy"
-    ingress     = [Ingress(from_port = 5432, to_port = 5432, source_security_group = aws_security_group "us-east-proxy-front")]
+    ingress     = [Ingress(
+        from_port             = 5432,
+        to_port               = 5432,
+        source_security_group = aws_security_group "us-east-proxy-front",
+    )]
     egress      = [Egress(cidr_ip = "0.0.0.0/0")]
 
 aws_iam_role "us-east-proxy"  # cells/access.star:17
     account            = aws_account "production" (222222222222)
-    assume_role_policy = [Statement(effect = "Allow", actions = ["sts:AssumeRole"], principal_service = "ec2.amazonaws.com")]
+    assume_role_policy = [Statement(
+        effect            = "Allow",
+        actions           = ["sts:AssumeRole"],
+        principal_service = "ec2.amazonaws.com",
+    )]
 
 aws_iam_instance_profile "us-east-proxy"  # cells/access.star:26
     role = aws_iam_role "us-east-proxy"
@@ -145,7 +168,11 @@ aws_eip "us-east-proxy-3"  # cells/proxy.star:44
 aws_load_balancer "us-east-proxy"  # cells/proxy.star:37
     type            = "network"
     scheme          = "internet-facing"
-    subnet_mappings = [SubnetMapping(subnet = aws_subnet "us-east-public-1", eip = aws_eip "us-east-proxy-1"), SubnetMapping(subnet = aws_subnet "us-east-public-2", eip = aws_eip "us-east-proxy-2"), SubnetMapping(subnet = aws_subnet "us-east-public-3", eip = aws_eip "us-east-proxy-3")]
+    subnet_mappings = [
+        SubnetMapping(subnet = aws_subnet "us-east-public-1", eip = aws_eip "us-east-proxy-1"),
+        SubnetMapping(subnet = aws_subnet "us-east-public-2", eip = aws_eip "us-east-proxy-2"),
+        SubnetMapping(subnet = aws_subnet "us-east-public-3", eip = aws_eip "us-east-proxy-3"),
+    ]
     security_groups = [aws_security_group "us-east-proxy-front"]
 
 aws_target_group "us-east-proxy"  # cells/proxy.star:50
@@ -175,7 +202,11 @@ aws_launch_template "us-east-proxy"  # cells/proxy.star:71
 
 aws_auto_scaling_group "us-east-proxy"  # cells/proxy.star:79
     launch_template           = aws_launch_template "us-east-proxy"
-    subnets                   = [aws_subnet "us-east-private-1", aws_subnet "us-east-private-2", aws_subnet "us-east-private-3"]
+    subnets                   = [
+        aws_subnet "us-east-private-1",
+        aws_subnet "us-east-private-2",
+        aws_subnet "us-east-private-3",
+    ]
     min_size                  = 2
     max_size                  = 6
     target_groups             = [aws_target_group "us-east-proxy"]
@@ -185,12 +216,20 @@ aws_auto_scaling_group "us-east-proxy"  # cells/proxy.star:79
 aws_security_group "us-east-manager"  # cells/access.star:10
     vpc         = aws_vpc "us-east"
     description = "The instances of us-east-manager"
-    ingress     = [Ingress(from_port = 8443, to_port = 8443, source_security_group = aws_security_group "us-east-proxy")]
+    ingress     = [Ingress(
+        from_port             = 8443,
+        to_port               = 8443,
+        source_security_group = aws_security_group "us-east-proxy",
+    )]
     egress      = [Egress(cidr_ip = "0.0.0.0/0")]
 
 aws_iam_role "us-east-manager"  # cells/access.star:17
     account            = aws_account "production" (222222222222)
-    assume_role_policy = [Statement(effect = "Allow", actions = ["sts:AssumeRole"], principal_service = "ec2.amazonaws.com")]
+    assume_role_policy = [Statement(
+        effect            = "Allow",
+        actions           = ["sts:AssumeRole"],
+        principal_service = "ec2.amazonaws.com",
+    )]
     managed_policies   = [aws_iam_managed_policy "example-us-east-files-read"]
 
 aws_iam_instance_profile "us-east-manager"  # cells/access.star:26
@@ -219,13 +258,27 @@ aws_volume_attachment  # cells/service.star:36
 aws_security_group "us-east-storage"  # cells/access.star:10
     vpc         = aws_vpc "us-east"
     description = "The instances of us-east-storage"
-    ingress     = [Ingress(from_port = 8443, to_port = 8443, source_security_group = aws_security_group "us-east-manager"), Ingress(from_port = 5433, to_port = 5434, self = True)]
+    ingress     = [
+        Ingress(
+            from_port             = 8443,
+            to_port               = 8443,
+            source_security_group = aws_security_group "us-east-manager",
+        ),
+        Ingress(from_port = 5433, to_port = 5434, self = True),
+    ]
     egress      = [Egress(cidr_ip = "0.0.0.0/0")]
 
 aws_iam_role "us-east-storage"  # cells/access.star:17
     account            = aws_account "production" (222222222222)
-    assume_role_policy = [Statement(effect = "Allow", actions = ["sts:AssumeRole"], principal_service = "ec2.amazonaws.com")]
-    managed_policies   = [aws_iam_managed_policy "example-us-east-files-read", aws_iam_managed_policy "example-us-east-files-write"]
+    assume_role_policy = [Statement(
+        effect            = "Allow",
+        actions           = ["sts:AssumeRole"],
+        principal_service = "ec2.amazonaws.com",
+    )]
+    managed_policies   = [
+        aws_iam_managed_policy "example-us-east-files-read",
+        aws_iam_managed_policy "example-us-east-files-write",
+    ]
 
 aws_iam_instance_profile "us-east-storage"  # cells/access.star:26
     role = aws_iam_role "us-east-storage"
@@ -400,11 +453,26 @@ aws_s3_bucket "example-eu-west-files"  # cells/cell.star:24
 
 aws_iam_managed_policy "example-eu-west-files-read"  # cells/cell.star:25
     account    = aws_account "production" (222222222222)
-    statements = [Statement(effect = "Allow", actions = ["s3:ListBucket"], resources = ["arn:aws:s3:::example-eu-west-files"]), Statement(effect = "Allow", actions = ["s3:GetObject"], resources = ["arn:aws:s3:::example-eu-west-files/*"])]
+    statements = [
+        Statement(
+            effect    = "Allow",
+            actions   = ["s3:ListBucket"],
+            resources = ["arn:aws:s3:::example-eu-west-files"],
+        ),
+        Statement(
+            effect    = "Allow",
+            actions   = ["s3:GetObject"],
+            resources = ["arn:aws:s3:::example-eu-west-files/*"],
+        ),
+    ]
 
 aws_iam_managed_policy "example-eu-west-files-write"  # cells/cell.star:33
     account    = aws_account "production" (222222222222)
-    statements = [Statement(effect = "Allow", actions = ["s3:PutObject", "s3:DeleteObject"], resources = ["arn:aws:s3:::example-eu-west-files/*"])]
+    statements = [Statement(
+        effect    = "Allow",
+        actions   = ["s3:PutObject", "s3:DeleteObject"],
+        resources = ["arn:aws:s3:::example-eu-west-files/*"],
+    )]
 
 aws_security_group "eu-west-proxy-front"  # cells/proxy.star:18
     vpc         = aws_vpc "eu-west"
@@ -415,12 +483,20 @@ aws_security_group "eu-west-proxy-front"  # cells/proxy.star:18
 aws_security_group "eu-west-proxy"  # cells/access.star:10
     vpc         = aws_vpc "eu-west"
     description = "The instances of eu-west-proxy"
-    ingress     = [Ingress(from_port = 5432, to_port = 5432, source_security_group = aws_security_group "eu-west-proxy-front")]
+    ingress     = [Ingress(
+        from_port             = 5432,
+        to_port               = 5432,
+        source_security_group = aws_security_group "eu-west-proxy-front",
+    )]
     egress      = [Egress(cidr_ip = "0.0.0.0/0")]
 
 aws_iam_role "eu-west-proxy"  # cells/access.star:17
     account            = aws_account "production" (222222222222)
-    assume_role_policy = [Statement(effect = "Allow", actions = ["sts:AssumeRole"], principal_service = "ec2.amazonaws.com")]
+    assume_role_policy = [Statement(
+        effect            = "Allow",
+        actions           = ["sts:AssumeRole"],
+        principal_service = "ec2.amazonaws.com",
+    )]
 
 aws_iam_instance_profile "eu-west-proxy"  # cells/access.star:26
     role = aws_iam_role "eu-west-proxy"
@@ -437,7 +513,11 @@ aws_eip "eu-west-proxy-3"  # cells/proxy.star:44
 aws_load_balancer "eu-west-proxy"  # cells/proxy.star:37
     type            = "network"
     scheme          = "internet-facing"
-    subnet_mappings = [SubnetMapping(subnet = aws_subnet "eu-west-public-1", eip = aws_eip "eu-west-proxy-1"), SubnetMapping(subnet = aws_subnet "eu-west-public-2", eip = aws_eip "eu-west-proxy-2"), SubnetMapping(subnet = aws_subnet "eu-west-public-3", eip = aws_eip "eu-west-proxy-3")]
+    subnet_mappings = [
+        SubnetMapping(subnet = aws_subnet "eu-west-public-1", eip = aws_eip "eu-west-proxy-1"),
+        SubnetMapping(subnet = aws_subnet "eu-west-public-2", eip = aws_eip "eu-west-proxy-2"),
+        SubnetMapping(subnet = aws_subnet "eu-west-public-3", eip = aws_eip "eu-west-proxy-3"),
+    ]
     security_groups = [aws_security_group "eu-west-proxy-front"]
 
 aws_target_group "eu-west-proxy"  # cells/proxy.star:50
@@ -467,7 +547,11 @@ aws_launch_template "eu-west-proxy"  # cells/proxy.star:71
 
 aws_auto_scaling_group "eu-west-proxy"  # cells/proxy.star:79
     launch_template           = aws_launch_template "eu-west-proxy"
-    subnets                   = [aws_subnet "eu-west-private-1", aws_subnet "eu-west-private-2", aws_subnet "eu-west-private-3"]
+    subnets                   = [
+        aws_subnet "eu-west-private-1",
+        aws_subnet "eu-west-private-2",
+        aws_subnet "eu-west-private-3",
+    ]
     min_size                  = 2
     max_size                  = 6
     target_groups             = [aws_target_group "eu-west-proxy"]
@@ -477,12 +561,20 @@ aws_auto_scaling_group "eu-west-proxy"  # cells/proxy.star:79
 aws_security_group "eu-west-manager"  # cells/access.star:10
     vpc         = aws_vpc "eu-west"
     description = "The instances of eu-west-manager"
-    ingress     = [Ingress(from_port = 8443, to_port = 8443, source_security_group = aws_security_group "eu-west-proxy")]
+    ingress     = [Ingress(
+        from_port             = 8443,
+        to_port               = 8443,
+        source_security_group = aws_security_group "eu-west-proxy",
+    )]
     egress      = [Egress(cidr_ip = "0.0.0.0/0")]
 
 aws_iam_role "eu-west-manager"  # cells/access.star:17
     account            = aws_account "production" (222222222222)
-    assume_role_policy = [Statement(effect = "Allow", actions = ["sts:AssumeRole"], principal_service = "ec2.amazonaws.com")]
+    assume_role_policy = [Statement(
+        effect            = "Allow",
+        actions           = ["sts:AssumeRole"],
+        principal_service = "ec2.amazonaws.com",
+    )]
     managed_policies   = [aws_iam_managed_policy "example-eu-west-files-read"]
 
 aws_iam_instance_profile "eu-west-manager"  # cells/access.star:26
@@ -511,13 +603,27 @@ aws_volume_attachment  # cells/service.star:36
 aws_security_group "eu-west-storage"  # cells/access.star:10
     vpc         = aws_vpc "eu-west"
     description = "The instances of eu-west-storage"
-    ingress     = [Ingress(from_port = 8443, to_port = 8443, source_security_group = aws_security_group "eu-west-manager"), Ingress(from_port = 5433, to_port = 5434, self = True)]
+    ingress     = [
+        Ingress(
+            from_port             = 8443,
+            to_port               = 8443,
+            source_security_group = aws_security_group "eu-west-manager",
+        ),
+        Ingress(from_port = 5433, to_port = 5434, self = True),
+    ]
     egress      = [Egress(cidr_ip = "0.0.0.0/0")]
 
 aws_iam_role "eu-west-storage"  # cells/access.star:17
     account            = aws_account "production" (222222222222)
-    assume_role_policy = [Statement(effect = "Allow", actions = ["sts:AssumeRole"], principal_service = "ec2.amazonaws.com")]
-    managed_policies   = [aws_iam_managed_policy "example-eu-west-files-read", aws_iam_managed_policy "example-eu-west-files-write"]
+    assume_role_policy = [Statement(
+        effect            = "Allow",
+        actions           = ["sts:AssumeRole"],
+        principal_service = "ec2.amazonaws.com",
+    )]
+    managed_policies   = [
+        aws_iam_managed_policy "example-eu-west-files-read",
+        aws_iam_managed_policy "example-eu-west-files-write",
+    ]
 
 aws_iam_instance_profile "eu-west-storage"  # cells/access.star:26
     role = aws_iam_role "eu-west-storage"

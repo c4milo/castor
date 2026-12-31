@@ -114,7 +114,7 @@ test "a file reads the digest of an image, and castor shows it" {
     try testing.expectEqualStrings("web@" ++ digest, printed.line());
     var output: std.Io.Writer.Allocating = .init(testing.allocator);
     defer output.deinit();
-    try castor.show(&configuration, &output.writer);
+    try castor.show(&configuration, .{ .writer = &output.writer, .mode = .no_color });
     try testing.expectEqualStrings(
         \\oci_image "web"  # a.star:1
         \\    files        = {
