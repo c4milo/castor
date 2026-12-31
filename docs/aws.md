@@ -210,8 +210,11 @@ castor differs from the defaults of AWS in these cases:
 - `aws_network_interface_attachment` has `delete_on_termination = True`, as in CloudFormation: AWS deletes the network
   interface when it terminates the instance. The default of the EC2 API is `False`.
 
-castor keeps two defaults of AWS that are weak for production: `aws_db_instance` has `deletion_protection = False`, and
-`backup_retention_period = 1`.
+castor keeps these defaults of AWS, which are weak for production:
+
+- `aws_db_instance` has `deletion_protection = False` and `backup_retention_period = 1`.
+- `aws_vpn_connection` has `pre_shared_key_storage = "Standard"`, and its tunnels also accept old algorithms, such as
+  SHA-1. [VPN connections](#vpn-connections) shows how to choose others.
 
 ## Names
 
