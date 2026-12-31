@@ -11,6 +11,7 @@ virginia = aws_region(account = production, name = "us-east-1")
 vpc = aws_vpc(name = "shop", region = virginia, cidr_block = VPC_BLOCK)
 
 # One block for each kind of subnet. The /18 has the addresses of the first four /20, so the next /20 has the index 4.
+# It has space for private subnets in four zones.
 private_block = cidr_subnet(cidr_block = VPC_BLOCK, prefix_length = 18, index = 0)
 public_block = cidr_subnet(cidr_block = VPC_BLOCK, prefix_length = 20, index = 4)
 database_block = cidr_subnet(cidr_block = VPC_BLOCK, prefix_length = 20, index = 5)

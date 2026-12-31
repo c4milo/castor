@@ -61,6 +61,7 @@ test "cidr_address" {
 test "cidr_contains" {
     try expect_value("cidr_contains(outer = '10.0.0.0/16', inner = '10.0.1.0/24')", "True");
     try expect_value("cidr_contains(outer = '10.0.1.0/24', inner = '10.0.0.0/16')", "False");
+    try expect_value("cidr_contains(outer = '10.0.0.0/24', inner = '10.0.0.0/16')", "False");
     try expect_value("cidr_contains(outer = '::/0', inner = '0.0.0.0/0')", "False");
     try expect_failures(&.{
         .{ "cidr_contains(outer = '10.0.0.0', inner = '10.0.1.0/24')", "cidr_contains: for parameter outer: \"10.0.0.0\" is not a CIDR block such as 10.0.0.0/16 or 2001:db8::/32" },

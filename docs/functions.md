@@ -40,11 +40,29 @@ The parts of two sizes cover the same addresses, so skip those that a subnet has
 | `10.0.128.0/18` | 2 | 8 to 11 |
 | `10.0.192.0/18` | 3 | 12 to 15 |
 
-`aws_subnet` refuses a block that overlaps another subnet of the VPC, so an index that is too low is an error. An index
-that is too high only leaves addresses free. `castor show` prints the block that each subnet gets.
+For other sizes, multiply: the `/18` with the index `n` starts at the `/20` with the index `n * 2^(20 - 18)`. Place the
+largest blocks first, so that no space is lost between them.
+
+`aws_subnet` refuses a block that overlaps another subnet of the VPC. An index that is higher than necessary only leaves
+addresses free, if no other subnet has that part. `castor show` prints the block that each subnet gets.
 
 `aws_vpc` and `aws_subnet` accept only blocks from `/16` to `/28`, as AWS does. `cidr_subnet` can return a smaller one,
 and `aws_subnet` then refuses it.
+
+### Divide a VPC in two steps
+
+Give each kind of subnet a block of its own, and then divide that block among the zones:
+
+```python
+private_block = cidr_subnet(cidr_block = "10.0.0.0/16", prefix_length = 18, index = 0)  # "10.0.0.0/18"
+public_block = cidr_subnet(cidr_block = "10.0.0.0/16", prefix_length = 20, index = 4)   # "10.0.64.0/20"
+private_a = cidr_subnet(cidr_block = private_block, prefix_length = 20, index = 0)      # "10.0.0.0/20"
+public_a = cidr_subnet(cidr_block = public_block, prefix_length = 24, index = 0)        # "10.0.64.0/24"
+```
+
+One rule of a security group can then name all the private subnets. Make each block larger than its subnets need today:
+this `/18` has space for private subnets of the size `/20` in four zones, and not in a fifth.
+[examples/subnets.star](../examples/subnets.star) has a private, a public and a database subnet in each of three zones.
 
 ### Keep the subnets where they are
 
@@ -60,12 +78,11 @@ blocks = [
 ]
 ```
 
-You can then add, remove or sort the zones, and no other subnet moves. Two edits do move subnets:
+You can then add, remove or sort the zones, and no other subnet moves. These edits do move subnets:
 
 - A different `prefix_length`, because `index` then counts parts of another size.
+- A different `cidr_block` or `index`, also in the call that computes the block of a kind of subnet.
 - Numbers from `enumerate` or from `range`. They change when somebody adds or removes a zone before the last one.
-
-[examples/subnets.star](../examples/subnets.star) has a private, a public and a database subnet in each of three zones.
 
 ## Take one address
 
@@ -79,8 +96,8 @@ returns these too, and `aws_network_interface` refuses them.
 ## Compare blocks
 
 A VPN or a peering connection cannot join two networks that have the same addresses. castor compares the subnets of one
-VPC, but not two VPCs, and it does not know the network of your office. This function stops the run when two blocks
-overlap:
+VPC, but not two VPCs, and it does not know the network of your office. To stop the run
+when two blocks overlap, write a function:
 
 ```python
 def check_blocks(cidr_blocks: list[str]) -> None:
@@ -98,8 +115,10 @@ of the second one. To look for one address, write it as a block: `10.0.1.10/32`,
 
 ## IPv4 and IPv6
 
-Every function takes both. An IPv4 block and an IPv6 block have no address in common. The results have the shortest form
-of an IPv6 address, in lowercase letters, such as `2001:db8::/64`. The `aws_` functions do not take IPv6 blocks yet.
+Every function takes both. An IPv4 block and an IPv6 block have no address in common. `cidr_subnet` and `cidr_address`
+write an IPv6 address in its shortest form, in lowercase letters, such as `2001:db8::/64`. `cidr_overlaps` returns each
+block as you wrote it. castor compares an IPv4 address that is written as IPv6, such as `::ffff:a00:1`, as IPv6. The
+`aws_` functions do not take IPv6 blocks yet.
 
 ## What castor refuses
 

@@ -188,6 +188,8 @@ test "a block contains itself and its parts" {
         .{ "10.16.0.0/16", "10.16.0.0/16", true, true },
         .{ "10.16.0.0/16", "10.16.255.0/24", true, true },
         .{ "10.16.0.0/16", "10.0.0.0/8", false, true },
+        // Both blocks start at the same address.
+        .{ "10.16.0.0/24", "10.16.0.0/16", false, true },
         .{ "10.16.0.0/16", "10.17.0.0/16", false, false },
         .{ "0.0.0.0/0", "255.255.255.255/32", true, true },
         .{ "192.0.2.0/31", "192.0.2.1/32", true, true },
