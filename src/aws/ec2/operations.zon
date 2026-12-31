@@ -119,7 +119,7 @@
         .{ .name = "DhcpConfiguration", .required = .{"Key"} },
         .{ .name = "EgressOnlyInternetGateway", .members = .{ "EgressOnlyInternetGatewayId", "Attachments", "Tags" }, .required = .{"EgressOnlyInternetGatewayId"} },
         .{ .name = "FlowLog", .members = .{ "FlowLogId", "ResourceId", "TrafficType", "LogDestinationType", "LogDestination", "LogGroupName", "DeliverLogsPermissionArn", "MaxAggregationInterval", "Tags" }, .required = .{"FlowLogId"} },
-        .{ .name = "Image", .members = .{ "ImageId", "State", "Architecture", "ImdsSupport" }, .required = .{ "ImageId", "State" } },
+        .{ .name = "Image", .members = .{ "ImageId", "State", "Name", "Architecture", "ImdsSupport", "Tags" }, .required = .{ "ImageId", "State" } },
         .{ .name = "Instance", .members = .{ "InstanceId", "State", "ImageId", "InstanceType", "SubnetId", "VpcId", "SecurityGroups", "IamInstanceProfile", "MetadataOptions", "PrivateIpAddress", "PublicIpAddress", "Tags" }, .required = .{ "InstanceId", "State" } },
         .{ .name = "InstanceAttribute", .members = .{ "DisableApiTermination", "UserData" } },
         .{ .name = "InstanceMetadataOptionsResponse", .members = .{"HttpTokens"} },

@@ -790,6 +790,8 @@ pub const FlowLog = struct {
 };
 
 pub const Image = struct {
+    name: ?[]const u8 = null,
+    tags: []const Tag = &.{},
     imds_support: ?[]const u8 = null,
     image_id: []const u8,
     state: []const u8,
@@ -797,6 +799,7 @@ pub const Image = struct {
 
     pub const xml_name_style = .camel_case;
     pub const xml_fields: xml.Fields(@This()) = .{
+        .tags = .{ .name = "tagSet", .item_name = "item" },
         .state = .{ .name = "imageState" },
     };
 };

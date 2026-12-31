@@ -25,7 +25,8 @@ const Instance = struct {
 
     pub fn compare(reader: anytype, differences: Differences, declared: ec2_instance.Instance, actual: anytype) !void {
         try differences.check_id("subnet", reader.id_of(declared.subnet), actual.subnet_id, .replacement);
-        try differences.check_text("image_id", declared.image_id, actual.image_id, .replacement);
+        if (declared.image) |image| try differences.check_id("image", reader.id_of(image), actual.image_id, .replacement);
+        if (declared.image_id) |image_id| try differences.check_text("image_id", image_id, actual.image_id, .replacement);
         try differences.check_text("instance_type", declared.instance_type, actual.instance_type, .while_stopped);
         try differences.check_ids(reader, "security_groups", declared.security_groups, actual.security_groups, .in_place);
         try check_instance_profile(reader, differences, declared, actual.iam_instance_profile);

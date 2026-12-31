@@ -19,9 +19,9 @@ These are the main differences from Terraform:
 > [!WARNING]
 > castor is in development, and there is no release yet. Today it formats and checks the files, shows what they
 > declare, and builds [container images](docs/images.md) in the OCI format, without Docker. From them, it makes
-> [ISO images](docs/iso_images.md) that install them on a computer. With `castor apply --dry-run`, it also prints what
-> differs between a file and an emulator of AWS on your computer. It does not call AWS or CoreWeave yet, so it cannot
-> create or change a resource.
+> [ISO images](docs/iso_images.md) that install them on a computer, and [disk images](docs/disk_images.md) that a virtual
+> machine starts from. With `castor apply --dry-run`, it also prints what differs between a file and an emulator of AWS on
+> your computer. It does not call AWS or CoreWeave yet, so it cannot create or change a resource.
 
 This 43-second video shows the [JSON](docs/json.md) that castor prints for files with mistakes and for a correct file.
 Since the video, an error has more members, such as `headline` and `help`:
@@ -77,7 +77,7 @@ The program is `zig-out/bin/castor`. The other examples call it `castor`, as if 
 | Command | What it does |
 | --- | --- |
 | `castor show [--json] [--arguments <values.json>] <file>` | Checks the file, and prints each image and then each resource that it declares |
-| `castor build [--arguments <values.json>] [--secure-boot-key <key file>] <file> <folder>` | Checks the file, and writes each image that it declares into the folder. An ISO image needs the private key of its certificate |
+| `castor build [--arguments <values.json>] [--secure-boot-key <key file>] <file> <folder>` | Checks the file, and writes each image that it declares into the folder. An ISO image, and a disk image with a certificate, need the private key of the certificate |
 | `castor apply --dry-run [--json] [--arguments <values.json>] <file>` | Checks the file, and prints what differs between it and an emulator of AWS |
 | `castor fmt <path>...` | Formats each file, and each `.star` file in a folder |
 | `castor help` | Prints the commands |
@@ -218,7 +218,7 @@ The last line of a complete output is always a summary. [JSON output](docs/json.
 | --- | --- |
 | Location | `aws_account`, `aws_region` |
 | Networks | `aws_vpc`, `aws_vpc_cidr_block`, `aws_subnet`, `aws_internet_gateway`, `aws_egress_only_internet_gateway`, `aws_vpc_gateway_attachment`, `aws_nat_gateway`, `aws_route_table`, `aws_route`, `aws_subnet_route_table_association`, `aws_vpc_peering_connection`, `aws_transit_gateway`, `aws_transit_gateway_attachment`, `aws_transit_gateway_route_table`, `aws_transit_gateway_route_table_association`, `aws_transit_gateway_route_table_propagation`, `aws_transit_gateway_route`, `aws_customer_gateway`, `aws_vpn_gateway`, `aws_vpn_connection`, `aws_vpn_connection_route`, `aws_vpc_endpoint`, `aws_vpc_endpoint_service`, `aws_vpc_endpoint_service_permissions`, `aws_security_group`, `aws_prefix_list`, `aws_network_acl`, `aws_network_acl_entry`, `aws_subnet_network_acl_association`, `aws_dhcp_options`, `aws_vpc_dhcp_options_association`, `aws_flow_log` |
-| Instances and volumes | `aws_instance`, `aws_eip`, `aws_eip_association`, `aws_network_interface`, `aws_network_interface_attachment`, `aws_volume`, `aws_volume_attachment`, `aws_launch_template`, `aws_auto_scaling_group` |
+| Instances and volumes | `aws_image`, `aws_instance`, `aws_eip`, `aws_eip_association`, `aws_network_interface`, `aws_network_interface_attachment`, `aws_volume`, `aws_volume_attachment`, `aws_launch_template`, `aws_auto_scaling_group` |
 | Load balancers and DNS | `aws_load_balancer`, `aws_target_group`, `aws_listener`, `aws_listener_rule`, `aws_route53_hosted_zone`, `aws_route53_record_set` |
 | Databases | `aws_db_instance`, `aws_db_subnet_group`, `aws_db_parameter_group` |
 | Storage and access | `aws_s3_bucket`, `aws_s3_bucket_policy`, `aws_secrets_manager_secret`, `aws_iam_role`, `aws_iam_managed_policy`, `aws_iam_instance_profile`, `aws_iam_oidc_provider`, `aws_iam_saml_provider` |
@@ -227,7 +227,7 @@ The last line of a complete output is always a summary. [JSON output](docs/json.
 | CoreWeave access and registry | `coreweave_iam_service_account`, `coreweave_iam_access_policy`, `coreweave_workload_federation_oidc_config`, `coreweave_iam_service_account_oidc_trust_config`, `coreweave_container_registry_namespace`, `coreweave_container_registry_access_configuration`, `coreweave_container_registry_lifecycle_policy` |
 | CoreWeave inference and sandboxes | `coreweave_inference_capacity_claim`, `coreweave_inference_gateway`, `coreweave_inference_deployment`, `coreweave_inference_hot_load`, `coreweave_sandbox_managed_runner` |
 | CoreWeave telemetry relay | `coreweave_observability_telemetry_relay_endpoint_https`, `coreweave_observability_telemetry_relay_endpoint_s3`, `coreweave_observability_telemetry_relay_pipeline` |
-| Images | `oci_image`, `iso_image` |
+| Images | `oci_image`, `iso_image`, `disk_image` |
 
 castor has no function for an IAM user, a group or an access key, because an access key works until somebody deletes it.
 A program outside AWS can assume a role instead. [examples/github_deploy.star](examples/github_deploy.star) declares one
@@ -243,6 +243,8 @@ in git. [Keep a value out of the output](docs/functions.md#keep-a-value-out-of-t
 [OCI images](docs/images.md) explains `oci_image`, and how to run an image with Podman or Docker.
 [ISO images](docs/iso_images.md) explains `iso_image`, and how to install an image on a computer with it.
 [examples/install_images.star](examples/install_images.star) makes one for each machine of a rack, for amd64 and arm64.
+[Disk images and AMIs](docs/disk_images.md) explains `disk_image` and `aws_image`, and [examples/ami.star](examples/ami.star)
+declares an instance that starts from an AMI with one program.
 
 ## Compute the blocks of subnets
 
@@ -337,7 +339,7 @@ cell(
   path can be `.`, `..` or a symbolic link.
 - The parameters and the result of each `def` need a type, such as `vpc: Vpc` and `-> Subnet`. The type of a resource
   has the name of its function without `aws_` or `coreweave_`: `aws_vpc_endpoint` returns a `VpcEndpoint`. `oci_image` returns an
-  `OciImage`, and `iso_image` an `IsoImage`.
+  `OciImage`, `iso_image` an `IsoImage`, and `disk_image` a `DiskImage`.
 - A `for` or an `if` statement must be inside a `def`. A list comprehension also works outside one.
 - `struct(...)` groups several values in one result, as in [examples/cells/network.star](examples/cells/network.star).
 

@@ -1,0 +1,266 @@
+# Disk images and AMIs
+
+A virtual machine starts from a disk. `disk_image` declares the disk: an [OCI image](images.md) and a Linux kernel, in a file
+that a virtual machine with UEFI firmware can start. UEFI is the standard for the program that starts a computer.
+`aws_image` declares an AMI with that disk, and `aws_instance` can use the AMI. `castor build` makes the disk on Linux and on
+macOS, without root, without Docker and without an instance.
+
+castor does not call AWS yet. It writes the file, and you [upload it](#make-the-ami-by-hand) with two other tools.
+
+To install an OCI image on a server, make an [ISO image](iso_images.md) instead.
+
+## Before you start
+
+You need:
+
+- The program to run, and the other files of its OCI image. They must not need a shared library that the image does not
+  have.
+- A Linux kernel for the architecture of the image, with the options of [The kernel](#the-kernel).
+- For Secure Boot only: a certificate, its private key, and [a file with the keys of the firmware](#secure-boot).
+
+## Declare a disk and its AMI
+
+Write this into `web.star`:
+
+```python
+production = aws_account(name = "production", id = "222222222222")
+virginia = aws_region(account = production, name = "us-east-1")
+
+system = oci_image(
+    name         = "web",
+    files        = {"/usr/bin/server": "build/server"},
+    architecture = "arm64",
+    entrypoint   = ["/usr/bin/server"],
+)
+disk = disk_image(
+    name    = "web",
+    image   = system,
+    kernel  = "build/vmlinuz",
+    cmdline = "console=ttyS0 panic=10 ip=dhcp",
+)
+image = aws_image(name = "web", region = virginia, disk_image = disk)
+```
+
+An instance then takes the result of `aws_image`:
+
+```python
+aws_instance(
+    name            = "web-1",
+    subnet          = subnet,
+    image           = image,
+    instance_type   = "m7g.medium",
+    security_groups = [group],
+)
+```
+
+`aws_launch_template` has the argument `image` too. An AMI that no file declares, such as one of Ubuntu, goes in `image_id`.
+[examples/ami.star](../examples/ami.star) is a complete file with the network.
+
+These are the arguments of `disk_image`:
+
+| Argument | Value |
+| --- | --- |
+| `name` | The name of the file, without `.img`. It has the rules of the name of an OCI image |
+| `image` | The result of a call of `oci_image` |
+| `kernel` | The path of a Linux kernel on this computer, for the architecture of the image |
+| `cmdline` | The command line, which has the options of Linux: 2047 printable ASCII characters at most. The default is empty |
+| `certificate` | Optional. The path of a certificate for [Secure Boot](#secure-boot) on this computer, a PEM file |
+
+And these are the arguments of `aws_image`:
+
+| Argument | Value |
+| --- | --- |
+| `name` | The start of the name of the AMI: 63 characters at most. They can be ASCII letters, digits, spaces and `()[]./-'@_` |
+| `region` | The region of the AMI. An instance needs an AMI of its own region |
+| `disk_image` | The result of a call of `disk_image` |
+| `uefi_data` | The path of a file with the keys for [Secure Boot](#secure-boot). It is required for a disk with a certificate, and castor refuses it for any other disk |
+| `tags` | As for [each resource](aws.md#functions) |
+
+The paths start at the folder of the file that you give to castor. For an AMI in two regions, call `disk_image` once and
+`aws_image` twice.
+
+## Build the disk
+
+```console
+$ castor build web.star out
+sha256:<digest of the OCI image>  out/web
+sha256:<digest of the file>  out/web.img
+```
+
+The same version of castor and the same files give the same disk on each computer. The size of the disk is a whole number of
+GiB, because AWS sells volumes in GiB. castor does not write the empty part, so the file takes less space on your computer
+than its size. `ls -ls` shows both numbers.
+
+When a file declares an `aws_image`, `castor show` and `castor apply --dry-run` also read all files of the disk, because
+the [name of the AMI](#the-name-of-the-ami) has their digest.
+
+## The system
+
+The disk has one partition with a unified kernel image: one EFI program with the kernel, its command line and the files of
+the OCI image. The firmware starts it directly, without a boot loader. The system is the same as the one that an ISO image
+installs, so [the same rules](iso_images.md#the-system) apply: the files are in memory, and what the system writes to them is
+gone after a restart.
+
+On an instance, these points are also important:
+
+- **The network.** castor configures none. With `ip=dhcp` in `cmdline`, Linux gets its address from the VPC before it
+  starts your program.
+- **`user_data`.** The image has no cloud-init, so nothing reads the user data unless your program does.
+- **Data.** To keep data, attach an `aws_volume`, and let your program mount it.
+- **The console.** With `console=ttyS0`, the messages of Linux are in the system log of the instance.
+- **A login.** The image has no SSH server and no shell, unless you list their files.
+
+> [!CAUTION]
+> Put no secret in a disk image. Each person who can use the AMI or read its snapshot can read its files.
+
+### The kernel
+
+[The kernel](iso_images.md#the-kernel) says which kernels castor accepts, and how to copy one. On AWS, the kernel itself, and
+not a module, also needs these options:
+
+| Option | Why |
+| --- | --- |
+| `CONFIG_ENA_ETHERNET` | The driver of the network card |
+| `CONFIG_IP_PNP_DHCP` | For `ip=dhcp` |
+| `CONFIG_SERIAL_8250_CONSOLE` | For `console=ttyS0` |
+| `CONFIG_BLK_DEV_NVME` | Only for a program that uses volumes. The start of the system does not need it |
+
+castor cannot see in a kernel which options it has. The kernels of many distributions have ENA only as a module. For such a
+kernel, put the module in the OCI image, and let your program load it and configure the network.
+
+### The instance type
+
+The AMI needs a type with UEFI. All types with a Graviton processor (arm64) have it. Of the types with an Intel or AMD
+processor (amd64), those on [Nitro](https://docs.aws.amazon.com/AWSEC2/latest/UserGuide/launch-instance-boot-mode.html) have it,
+with some exceptions such as bare metal. castor does not check the type.
+
+## Secure Boot
+
+With Secure Boot, the firmware of an instance starts only programs with a signature that it knows. It is off for an AMI
+that has no keys. To turn it on, sign the disk, and give the AMI the certificate:
+
+1. Make a private key and its certificate, as [for an ISO image](iso_images.md#before-you-start). The same key can sign both.
+2. Write the certificate into a file with the keys of the firmware. This needs `cert-to-efi-sig-list` from the package
+   `efitools`, which is for Linux (on macOS, use a container), and [python-uefivars](https://github.com/awslabs/python-uefivars) of AWS:
+
+   ```sh
+   cert-to-efi-sig-list -g "$(uuidgen)" secure_boot.pem secure_boot.esl
+   uefivars -i none -o aws -O uefi_data.bin -P secure_boot.esl -K secure_boot.esl --db secure_boot.esl
+   ```
+
+   [AWS explains](https://docs.aws.amazon.com/AWSEC2/latest/UserGuide/create-ami-with-uefi-secure-boot.html) the keys. The
+   file has only the certificate, and not your private key.
+3. Name both files:
+
+   ```python
+   disk = disk_image(
+       name        = "web",
+       image       = system,
+       kernel      = "build/vmlinuz",
+       cmdline     = "console=ttyS0 panic=10 ip=dhcp",
+       certificate = "secure_boot.pem",
+   )
+   image = aws_image(name = "web", region = virginia, disk_image = disk, uefi_data = "uefi_data.bin")
+   ```
+
+4. Build the disk with the private key:
+
+   ```sh
+   castor build --secure-boot-key secure_boot.key web.star out
+   ```
+
+5. [Register the AMI](#make-the-ami-by-hand) with the file, start an instance, and
+   [verify that Secure Boot is on](https://docs.aws.amazon.com/AWSEC2/latest/UserGuide/verify-uefi-secure-boot.html). The
+   commands of AWS need a shell. When your image has none, your program can mount `efivarfs` and read the
+   variable `SecureBoot`.
+
+castor does not read what is in `uefi_data`, so do not leave out the last step:
+
+- Without a platform key (the option `-P` above), Secure Boot stays off. The instance starts, and nothing says that its
+  firmware checks no signature.
+- With a platform key, but without the certificate of the disk in `db`, the instance does not start.
+
+When somebody gets your private key, make a new key, a new certificate and a new `uefi_data`. Then make a new AMI, replace the
+instances, and deregister the old AMI. An instance keeps the keys of the AMI that it started from.
+
+[What the signature protects](iso_images.md#what-the-signature-protects) also applies to a disk image. Bare metal types have
+no Secure Boot.
+
+## Make the AMI by hand
+
+Until castor can change AWS, upload the disk with [coldsnap](https://github.com/awslabs/coldsnap), a tool of AWS, and register
+the snapshot with the AWS CLI. The commands also use `jq`, to read the output of castor. The AMI
+needs the name that `castor show` prints as `ami_name`. Do not change a file between the first two commands, because the
+name would then belong to another disk:
+
+```sh
+castor build web.star out
+name=$(castor show --json web.star | jq -r 'select(.function == "aws_image").ami_name')
+snapshot=$(coldsnap --region us-east-1 upload --wait out/web.img)
+aws ec2 register-image --region us-east-1 --name "$name" \
+    --architecture arm64 --virtualization-type hvm --boot-mode uefi --ena-support --imds-support v2.0 \
+    --root-device-name /dev/xvda \
+    --block-device-mappings "DeviceName=/dev/xvda,Ebs={SnapshotId=$snapshot,VolumeType=gp3,DeleteOnTermination=true}" \
+    --tag-specifications 'ResourceType=image,Tags=[{Key=castor:name,Value=web},{Key=Name,Value=web}]'
+```
+
+A signed disk also needs its private key for the build, and `--uefi-data` for the AMI:
+
+```sh
+castor build --secure-boot-key secure_boot.key web.star out
+name=$(castor show --json web.star | jq -r 'select(.function == "aws_image").ami_name')
+snapshot=$(coldsnap --region us-east-1 upload --wait out/web.img)
+aws ec2 register-image --region us-east-1 --name "$name" \
+    --architecture arm64 --virtualization-type hvm --boot-mode uefi --ena-support --imds-support v2.0 \
+    --root-device-name /dev/xvda --uefi-data "$(cat uefi_data.bin)" \
+    --block-device-mappings "DeviceName=/dev/xvda,Ebs={SnapshotId=$snapshot,VolumeType=gp3,DeleteOnTermination=true}" \
+    --tag-specifications 'ResourceType=image,Tags=[{Key=castor:name,Value=web},{Key=Name,Value=web}]'
+```
+
+For amd64, write `--architecture x86_64`. When the file declares more than one `aws_image`, also select by `.name` and
+`.region`.
+
+### Make a new version
+
+After a change to the disk, make the new AMI with the same commands. Both AMIs then have the tag `castor:name=web`. castor
+finds a resource only by this tag, so `castor apply --dry-run` stops, and says that `web` is two resources at AWS. Before
+you run it again, remove the tag from the old AMI:
+
+```sh
+aws ec2 delete-tags --region us-east-1 --resources ami-0123456789abcdef0 --tags Key=castor:name
+```
+
+When no instance and no launch template needs the old AMI, deregister it. Its snapshot costs money until you delete it, and
+this command deletes both:
+
+```sh
+aws ec2 deregister-image --region us-east-1 --image-id ami-0123456789abcdef0 --delete-associated-snapshots
+```
+
+## The name of the AMI
+
+Nobody can change what an AMI holds. So the name of the AMI has the `name` from the file, a hyphen, and a SHA-256 digest of the
+disk, its certificate and the keys. A change of any of them gives another name, and that is a new AMI.
+
+The digest does not cover the signature, because `castor show` and `castor apply --dry-run` have no private key. So it is
+another digest than the one that `castor build` prints.
+
+`castor apply --dry-run` finds the AMI by the tag `castor:name`, among those that your account owns. When its name is
+another one, castor reports that `ami_name` differs, and that only a new resource can have the value of the file. The
+cause can be a file of the image, the kernel, the command line, the certificate or `uefi_data`. A new version of castor
+can also be the cause, because the disk has programs of castor.
+
+castor trusts the name. It cannot see at AWS which disk or which keys an AMI has. It also does not say that an AMI is
+disabled.
+
+## What castor refuses
+
+- A kernel for another architecture than that of the image, a kernel of more than 128 MiB, or a kernel and files of more than
+  1 GiB together.
+- An OCI image `web.img` next to a disk image `web`, because both would be `out/web.img`.
+- A disk with a certificate in an AMI without `uefi_data`, because Secure Boot would be off. It also refuses `uefi_data` for a
+  disk without a certificate, because Secure Boot would refuse the disk.
+- Two certificates for different keys in one run, because `castor build` takes one key.
+- An instance or a launch template with both `image` and `image_id`, or with neither.
+
+castor does not make a disk for BIOS firmware, and a disk image has no partition for data.

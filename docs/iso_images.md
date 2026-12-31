@@ -2,7 +2,8 @@
 
 A computer without an operating system needs a medium to install one from. `iso_image` declares such a medium: an ISO image that
 installs an [OCI image](images.md) and a Linux kernel on the disk of a computer. `castor build` makes it on Linux and on
-macOS, without root and without Docker.
+macOS, without root and without Docker. For an AMI, or a virtual machine that starts without an installation, make a
+[disk image](disk_images.md) instead.
 
 The ISO image works in three places:
 
@@ -59,7 +60,7 @@ iso_image(
 | `images` | A list with the results of calls of `oci_image`: one, or one for each architecture |
 | `kernels` | A dict from each architecture, `"amd64"` or `"arm64"`, to the path of its Linux kernel on this computer |
 | `cmdline` | The command line, which has the options of Linux: 2047 printable ASCII characters at most. The default is empty |
-| `certificate` | The path of the certificate on this computer, a PEM file. All ISO images of one run need the same key |
+| `certificate` | The path of the certificate on this computer, a PEM file. All ISO images and disk images of one run need the same key |
 
 The paths start at the folder of the file that you give to castor. The result has the field `name`.
 

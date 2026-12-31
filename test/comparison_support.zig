@@ -40,10 +40,15 @@ pub const Test = struct {
     };
 
     pub fn start(source: []const u8) !*Test {
+        return start_with(source, .{});
+    }
+
+    /// As `start`, for a file with images.
+    pub fn start_with(source: []const u8, options: castor.Configuration.Options) !*Test {
         const gpa = testing.allocator;
         const self = try gpa.create(Test);
         errdefer gpa.destroy(self);
-        try self.configuration.init(gpa, .{});
+        try self.configuration.init(gpa, options);
         errdefer self.configuration.deinit(gpa);
         self.configuration.run("a.star", source) catch {
             std.debug.print("{f}", .{self.configuration.evaluator.failure});

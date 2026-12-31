@@ -1,7 +1,8 @@
-//! Checks kernels, and signs the EFI programs of castor. Both are PE files. The signed programs get more sections, because
-//! they find their input in sections of their own file. Microsoft's "PE Format" has the format.
+//! Checks kernels, and completes the EFI programs of castor. Both are PE files. The programs get more sections, because they
+//! find their input in sections of their own file. Microsoft's "PE Format" has the format.
 const std = @import("std");
 const oci = @import("oci");
+const stdx = @import("stdx");
 const Signer = @import("signature.zig").Signer;
 
 const Writer = std.Io.Writer;
@@ -134,41 +135,42 @@ fn is_power_of_two(number: u32) bool {
     return @popCount(number) == 1;
 }
 
-/// A program of castor with more sections and a signature.
-pub const SignedProgram = struct {
-    signer: Signer,
+/// A program of castor with more sections, and with a signature when it has a signer.
+pub const Program = struct {
+    crypto: stdx.crypto.Context,
+    signer: ?Signer,
     /// The file without its headers.
     body: []const u8,
     headers: Headers,
     /// The new headers, for `headers.size` bytes.
     header_memory: [header_bytes_max]u8,
-    /// Where the signature starts.
+    /// Where the signature starts, or the end of the file without one.
     signature_offset: u32,
     /// Of the whole file.
     size: u32,
 
     /// Plans the file. The caller writes the sections later, in the same order. `file` has no signature, and must stay in
     /// memory until then.
-    pub fn init(signer: Signer, file: []const u8, sections: []const Section) Error!SignedProgram {
+    pub fn init(crypto: stdx.crypto.Context, signer: ?Signer, file: []const u8, sections: []const Section) Error!Program {
         const headers: Headers = try .parse(file);
         if (headers.size > header_bytes_max or headers.end_of_file(file) > file.len) return error.InvalidProgram;
-        var program: SignedProgram = .{ .signer = signer, .body = file[headers.size..], .headers = headers, .header_memory = undefined, .signature_offset = undefined, .size = undefined };
+        var program: Program = .{ .crypto = crypto, .signer = signer, .body = file[headers.size..], .headers = headers, .header_memory = undefined, .signature_offset = undefined, .size = undefined };
         const header = program.header_memory[0..headers.size];
         @memcpy(header, file[0..headers.size]);
         const end = try add_sections(header, headers, @intCast(file.len), sections);
         program.signature_offset = std.mem.alignForward(u32, end, 8);
-        const signature_bytes: u32 = @intCast(std.mem.alignForward(usize, signature_header_bytes + signer.signature_bytes(), 8));
+        const signature_bytes: u32 = if (signer) |present| @intCast(std.mem.alignForward(usize, signature_header_bytes + present.signature_bytes(), 8)) else 0;
         program.size = program.signature_offset + signature_bytes;
         write_int(u32, header, headers.optional + field.checksum, 0); // firmware does not read it
-        write_int(u32, header, headers.optional + field.signatures, program.signature_offset);
+        write_int(u32, header, headers.optional + field.signatures, if (signer == null) 0 else program.signature_offset);
         write_int(u32, header, headers.optional + field.signatures + 4, signature_bytes);
         return program;
     }
 
     /// Writes the file up to the first new section. After it, write each section to `stream.writer()` and call
     /// `stream.end_section`, and then call `stream.end`. The result must not move.
-    pub fn start(program: *const SignedProgram, stream: *Stream, out: *Writer, buffer: []u8) Writer.Error!void {
-        stream.* = .{ .program = program, .out = out, .blob = .init(program.signer.crypto, out, buffer) };
+    pub fn start(program: *const Program, stream: *Stream, out: *Writer, buffer: []u8) Writer.Error!void {
+        stream.* = .{ .program = program, .out = out, .blob = .init(program.crypto, out, buffer) };
         const headers = program.headers;
         const header = program.header_memory[0..headers.size];
         // The digest leaves out the checksum and the directory of the signatures, because they change with the signature.
@@ -185,9 +187,9 @@ pub const SignedProgram = struct {
     }
 };
 
-/// Writes a signed program, and hashes it on the way.
+/// Writes a program, and hashes it on the way.
 pub const Stream = struct {
-    program: *const SignedProgram,
+    program: *const Program,
     out: *Writer,
     blob: oci.BlobWriter,
     written: u32 = 0,
@@ -202,13 +204,14 @@ pub const Stream = struct {
         try stream.fill(stream.program.headers.file_alignment);
     }
 
-    /// Writes the signature.
+    /// Writes the signature, if the program has one.
     pub fn end(stream: *Stream) (Writer.Error || error{SigningFailed})!void {
         const program = stream.program;
         try stream.fill(8);
         std.debug.assert(stream.written == program.signature_offset);
         const digest = (try stream.blob.finish()).digest.bytes;
-        const signature = try program.signer.sign(&digest);
+        const signer = program.signer orelse return;
+        const signature = try signer.sign(&digest);
         const length = signature_header_bytes + signature.len;
         try stream.out.writeInt(u32, @intCast(length), .little);
         try stream.out.writeAll(&.{ 0x00, 0x02, 0x02, 0x00 });
@@ -316,12 +319,11 @@ test "the size of a kernel" {
 test "a broken header is an error, and never a read outside the file" {
     const kernel = test_program(.amd64);
     const crypto = oci.test_crypto();
-    const signer: Signer = .{ .crypto = crypto, .key = undefined, .certificate = undefined, .memory = &.{} };
     for ([_]usize{ field.memory_alignment, field.file_alignment }) |offset| {
         var broken = kernel;
         write_int(u32, &broken, test_optional + offset, 0);
         try testing.expectEqual(.no_efi_stub, check_kernel(&broken, broken.len, .amd64));
-        try testing.expectError(error.InvalidProgram, SignedProgram.init(signer, &broken, &.{}));
+        try testing.expectError(error.InvalidProgram, Program.init(crypto, null, &broken, &.{}));
     }
     for (0..512) |length| _ = check_kernel(kernel[0..length], kernel.len, .amd64);
     for (0..512) |offset| {

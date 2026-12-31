@@ -1,9 +1,9 @@
 //! The ISO images that a file declares: the message for each mistake, and what `castor show` prints.
 const std = @import("std");
-const boot = @import("boot");
 const castor = @import("castor");
-const oci = @import("oci");
 
+const expect_failure = @import("image_files.zig").expect_failure;
+const Reader = @import("image_files.zig").Reader;
 const testing = std.testing;
 
 const files = "{'/bin/web': 'web'}";
@@ -25,132 +25,6 @@ inline fn image_source(comptime name: []const u8, comptime image_files: []const 
 /// The source of a call of `iso_image` with a kernel for arm64. `images` is a Starlark expression.
 inline fn call(comptime name: []const u8, comptime images: []const u8, comptime kernel: []const u8, comptime cmdline: []const u8, comptime certificate: []const u8) []const u8 {
     return "iso_image(name = '" ++ name ++ "', images = [" ++ images ++ "], kernels = {'arm64': '" ++ kernel ++ "'}, cmdline = '" ++ cmdline ++ "', certificate = '" ++ certificate ++ "')\n";
-}
-
-const Reader = struct {
-    layer_size: u64 = 1024,
-    kernel_size: u64 = 1024,
-    memory: [4096]u8 = undefined,
-
-    fn file_reader(reader: *Reader) castor.FileReader {
-        return .{ .context = reader, .read_program = read_program, .hash_layer = hash_layer, .read_start = read_start, .crypto = oci.test_crypto() };
-    }
-
-    fn read_program(_: ?*anyopaque, path: []const u8) castor.FileReader.Program {
-        return .{ .file = .{ .path = path, .header = &program_header } };
-    }
-
-    fn hash_layer(context: ?*anyopaque, _: castor.ImageFiles) castor.FileReader.Layer {
-        const reader: *const Reader = @ptrCast(@alignCast(context.?));
-        return .{ .descriptor = .{ .digest = .{ .bytes = @splat(0) }, .size = reader.layer_size } };
-    }
-
-    fn read_start(context: ?*anyopaque, path: []const u8, bytes_max: usize) castor.FileReader.Start {
-        const reader: *Reader = @ptrCast(@alignCast(context.?));
-        var size: u64 = undefined;
-        const source: []const u8 = if (std.mem.startsWith(u8, path, "kernel")) blk: {
-            size = reader.kernel_size;
-            break :blk switch (path["kernel".len..].len) {
-                0 => &test_kernel(.arm64, true),
-                1 => &test_kernel(.amd64, true),
-                else => &test_kernel(.arm64, false),
-            };
-        } else if (certificates.get(path)) |text| text else return .{ .refused = .{ .path = path, .reason = "there is no such file" } };
-        const length = @min(source.len, bytes_max);
-        @memcpy(reader.memory[0..length], source[0..length]);
-        if (!std.mem.startsWith(u8, path, "kernel")) size = source.len;
-        return .{ .file = .{ .path = path, .bytes = reader.memory[0..length], .size = size } };
-    }
-};
-
-const certificates: std.StaticStringMap([]const u8) = .initComptime(.{
-    .{ "certificate", boot.Certificate.test_certificate },
-    // In the middle of the modulus.
-    .{ "other_certificate", change_certificate("BMYsvrdp", "AMYsvrdp") },
-    .{ "small_certificate", small_certificate },
-    .{ "uneven_certificate", uneven_certificate },
-    // The public exponent is 65539.
-    .{ "exponent_certificate", change_certificate("wIDAQABo", "wIDAQADo") },
-    // The null after the name of the algorithm is another value.
-    .{ "wrong_certificate", change_certificate("w0BAQEFA", "w0BAQEEA") },
-    .{ "text", "some text" },
-    .{ "gzip", "\x1f\x8b" },
-});
-
-/// It has an RSA key of 1024 bits.
-const small_certificate =
-    \\-----BEGIN CERTIFICATE-----
-    \\MIIB6TCCAVKgAwIBAgIUO5bKv5fDClItnI2IJCYZErnzvHYwDQYJKoZIhvcNAQEL
-    \\BQAwFjEUMBIGA1UEAwwLY2FzdG9yIHRlc3QwIBcNMjYxMjMxMTUwMzQ4WhgPMjEy
-    \\NjEyMDcxNTAzNDhaMBYxFDASBgNVBAMMC2Nhc3RvciB0ZXN0MIGfMA0GCSqGSIb3
-    \\DQEBAQUAA4GNADCBiQKBgQDrR0qGeAK9BL6sgpp3SePqALMPP+dI1m4qisKT8IYB
-    \\vcRKbY153saiBHIc7Zn+Xt4KS3A0JdKZsyZRt7vDeQvBXH7KdcziKRcmGR1HB65L
-    \\gUh9410jIsZf6hAYa9BzO2a9QnshC2WgytMjO3NxXK/8pKJAIrp6M526w2q161yD
-    \\1QIDAQABozIwMDAdBgNVHQ4EFgQUYqYMMpMi3kIDvlNO/O9OBuFOLEIwDwYDVR0T
-    \\AQH/BAUwAwEB/zANBgkqhkiG9w0BAQsFAAOBgQClL6hdokIQfyan/LHA3eqRA4ce
-    \\xc6WZfAI79McGTZThBCZ6XzvcZJr1aU+SUmXi0KURDe0UvxAcNBZCyPUeASDlGVG
-    \\eau+eH+os6IjyLbqb4yvJz8KPILz6SH/DpQpDQoJMaz1cehdjNt2yqrZ458drGgx
-    \\tl/z8HbjF/a/uvW6zw==
-    \\-----END CERTIFICATE-----
-;
-
-/// It has an RSA key of 3000 bits.
-const uneven_certificate =
-    \\-----BEGIN CERTIFICATE-----
-    \\MIID3DCCAk2gAwIBAgIUOE1W0CCkPOTgwTNzHt745MT7MHwwDQYJKoZIhvcNAQEL
-    \\BQAwFjEUMBIGA1UEAwwLY2FzdG9yIHRlc3QwIBcNMjYxMjMxMTYwMzU0WhgPMjEy
-    \\NjEyMDcxNjAzNTRaMBYxFDASBgNVBAMMC2Nhc3RvciB0ZXN0MIIBmTANBgkqhkiG
-    \\9w0BAQEFAAOCAYYAMIIBgQKCAXgAy4VcRX/K81+b6gHGfWwGiBw24pD6pNc1Iza5
-    \\yDcCkDTeqDw5yH8N/fLNKwx3g5ACYY6RkaUYU+i6zWv4FyXwP71/7/VB+ZXiQ3l9
-    \\2SYih3Eb4r7EiTePv8obb3K7eVIXt0YUMLg2XumF+iiRqGdWqbMj5od9fSM4skMJ
-    \\FKFhZvw/WW5J0OhRHV75saut+UKQrzu5ypONwxB2G3FnRf4d8iRnnfCQlj4ErJem
-    \\LRIfBc1+ViUocRUiW2sCpRTQ25SOFP8Tfavo9DpXzezs++LEBdEhLyQ7oaZ4ueCa
-    \\8JDRs3ZGgM4DGvDdAoOKdlYfpEQ7i9VlXTBeDtU3PH9dT0GG7mpHJeXsHT5++tXZ
-    \\tZA1wi1FQtGRvxe3qVTjuoHoWlec2bsFa9vtV7IsoFyuBzKx7mNv9vhtUSnUSjMP
-    \\KW4iqjUV7gUwzB9pMEBLO5p7qfD7CnxUkHoOw9NQsrEMKdaFfgpoe27m8df/H6dU
-    \\nOOcHT403sNzTw3JAgMBAAGjMjAwMB0GA1UdDgQWBBTT2Sg52Bg78wG34oCujYV4
-    \\SCvsvzAPBgNVHRMBAf8EBTADAQH/MA0GCSqGSIb3DQEBCwUAA4IBeAB/n5OWLFHu
-    \\78Kgq0ckYW2llrsGNsZObc7Xn8qcftO6GdxaoeUR0c4q6r/S7SPjhv/MGiYoGqFm
-    \\3gR71st2s8qSip8PjObrRJhWerj5dBkH60WPUT60M0etFzcZ6kX/vWJE4cAAvnhz
-    \\QxILCY/cevyLTsOtMQ51GgA2cJtEBZEC2frVnco/TUDyWGqD3BimfKLZp/uVHWfB
-    \\j8DETlASIA6E2OKo+54zMJ/2/8jZOKmSMzxM4E5DToKqHsuIIkZtklbVyonrJbAG
-    \\sfJaFSyK+8JKRACHDsYcqwb54XBVE/mCZdUxMUwZ+cPtIEZLDY8rZcRqUF8BO28o
-    \\6eN3lD+mEuq00Zj7PfjJ/Y87fx1J2Jb5a+KhhuxLPLnUG1BF1LgRBOvqagudt25G
-    \\qbPYoEWFxXI9HvGImsdYgj+U2sdfKJ344ZR9doSE8XTfHyok0xHBObNw8yZUqrhB
-    \\hhImvMhmeQQiaIoj24nt9n9+PfIlM/bwKcjhog8UNRE=
-    \\-----END CERTIFICATE-----
-;
-
-/// The certificate of the tests with `new` in place of `old`, which has the same length.
-fn change_certificate(comptime old: []const u8, comptime new: []const u8) []const u8 {
-    comptime {
-        @setEvalBranchQuota(100_000);
-        var text = boot.Certificate.test_certificate.*;
-        text[std.mem.find(u8, &text, old).?..][0..old.len].* = new[0..old.len].*;
-        const result = text;
-        return &result;
-    }
-}
-
-/// `is_new` is false for a kernel that cannot get an initramfs from castor.
-fn test_kernel(architecture: oci.Architecture, is_new: bool) [1024]u8 {
-    var kernel = boot.pe.test_program(architecture);
-    // The major image version of the optional header.
-    if (!is_new) kernel[0x58 + 44] = 0;
-    return kernel;
-}
-
-const program_header = oci.executable.elf_header(.AARCH64);
-
-fn expect_failure(source: []const u8, reader: *Reader, expected: []const u8) !void {
-    var configuration: castor.Configuration = undefined;
-    try configuration.init(testing.allocator, .{ .file_reader = reader.file_reader() });
-    defer configuration.deinit(testing.allocator);
-    if (configuration.run("a.star", source)) |_| {
-        std.debug.print("no failure for: {s}\n", .{source});
-        return error.TestExpectedFailure;
-    } else |_| {}
-    try testing.expectEqualStrings(expected, configuration.evaluator.failure.message());
 }
 
 test "the mistakes in an ISO image" {
@@ -180,10 +54,10 @@ test "the mistakes in an ISO image" {
         .{ image ++ call("web", "web", "kernel", "", "uneven_certificate"), "iso_image: for parameter certificate: uneven_certificate needs an RSA key of 2048, 3072 or 4096 bits with the public exponent 65537" },
         .{ image ++ call("web", "web", "kernel", "", "exponent_certificate"), "iso_image: for parameter certificate: exponent_certificate needs an RSA key of 2048, 3072 or 4096 bits with the public exponent 65537" },
         .{ image ++ call("web", "web", "kernel", "", "wrong_certificate"), "iso_image: for parameter certificate: wrong_certificate is not a certificate in PEM form" },
-        .{ image_with("{'/bin/web': 'web', '/init': 'web'}") ++ call("web", "web", "kernel", "", "certificate"), "iso_image: for parameter images: web has the file /init, but castor needs the path /init for the start of the system" },
-        .{ image_with("{'/bin/web': 'web', '/dev/a': 'web'}") ++ call("web", "web", "kernel", "", "certificate"), "iso_image: for parameter images: web has the file /dev/a, but castor needs the path /dev for the start of the system" },
+        .{ image_with("{'/bin/web': 'web', '/init': 'web'}") ++ call("web", "web", "kernel", "", "certificate"), "iso_image: for parameter images: the OCI image web has the file /init, but castor needs the path /init for the start of the system" },
+        .{ image_with("{'/bin/web': 'web', '/dev/a': 'web'}") ++ call("web", "web", "kernel", "", "certificate"), "iso_image: for parameter images: the OCI image web has the file /dev/a, but castor needs the path /dev for the start of the system" },
         .{ right ++ call("web-installer", "web", "kernel", "", "certificate"), "iso_image: a.star:2:10 already declares one with the same name" },
-        .{ right ++ call("web", "web", "kernel", "", "other_certificate"), "iso_image: for parameter certificate: other_certificate and certificate, the certificate of the ISO image web-installer, are for different private keys. Use certificates for the same key, or put the ISO images in different files" },
+        .{ right ++ call("web", "web", "kernel", "", "other_certificate"), "iso_image: for parameter certificate: other_certificate and certificate, the certificate of the ISO image web-installer, are for different private keys. Use certificates for the same key, or put the images in different files" },
         .{ image_named("web.iso") ++ call("web", "web", "kernel", "", "certificate"), "iso_image: for parameter name: castor build writes web.iso for this and for what a.star:1:16 declares. Choose another name" },
         .{ image ++ call("a", "web", "kernel", "", "certificate") ++ "other_" ++ image_named("a.iso"), "oci_image: for parameter name: castor build writes a.iso for this and for what a.star:2:10 declares. Choose another name" },
         .{ image ++ "[iso_image(name = 'web' + str(i), images = [web], kernels = {'arm64': 'kernel'}, certificate = 'certificate') for i in range(65)]", "iso_image: the files declare more than 64 ISO images" },
@@ -232,7 +106,7 @@ test "the headline, the place and the help of a mistake" {
     try expect_shown(image ++ call("web", "web", "kernel", "", "none"), .{ .headline = "none: there is no such file", .parameter = "certificate", .marked = "'none'" });
     try expect_shown(right ++ call("web-installer", "web", "kernel", "", "certificate"), .{ .headline = "The iso_image at a.star:2:10 has the same name", .marked = "iso_image" });
     // The kernel of the first ISO image is no part of the mistake in the second one.
-    try expect_shown(right ++ call("web", "web", "kernel", "", "other_certificate"), .{ .headline = "other_certificate and certificate, the certificate of the ISO image web-installer, are for different private keys", .parameter = "certificate", .help = "Use certificates for the same key, or put the ISO images in different files", .marked = "'other_certificate'" });
+    try expect_shown(right ++ call("web", "web", "kernel", "", "other_certificate"), .{ .headline = "other_certificate and certificate, the certificate of the ISO image web-installer, are for different private keys", .parameter = "certificate", .help = "Use certificates for the same key, or put the images in different files", .marked = "'other_certificate'" });
 }
 
 test "castor shows an ISO image, and says which image it has" {

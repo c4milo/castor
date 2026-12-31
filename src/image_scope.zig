@@ -36,15 +36,7 @@ pub const Scope = struct {
 
     /// Refuses a file of this computer that castor cannot read. The reason has no value of the file.
     pub fn refuse_file(scope: Scope, name: []const u8, path: []const u8, reason: []const u8) Error {
-        const problem, const next = split_help(reason);
-        if (std.mem.startsWith(u8, problem, "write ")) {
-            // This reason says only how to repair the mistake.
-            scope.mistake.headline.print("castor cannot use the path {s}", .{path});
-            scope.mistake.help.print("W{s}", .{problem[1..]});
-        } else {
-            scope.mistake.headline.print("{s}: {s}", .{ path, problem });
-            if (next) |help| scope.mistake.help.print("{s}", .{help});
-        }
+        keep_file(scope.mistake, path, reason);
         return scope.refuse(name, "{s}: {s}", .{ path, reason });
     }
 
@@ -54,9 +46,23 @@ pub const Scope = struct {
         return scope.fail("{s}:{d}:{d} already declares one with the same name", .{ position.file, position.line, position.column });
     }
 
-    /// `castor build` writes the ISO image `web` to `web.iso`, so no image can have that name.
-    pub fn refuse_same_file(scope: Scope, iso_name: []const u8, trace: *const alondra.StackTrace) Error {
+    /// `castor build` writes the ISO image `web` to `web.iso`, and the disk image `web` to `web.img`, so no OCI image can have
+    /// that name.
+    pub fn refuse_same_file(scope: Scope, name: []const u8, extension: []const u8, trace: *const alondra.StackTrace) Error {
         const position = trace.call(0).position;
-        return scope.refuse("name", "castor build writes {s}.iso for this and for what {s}:{d}:{d} declares. Choose another name", .{ iso_name, position.file, position.line, position.column });
+        return scope.refuse("name", "castor build writes {s}{s} for this and for what {s}:{d}:{d} declares. Choose another name", .{ name, extension, position.file, position.line, position.column });
     }
 };
+
+/// Gives a mistake the headline and the help for a file of this computer that castor cannot read.
+pub fn keep_file(mistake: *Mistake, path: []const u8, reason: []const u8) void {
+    const problem, const next = split_help(reason);
+    if (std.mem.startsWith(u8, problem, "write ")) {
+        // This reason says only how to repair the mistake.
+        mistake.headline.print("castor cannot use the path {s}", .{path});
+        mistake.help.print("W{s}", .{problem[1..]});
+        return;
+    }
+    mistake.headline.print("{s}: {s}", .{ path, problem });
+    if (next) |help| mistake.help.print("{s}", .{help});
+}

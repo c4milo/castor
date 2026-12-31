@@ -31,7 +31,7 @@ pub const cloud_config_key_characters_max: usize = 1022;
 /// The calls of `mask`.
 pub const masked_texts_max: usize = 16 * resources_max;
 
-/// For the OCI images, and for the ISO images.
+/// For the OCI images, for the ISO images, and for the disk images.
 pub const images_max: usize = 64;
 /// The distribution specification of OCI advises 255 characters for the name of the registry and the image together.
 pub const image_name_bytes_max: usize = 128;
@@ -41,9 +41,9 @@ pub const image_path_characters_max: usize = 1024;
 pub const image_file_name_bytes_max: usize = 255;
 /// The memory for the configuration, the manifest, the index and Docker's manifest.json of one image.
 pub const image_documents_bytes: usize = 64 << 10;
-/// For each kernel of an ISO image. castor keeps it in memory.
+/// For each kernel of an ISO image or a disk image. castor keeps it in memory.
 pub const kernel_bytes_max: u64 = 128 << 20;
-/// For the kernel and the files of one system of an ISO image together. They must fit twice in the memory of a computer.
+/// For the kernel and the files of one system together. They must fit twice in the memory of a computer.
 pub const system_bytes_max: u64 = 1 << 30;
 /// The most that Linux takes on amd64. On arm64, it is the same.
 pub const kernel_cmdline_characters_max: usize = 2047;
@@ -142,6 +142,10 @@ pub const vpn_dpd_timeout_seconds: Range = .{ .min = 30, .max = (1 << 31) - 1 };
 pub const hosted_zone_vpcs_max: usize = 300;
 /// The limit of AWS depends on the instance type. This is the largest number that a request can hold.
 pub const network_interface_device_index: Range = .{ .min = 0, .max = (1 << 31) - 1 };
+/// For the name in the files. AWS allows 128 characters, and castor adds a hyphen and a digest of 64 digits.
+pub const ami_name_prefix_characters_max: usize = 63;
+/// For the keys of Secure Boot in an AMI, in base64.
+pub const uefi_data_characters_max: usize = 64_000;
 /// Before the encoding in base 64.
 pub const user_data_bytes_max: usize = 16 << 10;
 pub const role_name_characters_max: usize = 64;

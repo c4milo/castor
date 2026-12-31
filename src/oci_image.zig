@@ -3,7 +3,8 @@
 const std = @import("std");
 const alondra = @import("alondra");
 const dique = @import("dique");
-const IsoList = @import("iso_image.zig").IsoList;
+const disk_image = @import("disk_image.zig");
+const iso_image = @import("iso_image.zig");
 const limits = @import("limits.zig");
 const oci = @import("oci");
 const Mistake = @import("mistake.zig").Mistake;
@@ -62,6 +63,9 @@ pub const FileReader = struct {
     hash_layer: *const fn (context: ?*anyopaque, files: ImageFiles) Layer,
     /// Reads the first `bytes_max` bytes of a file, or all of a shorter one.
     read_start: *const fn (context: ?*anyopaque, path: []const u8, bytes_max: usize) Start,
+    /// Hashes a disk image as `castor build` writes it, but without its signature: first the bytes of the certificate, if it
+    /// has one, and then the disk up to the end of its partition.
+    hash_disk: *const fn (context: ?*anyopaque, disk: *const disk_image.Disk) Layer,
     crypto: stdx.crypto.Context,
 
     pub const Program = union(enum) {
@@ -118,10 +122,11 @@ pub const ImageList = struct {
     reader: ?FileReader,
     /// What the check that failed knows about the mistake.
     mistake: Mistake = .{},
-    isos: *const IsoList,
+    isos: *const iso_image.IsoList,
+    disks: *const disk_image.DiskList,
 
-    pub fn init(gpa: Allocator, reader: ?FileReader, isos: *const IsoList) Allocator.Error!ImageList {
-        return .{ .entries = try .initCapacity(gpa, limits.images_max), .reader = reader, .isos = isos };
+    pub fn init(gpa: Allocator, reader: ?FileReader, isos: *const iso_image.IsoList, disks: *const disk_image.DiskList) Allocator.Error!ImageList {
+        return .{ .entries = try .initCapacity(gpa, limits.images_max), .reader = reader, .isos = isos, .disks = disks };
     }
 
     pub fn deinit(images: *ImageList, gpa: Allocator) void {
@@ -175,14 +180,17 @@ pub const ImageList = struct {
             if (std.mem.eql(u8, image.declaration.name, name)) return scope.refuse_duplicate(&image.trace);
         }
         for (images.isos.entries.items) |*iso| {
-            if (is_iso_file(name, iso.declaration.name)) return scope.refuse_same_file(iso.declaration.name, &iso.trace);
+            if (is_file_of(name, iso.declaration.name, iso_image.Iso.file_extension)) return scope.refuse_same_file(iso.declaration.name, iso_image.Iso.file_extension, &iso.trace);
+        }
+        for (images.disks.entries.items) |*disk| {
+            if (is_file_of(name, disk.declaration.name, disk_image.Disk.file_extension)) return scope.refuse_same_file(disk.declaration.name, disk_image.Disk.file_extension, &disk.trace);
         }
     }
 };
 
-/// Whether `name` is the file that `castor build` writes for the ISO image.
-pub fn is_iso_file(name: []const u8, iso_name: []const u8) bool {
-    return std.mem.eql(u8, std.mem.cutSuffix(u8, name, ".iso") orelse return false, iso_name);
+/// Whether `name` is the file that `castor build` writes for the ISO image or the disk image `other`.
+pub fn is_file_of(name: []const u8, other: []const u8, extension: []const u8) bool {
+    return std.mem.eql(u8, std.mem.cutSuffix(u8, name, extension) orelse return false, other);
 }
 
 fn check_files(scope: Scope, files: ImageFiles) Error!void {

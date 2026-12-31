@@ -3,18 +3,18 @@
 //! `castor build` gets it apart.
 const std = @import("std");
 const alondra = @import("alondra");
-const boot = @import("boot");
 const dique = @import("dique");
+const DiskList = @import("disk_image.zig").DiskList;
 const limits = @import("limits.zig");
 const Mistake = @import("mistake.zig").Mistake;
 const oci = @import("oci");
 const oci_image = @import("oci_image.zig");
+const system_checks = @import("system_checks.zig");
 
 const Allocator = std.mem.Allocator;
 const Error = alondra.Error;
-const FileReader = oci_image.FileReader;
-const Image = oci_image.Image;
 const Scope = @import("image_scope.zig").Scope;
+const SignedImage = system_checks.SignedImage;
 const has_pem_text = @import("secret_names.zig").has_pem_text;
 
 pub const function = "iso_image";
@@ -39,16 +39,13 @@ pub const Declaration = struct {
             try dique.check_text(scope, "kernels", kernel.value, limits.image_path_characters_max);
         }
         try dique.check_text(scope, "certificate", iso.certificate, limits.image_path_characters_max);
-        if (iso.cmdline.len > limits.kernel_cmdline_characters_max) return scope.refuse("cmdline", "{d} characters are more than {d}", .{ iso.cmdline.len, limits.kernel_cmdline_characters_max });
-        for (iso.cmdline) |byte| {
-            if (!std.ascii.isPrint(byte)) return scope.refuse("cmdline", "it can have only printable ASCII characters, on one line", .{});
-        }
+        try system_checks.check_cmdline(scope, iso.cmdline);
     }
 
     /// The messages of the other checks show these texts, so this check comes before them.
     fn check_pem_text(iso: Declaration, scope: Scope) Error!void {
-        const reason = "it has the text of a PEM file. Give the path of the file";
-        if (has_pem_text(iso.name)) return scope.refuse("name", "it has the text of a PEM file. Give a name such as web-server", .{});
+        const reason = system_checks.pem_text_reason;
+        if (has_pem_text(iso.name)) return scope.refuse("name", system_checks.pem_name_reason, .{});
         if (has_pem_text(iso.certificate)) return scope.refuse("certificate", reason, .{});
         for (iso.kernels.entries) |kernel| {
             if (has_pem_text(kernel.key) or has_pem_text(kernel.value)) return scope.refuse("kernels", reason, .{});
@@ -67,31 +64,29 @@ pub const Declaration = struct {
 pub const IsoImage = struct { name: []const u8 };
 
 pub const Iso = struct {
+    /// What `castor build` adds to the name, for the file.
+    pub const file_extension = ".iso";
+
     declaration: Declaration,
     systems: Systems,
     /// The digest of the public key in the certificate.
     public_key: oci.Digest,
     trace: alondra.StackTrace,
 
-    pub const Systems = std.EnumMap(oci.Architecture, System);
-
-    /// What a computer of one architecture installs.
-    pub const System = struct {
-        image: *const Image,
-        /// The path of its kernel on this computer.
-        kernel: []const u8,
-    };
+    /// What a computer of each architecture installs.
+    pub const Systems = system_checks.Systems;
 };
 
 /// The ISO images that the files declared, in the order of the calls. Their texts belong to the evaluator.
 pub const IsoList = struct {
     entries: std.ArrayList(Iso),
     images: *const oci_image.ImageList,
+    disks: *const DiskList,
     /// What the check that failed knows about the mistake.
     mistake: Mistake = .{},
 
-    pub fn init(gpa: Allocator, images: *const oci_image.ImageList) Allocator.Error!IsoList {
-        return .{ .entries = try .initCapacity(gpa, limits.images_max), .images = images };
+    pub fn init(gpa: Allocator, images: *const oci_image.ImageList, disks: *const DiskList) Allocator.Error!IsoList {
+        return .{ .entries = try .initCapacity(gpa, limits.images_max), .images = images, .disks = disks };
     }
 
     pub fn deinit(isos: *IsoList, gpa: Allocator) void {
@@ -117,13 +112,17 @@ pub const IsoList = struct {
         try isos.refuse_duplicate(scope, declaration.name);
         if (isos.entries.items.len == limits.images_max) return scope.fail("the files declare more than {d} ISO images", .{limits.images_max});
         const systems = try isos.find_systems(scope, declaration);
-        const public_key = try read_public_key(scope, isos.images.reader.?, declaration.certificate);
-        if (isos.entries.items.len > 0) {
-            const other = &isos.entries.items[0];
-            if (!std.meta.eql(other.public_key, public_key)) return scope.refuse("certificate", "{s} and {s}, the certificate of the ISO image {s}, are for different private keys. Use certificates for the same key, or put the ISO images in different files", .{ declaration.certificate, other.declaration.certificate, other.declaration.name });
-        }
+        const public_key = try system_checks.read_public_key(scope, isos.images.reader.?, declaration.certificate);
+        if (isos.signed_image() orelse isos.disks.signed_image()) |other| try system_checks.check_same_key(scope, declaration.certificate, public_key, other);
         isos.entries.appendAssumeCapacity(.{ .declaration = declaration, .systems = systems, .public_key = public_key, .trace = try evaluator.capture_trace() });
         return .{ .name = declaration.name };
+    }
+
+    /// The first of the ISO images. Each one has a certificate.
+    pub fn signed_image(isos: *const IsoList) ?SignedImage {
+        if (isos.entries.items.len == 0) return null;
+        const first = &isos.entries.items[0];
+        return .{ .kind = "ISO image", .name = first.declaration.name, .certificate = first.declaration.certificate, .public_key = first.public_key };
     }
 
     fn refuse_duplicate(isos: *const IsoList, scope: Scope, name: []const u8) Error!void {
@@ -131,7 +130,7 @@ pub const IsoList = struct {
             if (std.mem.eql(u8, iso.declaration.name, name)) return scope.refuse_duplicate(&iso.trace);
         }
         for (isos.images.entries.items) |*image| {
-            if (oci_image.is_iso_file(image.declaration.name, name)) return scope.refuse_same_file(name, &image.trace);
+            if (oci_image.is_file_of(image.declaration.name, name, Iso.file_extension)) return scope.refuse_same_file(name, Iso.file_extension, &image.trace);
         }
     }
 
@@ -142,65 +141,14 @@ pub const IsoList = struct {
             const architecture = image.declaration.architecture;
             if (systems.get(architecture)) |other| return scope.refuse("images", "{s} and {s} are both for {t}. Give one image for each architecture", .{ other.image.declaration.name, result.name, architecture });
             const kernel = declaration.kernel_for(architecture) orelse return scope.refuse("kernels", "there is no kernel for {t}, the architecture of the image {s}", .{ architecture, result.name });
-            try check_files(scope, image);
+            const system: system_checks.System = .{ .image = image, .kernel = kernel };
             // The list has an image only when there is a reader.
-            try check_kernel(scope, isos.images.reader.?, kernel, image);
-            systems.put(architecture, .{ .image = image, .kernel = kernel });
+            try system_checks.check_system(scope, isos.images.reader.?, system, .{ .image = "images", .kernel = "kernels" });
+            systems.put(architecture, system);
         }
         for (declaration.kernels.entries) |kernel| {
-            if (!systems.contains(std.meta.stringToEnum(oci.Architecture, kernel.key).?)) return refuse_kernel(scope, kernel.value, "the kernel {s} is for {s}, but no image has that architecture", .{ kernel.value, kernel.key });
+            if (!systems.contains(std.meta.stringToEnum(oci.Architecture, kernel.key).?)) return system_checks.refuse_kernel(scope, "kernels", kernel.value, "the kernel {s} is for {s}, but no image has that architecture", .{ kernel.value, kernel.key });
         }
         return systems;
     }
 };
-
-/// Refuses an image with a file where the system needs one of its own.
-fn check_files(scope: Scope, image: *const Image) Error!void {
-    for (image.declaration.files.entries) |file| {
-        const name = boot.initramfs.reserved_name(file.key) orelse continue;
-        return scope.refuse("images", "{s} has the file {s}, but castor needs the path /{s} for the start of the system", .{ image.declaration.name, file.key, name });
-    }
-}
-
-fn check_kernel(scope: Scope, reader: FileReader, path: []const u8, image: *const Image) Error!void {
-    const file = switch (reader.read_start(reader.context, path, boot.pe.header_bytes_max)) {
-        .file => |file| file,
-        .refused => |refusal| {
-            scope.mistake.value = path;
-            return scope.refuse_file("kernels", refusal.path, refusal.reason);
-        },
-    };
-    const architecture = image.declaration.architecture;
-    if (boot.pe.check_kernel(file.bytes, file.size, architecture)) |problem| switch (problem) {
-        .compressed => return refuse_kernel(scope, path, "{s} is compressed with gzip, and UEFI cannot start it. Decompress it first", .{file.path}),
-        .no_efi_stub => return refuse_kernel(scope, path, "{s} is not a Linux kernel that UEFI can start. It needs an EFI stub (CONFIG_EFI_STUB)", .{file.path}),
-        .other_architecture => return refuse_kernel(scope, path, "{s} is not a kernel for {t}, the architecture of the image {s}", .{ file.path, architecture, image.declaration.name }),
-        // Some distributions put the kernel into a section of another EFI program, whose version is 0.
-        .no_initramfs => return refuse_kernel(scope, path, "{s} cannot take an initramfs from castor. If it is older than Linux 5.8, use a newer one. If it is an EFI program with the kernel inside, copy its section .linux with objcopy", .{file.path}),
-        .incomplete => return refuse_kernel(scope, path, "{s} is not complete: its end is missing. Copy it again", .{file.path}),
-    };
-    if (file.size > limits.kernel_bytes_max) return refuse_kernel(scope, path, "{s} has more than {d} MiB", .{ file.path, limits.kernel_bytes_max >> 20 });
-    // The files take a little less space in the system than in the layer of the image.
-    if (file.size + image.layer.size > limits.system_bytes_max) return scope.refuse("images", "the files of {s} and its kernel have more than {d} MiB together, and the system must fit in memory", .{ image.declaration.name, limits.system_bytes_max >> 20 });
-}
-
-/// Refuses one path of the kernels, so that castor can show where the file has it.
-fn refuse_kernel(scope: Scope, path: []const u8, comptime format: []const u8, arguments: anytype) Error {
-    scope.mistake.value = path;
-    return scope.refuse("kernels", format, arguments);
-}
-
-/// Checks the certificate, and returns the digest of its public key.
-fn read_public_key(scope: Scope, reader: FileReader, path: []const u8) Error!oci.Digest {
-    const file = switch (reader.read_start(reader.context, path, limits.source_bytes_max)) {
-        .file => |file| file,
-        .refused => |refusal| return scope.refuse_file("certificate", refusal.path, refusal.reason),
-    };
-    const Certificate = boot.Certificate;
-    // The certificate is shorter than its text, so it can take the place of the text.
-    const certificate = Certificate.parse(file.bytes, file.bytes) catch |err| return switch (err) {
-        error.InvalidCertificate => scope.refuse("certificate", "{s} is not a certificate in PEM form", .{file.path}),
-        error.UnsupportedKey => scope.refuse("certificate", "{s} needs an RSA key of 2048, 3072 or 4096 bits with the public exponent 65537", .{file.path}),
-    };
-    return oci.Descriptor.of(reader.crypto, certificate.modulus).digest;
-}

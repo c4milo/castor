@@ -42,8 +42,8 @@ zig build
 uv run test/emulator_test.py zig-out/bin/castor
 ```
 
-After a change to `src/boot/`, `src/disk/` or `src/io/boot_programs/`, also start an ISO image in a virtual machine. The
-test needs Ubuntu 26.04, and CI runs it. `boot_files.sh` adds the other architecture to apt on your computer. The job
+After a change to `src/boot/`, `src/disk/` or `src/io/boot_programs/`, also start an ISO image and disk images in virtual
+machines. The test needs Ubuntu 26.04, and CI runs it. `boot_files.sh` adds the other architecture to apt on your computer. The job
 `boot` of [ci.yml](.github/workflows/ci.yml) shows the packages:
 
 ```sh
@@ -52,8 +52,8 @@ sudo test/boot_files.sh boot
 test/boot_test.sh zig-out/bin/castor boot
 ```
 
-Such a change, a new stdx or a new release of Zig can change the digest of the ISO image. Then update
-`iso_digest` in `test/command_test.sh`.
+Such a change, a new stdx or a new release of Zig can change the digests of the ISO image and the disk
+images. Then update `iso_digest`, `disk_digest` and `signed_disk_digest` in `test/command_test.sh`.
 
 ## Add a resource
 
@@ -142,13 +142,17 @@ explains how to take a newer schema, and how to refuse a key.
 | Path | Holds |
 | --- | --- |
 | [src/main.zig](src/main.zig) and [src/cli/format_files.zig](src/cli/format_files.zig) | The program: its command line, and `castor fmt` |
+| [src/cli/build_images.zig](src/cli/build_images.zig) | `castor build` |
 | [src/cli/arguments_file.zig](src/cli/arguments_file.zig) | The part that reads the JSON of `--arguments` |
 | [src/io/source_files.zig](src/io/source_files.zig) | The part that reads the Starlark files |
 | [src/oci_image.zig](src/oci_image.zig) | `oci_image`, its checks, and the list of images |
 | [src/io/layer_files.zig](src/io/layer_files.zig) and [src/io/image_layout.zig](src/io/image_layout.zig) | The part that reads the files of an image, and writes the image |
 | [src/iso_image.zig](src/iso_image.zig) | `iso_image`, its checks, and the list of ISO images |
-| [src/io/iso_file.zig](src/io/iso_file.zig) | The part that writes an ISO image |
-| [src/io/boot_programs/](src/io/boot_programs) | The programs that run on the computer that an ISO image starts: the installer, the start of a unified kernel image, and the first program under Linux |
+| [src/disk_image.zig](src/disk_image.zig) | `disk_image`, its checks, and the list of disk images |
+| [src/system_checks.zig](src/system_checks.zig) | The checks that ISO images and disk images share: the kernel, the files and the certificate |
+| [src/io/system_files.zig](src/io/system_files.zig) | The part that reads the kernels and the certificate of ISO images and disk images, and checks their private key |
+| [src/io/iso_file.zig](src/io/iso_file.zig), [src/io/disk_file.zig](src/io/disk_file.zig) | The parts that write an ISO image and a disk image |
+| [src/io/boot_programs/](src/io/boot_programs) | The programs that run on the computer that an ISO image starts: the installer, the start of a unified kernel image, and the first program under Linux. A disk image has the last two |
 | [src/io/aws_client.zig](src/io/aws_client.zig) | The part that sends signed requests to an emulator of AWS |
 | [src/configuration.zig](src/configuration.zig) | The run of the files |
 | [src/builtin/](src/builtin) | The [built-in functions](docs/functions.md) that belong to no cloud provider, and the computation under them |
@@ -160,10 +164,10 @@ explains how to take a newer schema, and how to refuse a key.
 | [src/resources/](src/resources) | The resources and their checks, with a folder for each provider. [aws/](src/resources/aws) also has the comparison with what AWS has. The files outside the folders serve all providers |
 | [src/aws/](src/aws) | The library that writes and signs requests to AWS, reads the answers and a credentials file, and makes login tokens for RDS. Its tests have a fake EC2 |
 | [src/oci/](src/oci) | The library that writes the documents of an OCI image. It knows nothing about castor, and does no I/O |
-| [src/boot/](src/boot) | The library that makes an ISO image: the initramfs, the EFI programs and their signatures. It does no I/O |
+| [src/boot/](src/boot) | The library that makes an ISO image and a disk image: the initramfs, the EFI programs and their signatures. It does no I/O |
 | [src/disk/](src/disk) | The library that writes a partition table, a FAT32 volume and an ISO 9660 image. The installer uses it too |
 | [src/dique/](src/dique) | dique, the library that checks the fields of a struct against the rules that the struct declares. It knows nothing about AWS or castor |
 | [src/uikit/](src/uikit) | uikit, the styles and the parts of what castor prints, such as a title and a summary. It knows nothing about castor, and does no I/O |
-| [test/](test) | The message for each mistake in a file, also in an image, the command line, the start of an ISO image in a virtual machine, what `castor show` writes for files that are right, the comparison of declared resources with a fake EC2, the comparison of castor's limits with those of AWS's models, and the test of `castor apply --dry-run` with moto, which CI does not run. [library_test.zig](test/library_test.zig) tests what another program uses |
+| [test/](test) | The message for each mistake in a file, also in an image, the command line, the start of an ISO image and of disk images in virtual machines, what `castor show` writes for files that are right, the comparison of declared resources with a fake EC2, the comparison of castor's limits with those of AWS's models, and the test of `castor apply --dry-run` with moto, which CI does not run. [library_test.zig](test/library_test.zig) tests what another program uses |
 | [build/](build) and [tools/](tools) | The lint, the check of the commit messages, and the tools that write the types of `src/aws/` and compare its regions with those of AWS |
 | [examples/](examples) | Files that are right, and what `castor show` prints for them. [network_service](examples/network_service) is a program that uses castor as a library |

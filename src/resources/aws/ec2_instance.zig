@@ -3,6 +3,7 @@ const std = @import("std");
 const alondra = @import("alondra");
 const checks = @import("checks.zig");
 const dique = @import("dique");
+const ec2_image = @import("ec2_image.zig");
 const iam = @import("iam.zig");
 const limits = @import("../../limits.zig");
 const load_balancer = @import("load_balancer.zig");
@@ -33,7 +34,9 @@ pub const security_groups_rule: Rule = .{ .non_empty = "an instance needs a secu
 pub const Instance = struct {
     name: []const u8,
     subnet: Handle(network.Subnet),
-    image_id: []const u8,
+    /// An AMI of the files. An AMI that no file declares goes in `image_id`.
+    image: ?Handle(ec2_image.Image) = null,
+    image_id: ?[]const u8 = null,
     instance_type: []const u8,
     security_groups: []const Handle(security_group.SecurityGroup),
     iam_instance_profile: ?Handle(iam.IamInstanceProfile) = null,
@@ -54,11 +57,18 @@ pub const Instance = struct {
     pub const parent = "subnet";
 
     pub fn check(instance: Instance, scope: Scope) Error!void {
+        try check_image(scope, instance);
         try check_instance_profile(scope, instance);
         try check_user_data(scope, instance.user_data);
         try checks.check_list_in_vpc(scope, instance, "security_groups", instance.security_groups);
     }
 };
+
+/// Refuses an instance or a launch template without an AMI, with two, or with one of another region.
+pub fn check_image(scope: Scope, declared: anytype) Error!void {
+    if ((declared.image == null) == (declared.image_id == null)) return scope.fail("the call needs exactly one of image and image_id", .{});
+    if (declared.image) |image| try checks.check_same_location(scope, declared, "image", image);
+}
 
 /// Refuses an instance profile of another account. `declared` is an instance or a launch template.
 pub fn check_instance_profile(scope: Scope, declared: anytype) Error!void {

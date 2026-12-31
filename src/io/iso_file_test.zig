@@ -25,7 +25,7 @@ test "a build refuses files that changed after castor read them" {
         \\iso_image(name = 'web', images = [web], kernels = {'arm64': 'kernel'}, certificate = 'certificate.pem')
     );
     var key: boot.PrivateKey = undefined;
-    const build: IsoBuild = try .init(files, &configuration.isos.entries.items[0], boot.PrivateKey.test_key, &key);
+    const build: IsoBuild = .{ .image = &configuration.isos.entries.items[0], .signature = try .init(files, "certificate.pem", boot.PrivateKey.test_key, &key) };
     const folder = fixture.temporary.dir;
     const digest = try build.write(testing.allocator, files, folder, "web.iso");
     try testing.expectEqual(digest, try build.write(testing.allocator, files, folder, "again.iso"));

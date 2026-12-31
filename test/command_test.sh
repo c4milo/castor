@@ -226,7 +226,7 @@ refuse_key 'cannot sign with encrypted.pem: a password protects it, and castor c
 expect_usage 'castor: --secure-boot-key needs the file of a private key' build app/iso.star out --secure-boot-key
 expect_usage 'castor: Give --secure-boot-key only once' build --secure-boot-key a.pem --secure-boot-key b.pem app/iso.star out
 expect_usage 'castor: Unknown option: --secure-boot-key' show --secure-boot-key key.pem app/iso.star
-expect 1 'castor: the file declares no ISO image, so leave out --secure-boot-key' build --secure-boot-key key.pem app/image.star out
+expect 1 'castor: the file declares no ISO image, and no disk image with a certificate, so leave out --secure-boot-key' build --secure-boot-key key.pem app/image.star out
 openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:2048 -out other.pem 2> /dev/null
 refuse_key 'cannot sign server.iso with other.pem: it is not the RSA private key of the certificate app/certificate.pem' --secure-boot-key other.pem
 # No message shows a private key, even when somebody writes its text in place of a path.
@@ -265,9 +265,29 @@ done
 cmp iso/server.iso iso_again/server.iso
 [[ $("$castor" show app/iso.star) == *'iso_image "server"  # iso.star:2'*$'\n2 images' ]] || exit 1
 
+# A disk image without a certificate needs no key. One with a certificate needs the key, as an ISO image does.
+cat > app/disk.star <<'STAR'
+server = oci_image(name = "server", files = {"/bin/server": "server"}, architecture = "amd64", entrypoint = ["/bin/server"])
+disk_image(name = "plain", image = server, kernel = "kernel", cmdline = "console=ttyS0")
+STAR
+{ cat app/disk.star; echo 'disk_image(name = "signed", image = server, kernel = "kernel", cmdline = "console=ttyS0", certificate = "certificate.pem")'; } > app/signed_disk.star
+disk_digest=sha256:099bfba431dc037695040cda6f28ebe9514cb903e303baff79641c85694769a6
+signed_disk_digest=sha256:25021e92bebf0f68189e839869e163713e5aad5ed7efaad85a3d83bbe6c56832
+for folder in disk disk_again; do
+  expect 0 "$digest  $folder/server"$'\n'"$disk_digest  $folder/plain.img" build app/disk.star "$folder"
+done
+cmp disk/plain.img disk_again/plain.img
+# The disk has 1 GiB, and castor does not write its zeros.
+[[ $(du -k disk/plain.img | cut -f 1) -lt 102400 ]] || exit 1
+expect 0 "$digest  disk/server"$'\n'"$disk_digest  disk/plain.img"$'\n'"$signed_disk_digest  disk/signed.img" build --secure-boot-key "$test_keys/test_key.pem" app/signed_disk.star disk
+expect 1 'castor: signed.img needs the private key of the certificate app/certificate.pem. Give its path with --secure-boot-key <key file>' build app/signed_disk.star keys_out
+expect 1 'castor: cannot sign signed.img with other.pem: it is not the RSA private key of the certificate app/certificate.pem' build --secure-boot-key other.pem app/signed_disk.star keys_out
+[[ ! -e keys_out ]] || exit 1
+expect 1 'castor: the file declares no ISO image, and no disk image with a certificate, so leave out --secure-boot-key' build --secure-boot-key key.pem app/disk.star out
+
 # The example needs a program, a kernel and a certificate, and the repository has none of its own.
 mkdir -p rack/build rack/machines
-cp "$repository/examples/install_images.star" rack/
+cp "$repository"/examples/{install_images,ami}.star rack/
 for architecture in amd64 arm64; do
   cp app/server rack/build/server-$architecture
   cp app/kernel rack/build/vmlinuz-$architecture
@@ -281,6 +301,10 @@ for machine in web1 web2; do echo "name = \"$machine\"" > "rack/machines/$machin
 diff -u "$repository/examples/install_images.txt" install_images.txt
 "$castor" build --secure-boot-key "$test_keys/test_key.pem" rack/install_images.star rack_out > build.txt
 [[ $(cut -d ' ' -f 3 build.txt | tr '\n' ' ') == 'rack_out/web1-amd64 rack_out/web1-arm64 rack_out/web2-amd64 rack_out/web2-arm64 rack_out/web1.iso rack_out/web2.iso ' ]] || exit 1
+"$castor" show rack/ami.star > ami.txt
+diff -u "$repository/examples/ami.txt" ami.txt
+"$castor" build rack/ami.star ami_out > build.txt
+[[ $(cut -d ' ' -f 3 build.txt | tr '\n' ' ') == 'ami_out/web ami_out/web.img ' ]] || exit 1
 
 ln -s empty.star app/link.star
 # The person names this file, so it can be a link.

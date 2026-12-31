@@ -1,11 +1,12 @@
 //! Makes the layer of an image from its files: a tar file that depends only on the paths in the image, on the bytes, and
-//! on which files are executable. It leaves out times, owners and every other permission. For an ISO image, it writes the
-//! same files as an initramfs.
+//! on which files are executable. It leaves out times, owners and every other permission. For an ISO image or a disk
+//! image, it writes the same files as an initramfs.
 const std = @import("std");
 const boot = @import("boot");
 const castor = @import("castor");
 const oci = @import("oci");
 const stdx = @import("stdx");
+const hash_disk = @import("disk_file.zig").hash_disk;
 const source_files = @import("source_files.zig");
 
 const Allocator = std.mem.Allocator;
@@ -29,7 +30,7 @@ pub const LayerFiles = struct {
     refusal: FileReader.Refusal = undefined,
 
     pub fn reader(files: *LayerFiles) FileReader {
-        return .{ .context = files, .read_program = read_program, .hash_layer = hash_layer, .read_start = read_start, .crypto = files.crypto };
+        return .{ .context = files, .read_program = read_program, .hash_layer = hash_layer, .read_start = read_start, .hash_disk = hash_disk, .crypto = files.crypto };
     }
 
     fn read_program(context: ?*anyopaque, path: []const u8) FileReader.Program {
@@ -94,7 +95,7 @@ pub const LayerFiles = struct {
         return files.refuse_path(file.value, err);
     }
 
-    fn explain(files: *const LayerFiles, path: []const u8, err: anyerror) FileReader.Refusal {
+    pub fn explain(files: *const LayerFiles, path: []const u8, err: anyerror) FileReader.Refusal {
         return .{ .path = files.sources.shown_path(path), .reason = source_files.reason(err) };
     }
 
@@ -136,7 +137,7 @@ pub const LayerFiles = struct {
         return .{ .bytes = bytes[0..try file.readPositionalAll(io, bytes, 0)], .size = stat.size, .is_executable = is_executable(stat) };
     }
 
-    /// Reads a whole file that `iso_image` names.
+    /// Reads a whole file that `iso_image` or `disk_image` names.
     pub fn read_file(files: *LayerFiles, arena: Allocator, path: []const u8, bytes_max: u64) error{Refused}![]u8 {
         const start = files.read_bytes(arena, path, @intCast(bytes_max)) catch |err| return files.refuse_path(path, err);
         // castor checked the size when it ran the file.

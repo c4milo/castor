@@ -1,6 +1,7 @@
 //! What the files declared: the resources in their order, and what each provider keeps besides them.
 const std = @import("std");
 const alondra = @import("alondra");
+const DiskList = @import("../disk_image.zig").DiskList;
 const limits = @import("../limits.zig");
 const MaskedTexts = @import("../builtin/mask.zig").MaskedTexts;
 const Mistake = @import("../mistake.zig").Mistake;
@@ -20,6 +21,8 @@ pub const ResourceList = struct {
     entries: std.ArrayList(Entry),
     /// What the files gave to `mask`.
     masked_texts: MaskedTexts,
+    /// The disk images that the resources can name.
+    disks: *DiskList,
     /// What the check that failed knows about the mistake.
     mistake: Mistake = .{},
 
@@ -44,12 +47,12 @@ pub const ResourceList = struct {
         }
     };
 
-    pub fn init(gpa: Allocator) Allocator.Error!ResourceList {
+    pub fn init(gpa: Allocator, disks: *DiskList) Allocator.Error!ResourceList {
         var providers: Providers = try .init(gpa);
         errdefer providers.deinit(gpa);
         var masked_texts: MaskedTexts = try .init(gpa);
         errdefer masked_texts.deinit(gpa);
-        return .{ .providers = providers, .entries = try .initCapacity(gpa, limits.resources_max), .masked_texts = masked_texts };
+        return .{ .providers = providers, .entries = try .initCapacity(gpa, limits.resources_max), .masked_texts = masked_texts, .disks = disks };
     }
 
     pub fn deinit(list: *ResourceList, gpa: Allocator) void {

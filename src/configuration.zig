@@ -5,6 +5,7 @@ const aws = @import("resources/aws/aws.zig");
 const cidr_functions = @import("builtin/cidr_functions.zig");
 const cloud_config = @import("builtin/cloud_init/cloud_config.zig");
 const coreweave = @import("resources/coreweave/coreweave.zig");
+const disk_image = @import("disk_image.zig");
 const iso_image = @import("iso_image.zig");
 const limits = @import("limits.zig");
 const Mistake = @import("mistake.zig").Mistake;
@@ -14,7 +15,8 @@ const Allocator = std.mem.Allocator;
 const ResourceList = @import("resources/resource_list.zig").ResourceList;
 
 pub const Configuration = struct {
-    /// Owns the strings and the slices of `resources`, `images` and `isos`. After an error, its `failure` tells what is wrong.
+    /// Owns the strings and the slices of `resources`, `images`, `isos` and `disks`. After an error, its `failure` tells what
+    /// is wrong.
     evaluator: alondra.Evaluator,
     resources: ResourceList,
     images: oci_image.ImageList,
@@ -23,6 +25,7 @@ pub const Configuration = struct {
     /// Whether the file of the last `run` defines a function `main`, which `run` does not call.
     defines_main: bool,
     isos: iso_image.IsoList,
+    disks: disk_image.DiskList,
 
     pub const Options = struct {
         /// Gives the files that `load` names.
@@ -38,12 +41,14 @@ pub const Configuration = struct {
     };
 
     pub fn init(configuration: *Configuration, gpa: Allocator, options: Options) Allocator.Error!void {
-        configuration.resources = try .init(gpa);
+        configuration.resources = try .init(gpa, &configuration.disks);
         errdefer configuration.resources.deinit(gpa);
-        configuration.images = try .init(gpa, options.file_reader, &configuration.isos);
+        configuration.images = try .init(gpa, options.file_reader, &configuration.isos, &configuration.disks);
         errdefer configuration.images.deinit(gpa);
-        configuration.isos = try .init(gpa, &configuration.images);
+        configuration.isos = try .init(gpa, &configuration.images, &configuration.disks);
         errdefer configuration.isos.deinit(gpa);
+        configuration.disks = try .init(gpa, &configuration.images, &configuration.isos);
+        errdefer configuration.disks.deinit(gpa);
         try configuration.evaluator.init(gpa, .{
             .heap_bytes = options.heap_bytes,
             .steps_max = options.steps_max,
@@ -58,6 +63,7 @@ pub const Configuration = struct {
     pub fn deinit(configuration: *Configuration, gpa: Allocator) void {
         configuration.evaluator.deinit(gpa);
         configuration.resources.deinit(gpa);
+        configuration.disks.deinit(gpa);
         configuration.isos.deinit(gpa);
         configuration.images.deinit(gpa);
         configuration.* = undefined;
@@ -95,6 +101,12 @@ pub const Configuration = struct {
         configuration.resources.clear();
         configuration.images.clear();
         configuration.isos.clear();
+        configuration.disks.clear();
+    }
+
+    /// The number of all images that the files declared: OCI images, ISO images and disk images.
+    pub fn images_count(configuration: *const Configuration) usize {
+        return configuration.images.entries.items.len + configuration.isos.entries.items.len + configuration.disks.entries.items.len;
     }
 
     fn start(configuration: *Configuration) error{Failed}!void {
@@ -102,12 +114,13 @@ pub const Configuration = struct {
         std.debug.assert(configuration.resources.providers.aws.accounts.items.len == 0);
         std.debug.assert(configuration.images.entries.items.len == 0);
         std.debug.assert(configuration.isos.entries.items.len == 0);
+        std.debug.assert(configuration.disks.entries.items.len == 0);
         configuration.define() catch |err| return configuration.evaluator.explain(err);
     }
 
     /// What the check of castor that refused the files knows about the mistake. Null when the failure comes from alondra.
     pub fn mistake(configuration: *const Configuration) ?*const Mistake {
-        for ([_]*const Mistake{ &configuration.resources.mistake, &configuration.images.mistake, &configuration.isos.mistake, &configuration.cloud_config_mistake }) |kept| {
+        for ([_]*const Mistake{ &configuration.resources.mistake, &configuration.images.mistake, &configuration.isos.mistake, &configuration.disks.mistake, &configuration.cloud_config_mistake }) |kept| {
             if (kept.function.len > 0) return kept;
         }
         return null;
@@ -121,9 +134,11 @@ pub const Configuration = struct {
         try cidr_functions.define(evaluator);
         try cloud_config.define(evaluator, &configuration.cloud_config_mistake);
         try configuration.resources.masked_texts.define(evaluator);
-        try aws.define(evaluator, &configuration.resources);
-        try coreweave.define(evaluator, &configuration.resources);
         try configuration.images.define(evaluator);
         try configuration.isos.define(evaluator);
+        try configuration.disks.define(evaluator);
+        // `aws_image` takes the type of a disk image.
+        try aws.define(evaluator, &configuration.resources);
+        try coreweave.define(evaluator, &configuration.resources);
     }
 };
