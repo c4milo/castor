@@ -119,7 +119,11 @@ test_architecture() {
       ;;
     arm64)
       # QEMU 10.2 shows nothing of this firmware with `-cpu max`.
-      machine=(qemu-system-aarch64 -machine virt -accel tcg -cpu cortex-a76)
+      # The firmware writes its variables to the flash, and then waits for a timer. With a thread for each processor, QEMU can
+      # miss the start of that timer, and the firmware waits forever: https://gitlab.com/qemu-project/qemu/-/work_items/4914.
+      # With one thread for the two processors, QEMU also has a timer that runs every 100 ms while a processor is busy, so it
+      # almost always wakes in time.
+      machine=(qemu-system-aarch64 -machine virt -accel 'tcg,thread=single' -cpu cortex-a76)
       code=/usr/share/AAVMF/AAVMF_CODE.secboot.fd
       variables=/usr/share/AAVMF/AAVMF_VARS.fd
       name=aarch64
