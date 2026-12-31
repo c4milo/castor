@@ -5,37 +5,32 @@ const castor = @import("castor");
 const image_layout = @import("image_layout.zig");
 const oci = @import("oci");
 const source_files = @import("source_files.zig");
-const stdx = @import("stdx");
 const LayerFiles = @import("layer_files.zig").LayerFiles;
 
 const testing = std.testing;
 const io = testing.io;
 
-fn no_random(_: *anyopaque, bytes: []u8) void {
-    @memset(bytes, 0);
-}
-
 /// A temporary folder with the program `run`.
-const Fixture = struct {
+pub const Fixture = struct {
     temporary: testing.TmpDir,
     arena: std.heap.ArenaAllocator,
     sources: source_files.SourceFiles,
     files: LayerFiles,
 
-    fn init(fixture: *Fixture) !void {
+    pub fn init(fixture: *Fixture) !void {
         fixture.temporary = testing.tmpDir(.{ .iterate = true });
         fixture.arena = .init(testing.allocator);
         fixture.sources = .{ .io = io, .arena = fixture.arena.allocator(), .folder = fixture.temporary.dir, .folder_path = "." };
-        fixture.files = .{ .sources = &fixture.sources, .crypto = stdx.crypto.init(.detect(), .{ .ptr = undefined, .fillFn = no_random }) };
+        fixture.files = .{ .sources = &fixture.sources, .crypto = oci.test_crypto() };
         try fixture.add("run", "#!/bin/sh\n", 0o755);
     }
 
-    fn deinit(fixture: *Fixture) void {
+    pub fn deinit(fixture: *Fixture) void {
         fixture.arena.deinit();
         fixture.temporary.cleanup();
     }
 
-    fn add(fixture: *Fixture, path: []const u8, bytes: []const u8, mode: std.posix.mode_t) !void {
+    pub fn add(fixture: *Fixture, path: []const u8, bytes: []const u8, mode: std.posix.mode_t) !void {
         try fixture.temporary.dir.writeFile(io, .{ .sub_path = path, .data = bytes });
         try fixture.temporary.dir.setFilePermissions(io, path, .fromMode(mode), .{});
     }
@@ -106,6 +101,44 @@ test "a layer has each folder once and before its files, with long paths too" {
         try testing.expectEqual(mode, entry.mode);
     }
     try testing.expectEqual(null, try entries.next());
+}
+
+test "an initramfs has castor's own files first, and then those of the image" {
+    var fixture: Fixture = undefined;
+    try fixture.init();
+    defer fixture.deinit();
+    try fixture.add("server", &oci.executable.elf_header(.AARCH64), 0o755);
+    try fixture.add("text", "deep", 0o600);
+    var configuration: castor.Configuration = undefined;
+    try configuration.init(testing.allocator, .{ .file_reader = fixture.files.reader() });
+    defer configuration.deinit(testing.allocator);
+    try configuration.run("a.star", "oci_image(name = 'web', files = {'/etc/a/b': 'text', '/bin/server': 'server'}, architecture = 'arm64', entrypoint = ['/bin/server', '-v'])");
+    const image = &configuration.images.entries.items[0];
+    var archive: std.Io.Writer.Allocating = .init(testing.allocator);
+    defer archive.deinit();
+    const descriptor = try fixture.files.write_initramfs(image, "first program", &archive.writer);
+    try testing.expectEqual(oci.Descriptor.of(fixture.files.crypto, archive.written()), descriptor);
+
+    var rest: []const u8 = archive.written();
+    for ([_]struct { []const u8, u32, []const u8 }{
+        .{ "dev", 0o040755, "" },                                          .{ "proc", 0o040755, "" },
+        .{ "sys", 0o040755, "" },                                          .{ ".castor", 0o040755, "" },
+        .{ "dev/console", 0o020600, "" },                                  .{ "init", 0o100755, "first program" },
+        .{ ".castor/entrypoint", 0o100644, "/bin/server\x00-v\x00" },      .{ "bin", 0o040755, "" },
+        .{ "bin/server", 0o100755, &oci.executable.elf_header(.AARCH64) }, .{ "etc", 0o040755, "" },
+        .{ "etc/a", 0o040755, "" },                                        .{ "etc/a/b", 0o100644, "deep" },
+        .{ "TRAILER!!!", 0, "" },
+    }) |entry| {
+        const path, const mode, const bytes = entry;
+        // A header has 110 bytes: the mode at 14 and the size of the file at 54.
+        try testing.expectEqual(mode, try std.fmt.parseInt(u32, rest[14..22], 16));
+        try testing.expectEqual(bytes.len, try std.fmt.parseInt(u32, rest[54..62], 16));
+        try testing.expectEqualStrings(path, std.mem.sliceTo(rest[110..], 0));
+        const start = std.mem.alignForward(usize, 110 + path.len + 1, 4);
+        try testing.expectEqualStrings(bytes, rest[start..][0..bytes.len]);
+        rest = rest[std.mem.alignForward(usize, start + bytes.len, 4)..];
+    }
+    try testing.expectEqual(0, rest.len);
 }
 
 test "castor reads the start of a program that can run" {

@@ -26,7 +26,8 @@ Report these as Important, with no limit on how many:
   word closes one of these.
 - A broken rule of `CLAUDE.md`.
 - A change of behaviour with no test that fails without it. Each new mistake that castor finds needs a test in
-  `test/configuration_test.zig`, or in `test/oci_image_test.zig` for an image.
+  `test/configuration_test.zig`, in `test/oci_image_test.zig` for an OCI image, or in `test/iso_image_test.zig` for an
+  ISO image.
 - A change of a function, an argument, a default or a message, with the old text still in the README, in
   `docs/` or in an example.
 - A problem from the checklist below.

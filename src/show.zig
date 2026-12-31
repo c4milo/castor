@@ -1,7 +1,8 @@
-//! Writes the declared images and then the resources, each in the order of the calls, in the notation of the files.
+//! Writes the declared images, the ISO images and then the resources, each in the order of the calls, in the notation of the files.
 const std = @import("std");
 const alondra = @import("alondra");
 const aws = @import("resources/aws.zig");
+const iso_image = @import("iso_image.zig");
 const oci_image = @import("oci_image.zig");
 const resource_list = @import("resources/resource_list.zig");
 const uikit = @import("uikit");
@@ -18,6 +19,11 @@ const line_columns = 100;
 pub fn show(configuration: *const Configuration, terminal: std.Io.Terminal) Error!void {
     const printer: Printer = .{ .resources = &configuration.resources, .canvas = .{ .terminal = terminal } };
     for (configuration.images.entries.items) |*image| try printer.write_image(image);
+    for (configuration.isos.entries.items) |*iso| {
+        try write_heading(printer.canvas, iso_image.function, iso.declaration, &iso.trace);
+        try printer.write_fields(iso.declaration);
+        try printer.canvas.end_line();
+    }
     for (configuration.resources.entries.items) |entry| {
         switch (entry.resource) {
             inline else => |declared, tag| {
@@ -27,7 +33,7 @@ pub fn show(configuration: *const Configuration, terminal: std.Io.Terminal) Erro
         }
         try printer.canvas.end_line();
     }
-    const images = configuration.images.entries.items.len;
+    const images = configuration.images.entries.items.len + configuration.isos.entries.items.len;
     const resources = configuration.resources.entries.items.len;
     const counts = [_]uikit.Count{ .{ .count = resources, .noun = "resource" }, .{ .count = images, .noun = "image" } };
     const summary: uikit.Summary = .{ .counts = if (images == 0) counts[0..1] else if (resources == 0) counts[1..] else &counts };
@@ -111,7 +117,7 @@ pub const Printer = struct {
     /// Writes each part of a value on a line one level deeper than `depth`. A value without parts stays on one line.
     fn write_split(printer: Printer, value: anytype, depth: usize) Error!void {
         const Type = @TypeOf(value);
-        if (Type == []const u8) return printer.write_value(value);
+        if (Type == []const u8 or Type == oci_image.OciImage) return printer.write_value(value);
         switch (@typeInfo(Type)) {
             .optional => if (value) |inner| return printer.write_split(inner, depth),
             .pointer => if (value.len == 1) return printer.write_only_item(value[0], depth) else if (value.len > 1) return printer.write_list_lines(value, depth),
@@ -203,6 +209,7 @@ pub const Printer = struct {
         const canvas = printer.canvas;
         const Type = @TypeOf(value);
         if (Type == []const u8) return canvas.write_quoted(.string, value);
+        if (Type == oci_image.OciImage) return (uikit.Title{ .kind = oci_image.function, .name = value.name, .is_reference = true }).write(canvas);
         switch (@typeInfo(Type)) {
             .bool => try canvas.write(.literal, if (value) "True" else "False"),
             .int => try canvas.print(.literal, "{d}", .{value}),

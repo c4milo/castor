@@ -4,14 +4,14 @@ const std = @import("std");
 /// The parts of a name that say that a value is secret. castor hides the strings of the whole statement. Case, underscores and
 /// hyphens do not count, so `presharedkey` is also `pre_shared_key` and `PreSharedKey`, the name in CloudFormation.
 const statement_names = [_][]const u8{
-    "password",         "secret_string", "secret_access_key", "credentials",    "api_key",
-    // Those of cloud-init, and of the programs that it sets up.
-    "chpasswd",         "hashed_passwd", "plain_text_passwd", "ssh_keys",       "private_key",
-    "privatekey",       "presharedkey",  "private-cert",      "activation_key", "activation-key",
-    "registration_key", "consumer_key",  "consumer_secret",   "token_secret",   "token_key",
-    "validation_cert",
+    "password",         "secret_string",    "secret_access_key", "credentials",    "api_key",
+    // Those of cloud-init, and of the programs that it sets up, and the first line of a private key in PEM form.
+    "chpasswd",         "hashed_passwd",    "plain_text_passwd", "ssh_keys",       "private_key",
+    "privatekey",       "presharedkey",     "private-cert",      "activation_key", "activation-key",
+    "registration_key", "consumer_key",     "consumer_secret",   "token_secret",   "token_key",
+    "validation_cert",  "private key-----",
     // A URL of a proxy can have a password.
-     "http_proxy",    "https_proxy",
+    "http_proxy",        "https_proxy",
 };
 /// An argument that says where AWS keeps a key. It has no secret, although it starts with one of `statement_names`.
 const harmless_name = "pre_shared_key_storage";
@@ -28,6 +28,12 @@ const secret_arguments = [_]struct { record: ?[]const u8 = null, argument: []con
 const secret_ends = [_][]const u8{ "token", "tokens", "secret", "secrets", "credential", "credentials", "_key", "-key", "apikey", "passphrase" };
 /// Names with such an end that are no secret.
 const plain_ends = [_][]const u8{ "kms_key", "public_key" };
+
+/// Whether a text has the first or the last line of a PEM file. A person can write the text of a private key where its path
+/// belongs, and then a message must not show it.
+pub fn has_pem_text(text: []const u8) bool {
+    return std.mem.find(u8, text, "-----BEGIN ") != null or std.mem.find(u8, text, "-----END ") != null;
+}
 
 /// Whether a statement has the name of a secret, so that castor hides all of its strings.
 pub fn has_secret_name(text: []const u8) bool {

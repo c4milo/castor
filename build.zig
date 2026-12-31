@@ -11,6 +11,7 @@
 //! - `zig build pre-push` runs the lint and the format check.
 //! - `zig build hooks` makes git run .githooks/pre-push before each push.
 const std = @import("std");
+const boot_programs = @import("build/boot_programs.zig");
 const commits = @import("build/commits.zig");
 const lint = @import("build/lint.zig");
 
@@ -38,11 +39,18 @@ pub fn build(b: *std.Build) void {
     const dique = b.createModule(.{ .root_source_file = b.path("src/dique/dique.zig"), .target = target, .optimize = optimize });
     const oci = b.createModule(.{ .root_source_file = b.path("src/oci/oci.zig"), .target = target, .optimize = optimize });
     oci.addImport("stdx", stdx);
+    const disk = b.createModule(.{ .root_source_file = b.path("src/disk/disk.zig"), .target = target, .optimize = optimize });
+    disk.addImport("stdx", stdx);
+    const boot = b.createModule(.{ .root_source_file = b.path("src/boot/boot.zig"), .target = target, .optimize = optimize });
+    boot.addImport("disk", disk);
+    boot.addImport("oci", oci);
+    boot.addImport("stdx", stdx);
     // A module of its own, because it knows nothing about castor.
     const uikit = b.createModule(.{ .root_source_file = b.path("src/uikit/uikit.zig"), .target = target, .optimize = optimize });
     uikit.addImport("dique", dique);
     castor.addImport("alondra", alondra);
     castor.addImport("aws", aws);
+    castor.addImport("boot", boot);
     castor.addImport("dique", dique);
     castor.addImport("oci", oci);
     castor.addImport("stdx", stdx);
@@ -51,9 +59,11 @@ pub fn build(b: *std.Build) void {
     const io = b.createModule(.{ .root_source_file = b.path("src/io/io.zig"), .target = target, .optimize = optimize });
     io.addImport("alondra", alondra);
     io.addImport("aws", aws);
+    io.addImport("boot", boot);
     io.addImport("castor", castor);
     io.addImport("oci", oci);
     io.addImport("stdx", stdx);
+    boot_programs.add(b, io);
     const program = b.createModule(.{ .root_source_file = b.path("src/main.zig"), .target = target, .optimize = optimize });
     program.addImport("alondra", alondra);
     program.addImport("castor", castor);
@@ -85,6 +95,11 @@ pub fn build(b: *std.Build) void {
     images.addImport("stdx", stdx);
     const library = b.createModule(.{ .root_source_file = b.path("test/library_test.zig"), .target = target, .optimize = optimize });
     library.addImport("castor", castor);
+    const isos = b.createModule(.{ .root_source_file = b.path("test/iso_image_test.zig"), .target = target, .optimize = optimize });
+    isos.addImport("boot", boot);
+    isos.addImport("castor", castor);
+    isos.addImport("oci", oci);
+    isos.addImport("stdx", stdx);
     const comparisons = b.createModule(.{ .root_source_file = b.path("test/comparison_test.zig"), .target = target, .optimize = optimize });
     comparisons.addImport("aws", aws);
     comparisons.addImport("castor", castor);
@@ -99,7 +114,7 @@ pub fn build(b: *std.Build) void {
     aws_required.addImport("aws", aws);
     aws_required.addImport("castor", castor);
     const filters = b.option([]const []const u8, "test-filter", "Run only the tests whose name has this text") orelse &.{};
-    for ([_]*std.Build.Module{ castor, io, program, failures, outputs, images, library, dique, uikit, oci, region, aws, aws_limits, aws_required, calls, fake, comparisons }) |module| {
+    for ([_]*std.Build.Module{ castor, io, program, failures, outputs, images, isos, library, dique, uikit, oci, disk, boot, region, aws, aws_limits, aws_required, calls, fake, comparisons }) |module| {
         test_step.dependOn(&b.addRunArtifact(b.addTest(.{ .root_module = module, .filters = filters })).step);
     }
     add_example_checks(b, test_step, executable);

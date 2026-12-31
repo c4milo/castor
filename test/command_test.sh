@@ -5,6 +5,8 @@
 set -euo pipefail
 
 castor=$(realpath "$1")
+repository=$(cd "$(dirname "$0")/.." && pwd)
+test_keys=$repository/src/boot
 folder=$(mktemp -d)
 trap 'rm -rf "$folder"' EXIT
 cd "$folder"
@@ -168,6 +170,94 @@ expect 0 "$digest  out/web" build app/image.star out
 mkdir site site/web
 echo mine > site/web/notes
 expect 1 'castor: cannot write site/web: the folder has files that castor did not write. Choose another folder, or empty this one' build app/image.star site
+
+# put <offset> <bytes, as printf writes them> writes into the kernel. pe.zig says what each place is.
+put() { printf "$2" | dd of=app/kernel bs=1 seek="$1" conv=notrunc 2> /dev/null; }
+head -c 1024 /dev/zero > app/kernel
+put 0 MZ
+put 60 '\100'
+put 64 'PE\0\0\144\206\1'
+put 84 '\360'
+put 88 '\13\2'
+put 121 '\20\0\0\0\2'
+put 132 '\3'
+put 145 '\40\0\0\0\2'
+put 156 '\12'
+put 196 '\20'
+cp "$test_keys/test_certificate.pem" app/certificate.pem
+cat > app/iso.star <<'STAR'
+server = oci_image(name = "server", files = {"/bin/server": "server"}, architecture = "amd64", entrypoint = ["/bin/server"])
+iso_image(name = "server", images = [server], kernels = {"amd64": "kernel"}, cmdline = "console=ttyS0", certificate = "certificate.pem")
+STAR
+refuse_key() {
+  local reason=$1
+  shift
+  expect 1 "castor: $reason" build "$@" app/iso.star keys_out
+  [[ ! -e keys_out ]] || exit 1
+}
+refuse_key 'server.iso needs the private key of the certificate app/certificate.pem. Give its path with --secure-boot-key <key file>'
+refuse_key 'cannot sign with none.pem: there is no such file' --secure-boot-key none.pem
+refuse_key 'cannot sign with app/certificate.pem: it has no complete PRIVATE KEY block in PEM form. To convert an RSA key, run openssl pkey -in <key file> -out <new file>' --secure-boot-key app/certificate.pem
+echo '-----BEGIN ENCRYPTED PRIVATE KEY-----' > encrypted.pem
+refuse_key 'cannot sign with encrypted.pem: a password protects it, and castor cannot ask for one' --secure-boot-key encrypted.pem
+expect_usage 'castor: --secure-boot-key needs the file of a private key' build app/iso.star out --secure-boot-key
+expect_usage 'castor: Give --secure-boot-key only once' build --secure-boot-key a.pem --secure-boot-key b.pem app/iso.star out
+expect_usage 'castor: Unknown option: --secure-boot-key' show --secure-boot-key key.pem app/iso.star
+expect 1 'castor: the file declares no ISO image, so leave out --secure-boot-key' build --secure-boot-key key.pem app/image.star out
+openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:2048 -out other.pem 2> /dev/null
+refuse_key 'cannot sign server.iso with other.pem: it is not the RSA private key of the certificate app/certificate.pem' --secure-boot-key other.pem
+# No message shows a private key, even when somebody writes its text in place of a path.
+printf -- '-----BEGIN PRIVATE KEY-----\nhunter2\n-----END PRIVATE KEY-----\n' > key.pem
+key_text=$(< key.pem)
+sed 's/certificate.pem/..\/key.pem/' app/iso.star > app/key_path.star
+for name in certificate cmdline note; do
+  { head -n 1 app/iso.star; printf 'iso_image(\n    name = "server", %s = """%s""",\n    images = 5,\n)\n' "$name" "$key_text"; } > "app/key_$name.star"
+done
+{ head -n 1 app/iso.star; printf 'iso_image(name = "server", images = [server], kernels = {"amd64": "kernel"}, certificate = """%s""")\n' "$key_text"; } > app/key_text.star
+one_line=${key_text//$'\n'/}
+sed "s|\"kernel\"|\"$one_line\"|" app/iso.star > app/key_kernel.star
+sed "s|\"amd64\": |\"$one_line\": |" app/iso.star > app/key_architecture.star
+sed "s|iso_image(name = \"server\"|iso_image(name = \"$one_line\"|" app/iso.star > app/key_name.star
+for file in app/key_*.star; do
+  for option in '' --json; do
+    refused=$("$castor" show $option "$file" 2>&1) && exit 1
+    [[ -n $refused && $refused != *hunter2* ]] || { printf '%s\n' "$refused" >&2; exit 1; }
+  done
+done
+pem_refusal='castor: An argument has the text of a PEM file. Give the path of the file'
+for argument in "$key_text" "a comment $key_text" "--secure-boot-key=$key_text" $'hunter2\n-----END PRIVATE KEY-----'; do
+  expect_usage "$pem_refusal" build app/iso.star out --secure-boot-key "$argument"
+  expect_usage "$pem_refusal" build app/iso.star "$argument"
+  expect_usage "$pem_refusal" fmt "$argument"
+  expect_usage "$pem_refusal" "$argument"
+done
+expect_usage 'castor: Unknown option: --secure-boot-key' build app/iso.star out --secure-boot-key=hunter2
+refuse_key 'cannot sign server.iso with key.pem: it is not the RSA private key of the certificate app/certificate.pem' --secure-boot-key key.pem
+# The same files give the same ISO image on each computer. A change of a program in src/io/boot_programs/, a new
+# release of Zig or a new stdx changes this digest.
+iso_digest=sha256:ce703adf6708d3c42d3ab89fe3b32360e9f5fcedaba742d795eb552cfe15a0e2
+for folder in iso iso iso_again; do
+  expect 0 "$digest  $folder/server"$'\n'"$iso_digest  $folder/server.iso" build --secure-boot-key "$test_keys/test_key.pem" app/iso.star "$folder"
+done
+cmp iso/server.iso iso_again/server.iso
+[[ $("$castor" show app/iso.star) == *'iso_image "server"  # iso.star:2'*$'\n2 images' ]] || exit 1
+
+# The example needs a program, a kernel and a certificate, and the repository has none of its own.
+mkdir -p rack/build rack/machines
+cp "$repository/examples/install_images.star" rack/
+for architecture in amd64 arm64; do
+  cp app/server rack/build/server-$architecture
+  cp app/kernel rack/build/vmlinuz-$architecture
+done
+# The number of the architecture arm64, in a program for Linux and in a kernel.
+printf '\267' | dd of=rack/build/server-arm64 bs=1 seek=18 conv=notrunc 2> /dev/null
+printf '\144\252' | dd of=rack/build/vmlinuz-arm64 bs=1 seek=68 conv=notrunc 2> /dev/null
+cp app/certificate.pem rack/secure_boot.pem
+for machine in web1 web2; do echo "name = \"$machine\"" > "rack/machines/$machine.toml"; done
+"$castor" show rack/install_images.star > install_images.txt
+diff -u "$repository/examples/install_images.txt" install_images.txt
+"$castor" build --secure-boot-key "$test_keys/test_key.pem" rack/install_images.star rack_out > build.txt
+[[ $(cut -d ' ' -f 3 build.txt | tr '\n' ' ') == 'rack_out/web1-amd64 rack_out/web1-arm64 rack_out/web2-amd64 rack_out/web2-arm64 rack_out/web1.iso rack_out/web2.iso ' ]] || exit 1
 
 ln -s empty.star app/link.star
 # The person names this file, so it can be a link.

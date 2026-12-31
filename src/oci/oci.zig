@@ -228,13 +228,13 @@ test {
 
 const testing = std.testing;
 
-/// No test draws a random byte.
-fn no_random(_: *anyopaque, bytes: []u8) void {
-    @memset(bytes, 0);
+/// For tests, of which none draws a random byte.
+pub fn test_crypto() Context {
+    return stdx.crypto.init(.detect(), .{ .ptr = undefined, .fillFn = fill_with_zeros });
 }
 
-fn test_crypto() Context {
-    return stdx.crypto.init(.detect(), .{ .ptr = undefined, .fillFn = no_random });
+fn fill_with_zeros(_: *anyopaque, bytes: []u8) void {
+    @memset(bytes, 0);
 }
 
 test "the names of repositories" {

@@ -5,7 +5,7 @@ line, for a script or an AI agent to read. Each object has the member `type`:
 
 | `type` | Command | What the line is |
 | --- | --- | --- |
-| `image` | `show` | An image that the file declares |
+| `image` | `show` | An OCI image or an ISO image that the file declares |
 | `resource` | both | For `show`, a resource that the file declares. For `compare`, one that is not the same in the emulator |
 | `undeclared` | `compare` | A resource that has the tag `castor:name` in the emulator, but is not in the files |
 | `summary` | both | The totals. It is always the last line, and castor prints it only when the command could finish |
@@ -52,11 +52,11 @@ $ castor show --json examples/instance.star | jq 'select(.function == "aws_subne
 | `region` | Its region. An image has none, and neither has a resource that belongs to no region, such as an IAM role |
 | `zone` | Only for a resource of CoreWeave that is in an Availability Zone |
 | `arguments` | The arguments, with castor's defaults. An argument that has no value is left out |
-| `digest` | Only for an image: its digest |
+| `digest` | Only for an OCI image: its digest. `castor build` prints that of an ISO image |
 
 A reference to another resource is an object with `ref`, the function of that resource, and its `name`, `account` and
 `region`. For a resource of CoreWeave, it has `zone` instead of the last two, or neither when the resource belongs to the
-whole organization. A reference to an account has `ref`, `name` and `id`. One to a region has `ref`, `name` and `account`.
+whole organization. One to an OCI image has only `ref` and `name`. A reference to an account has `ref`, `name` and `id`. One to a region has `ref`, `name` and `account`.
 A listener has no name, so a reference to one has `name: null`, and also its `load_balancer` and its `port`.
 A public hosted zone and a private one can have the same name, so a reference to a private zone also has its `vpcs`.
 

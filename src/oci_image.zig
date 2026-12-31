@@ -3,17 +3,17 @@
 const std = @import("std");
 const alondra = @import("alondra");
 const dique = @import("dique");
+const IsoList = @import("iso_image.zig").IsoList;
 const limits = @import("limits.zig");
 const oci = @import("oci");
-const Element = @import("resources/scope.zig").Scope.Element;
 const Mistake = @import("mistake.zig").Mistake;
-const split_help = @import("message_parts.zig").split_help;
 const path_module = @import("path.zig");
 const stdx = @import("stdx");
 
 const Allocator = std.mem.Allocator;
 const Error = alondra.Error;
 const Rule = dique.Rule;
+const Scope = @import("image_scope.zig").Scope;
 
 pub const function = "oci_image";
 
@@ -34,13 +34,19 @@ pub const Declaration = struct {
     };
 
     fn check(image: Declaration, scope: Scope) Error!void {
-        if (image.name.len > limits.image_name_bytes_max or !oci.is_repository_name(image.name))
-            return scope.refuse("name", "\"{s}\" is not the name of an image, such as web-server: {d} characters at most, lowercase letters and digits, with \".\", \"_\", \"__\" or hyphens between them", .{ image.name, limits.image_name_bytes_max });
+        if (!is_image_name(image.name)) return scope.refuse("name", name_rule, .{ image.name, limits.image_name_bytes_max });
         try check_files(scope, image.files);
         if (image.entrypoint.len == 0) return scope.refuse("entrypoint", "the image needs a program to run", .{});
         if (!path_module.is_absolute(image.entrypoint[0])) return scope.refuse("entrypoint", "\"{s}\" is not a path in the image, such as /usr/bin/server", .{image.entrypoint[0]});
     }
 };
+
+/// The message for a name that `is_image_name` refuses.
+pub const name_rule = "\"{s}\" is not the name of an image, such as web-server: {d} characters at most, lowercase letters and digits, with \".\", \"_\", \"__\" or hyphens between them";
+
+pub fn is_image_name(name: []const u8) bool {
+    return name.len <= limits.image_name_bytes_max and oci.is_repository_name(name);
+}
 
 /// What a call of `oci_image` returns.
 pub const OciImage = struct {
@@ -54,6 +60,8 @@ pub const FileReader = struct {
     context: ?*anyopaque,
     read_program: *const fn (context: ?*anyopaque, path: []const u8) Program,
     hash_layer: *const fn (context: ?*anyopaque, files: ImageFiles) Layer,
+    /// Reads the first `bytes_max` bytes of a file, or all of a shorter one.
+    read_start: *const fn (context: ?*anyopaque, path: []const u8, bytes_max: usize) Start,
     crypto: stdx.crypto.Context,
 
     pub const Program = union(enum) {
@@ -64,6 +72,18 @@ pub const FileReader = struct {
             header: []const u8,
         },
         /// Also for a file that is not executable.
+        refused: Refusal,
+    };
+
+    pub const Start = union(enum) {
+        file: struct {
+            /// The path for a message.
+            path: []const u8,
+            /// The caller can change them.
+            bytes: []u8,
+            /// Of the whole file.
+            size: u64,
+        },
         refused: Refusal,
     };
 
@@ -98,9 +118,10 @@ pub const ImageList = struct {
     reader: ?FileReader,
     /// What the check that failed knows about the mistake.
     mistake: Mistake = .{},
+    isos: *const IsoList,
 
-    pub fn init(gpa: Allocator, reader: ?FileReader) Allocator.Error!ImageList {
-        return .{ .entries = try .initCapacity(gpa, limits.images_max), .reader = reader };
+    pub fn init(gpa: Allocator, reader: ?FileReader, isos: *const IsoList) Allocator.Error!ImageList {
+        return .{ .entries = try .initCapacity(gpa, limits.images_max), .reader = reader, .isos = isos };
     }
 
     pub fn deinit(images: *ImageList, gpa: Allocator) void {
@@ -122,7 +143,7 @@ pub const ImageList = struct {
     }
 
     fn declare(images: *ImageList, evaluator: *alondra.Evaluator, declaration: Declaration) Error!OciImage {
-        const scope: Scope = .{ .evaluator = evaluator, .mistake = &images.mistake };
+        const scope: Scope = .{ .evaluator = evaluator, .function = function, .mistake = &images.mistake };
         try dique.check(scope, declaration);
         try declaration.check(scope);
         try images.refuse_duplicate(scope, declaration.name);
@@ -141,15 +162,28 @@ pub const ImageList = struct {
         return .{ .name = declaration.name, .digest = (try evaluator.intern(&image.digest.text())).text() };
     }
 
+    /// The image that a call returned. The pointer stays valid until `clear`.
+    pub fn find(images: *const ImageList, result: OciImage) ?*const Image {
+        for (images.entries.items) |*image| {
+            if (std.mem.eql(u8, image.declaration.name, result.name) and std.mem.eql(u8, &image.digest.text(), result.digest)) return image;
+        }
+        return null;
+    }
+
     fn refuse_duplicate(images: *const ImageList, scope: Scope, name: []const u8) Error!void {
-        for (images.entries.items) |image| {
-            if (!std.mem.eql(u8, image.declaration.name, name)) continue;
-            const position = image.trace.call(0).position;
-            scope.mistake.headline.print("The oci_image at {s}:{d}:{d} has the same name", .{ position.file, position.line, position.column });
-            return scope.fail("{s}:{d}:{d} already declares one with the same name", .{ position.file, position.line, position.column });
+        for (images.entries.items) |*image| {
+            if (std.mem.eql(u8, image.declaration.name, name)) return scope.refuse_duplicate(&image.trace);
+        }
+        for (images.isos.entries.items) |*iso| {
+            if (is_iso_file(name, iso.declaration.name)) return scope.refuse_same_file(iso.declaration.name, &iso.trace);
         }
     }
 };
+
+/// Whether `name` is the file that `castor build` writes for the ISO image.
+pub fn is_iso_file(name: []const u8, iso_name: []const u8) bool {
+    return std.mem.eql(u8, std.mem.cutSuffix(u8, name, ".iso") orelse return false, iso_name);
+}
 
 fn check_files(scope: Scope, files: ImageFiles) Error!void {
     for (files.entries) |file| {
@@ -209,16 +243,7 @@ fn find_source(files: ImageFiles, refused: []const u8) ?[]const u8 {
 
 fn refuse_file(scope: Scope, files: ImageFiles, refusal: FileReader.Refusal) Error {
     scope.mistake.value = find_source(files, refusal.path);
-    const problem, const next = split_help(refusal.reason);
-    if (std.mem.startsWith(u8, problem, "write ")) {
-        // This reason says only how to repair the mistake.
-        scope.mistake.headline.print("castor cannot use the path {s}", .{refusal.path});
-        scope.mistake.help.print("W{s}", .{problem[1..]});
-    } else {
-        scope.mistake.headline.print("{s}: {s}", .{ refusal.path, problem });
-        if (next) |help| scope.mistake.help.print("{s}", .{help});
-    }
-    return scope.refuse("files", "{s}: {s}", .{ refusal.path, refusal.reason });
+    return scope.refuse_file("files", refusal.path, refusal.reason);
 }
 
 /// The path on this computer of a file of the image.
@@ -228,30 +253,3 @@ fn source_of(files: ImageFiles, path: []const u8) ?[]const u8 {
     }
     return null;
 }
-
-/// Where a check fails, for dique.
-const Scope = struct {
-    evaluator: *alondra.Evaluator,
-    mistake: *Mistake,
-    element: ?Element = null,
-
-    pub const Error = alondra.Error;
-    pub const list_elements_max = limits.list_elements_max;
-
-    pub fn at(scope: Scope, element: Element) Scope {
-        return .{ .evaluator = scope.evaluator, .mistake = scope.mistake, .element = element };
-    }
-
-    fn fail(scope: Scope, comptime format: []const u8, arguments: anytype) Scope.Error {
-        scope.mistake.keep_reason(function, 0, format, arguments);
-        return scope.evaluator.fail(function ++ ": " ++ format, arguments);
-    }
-
-    /// A null name means the element itself.
-    pub fn refuse(scope: Scope, name: ?[]const u8, comptime format: []const u8, arguments: anytype) Scope.Error {
-        const element: Element = scope.element orelse .{ .list = name.? };
-        element.add_steps(scope.mistake);
-        scope.mistake.keep_reason(function, std.fmt.count("{f}", .{element}), format, arguments);
-        return scope.evaluator.fail(function ++ ": for parameter {f}: " ++ format, .{element} ++ arguments);
-    }
-};

@@ -44,6 +44,22 @@ jobs:
         if: matrix.mode == 'ReleaseSafe'
         run: zig build test --release=safe
 
+  boot:
+    name: Install from an ISO image
+    runs-on: ubuntu-26.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Install Zig
+        run: tools/install_zig.sh "$RUNNER_TEMP/zig" >> "$GITHUB_PATH"
+      - name: Get the kernels
+        run: sudo test/boot_files.sh "$RUNNER_TEMP/boot"
+      - name: Install the virtual machines
+        run: sudo apt-get install --yes --no-install-recommends qemu-system-x86 ovmf qemu-system-arm qemu-efi-aarch64 python3-virt-firmware
+      - run: zig build --release=safe
+      - name: Install a system and start it
+        run: test/boot_test.sh zig-out/bin/castor "$RUNNER_TEMP/boot"
+
   commits:
     name: Commit messages
     # Dependabot writes longer lines than the rules allow.

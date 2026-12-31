@@ -18,9 +18,9 @@ These are the main differences from Terraform:
 
 > [!WARNING]
 > castor is in development, and there is no release yet. Today it formats and checks the files, shows what they
-> declare, and builds [container images](docs/images.md) in the OCI format, without Docker. It can also compare a file
-> with an emulator of AWS on your computer. It does not call AWS or CoreWeave yet, so it cannot create or change a
-> resource.
+> declare, and builds [container images](docs/images.md) in the OCI format, without Docker. From them, it makes
+> [ISO images](docs/iso_images.md) that install them on a computer. It can also compare a file with an emulator of AWS on your
+> computer. It does not call AWS or CoreWeave yet, so it cannot create or change a resource.
 
 This 43-second video shows the [JSON](docs/json.md) that castor prints for files with mistakes and for a correct file.
 Since the video, an error has more members, such as `headline` and `help`:
@@ -76,7 +76,7 @@ The program is `zig-out/bin/castor`. The other examples call it `castor`, as if 
 | Command | What it does |
 | --- | --- |
 | `castor show [--json] [--arguments <values.json>] <file>` | Checks the file, and prints each image and then each resource that it declares |
-| `castor build [--arguments <values.json>] <file> <folder>` | Checks the file, and writes each image that it declares into the folder |
+| `castor build [--arguments <values.json>] [--secure-boot-key <key file>] <file> <folder>` | Checks the file, and writes each image that it declares into the folder. An ISO image needs the private key of its certificate |
 | `castor compare [--json] [--arguments <values.json>] <file>` | Checks the file, and prints what differs between it and an emulator of AWS |
 | `castor fmt <path>...` | Formats each file, and each `.star` file in a folder |
 | `castor help` | Prints the commands |
@@ -224,7 +224,7 @@ The last line of a complete output is always a summary. [JSON output](docs/json.
 | CoreWeave access and registry | `coreweave_iam_service_account`, `coreweave_iam_access_policy`, `coreweave_workload_federation_oidc_config`, `coreweave_iam_service_account_oidc_trust_config`, `coreweave_container_registry_namespace`, `coreweave_container_registry_access_configuration`, `coreweave_container_registry_lifecycle_policy` |
 | CoreWeave inference and sandboxes | `coreweave_inference_capacity_claim`, `coreweave_inference_gateway`, `coreweave_inference_deployment`, `coreweave_inference_hot_load`, `coreweave_sandbox_managed_runner` |
 | CoreWeave telemetry relay | `coreweave_observability_telemetry_relay_endpoint_https`, `coreweave_observability_telemetry_relay_endpoint_s3`, `coreweave_observability_telemetry_relay_pipeline` |
-| Container images | `oci_image` |
+| Images | `oci_image`, `iso_image` |
 
 castor has no function for an IAM user, a group or an access key, because an access key works until somebody deletes it.
 A program outside AWS can assume a role instead. [examples/github_deploy.star](examples/github_deploy.star) declares one
@@ -234,6 +234,8 @@ that GitHub Actions uses to deploy a website.
 [CoreWeave resources](docs/coreweave.md) has those of each `coreweave_` function.
 [examples/bucket.star](examples/bucket.star) declares a bucket with encryption, lifecycle rules and a copy in another region.
 [OCI images](docs/images.md) explains `oci_image`, and how to run an image with Podman or Docker.
+[ISO images](docs/iso_images.md) explains `iso_image`, and how to install an image on a computer with it.
+[examples/install_images.star](examples/install_images.star) makes one for each machine of a rack, for amd64 and arm64.
 
 ## Compute the blocks of subnets
 
@@ -328,7 +330,7 @@ cell(
   path can be `.`, `..` or a symbolic link.
 - The parameters and the result of each `def` need a type, such as `vpc: Vpc` and `-> Subnet`. The type of a resource
   has the name of its function without `aws_` or `coreweave_`: `aws_vpc_endpoint` returns a `VpcEndpoint`. `oci_image` returns an
-  `OciImage`.
+  `OciImage`, and `iso_image` an `IsoImage`.
 - A `for` or an `if` statement must be inside a `def`. A list comprehension also works outside one.
 - `struct(...)` groups several values in one result, as in [examples/cells/network.star](examples/cells/network.star).
 

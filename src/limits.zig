@@ -28,6 +28,7 @@ pub const cloud_config_depth_max: usize = 32;
 /// the quotes.
 pub const cloud_config_key_characters_max: usize = 1022;
 
+/// For the OCI images, and for the ISO images.
 pub const images_max: usize = 64;
 /// The distribution specification of OCI advises 255 characters for the name of the registry and the image together.
 pub const image_name_bytes_max: usize = 128;
@@ -37,6 +38,12 @@ pub const image_path_characters_max: usize = 1024;
 pub const image_file_name_bytes_max: usize = 255;
 /// The memory for the configuration, the manifest, the index and Docker's manifest.json of one image.
 pub const image_documents_bytes: usize = 64 << 10;
+/// For each kernel of an ISO image. castor keeps it in memory.
+pub const kernel_bytes_max: u64 = 128 << 20;
+/// For the kernel and the files of one system of an ISO image together. They must fit twice in the memory of a computer.
+pub const system_bytes_max: u64 = 1 << 30;
+/// The most that Linux takes on amd64. On arm64, it is the same.
+pub const kernel_cmdline_characters_max: usize = 2047;
 
 /// AWS documents no limit for it.
 pub const network_interface_description_characters_max: usize = 255;

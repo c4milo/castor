@@ -25,6 +25,11 @@ fn hash_layer(_: ?*anyopaque, files: castor.ImageFiles) castor.FileReader.Layer 
     return .{ .descriptor = .of(test_crypto(), "the layer") };
 }
 
+/// Only `iso_image` uses it.
+fn read_start(_: ?*anyopaque, _: []const u8, _: usize) castor.FileReader.Start {
+    unreachable;
+}
+
 const missing: castor.FileReader.Program = .{ .refused = .{ .path = "none", .reason = "there is no such file" } };
 const web_header = oci.executable.elf_header(.X86_64);
 
@@ -37,7 +42,7 @@ fn test_crypto() stdx.crypto.Context {
 }
 
 fn test_reader() castor.FileReader {
-    return .{ .context = null, .read_program = read_program, .hash_layer = hash_layer, .crypto = test_crypto() };
+    return .{ .context = null, .read_program = read_program, .hash_layer = hash_layer, .read_start = read_start, .crypto = test_crypto() };
 }
 
 fn expect_failure(source: []const u8, has_reader: bool, expected: []const u8) !void {
