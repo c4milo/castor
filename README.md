@@ -204,7 +204,8 @@ The last line of a complete output is always a summary. [JSON output](docs/json.
 | Networks | `aws_vpc`, `aws_subnet`, `aws_internet_gateway`, `aws_vpc_gateway_attachment`, `aws_nat_gateway`, `aws_route_table`, `aws_route`, `aws_subnet_route_table_association`, `aws_vpc_endpoint`, `aws_security_group` |
 | Instances and volumes | `aws_instance`, `aws_eip`, `aws_eip_association`, `aws_network_interface`, `aws_network_interface_attachment`, `aws_volume`, `aws_volume_attachment`, `aws_launch_template`, `aws_auto_scaling_group` |
 | Load balancers and DNS | `aws_load_balancer`, `aws_target_group`, `aws_listener`, `aws_route53_hosted_zone`, `aws_route53_record_set` |
-| Storage and access | `aws_s3_bucket`, `aws_iam_role`, `aws_iam_managed_policy`, `aws_iam_instance_profile` |
+| Databases | `aws_db_instance`, `aws_db_subnet_group`, `aws_db_parameter_group` |
+| Storage and access | `aws_s3_bucket`, `aws_secrets_manager_secret`, `aws_iam_role`, `aws_iam_managed_policy`, `aws_iam_instance_profile` |
 | Container images | `oci_image` |
 
 [AWS resources](docs/aws.md) has the arguments, the defaults and the rules of each `aws_` function.

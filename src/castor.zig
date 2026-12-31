@@ -8,6 +8,8 @@ pub const comparison = @import("resources/comparison.zig");
 pub const Comparison = comparison.Comparison;
 pub const Configuration = @import("configuration.zig").Configuration;
 pub const FileReader = oci_image.FileReader;
+/// Hides the strings of a source line that could have a secret.
+pub const hide_in_failure = @import("hidden_strings.zig").hide_in_failure;
 pub const Image = oci_image.Image;
 pub const ImageFiles = oci_image.ImageFiles;
 /// Writes the declared resources, a comparison or a failure as JSON Lines.

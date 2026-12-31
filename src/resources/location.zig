@@ -64,6 +64,6 @@ pub fn declare_region(resources: *ResourceList, evaluator: *Evaluator, region: R
     return .{ .index = @intCast(resources.regions.items.len - 1) };
 }
 
-fn is_account_id(text: []const u8) bool {
+pub fn is_account_id(text: []const u8) bool {
     return text.len == account_id_digits and text_module.has_only(text, std.ascii.isDigit, "");
 }

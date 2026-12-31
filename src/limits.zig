@@ -30,6 +30,8 @@ pub const image_documents_bytes: usize = 64 << 10;
 
 /// AWS documents no limit for it.
 pub const network_interface_description_characters_max: usize = 255;
+/// For the description of a group of RDS, and for the name and the value of a parameter. AWS documents no limit for them.
+pub const database_text_characters_max: usize = 4096;
 
 /// The fields of all resources with another value at AWS than in the files.
 pub const differences_max: usize = 8 * resources_max;
@@ -104,6 +106,23 @@ pub const health_check_interval_seconds: Range = .{ .min = 5, .max = 300 };
 pub const health_check_timeout_seconds: Range = .{ .min = 2, .max = 120 };
 pub const health_check_threshold_count: Range = .{ .min = 2, .max = 10 };
 pub const health_check_path_characters_max: usize = 1024;
+pub const db_instance_name_characters_max: usize = 63;
+/// For a subnet group and for a parameter group.
+pub const db_group_name_characters_max: usize = 255;
+/// The references of CloudFormation and of the API disagree. This is the number in CloudFormation, and the API has 16.
+pub const postgres_master_username_characters_max: usize = 63;
+/// For MySQL and for MariaDB.
+pub const mysql_master_username_characters_max: usize = 16;
+/// For the name of a database in PostgreSQL.
+pub const postgres_db_name_characters_max: usize = 63;
+/// For the name of a database in MySQL and in MariaDB.
+pub const mysql_db_name_characters_max: usize = 64;
+pub const db_port: Range = .{ .min = 1_150, .max = 65_535 };
+pub const db_backup_retention_days: Range = .{ .min = 0, .max = 35 };
+pub const secret_name_characters_max: usize = 512;
+pub const secret_description_characters_max: usize = 2048;
+/// For the ID, the ARN or the alias of a key of KMS.
+pub const kms_key_characters_max: usize = 2048;
 /// For one value of a DNS record.
 pub const record_characters_max: usize = 4000;
 

@@ -13,6 +13,8 @@ pub const SourceFiles = struct {
     folder: Io.Dir,
     /// The path of `folder` on the command line, for messages.
     folder_path: []const u8,
+    /// The text of each Starlark file of the run.
+    sources: std.ArrayList([]const u8) = .empty,
     /// Why the last `load` failed, or null.
     refusal: ?Refusal = null,
 
@@ -24,6 +26,13 @@ pub const SourceFiles = struct {
         return files.folder.readFileAlloc(files.io, path, files.arena, .limited(castor.limits.source_bytes_max + 1));
     }
 
+    /// Reads a Starlark file, and keeps it in `sources`.
+    pub fn read_source(files: *SourceFiles, path: []const u8) ReadError![]const u8 {
+        const source = try files.read(path);
+        try files.sources.append(files.arena, source);
+        return source;
+    }
+
     pub fn loader(files: *SourceFiles) alondra.Loader {
         return .{ .context = files, .find = find };
     }
@@ -32,7 +41,7 @@ pub const SourceFiles = struct {
     fn find(context: ?*anyopaque, path: []const u8) ?[]const u8 {
         const files: *SourceFiles = @ptrCast(@alignCast(context.?));
         files.check_path(path) catch |err| return files.refuse(path, err);
-        return files.read(path) catch |err| files.refuse(path, err);
+        return files.read_source(path) catch |err| files.refuse(path, err);
     }
 
     fn refuse(files: *SourceFiles, path: []const u8, err: anyerror) ?[]const u8 {
