@@ -7,7 +7,13 @@ const alondra = @import("alondra");
 const Allocator = std.mem.Allocator;
 
 /// The parts of a name that say that a value is secret.
-const secret_names = [_][]const u8{ "password", "secret_string" };
+const secret_names = [_][]const u8{ "password", "secret_string", "secret_access_key", "credentials", "api_key" };
+
+/// The arguments with secrets whose names are too common to look for in every statement.
+const secret_arguments = [_]struct { record: []const u8, argument: []const u8 }{
+    .{ .record = "SandboxOverrides", .argument = "env" },
+    .{ .record = "SandboxPolicy", .argument = "base" },
+};
 
 /// A copy of the failure without the strings of the statements that have such a name. The lines of the failure are parts of
 /// `sources`, and `arena` keeps the changed ones.
@@ -72,9 +78,28 @@ fn starts_statement(text: []const u8) bool {
 }
 
 fn has_secret_name(text: []const u8) bool {
-    return for (secret_names) |name| {
-        if (std.ascii.findIgnoreCase(text, name) != null) break true;
+    for (secret_names) |name| {
+        if (std.ascii.findIgnoreCase(text, name) != null) return true;
+    }
+    return for (secret_arguments) |secret| {
+        if (std.mem.find(u8, text, secret.record) != null and has_argument(text, secret.argument)) break true;
     } else false;
+}
+
+/// Whether the text has the whole name with a value, such as `env = `.
+fn has_argument(text: []const u8, name: []const u8) bool {
+    var start: usize = 0;
+    while (std.mem.findPos(u8, text, start, name)) |index| {
+        start = index + name.len;
+        const is_whole = index == 0 or !is_name_character(text[index - 1]);
+        const rest = std.mem.trimStart(u8, text[start..], " ");
+        if (is_whole and std.mem.startsWith(u8, rest, "=") and !std.mem.startsWith(u8, rest, "==")) return true;
+    }
+    return false;
+}
+
+fn is_name_character(byte: u8) bool {
+    return std.ascii.isAlphanumeric(byte) or byte == '_';
 }
 
 test "the strings of a line with a secret" {
@@ -87,6 +112,13 @@ test "the strings of a line with a secret" {
         // The rest of a string of several lines is on lines that have no such name, and no mistake.
         .{ "password = \"\"\"ab", "password = \"\"\"**" },
         .{ "name = \"web\"", "name = \"web\"" },
+        .{ "credentials = {'secret_access_key': 'a1'}", "credentials = {'*****************': '**'}" },
+        .{ "f(api_key='a1')", "f(api_key='**')" },
+        .{ "SandboxOverrides(env = {'A': 'a1'})", "SandboxOverrides(env = {'*': '**'})" },
+        .{ "SandboxPolicy(base='a1')", "SandboxPolicy(base='**')" },
+        .{ "SandboxPolicy(database = 'a1')", "SandboxPolicy(database = 'a1')" },
+        .{ "SandboxPolicy(f(base == 'a1'))", "SandboxPolicy(f(base == 'a1'))" },
+        .{ "def f(env = 'a1'):", "def f(env = 'a1'):" },
     }) |case| {
         const line, const expected = case;
         const hidden = try hide_in_line(std.testing.allocator, line, &.{});

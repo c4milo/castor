@@ -56,6 +56,26 @@ test "resources that are the same, missing, not compared and not declared" {
     );
 }
 
+test "a resource of CoreWeave beside those of AWS is not compared" {
+    const self = try Test.start(support.vpc_source ++
+        \\coreweave_object_storage_bucket(name = "files", zone = "US-EAST-04A")
+    );
+    defer self.end();
+    _ = try support.make_vpc(self.client.virginia, "10.0.0.0/16");
+    try expect_output(self,
+        \\coreweave_object_storage_bucket "files"  # a.star:4
+        \\    castor cannot compare this type yet
+        \\
+        \\1 the same, 0 different, 0 missing, 1 not compared, 0 not declared
+        \\
+    );
+    try expect_lines(self,
+        \\{"type":"resource","function":"coreweave_object_storage_bucket","name":"files","file":"a.star","line":4,"column":32,"zone":"US-EAST-04A","status":"not_compared","arguments":{"zone":"US-EAST-04A"}}
+        \\{"type":"summary","same":1,"different":0,"missing":0,"not_compared":1,"undeclared":0}
+        \\
+    );
+}
+
 test "each kind of value that differs" {
     const self = try Test.start(support.vpc_source ++
         \\subnet = aws_subnet(name = "web-a", vpc = web, cidr_block = "10.0.0.0/24", availability_zone = "us-east-1a")

@@ -125,7 +125,8 @@ Each `cidr_` function takes both. An IPv4 block and an IPv6 block have no addres
 `::ffff:a00:1`, as IPv6.
 
 The rules of a [security group](aws.md#security-group-rules) and the entries of a [prefix list](aws.md#prefix-lists) take IPv6
-blocks. A VPC, a subnet and a route take only IPv4 blocks.
+blocks. A VPC, a subnet and a route of AWS take only IPv4 blocks. The arguments of [CoreWeave](coreweave.md) that have
+blocks take both, except where that page says otherwise.
 
 ## Blocks that castor refuses
 

@@ -444,6 +444,10 @@ test {
     _ = castor; // For the reason in comparison_test.zig.
     _ = @import("cidr_functions_test.zig");
     _ = @import("connection_test.zig");
+    _ = @import("coreweave_access_test.zig");
+    _ = @import("coreweave_inference_test.zig");
+    _ = @import("coreweave_sandbox_test.zig");
+    _ = @import("coreweave_test.zig");
     _ = @import("database_test.zig");
     _ = @import("iam_test.zig");
     _ = @import("network_interface_test.zig");

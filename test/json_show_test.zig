@@ -60,6 +60,32 @@ test "the principals and the conditions of a statement" {
     );
 }
 
+test "a resource of CoreWeave, and a reference to it, say their zone" {
+    try expect_lines(
+        \\files = coreweave_object_storage_bucket(name = "files", zone = "US-EAST-04A")
+        \\coreweave_object_storage_bucket_versioning(bucket = files, status = "Enabled")
+    ,
+        \\{"type":"resource","function":"coreweave_object_storage_bucket","name":"files","file":"infra/a.star","line":1,"column":40,"zone":"US-EAST-04A","arguments":{"zone":"US-EAST-04A"}}
+        \\{"type":"resource","function":"coreweave_object_storage_bucket_versioning","name":null,"file":"infra/a.star","line":2,"column":43,"zone":"US-EAST-04A","arguments":{"bucket":{"ref":"coreweave_object_storage_bucket","name":"files","zone":"US-EAST-04A"},"status":"Enabled"}}
+        \\{"type":"summary","resources":2,"images":0}
+        \\
+    );
+}
+
+test "a resource of a whole organization has no zone, and its name can be an ID" {
+    try expect_lines(
+        \\ci = coreweave_iam_service_account(id = "ci", organization_id = "a1b2c3")
+        \\idp = coreweave_workload_federation_oidc_config(name = "idp", issuer_url = "https://issuer.example.com", audience = "a")
+        \\coreweave_iam_service_account_oidc_trust_config(id = "main", service_account = ci, workload_federation_oidc_config = idp, cel = "true")
+    ,
+        \\{"type":"resource","function":"coreweave_iam_service_account","name":"ci","file":"infra/a.star","line":1,"column":35,"arguments":{"organization_id":"a1b2c3"}}
+        \\{"type":"resource","function":"coreweave_workload_federation_oidc_config","name":"idp","file":"infra/a.star","line":2,"column":48,"arguments":{"issuer_url":"https://issuer.example.com","audience":"a"}}
+        \\{"type":"resource","function":"coreweave_iam_service_account_oidc_trust_config","name":"main","file":"infra/a.star","line":3,"column":48,"arguments":{"service_account":{"ref":"coreweave_iam_service_account","name":"ci"},"workload_federation_oidc_config":{"ref":"coreweave_workload_federation_oidc_config","name":"idp"},"cel":"true"}}
+        \\{"type":"summary","resources":3,"images":0}
+        \\
+    );
+}
+
 test "each type error has a line, and no summary follows" {
     try expect_lines("a = aws_vpc(name = 1)",
         \\{"type":"error","kind":"type","message":"aws_vpc: missing argument for region","file":"infra/a.star","line":1,"column":12}

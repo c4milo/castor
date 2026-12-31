@@ -1,0 +1,95 @@
+coreweave_networking_vpc "training"  # coreweave.star:7
+    zone                    = "US-EAST-04A"
+    disable_public_services = True
+    disable_public_access   = False
+    vpc_prefixes            = [
+        VpcPrefix(name = "pods", value = "10.0.0.0/13", type = "POD"),
+        VpcPrefix(name = "services", value = "10.16.0.0/22", type = "SERVICE"),
+        VpcPrefix(name = "load-balancers", value = "10.32.4.0/22", type = "LOAD_BALANCER"),
+    ]
+
+coreweave_cks_cluster "training"  # coreweave.star:20
+    zone                   = "US-EAST-04A"
+    vpc                    = coreweave_networking_vpc "training"
+    version                = "v1.38"
+    pod_cidr_name          = "pods"
+    service_cidr_name      = "services"
+    internal_lb_cidr_names = ["load-balancers"]
+    public                 = False
+    oidc                   = Oidc(
+        issuer_url     = "https://login.example.com",
+        client_id      = "training-cluster",
+        username_claim = "email",
+        groups_claim   = "groups",
+    )
+
+coreweave_object_storage_bucket "example-training-checkpoints"  # coreweave.star:37
+    zone = "US-EAST-04A"
+    tags = {"team": "research"}
+
+coreweave_object_storage_bucket_versioning  # coreweave.star:42
+    bucket = coreweave_object_storage_bucket "example-training-checkpoints"
+    status = "Enabled"
+
+coreweave_object_storage_bucket_lifecycle_configuration  # coreweave.star:45
+    bucket = coreweave_object_storage_bucket "example-training-checkpoints"
+    rule   = [
+        ObjectStorageLifecycleRule(
+            id                            = "expire-checkpoints",
+            status                        = "Enabled",
+            filter                        = ObjectStorageLifecycleFilter(prefix = "checkpoints/"),
+            expiration                    = ObjectStorageLifecycleExpiration(days = 30),
+            noncurrent_version_expiration = ObjectStorageNoncurrentVersionExpiration(
+                noncurrent_days = 7,
+            ),
+        ),
+        ObjectStorageLifecycleRule(
+            id                                = "abort-uploads",
+            status                            = "Enabled",
+            filter                            = ObjectStorageLifecycleFilter(),
+            abort_incomplete_multipart_upload = ObjectStorageAbortIncompleteMultipartUpload(
+                days_after_initiation = 7,
+            ),
+        ),
+    ]
+
+coreweave_object_storage_bucket_policy  # coreweave.star:69
+    bucket    = coreweave_object_storage_bucket "example-training-checkpoints"
+    statement = [BucketPolicyStatement(
+        sid       = "ReadCheckpoints",
+        effect    = "Allow",
+        principal = {"CW": ["*"]},
+        action    = ["s3:GetObject", "s3:ListBucket"],
+        resource  = [
+            "arn:aws:s3:::example-training-checkpoints",
+            "arn:aws:s3:::example-training-checkpoints/*",
+        ],
+        condition = {"StringEquals": {"cw:PrincipalOrgID": ["a1b2c3"]}},
+    )]
+
+coreweave_object_storage_bucket "example-training-reports"  # coreweave.star:88
+    zone = "US-EAST-04A"
+
+coreweave_object_storage_bucket_policy  # coreweave.star:89
+    bucket    = coreweave_object_storage_bucket "example-training-reports"
+    statement = [BucketPolicyStatement(
+        sid       = "WriteReports",
+        effect    = "Allow",
+        principal = {"CW": ["arn:aws:iam::static:role/static/inventory"]},
+        action    = ["s3:PutObject", "s3:AbortMultipartUpload"],
+        resource  = ["arn:aws:s3:::example-training-reports/*"],
+    )]
+
+coreweave_object_storage_bucket_inventory "checkpoints"  # coreweave.star:101
+    bucket                   = coreweave_object_storage_bucket "example-training-checkpoints"
+    enabled                  = True
+    included_object_versions = "All"
+    prefix                   = "checkpoints/"
+    frequency                = "Weekly"
+    optional_fields          = ["Size", "LastModifiedDate"]
+    destination              = ObjectStorageInventoryDestination(
+        bucket = coreweave_object_storage_bucket "example-training-reports",
+        format = "CSV",
+    )
+
+9 resources

@@ -4,20 +4,23 @@
 [![Zig 0.16.0](https://img.shields.io/badge/zig-0.16.0-f7a41d.svg)](https://ziglang.org/download/)
 [![License: Apache 2.0](https://img.shields.io/badge/license-Apache%202.0-blue.svg)](LICENSE)
 
-castor is a command-line tool for infrastructure as code, designed for runs that nobody watches. You declare AWS
-resources, such as networks, instances and IAM roles, in files. The goal is that castor makes the account match them.
+castor is a command-line tool for infrastructure as code, designed for runs that nobody watches. You declare the
+resources of AWS and CoreWeave, such as networks, instances and buckets, in files. The goal is that castor makes the
+account match them.
+
 These are the main differences from Terraform:
 
-- **No state file.** castor will find the resources at AWS by their names, or by what else identifies them, such as the
-  route table of a route. So there is no record of the last run to store or repair.
+- **No state file.** castor will find the resources at the provider by their names, or by what else identifies them, such as
+  the route table of a route. So there is no record of the last run to store or repair.
 - **A more expressive language.** The files are in [Starlark](https://github.com/bazelbuild/starlark), a small language
   with the syntax of Python. You write your own functions, and castor checks the types of their parameters.
-- **Checks across resources.** castor refuses a subnet outside its VPC, for example, before any call to AWS.
+- **Checks across resources.** castor refuses a subnet outside its VPC, for example, before any call to a provider.
 
 > [!WARNING]
 > castor is in development, and there is no release yet. Today it formats and checks the files, shows what they
 > declare, and builds [container images](docs/images.md) in the OCI format, without Docker. It can also compare a file
-> with an emulator of AWS on your computer. It does not call AWS yet, so it cannot create or change a resource.
+> with an emulator of AWS on your computer. It does not call AWS or CoreWeave yet, so it cannot create or change a
+> resource.
 
 This 43-second video shows the [JSON](docs/json.md) that castor prints for files with mistakes and for a correct file:
 
@@ -174,14 +177,15 @@ that has the tag `castor:name` but is not in the files. The last line has the to
 ```
 
 castor compares the functions of the rows "Networks" and "Instances and volumes" [below](#what-a-file-can-declare), except
-`aws_launch_template` and `aws_auto_scaling_group`. It can compare only files that name one account. A
-difference does not change the exit status.
+`aws_launch_template` and `aws_auto_scaling_group`. It does not compare the resources of CoreWeave yet, and needs no
+emulator for a file that has only those. It can compare only files that name one AWS account. A difference does not
+change the exit status.
 
 ### Read the output with a program
 
 With `--json`, `castor show` and `castor compare` print one JSON object on each line, for a script or an AI agent to
-read. Each resource has its place in the files, its account and region, and its arguments. For `compare`, it also has what
-differs. This prints the ingress rules of the example:
+read. Each resource has its place in the files, its account and region or its zone, and its arguments. For `compare`, it
+also has what differs. This prints the ingress rules of the example:
 
 ```console
 $ castor show --json examples/instance.star |
@@ -207,13 +211,19 @@ The last line of a complete output is always a summary. [JSON output](docs/json.
 | Load balancers and DNS | `aws_load_balancer`, `aws_target_group`, `aws_listener`, `aws_route53_hosted_zone`, `aws_route53_record_set` |
 | Databases | `aws_db_instance`, `aws_db_subnet_group`, `aws_db_parameter_group` |
 | Storage and access | `aws_s3_bucket`, `aws_s3_bucket_policy`, `aws_secrets_manager_secret`, `aws_iam_role`, `aws_iam_managed_policy`, `aws_iam_instance_profile`, `aws_iam_oidc_provider`, `aws_iam_saml_provider` |
+| CoreWeave networks and clusters | `coreweave_networking_vpc`, `coreweave_cks_cluster` |
+| CoreWeave object storage | `coreweave_object_storage_bucket`, `coreweave_object_storage_bucket_versioning`, `coreweave_object_storage_bucket_lifecycle_configuration`, `coreweave_object_storage_bucket_policy`, `coreweave_object_storage_bucket_settings`, `coreweave_object_storage_bucket_inventory`, `coreweave_object_storage_access_key`, `coreweave_object_storage_organization_access_policy` |
+| CoreWeave access and registry | `coreweave_iam_service_account`, `coreweave_iam_access_policy`, `coreweave_workload_federation_oidc_config`, `coreweave_iam_service_account_oidc_trust_config`, `coreweave_container_registry_namespace`, `coreweave_container_registry_access_configuration`, `coreweave_container_registry_lifecycle_policy` |
+| CoreWeave inference and sandboxes | `coreweave_inference_capacity_claim`, `coreweave_inference_gateway`, `coreweave_inference_deployment`, `coreweave_inference_hot_load`, `coreweave_sandbox_managed_runner` |
+| CoreWeave telemetry relay | `coreweave_observability_telemetry_relay_endpoint_https`, `coreweave_observability_telemetry_relay_endpoint_s3`, `coreweave_observability_telemetry_relay_pipeline` |
 | Container images | `oci_image` |
 
 castor has no function for an IAM user, a group or an access key, because an access key works until somebody deletes it.
 A program outside AWS can assume a role instead. [examples/github_deploy.star](examples/github_deploy.star) declares one
 that GitHub Actions uses to deploy a website.
 
-[AWS resources](docs/aws.md) has the arguments, the defaults and the rules of each `aws_` function.
+[AWS resources](docs/aws.md) has the arguments, the defaults and the rules of each `aws_` function, and
+[CoreWeave resources](docs/coreweave.md) has those of each `coreweave_` function.
 [examples/bucket.star](examples/bucket.star) declares a bucket with encryption, lifecycle rules and a copy in another region.
 [OCI images](docs/images.md) explains `oci_image`, and how to run an image with Podman or Docker.
 
@@ -264,9 +274,9 @@ pattern, and how to find, replace and split with `regex`.
 
 ## Write your own functions
 
-For cloud resources, castor has functions only for the plain resources of AWS, and none for a service or an environment.
-You write those in Starlark, and `load` them from other files. [examples/cells.star](examples/cells.star) declares 114
-resources in two regions, with one call for each region:
+For cloud resources, castor has functions only for the plain resources of a provider, and none for a service or an
+environment. You write those in Starlark, and `load` them from other files. [examples/cells.star](examples/cells.star)
+declares 114 resources in two regions, with one call for each region:
 
 ```python
 load("cells/cell.star", "cell")
@@ -294,7 +304,7 @@ cell(
 - Every path in `load` starts at the folder of the file that you give to castor, also in a loaded file. No part of the
   path can be `.`, `..` or a symbolic link.
 - The parameters and the result of each `def` need a type, such as `vpc: Vpc` and `-> Subnet`. The type of a resource
-  has the name of its function without `aws_`: `aws_vpc_endpoint` returns a `VpcEndpoint`. `oci_image` returns an
+  has the name of its function without `aws_` or `coreweave_`: `aws_vpc_endpoint` returns a `VpcEndpoint`. `oci_image` returns an
   `OciImage`.
 - A `for` or an `if` statement must be inside a `def`. A list comprehension also works outside one.
 - `struct(...)` groups several values in one result, as in [examples/cells/network.star](examples/cells/network.star).

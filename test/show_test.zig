@@ -212,6 +212,82 @@ test "a reference says its place when its name is not the only one" {
     );
 }
 
+test "a reference to a resource of CoreWeave says its zone when its name is not the only one" {
+    try expect_output(
+        \\vpcs = [coreweave_networking_vpc(name = "main", zone = zone, disable_public_services = True, disable_public_access = False, vpc_prefixes = [VpcPrefix(name = str(i), value = "10." + str(i) + ".0.0/16") for i in range(3)]) for zone in ["US-EAST-04A", "US-WEST-01A"]]
+        \\coreweave_cks_cluster(name = "main", zone = "US-WEST-01A", vpc = vpcs[1], version = "v1.38", pod_cidr_name = "0", service_cidr_name = "1", internal_lb_cidr_names = ["2"], node_port_range = NodePortRange(start = 30000, end = 32767))
+    ,
+        \\coreweave_networking_vpc "main"  # a.star:1
+        \\    zone                    = "US-EAST-04A"
+        \\    disable_public_services = True
+        \\    disable_public_access   = False
+        \\    vpc_prefixes            = [
+        \\        VpcPrefix(name = "0", value = "10.0.0.0/16"),
+        \\        VpcPrefix(name = "1", value = "10.1.0.0/16"),
+        \\        VpcPrefix(name = "2", value = "10.2.0.0/16"),
+        \\    ]
+        \\
+        \\coreweave_networking_vpc "main"  # a.star:1
+        \\    zone                    = "US-WEST-01A"
+        \\    disable_public_services = True
+        \\    disable_public_access   = False
+        \\    vpc_prefixes            = [
+        \\        VpcPrefix(name = "0", value = "10.0.0.0/16"),
+        \\        VpcPrefix(name = "1", value = "10.1.0.0/16"),
+        \\        VpcPrefix(name = "2", value = "10.2.0.0/16"),
+        \\    ]
+        \\
+        \\coreweave_cks_cluster "main"  # a.star:2
+        \\    zone                   = "US-WEST-01A"
+        \\    vpc                    = coreweave_networking_vpc "main" in "US-WEST-01A"
+        \\    version                = "v1.38"
+        \\    pod_cidr_name          = "0"
+        \\    service_cidr_name      = "1"
+        \\    internal_lb_cidr_names = ["2"]
+        \\    public                 = False
+        \\    node_port_range        = NodePortRange(start = 30000, end = 32767)
+        \\
+        \\3 resources
+        \\
+    );
+}
+
+test "a resource of a whole organization has no zone, and its title can be an ID" {
+    try expect_output(
+        \\ci = coreweave_iam_service_account(id = "ci", organization_id = "a1b2c3")
+        \\coreweave_iam_access_policy(access_policy_id = "readers", organization_id = "a1b2c3", rules = [IamAccessPolicyRule(actions = ["read_auth"], service_accounts = [ci])])
+        \\gateway = coreweave_inference_gateway(name = "chat", zones = ["US-EAST-04A"], auth = InferenceGatewayAuth(coreweave = InferenceCoreweaveAuth()), routing = InferenceGatewayRouting(path_based = InferencePathBasedRouting()))
+        \\images = coreweave_container_registry_namespace(name = "images", zone = "US-EAST-04A")
+        \\coreweave_container_registry_access_configuration(namespace = images, policy_sets = {})
+    ,
+        \\coreweave_iam_service_account "ci"  # a.star:1
+        \\    organization_id = "a1b2c3"
+        \\
+        \\coreweave_iam_access_policy "readers"  # a.star:2
+        \\    organization_id = "a1b2c3"
+        \\    description     = ""
+        \\    rules           = [IamAccessPolicyRule(
+        \\        actions          = ["read_auth"],
+        \\        service_accounts = [coreweave_iam_service_account "ci"],
+        \\    )]
+        \\
+        \\coreweave_inference_gateway "chat"  # a.star:3
+        \\    zones   = ["US-EAST-04A"]
+        \\    auth    = InferenceGatewayAuth(coreweave = InferenceCoreweaveAuth())
+        \\    routing = InferenceGatewayRouting(path_based = InferencePathBasedRouting())
+        \\
+        \\coreweave_container_registry_namespace "images"  # a.star:4
+        \\    zone = "US-EAST-04A"
+        \\
+        \\coreweave_container_registry_access_configuration  # a.star:5
+        \\    namespace   = coreweave_container_registry_namespace "images"
+        \\    policy_sets = {}
+        \\
+        \\5 resources
+        \\
+    );
+}
+
 test {
     // `-Dtest-filter` can leave out every test that uses castor, and castor names what stdx needs to link.
     _ = castor;

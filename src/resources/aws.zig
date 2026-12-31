@@ -35,7 +35,6 @@
 const alondra = @import("alondra");
 const auto_scaling = @import("auto_scaling.zig");
 const database = @import("database.zig");
-const dique = @import("dique");
 const ec2_instance = @import("ec2_instance.zig");
 const iam = @import("iam.zig");
 const iam_provider = @import("iam_provider.zig");
@@ -44,6 +43,7 @@ const location = @import("location.zig");
 const network = @import("network.zig");
 const network_interface = @import("network_interface.zig");
 const prefix_list = @import("prefix_list.zig");
+const resource = @import("resource.zig");
 const resource_list = @import("resource_list.zig");
 const route = @import("route.zig");
 const route53 = @import("route53.zig");
@@ -74,7 +74,7 @@ pub const Region = location.Region;
 pub const ResourceList = resource_list.ResourceList;
 pub const function_of = resource_list.function_of;
 
-/// One declared resource. The name of the field is the name of the function.
+/// One declared resource of AWS. The name of the field is the name of the function.
 pub const Resource = union(enum) {
     aws_vpc: network.Vpc,
     aws_subnet: network.Subnet,
@@ -171,20 +171,5 @@ pub fn define(evaluator: *Evaluator, resources: *ResourceList) Error!void {
     try evaluator.define_type(Handle(Region));
     try evaluator.define_function("aws_account", resources, location.declare_account);
     try evaluator.define_function("aws_region", resources, location.declare_region);
-    inline for (@typeInfo(Resource).@"union".fields) |field| {
-        try evaluator.define_type(Handle(field.type));
-        try evaluator.define_function(field.name, resources, Declaration(field.name, field.type).add);
-    }
-}
-
-fn Declaration(comptime function: []const u8, comptime Type: type) type {
-    return struct {
-        fn add(resources: *ResourceList, evaluator: *Evaluator, declared: Type) Error!Handle(Type) {
-            const scope: Scope = .{ .evaluator = evaluator, .resources = resources, .function = function };
-            try dique.check(scope, declared);
-            if (@hasField(Type, "tags")) try scope.check_tags(declared.tags);
-            if (@hasDecl(Type, "check")) try declared.check(scope);
-            return .{ .index = try resources.add(scope, @unionInit(Resource, function, declared)) };
-        }
-    };
+    try resource.define(evaluator, resources, Resource, Scope.check_tags);
 }

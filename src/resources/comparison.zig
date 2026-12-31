@@ -222,6 +222,12 @@ pub const Comparison = struct {
         comparison.* = undefined;
     }
 
+    /// Leaves every resource as not compared. A configuration that names no account of AWS needs no more.
+    pub fn skip(comparison: *Comparison, resources: *const ResourceList) void {
+        std.debug.assert(comparison.states.items.len == 0);
+        comparison.states.appendNTimesAssumeCapacity(.not_compared, resources.entries.items.len);
+    }
+
     /// Asks AWS for the resources, and fills `states` and `undeclared`. Call it once.
     ///
     /// `client` sends the requests. It is a pointer to a type with this method, which returns the output of the operation
@@ -229,8 +235,7 @@ pub const Comparison = struct {
     ///
     /// `fn call(client: *Client, account: Account, region: []const u8, operation: anytype, answer: []u8) !@TypeOf(operation).Output`
     pub fn run(comparison: *Comparison, resources: *const ResourceList, client: anytype) !void {
-        std.debug.assert(comparison.states.items.len == 0);
-        comparison.states.appendNTimesAssumeCapacity(.not_compared, resources.entries.items.len);
+        comparison.skip(resources);
         const reader: Reader(@TypeOf(client)) = .{ .comparison = comparison, .resources = resources, .client = client };
         try network_comparison.compare(reader);
         try connection_comparison.compare(reader);

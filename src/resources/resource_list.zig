@@ -1,7 +1,6 @@
 //! What the files declared: the resources in their order, and the accounts and regions that hold them.
 const std = @import("std");
 const alondra = @import("alondra");
-const aws = @import("aws.zig");
 const aws_region = @import("aws").region;
 const limits = @import("../limits.zig");
 const location = @import("location.zig");
@@ -12,10 +11,11 @@ const Allocator = std.mem.Allocator;
 const Account = location.Account;
 const Region = location.Region;
 const Handle = alondra.Handle;
-const Resource = aws.Resource;
+const Resource = @import("resource.zig").Resource;
 const Scope = scope_module.Scope;
+const Zone = @import("coreweave/zone.zig").AvailabilityZone;
 
-/// The account and the region of a resource. The resources of IAM and Route 53 have no region.
+/// The account and the region of a resource of AWS. The resources of IAM and Route 53 have no region.
 pub const Location = struct {
     account: Handle(Account),
     region: ?Handle(Region) = null,
@@ -92,9 +92,15 @@ pub const ResourceList = struct {
         };
     }
 
+    /// The Availability Zone of a resource of CoreWeave for which `has_zone` is true. A resource without a field for it is
+    /// in the zone of its parent.
+    pub fn zone_of(list: *const ResourceList, declared: anytype) Zone {
+        return if (@hasField(@TypeOf(declared), "zone")) declared.zone else list.zone_of(list.parent_of(declared));
+    }
+
     pub fn location_of(list: *const ResourceList, declared: anytype) Location {
         const Type = @TypeOf(declared);
-        if (@hasField(Type, "region")) return .{ .account = list.get(declared.region).account, .region = declared.region };
+        if (comptime has_region(Type)) return .{ .account = list.get(declared.region).account, .region = declared.region };
         if (@hasField(Type, "account")) return .{ .account = declared.account };
         return list.location_of(list.parent_of(declared));
     }
@@ -122,7 +128,7 @@ pub const ResourceList = struct {
     /// castor could not tell two such resources apart at AWS.
     fn refuse_duplicate(list: *const ResourceList, scope: Scope, resource: Resource) alondra.Error!void {
         switch (resource) {
-            inline else => |declared, tag| for (list.entries.items) |entry| {
+            inline else => |declared, tag| for (list.entries.items) |*entry| {
                 if (entry.resource != tag) continue;
                 if (!list.has_same_key(declared, @field(entry.resource, @tagName(tag)))) continue;
                 const position = entry.trace.call(0).position;
@@ -137,9 +143,34 @@ pub const ResourceList = struct {
         inline for (key.fields) |name| {
             if (!is_equal(@field(a, name), @field(b, name), key.ignores_case)) return false;
         }
+        // Only the key tells two resources without an account apart.
+        if (comptime !has_account(@TypeOf(a))) return true;
         return key.is_global or std.meta.eql(list.location_of(a), list.location_of(b));
     }
 };
+
+/// Whether `location_of` knows the account of a resource. The functions of CoreWeave take no account.
+pub fn has_account(comptime Type: type) bool {
+    if (has_region(Type) or @hasField(Type, "account")) return true;
+    return @hasDecl(Type, "parent") and has_account(Parent(Type));
+}
+
+/// Whether the field `region` of the type is a region of AWS. The one of an S3 endpoint at CoreWeave is a text.
+fn has_region(comptime Type: type) bool {
+    return @hasField(Type, "region") and @FieldType(Type, "region") == Handle(Region);
+}
+
+/// Whether `zone_of` knows the zone of a resource. Some resources of CoreWeave belong to the whole organization.
+pub fn has_zone(comptime Type: type) bool {
+    if (@hasField(Type, "zone")) return true;
+    return @hasDecl(Type, "parent") and has_zone(Parent(Type));
+}
+
+/// The field that has the name of a resource, or null for a resource without one, such as a route.
+pub fn name_field(comptime Type: type) ?[]const u8 {
+    if (@hasDecl(Type, "name_field")) return Type.name_field;
+    return if (@hasField(Type, "name")) "name" else null;
+}
 
 /// Whether two texts, two handles, two numbers or two enum values are equal.
 pub fn is_equal(a: anytype, b: @TypeOf(a), ignores_case: bool) bool {

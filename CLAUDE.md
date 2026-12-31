@@ -8,8 +8,8 @@ general tool: it names no organization that uses it.
 
 - `REVIEW.md`, before you review a pull request or ask for a review: who reviews what, and what stops
   a merge.
-- `README.md`, `docs/aws.md` and `docs/images.md`: what a file can declare.
-- `src/resources/aws.zig`: how the functions of AWS get their names.
+- `README.md`, `docs/aws.md`, `docs/coreweave.md` and `docs/images.md`: what a file can declare.
+- `src/resources/aws.zig` and `src/resources/coreweave/coreweave.zig`: how the functions of each provider get their names.
 
 ## Non-negotiables
 
@@ -25,11 +25,11 @@ general tool: it names no organization that uses it.
 
 ## Conventions
 
-- A resource and an argument have AWS's own names, in lower case with underscores.
+- A resource and an argument have the provider's own names, in lower case with underscores.
 - A failure has the form of alondra's: `aws_vpc: for parameter cidr_block: ...`.
 - A function and a `test` block have a cognitive complexity of 15 or less. Split it, and never raise the limit.
 - A hand-written file has 500 lines or fewer.
-- Use the standard term. Before you name a thing, look up its term at AWS. Make up a word only when no term exists.
+- Use the standard term. Before you name a thing, look up its term at the provider. Make up a word only when no term exists.
 - The prose of documents and comments is Simplified Technical English: short sentences, the active voice, no metaphor.
 - A commit message is a Conventional Commit, with a subject of 72 columns or fewer and a body of 100 words or fewer
   that says why. It names no AI tool.

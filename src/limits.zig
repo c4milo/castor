@@ -1,4 +1,4 @@
-//! The limits of castor, and the limits of AWS and of DNS that its checks use. A file that exceeds one fails with a
+//! The limits of castor, and the limits of AWS, of CoreWeave and of DNS that its checks use. A file that exceeds one fails with a
 //! message.
 
 pub const Range = @import("dique").Range;
@@ -177,6 +177,72 @@ pub const secret_description_characters_max: usize = 2048;
 pub const kms_key_characters_max: usize = 2048;
 /// For one value of a DNS record.
 pub const record_characters_max: usize = 4000;
+
+// The limits of CoreWeave, from https://docs.coreweave.com and its Terraform provider.
+
+/// For a VPC, for a prefix in `vpc_prefixes`, and for a cluster.
+pub const coreweave_name_characters_max: usize = 30;
+/// The longest prefix of an IPv6 block in `host_prefixes`.
+pub const host_prefix_length_ipv6_max: u8 = 51;
+pub const dns_search_domains_max: usize = 100;
+pub const additional_server_sans_max: usize = 10;
+pub const object_storage_bucket_name_characters_min: usize = 3;
+pub const object_storage_bucket_name_characters_max: usize = 63;
+/// For a bucket of CoreWeave.
+pub const bucket_tags_max: usize = 10;
+pub const lifecycle_rule_id_characters_max: usize = 255;
+/// CoreWeave says 20 KB. castor takes the larger meaning of KB.
+pub const object_storage_bucket_policy_bytes_max: usize = 20 << 10;
+pub const bucket_inventories_max: usize = 1000;
+/// CoreWeave allows 15. castor keeps one, `castor-name`.
+pub const access_key_attributes_max: usize = 14;
+/// For the name and the value of an attribute of an access key.
+pub const access_key_attribute_characters_max: usize = 63;
+pub const organization_access_policies_max: usize = 100;
+/// For a service account, an access policy and a trust configuration.
+pub const coreweave_id_characters_max: usize = 63;
+pub const access_policy_rules_max: usize = 25;
+pub const access_policy_rule_actions_max: usize = 100;
+pub const access_policy_rule_users_max: usize = 500;
+pub const access_policy_rule_groups_max: usize = 250;
+pub const access_policy_rule_service_accounts_max: usize = 500;
+pub const service_account_display_name_characters_max: usize = 63;
+pub const trust_config_expression_characters_max: usize = 4096;
+pub const trust_config_description_characters_max: usize = 2048;
+pub const oidc_config_name_characters_max: usize = 255;
+/// For the issuer, the audience and the description of a configuration.
+pub const oidc_config_characters_max: usize = 1024;
+/// For all the policy sets of a registry namespace together.
+pub const registry_policy_rules_max: usize = 128;
+/// For the allowed and the denied networks of a registry namespace together.
+pub const registry_networks_max: usize = 128;
+pub const registry_keep_newest: Range = .{ .min = 1, .max = 100 };
+/// CoreWeave documents no limit for an expression of a registry. castor takes that of a trust configuration.
+pub const registry_expression_characters_max: usize = 4096;
+pub const inference_gateway_name_characters_max: usize = 38;
+/// For the source networks of a gateway, and for the destination networks of a deployment.
+pub const inference_networks_max: usize = 50;
+pub const inference_header_name_characters_max: usize = 100;
+pub const inference_model_name_characters_min: usize = 4;
+pub const inference_model_name_characters_max: usize = 63;
+pub const inference_claims_max: usize = 12;
+pub const inference_priority: Range = .{ .min = 0, .max = 100 };
+pub const inference_traffic_weight: Range = .{ .min = 0, .max = 1000 };
+pub const inference_snapshot_identity_characters_max: usize = 128;
+/// For replicas, instances and other numbers that cannot be zero.
+pub const one_or_more: Range = .{ .min = 1, .max = (1 << 32) - 1 };
+pub const telemetry_slug_characters_min: usize = 3;
+/// For an endpoint and for a stream.
+pub const telemetry_slug_characters_max: usize = 32;
+pub const telemetry_pipeline_slug_characters_max: usize = 65;
+pub const telemetry_display_name_characters_max: usize = 128;
+pub const telemetry_url_characters_max: usize = 2048;
+pub const telemetry_region_characters_max: usize = 64;
+pub const telemetry_certificate_characters_max: usize = 65_536;
+pub const maintenance_window_seconds: Range = .{ .min = 60, .max = 604_800 };
+pub const sandbox_lifetime_seconds: Range = .{ .min = 0, .max = 2_592_000 };
+pub const sandbox_source_networks_max: usize = 256;
+pub const tailscale_client_id_characters_max: usize = 255;
 
 // The limits of DNS.
 
