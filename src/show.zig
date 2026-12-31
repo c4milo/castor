@@ -256,7 +256,8 @@ pub const Printer = struct {
     }
 
     /// Writes what a handle stands for: `aws_vpc "web"`, or `aws_region "us-east-1" in aws_account "production" (111122223333)`.
-    /// When another account, region or zone has a resource with the same type and name, that place follows the name.
+    /// When another account, region or zone has a resource with the same type and name, that place follows the name. So do the
+    /// VPCs of a private hosted zone.
     fn write_reference(printer: Printer, handle: anytype) Error!void {
         const target = printer.resources.get(handle);
         if (@TypeOf(target) == aws.Account) {
@@ -272,7 +273,15 @@ pub const Printer = struct {
         if (comptime resource_list.name_field(@TypeOf(target)) == null) return printer.write_key_reference(function, target);
         try printer.write_reference_title(function, target);
         const has_location = comptime resource_list.has_account(@TypeOf(target)) or resource_list.has_zone(@TypeOf(target));
-        if (has_location and !printer.has_unique_name(target)) try printer.write_location(target);
+        if (!has_location or printer.has_unique_name(target)) return;
+        try printer.write_location(target);
+        if (comptime resource_list.key_list(@TypeOf(target))) |list| try printer.write_key_list(list, @field(target, list));
+    }
+
+    fn write_key_list(printer: Printer, name: []const u8, items: anytype) Error!void {
+        if (items.len == 0) return;
+        try printer.canvas.print(.quiet, " with {s} = ", .{name});
+        try printer.write_value(items);
     }
 
     fn write_location(printer: Printer, target: anytype) Error!void {

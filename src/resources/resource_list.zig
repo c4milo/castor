@@ -200,15 +200,25 @@ pub fn name_field(comptime Type: type) ?[]const u8 {
     return if (@hasField(Type, "name")) "name" else null;
 }
 
-/// Whether two texts, two handles, two numbers or two enum values are equal, or both are null.
+/// Whether two texts, two handles, two numbers or two enum values are equal, or both are null. Two lists are equal when
+/// they have equal elements in the same order.
 pub fn is_equal(a: anytype, b: @TypeOf(a), ignores_case: bool) bool {
     if (@typeInfo(@TypeOf(a)) == .optional) return is_equal(a orelse return b == null, b orelse return false, ignores_case);
     if (@TypeOf(a) == []const u8) return if (ignores_case) std.ascii.eqlIgnoreCase(a, b) else std.mem.eql(u8, a, b);
+    if (@typeInfo(@TypeOf(a)) == .pointer) return is_equal_list(a, b, ignores_case);
     if (@typeInfo(@TypeOf(a)) == .@"struct") return a.index == b.index;
     return a == b;
 }
 
-/// Writes the names of the key's fields, without those that are null.
+fn is_equal_list(a: anytype, b: @TypeOf(a), ignores_case: bool) bool {
+    if (a.len != b.len) return false;
+    for (a, b) |item, other| {
+        if (!is_equal(item, other, ignores_case)) return false;
+    }
+    return true;
+}
+
+/// Writes the names of the key's fields, without those that are null or empty.
 fn KeyNames(comptime Type: type) type {
     return struct {
         declared: Type,
@@ -216,14 +226,30 @@ fn KeyNames(comptime Type: type) type {
         pub fn format(names: @This(), writer: *std.Io.Writer) std.Io.Writer.Error!void {
             var separator: []const u8 = "";
             inline for (Type.key.fields) |name| {
-                const is_optional = @typeInfo(@FieldType(Type, name)) == .optional;
-                if (!is_optional or @field(names.declared, name) != null) {
+                const value = @field(names.declared, name);
+                const has_value = switch (@typeInfo(@TypeOf(value))) {
+                    .optional => value != null,
+                    .pointer => value.len > 0,
+                    else => true,
+                };
+                if (has_value) {
                     try writer.print("{s}{s}", .{ separator, name });
                     separator = " and ";
                 }
             }
         }
     };
+}
+
+/// The list in the key of a type whose name alone does not identify a resource, or null. Only a hosted zone has one: the VPCs
+/// of a private zone.
+pub fn key_list(comptime Type: type) ?[]const u8 {
+    if (name_field(Type) == null) return null;
+    for (Type.key.fields) |name| {
+        const Field = @FieldType(Type, name);
+        if (@typeInfo(Field) == .pointer and Field != []const u8) return name;
+    }
+    return null;
 }
 
 /// The type of what the field `parent` of a type names: a resource, or a record that names one.

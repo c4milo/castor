@@ -20,6 +20,7 @@
 //!   `bgp_asn` of a customer gateway is `BgpAsn`, or `BgpAsnExtended` for a number above 2,147,483,647.
 //!   `from_port` and `to_port` of an entry in a network ACL are `PortRange`, or the type and the code in `Icmp`. `vpc`,
 //!   `subnet` and so on of a flow log are `ResourceId`, and its `log_destination` is a bucket.
+//! - Route 53: an element of `vpcs` of a hosted zone is both `VPCId` and `VPCRegion`.
 //! - Auto scaling: `subnets` of a group is `VPCZoneIdentifier`.
 //! - Load balancing: `target_group`, `redirect_config` and `fixed_response_config` of a listener or a rule are the one action
 //!   in `DefaultActions` or in `Actions`. `certificate_arn` is the one certificate in `Certificates`. `values` and
