@@ -9,6 +9,7 @@ const Arn = @import("arn.zig").Arn;
 const condition = @import("condition.zig");
 const limits = @import("../limits.zig");
 const location = @import("location.zig");
+const Mistake = @import("../mistake.zig").Mistake;
 const policy_document = @import("policy_document.zig");
 const scope_module = @import("scope.zig");
 const statement_module = @import("statement.zig");
@@ -20,11 +21,15 @@ const Scope = scope_module.Scope;
 const Statement = statement_module.Statement;
 
 const parameter = "assume_role_policy";
+const remove_resources = "Remove the argument. A trust policy is always for the role that has it";
 
 /// The actions that give the credentials of a role. Each kind of principal can use only one.
 const assume_role = "sts:AssumeRole";
 const assume_role_with_web_identity = "sts:AssumeRoleWithWebIdentity";
 const assume_role_with_saml = "sts:AssumeRoleWithSAML";
+
+/// A value that a token of another customer can match, and the comparison of its condition.
+const OpenValue = struct { text: []const u8, key: []const u8, comparison: condition.Operator.Comparison };
 
 /// An OIDC provider with many customers, and the key that tells them apart.
 const SharedProvider = struct {
@@ -41,16 +46,41 @@ const SharedProvider = struct {
 
     /// Every condition must hold, so one that limits the key is enough.
     fn check_limit(provider: SharedProvider, scope: Scope, conditions: condition.Conditions) Error!void {
-        var open: ?[]const u8 = null;
+        var open: ?OpenValue = null;
         for (conditions.entries) |entry| {
-            if (!needs_value(condition.Operator.parse(entry.key).?)) continue;
+            const operator = condition.Operator.parse(entry.key).?;
+            if (!needs_value(operator)) continue;
             for (entry.value.entries) |known| {
                 if (!provider.has_key(known.key)) continue;
-                open = provider.find_open(known.value) orelse return;
+                open = .{ .text = provider.find_open(known.value) orelse return, .key = known.key, .comparison = operator.comparison };
             }
         }
+        provider.explain(scope.mistake, open);
         const value = open orelse return scope.fail("without a StringEquals or StringLike condition on {s}, any {s} could assume the role. An operator with IfExists or ForAllValues does not count", .{ provider.key, provider.customer });
-        return scope.refuse("conditions", "with the value \"{s}\" of {s}, any {s} could assume the role. {s}", .{ value, provider.key, provider.customer, provider.hint });
+        return scope.refuse("conditions", "with the value \"{s}\" of {s}, any {s} could assume the role. {s}", .{ value.text, value.key, provider.customer, provider.hint });
+    }
+
+    /// `open` is the value that is open, or null when no condition limits the key.
+    fn explain(provider: SharedProvider, mistake: *Mistake, open: ?OpenValue) void {
+        mistake.headline.print("Any {s} could assume the role", .{provider.customer});
+        const value = open orelse {
+            mistake.note.print("no StringEquals or StringLike condition on {s}", .{provider.key});
+            return mistake.help.print("Add this condition. An operator with IfExists or ForAllValues does not count", .{});
+        };
+        mistake.value = value.text;
+        // The hint of a provider with these claims has a wildcard in it.
+        const needs_like = value.comparison != .StringLike and provider.customer_claims.len > 0;
+        mistake.help.print("{s}{s}", .{ if (needs_like) "Use StringLike. " else "", provider.hint });
+        if (value.text.len == 0) {
+            mistake.headline.print("The value of {s} is empty", .{value.key});
+            return mistake.note.print("no token has an empty value", .{});
+        }
+        if (value.comparison != .StringLike and std.mem.findAny(u8, value.text, "*?") != null) {
+            mistake.headline.print("{t} takes no wildcard", .{value.comparison});
+            return mistake.note.print("no token has exactly the value \"{s}\"", .{value.text});
+        }
+        if (provider.has_wildcard_in_name(value.text)) return mistake.note.print("\"{s}\" has a wildcard before the end of the name", .{value.text});
+        mistake.note.print("\"{s}\" does not say which customer", .{value.text});
     }
 
     fn has_key(provider: SharedProvider, key: []const u8) bool {
@@ -75,11 +105,24 @@ const SharedProvider = struct {
         const is_exact = end == value.len and value.len > 0;
         if (provider.customer_claims.len == 0) return !is_exact;
         const claim, const rest = std.mem.cutScalar(u8, value[0..end], ':') orelse return !is_exact;
-        for (provider.customer_claims) |known| {
-            if (std.mem.eql(u8, known, claim)) break;
-        } else return true;
+        if (!provider.has_customer_claim(claim)) return true;
         const name_length = std.mem.findAny(u8, rest, "/@:") orelse if (is_exact) rest.len else 0;
         return name_length == 0;
+    }
+
+    fn has_customer_claim(provider: SharedProvider, claim: []const u8) bool {
+        for (provider.customer_claims) |known| {
+            if (std.mem.eql(u8, known, claim)) return true;
+        }
+        return false;
+    }
+
+    /// Whether an open value names the claim of the customer, and has a wildcard in the name after it, as in `repo:octo*`.
+    fn has_wildcard_in_name(provider: SharedProvider, value: []const u8) bool {
+        const claim, const rest = std.mem.cutScalar(u8, value, ':') orelse return false;
+        if (!provider.has_customer_claim(claim)) return false;
+        const end = std.mem.findAny(u8, rest, "/@:*?$") orelse return false;
+        return rest[end] == '*' or rest[end] == '?';
     }
 };
 
@@ -147,17 +190,26 @@ pub fn check(scope: Scope, account: Handle(location.Account), statements: []cons
 
 fn check_form(scope: Scope, statement: Statement, earlier: []const Statement) Error!void {
     try statement.check(scope, earlier);
-    if (statement.not_actions.len > 0) return scope.fail("the statement takes no not_actions, because it needs an action of sts:", .{});
+    if (statement.not_actions.len > 0) return scope.fail_with_help("Use actions, as in sts:AssumeRole", "the statement takes no not_actions, because it needs an action of sts:", .{});
     for (statement.actions) |action| {
         if (!std.ascii.startsWithIgnoreCase(action, "sts:")) return scope.refuse("actions", "\"{s}\" does not start with sts:, as in sts:AssumeRole", .{action});
     }
-    if (!statement.has_principal()) return scope.fail("the statement needs principals or principal_service", .{});
-    if (statement.resources.len > 0) return scope.fail("the statement takes no resources", .{});
-    if (statement.not_resources.len > 0) return scope.fail("the statement takes no not_resources", .{});
+    if (!statement.has_principal()) return scope.fail_with_help(example_of_principal(statement), "the statement needs principals or principal_service", .{});
+    if (statement.resources.len > 0) return scope.fail_with_help(remove_resources, "the statement takes no resources", .{});
+    if (statement.not_resources.len > 0) return scope.fail_with_help(remove_resources, "the statement takes no not_resources", .{});
     if (!statement.lets_everybody_in()) return;
     for ([_][]const u8{ assume_role_with_web_identity, assume_role_with_saml }) |action| {
-        if (allows(statement, action)) return scope.fail("the principal \"*\" does not say which provider can use {s}", .{action});
+        if (allows(statement, action)) return scope.fail_with_help("Name the provider with oidc_provider, saml_provider or federated", "the principal \"*\" does not say which provider can use {s}", .{action});
     }
+}
+
+/// The help for a statement that does not say who can assume the role.
+fn example_of_principal(statement: Statement) []const u8 {
+    if (!allows(statement, assume_role)) {
+        if (allows(statement, assume_role_with_web_identity)) return "Say who the statement is for, as in principals = [Principal(oidc_provider = github)]";
+        if (allows(statement, assume_role_with_saml)) return "Say who the statement is for, as in principals = [Principal(saml_provider = okta)]";
+    }
+    return "Say who the statement is for, as in principal_service = \"ec2.amazonaws.com\"";
 }
 
 /// AWS looks for the provider in the account of the role.
@@ -170,7 +222,7 @@ fn check_provider_account(scope: Scope, account: Handle(location.Account), princ
     else
         // A provider that AWS knows itself, such as accounts.google.com, has no ARN.
         (Arn.parse(principal.federated orelse return) orelse return).account;
-    if (!std.mem.eql(u8, id, declared.id)) return scope.fail("the provider is in the account {s}, and the role in {s}", .{ id, declared.id });
+    if (!std.mem.eql(u8, id, declared.id)) return scope.fail_with_help("Use a provider in the account of the role", "the provider is in the account {s}, and the role in {s}", .{ id, declared.id });
 }
 
 /// Refuses a statement whose only action to assume the role is one that the principal cannot use.
@@ -179,7 +231,10 @@ fn check_action_of(scope: Scope, statement: Statement, principal: Principal) Err
     const wanted = if (principal.issuer(scope.resources) == null) assume_role_with_saml else assume_role_with_web_identity;
     if (allows(statement, wanted)) return;
     for ([_][]const u8{ assume_role, assume_role_with_saml, assume_role_with_web_identity }) |other| {
-        if (allows(statement, other)) return scope.fail("the provider needs the action {s}, and cannot use {s}", .{ wanted, other });
+        if (allows(statement, other)) {
+            scope.mistake.help.print("Use {s} in actions", .{wanted});
+            return scope.fail("the provider needs the action {s}, and cannot use {s}", .{ wanted, other });
+        }
     }
 }
 
@@ -250,6 +305,12 @@ fn needs_value(operator: condition.Operator) bool {
 test "the pattern of an action" {
     for ([_][]const u8{ "sts:AssumeRole", "STS:assumerole", "sts:*", "sts:Assume*", "sts:*Role", "sts:A*e*e", "sts:AssumeRol?", "*", "sts:AssumeRole*" }) |pattern| try std.testing.expect(matches(pattern, assume_role));
     for ([_][]const u8{ "", "sts:TagSession", "sts:AssumeRole?", "sts:AssumeRoleWithSAML", "sts:*Session", "sts:Assume", "s3:*" }) |pattern| try std.testing.expect(!matches(pattern, assume_role));
+}
+
+test "a wildcard in the name of a customer" {
+    const github = find_shared("token.actions.githubusercontent.com").?;
+    for ([_][]const u8{ "repo:*", "repo:octo*", "repo:octo-?rg/a", "repo:*/octo-repo:*" }) |value| try std.testing.expect(github.has_wildcard_in_name(value));
+    for ([_][]const u8{ "", "*", "repo:", "repo:/*", "environment:*", "repo:${aws:username}*", "repo:octo-org/*" }) |value| try std.testing.expect(!github.has_wildcard_in_name(value));
 }
 
 test "the values that name a customer" {

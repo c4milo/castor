@@ -15,6 +15,8 @@ pub const Formatter = struct {
     output: *Io.Writer,
     /// Gets each mistake in a file.
     stderr: Io.Terminal,
+    /// The width of the standard error.
+    stderr_columns: usize,
     /// Changes nothing.
     is_check: bool,
     /// Gets the new text of one file at a time. Its size is the largest file that castor reads, because castor must be able
@@ -66,7 +68,10 @@ pub const Formatter = struct {
         formatter.evaluator.format_source(path, source, &writer) catch |err| switch (err) {
             error.WriteFailed => return refuse("format", path, error.ResultTooLong),
             error.Failed => {
-                try formatter.evaluator.failure.render(formatter.stderr);
+                var arena: std.heap.ArenaAllocator = .init(formatter.gpa);
+                defer arena.deinit();
+                const report: castor.FailureReport = .{ .failure = &formatter.evaluator.failure, .sources = &.{source} };
+                try report.write(arena.allocator(), .{ .terminal = formatter.stderr }, formatter.stderr_columns);
                 // `refuse` writes without this buffer, and the messages must stay in order.
                 try formatter.stderr.writer.flush();
                 return false;

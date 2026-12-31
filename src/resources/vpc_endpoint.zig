@@ -119,7 +119,7 @@ pub const VpcEndpoint = struct {
 
     /// Checks what the two types with network interfaces share.
     fn check_subnets(endpoint: VpcEndpoint, scope: Scope) Error!void {
-        if (endpoint.route_tables.len > 0) return scope.refuse("route_tables", "only a gateway endpoint has them", .{});
+        if (endpoint.route_tables.len > 0) return scope.refuse_with_headline("route_tables", "Only a gateway endpoint has route_tables", "only a gateway endpoint has them", .{});
         if (endpoint.subnets.len == 0) return scope.refuse("subnets", "the endpoint needs a subnet", .{});
         if (endpoint.service_name) |name| try check_service_name(scope, name, scope.region_name_of(endpoint));
         try scope.check_list_in_vpc(endpoint, "subnets", endpoint.subnets);

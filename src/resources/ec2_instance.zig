@@ -69,7 +69,10 @@ pub fn check_instance_profile(scope: Scope, declared: anytype) Error!void {
 /// Refuses a first line that cloud-init ignores, or that Linux cannot run.
 pub fn check_user_data(scope: Scope, user_data: ?[]const u8) Error!void {
     const mistake = user_data_module.first_line_mistake(user_data orelse return) orelse return;
-    return scope.refuse("user_data", "{s}", .{mistake});
+    return switch (mistake) {
+        .space_before_script => scope.refuse("user_data", "the text has white space or a line break before \"#!\", so Linux cannot run the script. Start the text with \"#!\", directly after the opening quotes", .{}),
+        .space_after_number_sign => scope.refuse("user_data", "the first line has white space after the \"#\", so cloud-init ignores the whole text. Write \"#cloud-config\"", .{}),
+    };
 }
 
 /// AWS::EC2::EIP

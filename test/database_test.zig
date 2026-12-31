@@ -95,6 +95,8 @@ test "the storage of a database" {
         refused("allocated_storage = 400, storage_throughput = 3001", "for parameter storage_throughput: 3001 needs an iops of 12004 or more, and the database has 12000"),
         refused("allocated_storage = 400, storage_type = 'io2', iops = 1000, storage_throughput = 500", "for parameter storage_throughput: only the type gp3 takes it"),
     });
+    try support.expect_parts(comptime database("allocated_storage = 399, iops = 12000"), .{ .headline = "gp3 takes iops only from 400 GiB, and the database has 399 GiB" });
+    try support.expect_parts(comptime database("allocated_storage = 400, storage_type = 'io2', iops = 1000, storage_throughput = 500"), .{ .headline = "Only the type gp3 takes storage_throughput" });
     for ([_][]const u8{
         database("allocated_storage = 20, max_allocated_storage = 22"),
         database("allocated_storage = 400, iops = 16000, storage_throughput = 4000"),

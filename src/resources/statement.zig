@@ -73,7 +73,7 @@ pub const Statement = struct {
         for (statement.principals, 0..) |principal, index| try principal.check(scope.at(.{ .list = "principals", .index = index }));
         try condition.check(scope, statement.conditions);
         if (statement.lets_everybody_in() and statement.conditions.entries.len == 0) {
-            return scope.fail("the principal \"*\" is everybody on the internet, so the statement needs conditions", .{});
+            return scope.fail_with_help("Add conditions that say who, as in {\"StringEquals\": {\"aws:PrincipalOrgID\": [\"o-example\"]}}", "the principal \"*\" is everybody on the internet, so the statement needs conditions", .{});
         }
     }
 

@@ -168,8 +168,20 @@ the secret.
 To let a role read the secret, give its ARN to a statement. AWS adds a hyphen and six characters to the name:
 `arn:aws:secretsmanager:us-east-1:222222222222:secret:shop/payment-key-??????`.
 
-When a statement with a mistake has `password` or `secret_string` in it, castor prints asterisks for the strings of the
-line that it shows. The message itself can still have the value of a variable, so keep secrets out of the files.
+castor prints asterisks for some strings and comments in the lines that it shows with a mistake:
+
+- All of them, in a statement that has `password`, `secret_string`, `secret_access_key`, `credentials` or `api_key` in it,
+  an argument or a key `passwd` or `token`, or a name of a secret in cloud-init, such as `ssh_keys` or `http_proxy`.
+- Those on a line with `user_data`, `cloud_config` or `cloud_init`, or with a name that ends with `token`, `secret`, `credential`, their plurals,
+  `passphrase`, `apikey`, `_key` or `-key`. When the value goes on in the next lines, castor hides the strings there too. It
+  also hides all comments of that statement. A name that ends with `kms_key` or `public_key` hides nothing.
+- All of such a line, except `name =` at its start, when it has a quote too many or too few, or a value
+  without quotes such as `xoxb-123-abc` or a number with 8 digits or more.
+- All lines from the first one with such a name, when three quotes are missing in the file. castor knows this from a text
+  with no end, from what is before and after its last quotes, or from a line such as `#!/bin/sh` outside a text. A text that
+  ends with a character such as `=` or `,` hides these lines too.
+
+The message itself can still have a wrong value, so keep secrets out of the files.
 
 ## Defaults and required arguments
 

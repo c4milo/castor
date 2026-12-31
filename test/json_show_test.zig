@@ -10,8 +10,15 @@ fn expect_lines(source: []const u8, expected: []const u8) !void {
     var output: std.Io.Writer.Allocating = .init(gpa);
     defer output.deinit();
     const json: castor.JsonShow = .{ .writer = &output.writer, .folder_path = "infra" };
-    if (configuration.run("a.star", source)) |_| try json.show_all(&configuration) else |_| try json.show_failure(&configuration.evaluator.failure, null);
+    if (configuration.run("a.star", source)) |_| try json.show_all(&configuration) else |_| try show_failure(json, &configuration, source);
     try std.testing.expectEqualStrings(expected, output.written());
+}
+
+fn show_failure(json: castor.JsonShow, configuration: *const castor.Configuration, source: []const u8) !void {
+    var arena: std.heap.ArenaAllocator = .init(std.testing.allocator);
+    defer arena.deinit();
+    const report: castor.FailureReport = .{ .failure = &configuration.evaluator.failure, .sources = &.{source}, .mistake = configuration.mistake() };
+    try json.show_failure(report, arena.allocator());
 }
 
 test "a reference always says its account and its region" {
@@ -108,13 +115,24 @@ test "a resource of a whole organization has no zone, and its name can be an ID"
 
 test "each type error has a line, and no summary follows" {
     try expect_lines("a = aws_vpc(name = 1)",
-        \\{"type":"error","kind":"type","message":"aws_vpc: missing argument for region","file":"infra/a.star","line":1,"column":12}
-        \\{"type":"error","kind":"type","message":"aws_vpc: missing argument for cidr_block","file":"infra/a.star","line":1,"column":12}
-        \\{"type":"error","kind":"type","message":"aws_vpc: for parameter name: got int, want str","file":"infra/a.star","line":1,"column":20}
+        \\{"type":"error","kind":"type","message":"aws_vpc: missing argument for region","file":"infra/a.star","line":1,"column":5,"headline":"Missing argument for region","function":"aws_vpc"}
+        \\{"type":"error","kind":"type","message":"aws_vpc: missing argument for cidr_block","file":"infra/a.star","line":1,"column":5,"headline":"Missing argument for cidr_block","function":"aws_vpc"}
+        \\{"type":"error","kind":"type","message":"aws_vpc: for parameter name: got int, want str","file":"infra/a.star","line":1,"column":20,"headline":"name has the wrong type","function":"aws_vpc","parameter":"name","note":"got int, want str"}
         \\
     );
     try expect_lines("x = = 1",
-        \\{"type":"error","kind":"syntax","message":"got '=', want primary expression","file":"infra/a.star","line":1,"column":5}
+        \\{"type":"error","kind":"syntax","message":"got '=', want primary expression","file":"infra/a.star","line":1,"column":5,"headline":"Got '=', want primary expression"}
+        \\
+    );
+}
+
+test "a value that a check refuses has its own place, and the call has another" {
+    try expect_lines(
+        \\production = aws_account(name = "production", id = "222222222222")
+        \\ireland = aws_region(account = production, name = "eu-west-1")
+        \\aws_vpc(name = "web", region = ireland, cidr_block = "10.0.0.0/16", enable_dns_support = False, enable_dns_hostnames = True)
+    ,
+        \\{"type":"error","kind":"evaluation","message":"aws_vpc: for parameter enable_dns_hostnames: it needs enable_dns_support","file":"infra/a.star","line":3,"column":120,"headline":"enable_dns_hostnames needs enable_dns_support","function":"aws_vpc","parameter":"enable_dns_hostnames","calls":[{"function":"<toplevel>","file":"infra/a.star","line":3,"column":8}]}
         \\
     );
 }
@@ -126,23 +144,23 @@ test "a mistake inside a function has the calls that led to it" {
         \\
         \\inner()
     ,
-        \\{"type":"error","kind":"evaluation","message":"fail: no","file":"infra/a.star","line":2,"column":9,"calls":[{"function":"inner","file":"infra/a.star","line":2,"column":9},{"function":"<toplevel>","file":"infra/a.star","line":4,"column":6}]}
+        \\{"type":"error","kind":"evaluation","message":"fail: no","file":"infra/a.star","line":2,"column":5,"headline":"no","calls":[{"function":"inner","file":"infra/a.star","line":2,"column":9},{"function":"<toplevel>","file":"infra/a.star","line":4,"column":6}]}
         \\
     );
 }
 
 test "a mistake outside of a function has one call" {
     try expect_lines("fail(\"no\")",
-        \\{"type":"error","kind":"evaluation","message":"fail: no","file":"infra/a.star","line":1,"column":5,"calls":[{"function":"<toplevel>","file":"infra/a.star","line":1,"column":5}]}
+        \\{"type":"error","kind":"evaluation","message":"fail: no","file":"infra/a.star","line":1,"column":1,"headline":"no","calls":[{"function":"<toplevel>","file":"infra/a.star","line":1,"column":5}]}
         \\
     );
 }
 
 test "a message that ends inside a character is a string" {
     // alondra cuts a message after 1024 bytes, which is here in the middle of the last one.
-    const text = "fail: a" ++ "\\u00e9" ** 508 ++ "\\ufffd";
-    try expect_lines("fail(\"a" ++ "é" ** 700 ++ "\")", "{\"type\":\"error\",\"kind\":\"evaluation\",\"message\":\"" ++ text ++
-        "\",\"file\":\"infra/a.star\",\"line\":1,\"column\":5,\"calls\":[{\"function\":\"<toplevel>\",\"file\":\"infra/a.star\",\"line\":1,\"column\":5}]}\n");
+    const text = "a" ++ "\\u00e9" ** 508 ++ "\\ufffd";
+    try expect_lines("fail(\"a" ++ "é" ** 700 ++ "\")", "{\"type\":\"error\",\"kind\":\"evaluation\",\"message\":\"fail: " ++ text ++
+        "\",\"file\":\"infra/a.star\",\"line\":1,\"column\":1,\"headline\":\"" ++ text ++ "\",\"calls\":[{\"function\":\"<toplevel>\",\"file\":\"infra/a.star\",\"line\":1,\"column\":5}]}\n");
 }
 
 test "an argument that is not UTF-8 keeps its bytes" {
@@ -166,11 +184,12 @@ test "a line says how many type errors castor left out" {
     var configuration: castor.Configuration = undefined;
     try configuration.init(std.testing.allocator, .{});
     defer configuration.deinit(std.testing.allocator);
-    try std.testing.expectError(error.Failed, configuration.run("a.star", "aws_vpc()\n" ** 100));
+    const source = "aws_vpc()\n" ** 100;
+    try std.testing.expectError(error.Failed, configuration.run("a.star", source));
     const failure = &configuration.evaluator.failure;
     try std.testing.expect(failure.type_errors_omitted > 0);
     const json: castor.JsonShow = .{ .writer = &output.writer, .folder_path = "." };
-    try json.show_failure(failure, null);
+    try show_failure(json, &configuration, source);
     var buffer: [64]u8 = undefined;
     const last = try std.fmt.bufPrint(&buffer, "\n{{\"type\":\"omitted\",\"errors\":{d}}}\n", .{failure.type_errors_omitted});
     try std.testing.expect(std.mem.endsWith(u8, output.written(), last));

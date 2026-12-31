@@ -94,7 +94,7 @@ pub const Volume = struct {
 
     fn check_throughput(volume: Volume, scope: Scope) Error!void {
         const throughput = volume.throughput orelse return;
-        if (volume.volume_type != .gp3) return scope.refuse("throughput", "only the type gp3 takes it", .{});
+        if (volume.volume_type != .gp3) return scope.refuse_with_headline("throughput", "Only the type gp3 takes throughput", "only the type gp3 takes it", .{});
         try dique.check_range(scope, "throughput", throughput, throughput_range);
         const iops = volume.provisioned_iops().?;
         const needed = throughput * iops_per_throughput;
@@ -129,7 +129,9 @@ pub const VolumeAttachment = struct {
         while (attachments.next()) |other| {
             if (other.instance.index != attachment.instance.index or !std.mem.eql(u8, device_suffix(other.device), device_suffix(attachment.device))) continue;
             const other_volume = scope.resources.get(other.volume).name;
+            scope.mistake.headline.print("The instance {s} has the volume {s} at {s} already", .{ instance.name, other_volume, other.device });
             if (std.mem.eql(u8, other.device, attachment.device)) return scope.refuse("device", "{s} of {s} is the volume {s} already", .{ other.device, instance.name, other_volume });
+            scope.mistake.note.print("this is the same device as {s}", .{other.device});
             return scope.refuse("device", "{s} is the same device as {s}, and {s} of {s} is the volume {s} already", .{ attachment.device, other.device, other.device, instance.name, other_volume });
         }
     }

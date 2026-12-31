@@ -1,7 +1,8 @@
 //! The parts that the commands share. Each one is a struct with what it shows, and `write` puts it on a canvas.
 const std = @import("std");
 const Canvas = @import("canvas.zig").Canvas;
-const VisibleText = @import("visible_text.zig").VisibleText;
+const visible_text = @import("visible_text.zig");
+const VisibleText = visible_text.VisibleText;
 
 const Error = std.Io.Terminal.SetColorError;
 
@@ -11,6 +12,11 @@ pub const Title = struct {
     /// Null when the kind has no names.
     name: ?[]const u8,
     is_reference: bool = false,
+
+    pub fn columns_of(title: Title) usize {
+        const name = title.name orelse return title.kind.len;
+        return title.kind.len + 1 + "\"\"".len + visible_text.columns_of(name);
+    }
 
     pub fn write(title: Title, canvas: Canvas) Error!void {
         try canvas.write(if (title.is_reference) .kind_reference else .kind, title.kind);

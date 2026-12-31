@@ -88,6 +88,20 @@ test "the mistakes in an image" {
     try expect_failure(right, false, "oci_image: this program cannot read the files of an image");
 }
 
+test "the place of a refused file" {
+    const source = "oci_image(name = 'web', files = {'/bin/web': 'build/web', '/data': 'none'}, architecture = 'amd64', entrypoint = ['/bin/web'])";
+    var configuration: castor.Configuration = undefined;
+    try configuration.init(testing.allocator, .{ .file_reader = test_reader() });
+    defer configuration.deinit(testing.allocator);
+    try testing.expectError(error.Failed, configuration.run("a.star", source));
+    var arena: std.heap.ArenaAllocator = .init(testing.allocator);
+    defer arena.deinit();
+    const report: castor.FailureReport = .{ .failure = &configuration.evaluator.failure, .sources = &.{source}, .mistake = configuration.mistake() };
+    const found = (try report.find_mistakes(arena.allocator()))[0];
+    try testing.expectEqual(std.mem.find(u8, source, "'none'").? + 1, found.shown.place.?.column);
+    try testing.expectEqual("'none'".len, found.shown.excerpt.?.marked_length);
+}
+
 /// Keeps the last line that a file printed.
 const Printed = struct {
     buffer: [256]u8 = undefined,

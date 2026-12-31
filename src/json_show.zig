@@ -4,6 +4,7 @@ const std = @import("std");
 const alondra = @import("alondra");
 const aws = @import("resources/aws.zig");
 const comparison_module = @import("resources/comparison.zig");
+const FailureReport = @import("failure_report.zig").FailureReport;
 const json_lines = @import("json_lines.zig");
 const oci_image = @import("oci_image.zig");
 const resource_list = @import("resources/resource_list.zig");
@@ -85,15 +86,13 @@ pub const JsonShow = struct {
         try line.end();
     }
 
-    /// Writes a line for each mistake in the files. `reason` says why castor could not load a file, when that is the mistake.
-    pub fn show_failure(json: JsonShow, failure: *const alondra.Failure, reason: ?[]const u8) Error!void {
-        for (failure.type_errors) |found| {
-            var line = try json.start_mistake(failure, found.message, found.position);
-            try line.end();
-        }
-        if (failure.type_errors.len == 0) {
-            var line = try json.start_mistake(failure, failure.message(), failure.position);
-            if (reason) |text| try line.member("reason", text);
+    /// Writes a line for each mistake in the files. `arena` keeps the parts of the messages.
+    pub fn show_failure(json: JsonShow, report: FailureReport, arena: std.mem.Allocator) FailureReport.Error!void {
+        const failure = report.failure;
+        for (try report.find_mistakes(arena)) |found| {
+            var line = try json.start_mistake(failure.kind, found);
+            if (report.refused_load) |refused| try line.member("reason", refused.reason);
+            // The checks of the types come before the run, so a type error has no calls.
             try json.write_calls(&line, failure.calls());
             try line.end();
         }
@@ -112,11 +111,15 @@ pub const JsonShow = struct {
         try line.end();
     }
 
-    fn start_mistake(json: JsonShow, failure: *const alondra.Failure, message: []const u8, position: alondra.Position) Error!Line {
+    fn start_mistake(json: JsonShow, kind: @FieldType(alondra.Failure, "kind"), found: FailureReport.Found) Error!Line {
         var line: Line = try .start(json.writer, "error");
-        try line.member("kind", failure.kind);
-        try line.member("message", message);
-        try json.write_position(&line, position);
+        try line.member("kind", kind);
+        try line.member("message", found.text);
+        if (found.shown.place) |place| try json.write_position(&line, .{ .file = place.file, .line = @intCast(place.line), .column = @intCast(place.column) });
+        try line.member("headline", found.parts.headline);
+        inline for (.{ "function", "parameter", "note", "help" }) |name| {
+            if (@field(found.parts, name)) |text| try line.member(name, text);
+        }
         return line;
     }
 

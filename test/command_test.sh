@@ -71,9 +71,9 @@ expect 0 '0 resources' show app/other.star
 echo 'main = 5' > app/other.star
 expect 0 '0 resources' show app/other.star
 echo '{"name": 5, "zones": []}' > wrong.json
-expect 1 '{"type":"error","kind":"arguments","message":"main: unexpected keyword argument zones (did you mean zone?)","file":"app/main.star","line":1,"column":1}
-{"type":"error","kind":"arguments","message":"main: for parameter name: got int, want str","file":"app/main.star","line":1,"column":10}' show --json --arguments wrong.json app/main.star
-expect 1 '{"type":"error","kind":"evaluation","message":"the file defines no function main","file":"app/empty.star"}' show --json --arguments values.json app/empty.star
+expect 1 '{"type":"error","kind":"arguments","message":"main: unexpected keyword argument zones (did you mean zone?)","file":"app/main.star","line":1,"column":1,"headline":"Unexpected keyword argument zones","function":"main","help":"Did you mean zone?"}
+{"type":"error","kind":"arguments","message":"main: for parameter name: got int, want str","file":"app/main.star","line":1,"column":10,"headline":"name has the wrong type","function":"main","parameter":"name","note":"got int, want str"}' show --json --arguments wrong.json app/main.star
+expect 1 '{"type":"error","kind":"evaluation","message":"the file defines no function main","file":"app/empty.star","headline":"The file defines no function main"}' show --json --arguments values.json app/empty.star
 # The message does not show the text of the file.
 echo '{"name": hunter2}' > wrong.json
 expect 1 'castor: cannot read wrong.json: it is not correct JSON, at line 1, column 10' show --arguments wrong.json app/main.star
@@ -116,7 +116,7 @@ virginia = aws_region(account = production, name = "us-east-1")
 aws_secrets_manager_secret(name = "web", region = virginia, secret_string = "hunter2")
 STAR
 refused=$("$castor" show app/secret.star 2>&1) && exit 1
-[[ $refused == *'unexpected keyword argument secret_string'*'secret_string = "*******")'* && $refused != *hunter2* ]] || exit 1
+[[ $refused == *'Unexpected keyword argument secret_string'*'secret_string = "*******")'* && $refused != *hunter2* ]] || exit 1
 cat > app/secret.star <<'STAR'
 coreweave_observability_telemetry_relay_endpoint_s3(
     slug = "logs",
@@ -124,13 +124,24 @@ coreweave_observability_telemetry_relay_endpoint_s3(
 )
 STAR
 refused=$("$castor" show app/secret.star 2>&1) && exit 1
-[[ $refused == *'unexpected keyword argument credentials'*'credentials = {"*****************": "*******"}'* && $refused != *hunter2* ]] || exit 1
+[[ $refused == *'Unexpected keyword argument credentials'*'credentials = {"*****************": "*******"}'* && $refused != *hunter2* ]] || exit 1
 printf 'password = \\\n    "hunter2" + 5\n' > app/secret.star
 refused=$("$castor" show app/secret.star 2>&1) && exit 1
 [[ $refused == *'"*******" + 5'* && $refused != *hunter2* ]] || exit 1
 
+# A secret in a string of several lines, above the wrong value.
+printf 'x = dict(password = \"\"\"\nhunter2\n\"\"\", size =\n 1 + \"a\")\n' > app/secret.star
+for command in show fmt; do
+  "$castor" $command app/secret.star > refused 2>&1 || true
+  ! grep -q hunter2 refused || exit 1
+done
+# castor fmt shows a line of the file too.
+printf 'password = "hunter2" = 1\n' > app/secret.star
+refused=$("$castor" fmt app/secret.star 2>&1) && exit 1
+[[ $refused == *'password = "*******" = 1'* && $refused != *hunter2* ]] || exit 1
+
 refused=$("$castor" build app/image.star out 2>&1) && exit 1
-[[ $refused == *'oci_image: for parameter files: app/server: it is not executable. Run chmod +x on it'* ]] || exit 1
+[[ $refused == *'✗ app/server: it is not executable'*'help  Run chmod +x on it'* ]] || exit 1
 [[ ! -e out ]] || exit 1
 
 chmod +x app/server
@@ -176,15 +187,15 @@ expect 1 'castor: cannot read none: there is no such file' fmt none
 printf 'x = = 1\n' > files/deep/b.star
 printf 'x=1\n' > files/deep/c.star
 refused=$("$castor" fmt files 2>&1) && exit 1
-[[ $refused == *"got '='"*'files/deep/b.star:1:5'* && $refused == *'files/deep/c.star'* && $(< files/deep/b.star) == 'x = = 1' ]] || exit 1
+[[ $refused == *"Got '='"*'files/deep/b.star:1:5'* && $refused == *'files/deep/c.star'* && $(< files/deep/b.star) == 'x = = 1' ]] || exit 1
 # With --json, the standard output has the mistakes too, and the standard error has nothing of castor.
 json=$("$castor" show --json app/image.star 2> errors)
 [[ $json == '{"type":"image","function":"oci_image",'*'"digest":"'"$digest"'"}'$'\n''{"type":"summary","resources":0,"images":1}' && ! -s errors ]] || exit 1
 [[ $("$castor" show app/image.star --json) == "$json" ]] || exit 1
 expect 1 '{"type":"error","kind":"read","message":"there is no such file","file":"none.star"}' show --json none.star
-expect 1 '{"type":"error","kind":"syntax","message":"got '"'='"', want primary expression","file":"files/deep/b.star","line":1,"column":5}' show --json files/deep/b.star
+expect 1 '{"type":"error","kind":"syntax","message":"got '"'='"', want primary expression","file":"files/deep/b.star","line":1,"column":5,"headline":"Got '"'='"', want primary expression"}' show --json files/deep/b.star
 printf 'load("none.star", "x")\n' > loads.star
-expect 1 '{"type":"error","kind":"evaluation","message":"cannot load none.star: no such module","file":"loads.star","line":1,"column":19,"reason":"there is no such file"}' show --json loads.star
+expect 1 '{"type":"error","kind":"evaluation","message":"cannot load none.star: no such module","file":"loads.star","line":1,"column":6,"headline":"Cannot load none.star: there is no such file","reason":"there is no such file"}' show --json loads.star
 expect 1 'castor: cannot read : there is no such file' build '' out
 expect_usage 'castor: Unknown option: --json' build --json app/image.star out
 expect_usage 'castor: Unknown option: --json' fmt --json files
@@ -194,7 +205,7 @@ for file in order/{d,a,b/z,b/a,c}.star; do printf 'x=1\n' > "$file"; done
 expect 1 $'order/a.star\norder/b/a.star\norder/b/z.star\norder/c.star\norder/d.star' fmt --check order
 printf 'x = = 1\n' > a.star
 refused=$("$castor" fmt a.star none 2>&1) && exit 1
-[[ $refused == *"got '='"*$'\ncastor: cannot read none: there is no such file' ]] || exit 1
+[[ $refused == *"Got '='"*$'\ncastor: cannot read none: there is no such file' ]] || exit 1
 # castor could not read a file of more than 1 MiB again, so it does not write one.
 yes 'f(a=1,long_name=2,)' | head -n 50000 > large.star || true
 cp large.star source.star

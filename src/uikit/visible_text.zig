@@ -21,10 +21,20 @@ fn write_visible(writer: *Writer, text: []const u8, context: Context) Error!void
 
 /// The columns that `write_visible` takes for a quoted text, when each character takes one.
 pub fn columns_of(text: []const u8) usize {
+    return columns_in(text, .quoted);
+}
+
+/// The bytes of the first character, or 1 for a byte that is not UTF-8.
+pub fn character_length(text: []const u8) usize {
+    const length = std.unicode.utf8ByteSequenceLength(text[0]) catch return 1;
+    return if (length <= text.len and std.unicode.utf8ValidateSlice(text[0..length])) length else 1;
+}
+
+pub fn columns_in(text: []const u8, context: Context) usize {
     var columns: usize = 0;
     var rest = text;
     while (rest.len > 0) {
-        const length = visible_length(rest, .quoted);
+        const length = visible_length(rest, context);
         columns += if (length > 0) 1 else switch (rest[0]) {
             '\n', '\t', '"', '\\' => 2,
             else => 4,

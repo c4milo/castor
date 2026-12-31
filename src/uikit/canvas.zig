@@ -22,6 +22,12 @@ pub const Style = enum {
     /// What a reader can skip: punctuation, the vertical line, and where a file declares something.
     quiet,
     success,
+    /// What is wrong, and the carets under it.
+    failure,
+    /// Where something is in a file.
+    place,
+    /// The word before a detail of an error, such as `help`.
+    label,
 
     fn colors(style: Style) []const Terminal.Color {
         return switch (style) {
@@ -34,6 +40,9 @@ pub const Style = enum {
             .record => &.{.blue},
             .quiet => &.{.dim},
             .success => &.{.green},
+            .failure => &.{ .bold, .red },
+            .place => &.{.cyan},
+            .label => &.{.bold},
         };
     }
 };

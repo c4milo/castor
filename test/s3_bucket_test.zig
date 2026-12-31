@@ -212,6 +212,11 @@ test "replication" {
         .{ encrypted ++ ", replica_kms_key_id = 'alias/files'))])", at ++ ".destination.replica_kms_key_id: \"alias/files\" is not an ARN. S3 needs the ARN of the key or of its alias here" },
         .{ encrypted ++ "))])", at ++ ".destination: it needs replica_kms_key_id, because files has the encryption aws:kms. Without a key for the copies, S3 does not copy the objects" },
     });
+    try support.expect_parts(encrypted ++ "))])", .{
+        .headline = "destination needs replica_kms_key_id, because files has the encryption aws:kms",
+        .note = "without a key for the copies, S3 does not copy the objects",
+        .help = "Set replica_kms_key_id to the ARN of a key in the region of copy",
+    });
     try expect_right(replication, "tag_filters = {'a': 'b'}, " ++ to_copy, ")])");
     try expect_right(replication, "delete_marker_replication = 'Enabled', prefix = 'a/', destination = ReplicationDestination(bucket = copy, storage_class = 'STANDARD')", ")])");
     try expect_right(encrypted, ", replica_kms_key_id = 'arn:aws:kms:eu-west-1:222222222222:alias/files'", "))])");
