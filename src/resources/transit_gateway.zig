@@ -14,13 +14,21 @@ const Rule = dique.Rule;
 const Scope = scope_module.Scope;
 const Tags = scope_module.Tags;
 
-/// AWS::EC2::TransitGateway. AWS makes one route table for it, and puts each attachment and its routes in that table.
+/// Whether AWS uses the default route table of a transit gateway for each new attachment.
+pub const DefaultRouteTableValue = enum { enable, disable };
+
+/// AWS::EC2::TransitGateway. With its defaults, AWS makes one route table for it, and puts each attachment and its routes in
+/// that table.
 pub const TransitGateway = struct {
     name: []const u8,
     region: Handle(location.Region),
     description: ?[]const u8 = null,
     /// The private number of the gateway for BGP, the protocol that a VPN uses to exchange routes. This default is AWS's.
     amazon_side_asn: u32 = limits.transit_gateway_asn_16_bits.min,
+    /// `enable` makes each attachment follow the routes of the default route table.
+    default_route_table_association: DefaultRouteTableValue = .enable,
+    /// `enable` puts the routes to each attachment in the default route table.
+    default_route_table_propagation: DefaultRouteTableValue = .enable,
     tags: Tags = scope_module.no_tags,
 
     pub const rules = .{

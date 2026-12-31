@@ -61,6 +61,10 @@ const requests = .{
     .aws_vpc_peering_connection = no_request,
     .aws_transit_gateway = no_request,
     .aws_transit_gateway_attachment = no_request,
+    .aws_transit_gateway_route_table = no_request,
+    .aws_transit_gateway_route_table_association = no_request,
+    .aws_transit_gateway_route_table_propagation = no_request,
+    .aws_transit_gateway_route = no_request,
     // castor has the request of a gateway endpoint only. Other endpoints have no route table, so `check` demands it.
     .aws_customer_gateway = no_request,
     .aws_vpn_gateway = no_request,

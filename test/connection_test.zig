@@ -101,4 +101,6 @@ test "routes with a wrong target" {
 
 test {
     _ = @import("vpn_test.zig");
+    _ = @import("hosted_zone_test.zig");
+    _ = @import("transit_gateway_route_table_test.zig");
 }

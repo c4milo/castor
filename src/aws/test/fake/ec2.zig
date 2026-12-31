@@ -325,7 +325,7 @@ pub const Call = struct {
     fn has_value(call: Call, resource: *const Resource, name: []const u8, value: []const u8) bool {
         if (std.mem.eql(u8, name, "tag-key")) return resource.tag_value(value) != null;
         if (std.mem.eql(u8, name, "association.subnet-id")) return if (resource.type == .@"network-acl") ec2_connections.has_subnet(resource, value) else call.ec2.routes.has_subnet(call.index_of(resource), &call.ec2.resources, value);
-        if (ec2_connections.element_of(resource.type, name)) |element| return ec2_connections.has_element(resource, element, value);
+        if (ec2_connections.element_of(resource.type, name)) |element| return ec2_connections.xml_has(resource.xml.slice(), element, value);
         return std.mem.eql(u8, value, call.filtered(resource, name) orelse return false);
     }
 

@@ -22,6 +22,7 @@ const resource_list = @import("resource_list.zig");
 const route_comparison = @import("route_comparison.zig");
 const scope = @import("scope.zig");
 const security_group_comparison = @import("security_group_comparison.zig");
+const transit_gateway_route_table_comparison = @import("transit_gateway_route_table_comparison.zig");
 const volume_comparison = @import("volume_comparison.zig");
 const vpc_endpoint_comparison = @import("vpc_endpoint_comparison.zig");
 const vpn_comparison = @import("vpn_comparison.zig");
@@ -250,6 +251,7 @@ pub const Comparison = struct {
         try network_acl_comparison.compare(reader);
         try connection_comparison.compare(reader);
         try vpn_comparison.compare_connections(reader);
+        try transit_gateway_route_table_comparison.compare(reader);
         try prefix_list_comparison.compare(reader);
         try security_group_comparison.compare(reader);
         try ec2_instance_comparison.compare(reader);

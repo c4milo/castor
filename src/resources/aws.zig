@@ -18,6 +18,8 @@
 //!   `ipv6_cidr_block_index` of a subnet is castor's own, for `Ipv6CidrBlock`: AWS chooses the block of the VPC, so no
 //!   file can name a part of it.
 //!   `bgp_asn` of a customer gateway is `BgpAsn`, or `BgpAsnExtended` for a number above 2,147,483,647.
+//!   `vpn_connection` of a transit gateway route, an association and a propagation is castor's own, for
+//!   `TransitGatewayAttachmentId`: AWS makes the attachment of a VPN connection, and no property has its ID.
 //!   `from_port` and `to_port` of an entry in a network ACL are `PortRange`, or the type and the code in `Icmp`. `vpc`,
 //!   `subnet` and so on of a flow log are `ResourceId`, and its `log_destination` is a bucket.
 //! - Route 53: an element of `vpcs` of a hosted zone is both `VPCId` and `VPCRegion`.
@@ -75,6 +77,7 @@ const secrets_manager = @import("secrets_manager.zig");
 const security_group = @import("security_group.zig");
 const statement = @import("statement.zig");
 const transit_gateway = @import("transit_gateway.zig");
+const transit_gateway_route_table = @import("transit_gateway_route_table.zig");
 const volume = @import("volume.zig");
 const vpc_cidr_block = @import("vpc_cidr_block.zig");
 const vpc_endpoint = @import("vpc_endpoint.zig");
@@ -118,6 +121,10 @@ pub const Resource = union(enum) {
     aws_vpn_gateway: vpn.VpnGateway,
     aws_vpn_connection: vpn.VpnConnection,
     aws_vpn_connection_route: vpn.VpnConnectionRoute,
+    aws_transit_gateway_route_table: transit_gateway_route_table.TransitGatewayRouteTable,
+    aws_transit_gateway_route_table_association: transit_gateway_route_table.TransitGatewayRouteTableAssociation,
+    aws_transit_gateway_route_table_propagation: transit_gateway_route_table.TransitGatewayRouteTablePropagation,
+    aws_transit_gateway_route: transit_gateway_route_table.TransitGatewayRoute,
     aws_vpc_endpoint: vpc_endpoint.VpcEndpoint,
     aws_vpc_endpoint_service: vpc_endpoint_service.VpcEndpointService,
     aws_vpc_endpoint_service_permissions: vpc_endpoint_service.VpcEndpointServicePermissions,
@@ -154,6 +161,7 @@ pub const Resource = union(enum) {
 /// The types that a file makes values of, or names in an annotation, besides the resources.
 const value_types = .{
     vpc_endpoint.VpcEndpointType,
+    transit_gateway.DefaultRouteTableValue,
     vpn.OutsideIpAddressType,
     vpn.TunnelInsideIpVersion,
     vpn.TunnelBandwidth,

@@ -81,11 +81,6 @@ pub fn write_connection(writer: *Writer, resource: *const Resource) Writer.Error
 /// The filters that look at the XML of a resource or of a member: the type, the name of the filter, and the element.
 const element_filters = [_]struct { ResourceType, []const u8, []const u8 }{
     .{ .@"vpn-gateway", "attachment.vpc-id", "vpcId" },
-    .{ .@"transit-gateway-attachment", "transit-gateway-attachment-id", "transitGatewayAttachmentId" },
-    .{ .@"transit-gateway-attachment", "transit-gateway-id", "transitGatewayId" },
-    .{ .@"transit-gateway-attachment", "resource-id", "resourceId" },
-    .{ .@"transit-gateway-route-table", "resource-id", "resourceId" },
-    .{ .@"transit-gateway-route-table", "transit-gateway-attachment-id", "transitGatewayAttachmentId" },
     .{ .@"transit-gateway-route-table", "route-search.exact-match", "destinationCidrBlock" },
     .{ .@"transit-gateway-route-table", "type", "type" },
 };
@@ -98,13 +93,8 @@ pub fn element_of(resource_type: ResourceType, filter: []const u8) ?[]const u8 {
     return null;
 }
 
-/// Whether the XML of the resource, with its ID, has the element with this value.
-pub fn has_element(resource: *const Resource, element: []const u8, value: []const u8) bool {
-    if (std.mem.eql(u8, element, "transitGatewayAttachmentId") and std.mem.eql(u8, value, resource.id.slice())) return true;
-    return xml_has(resource.xml.slice(), element, value);
-}
-
-fn xml_has(xml: []const u8, element: []const u8, value: []const u8) bool {
+/// Whether the XML has the element with this value.
+pub fn xml_has(xml: []const u8, element: []const u8, value: []const u8) bool {
     var buffer: [256]u8 = undefined;
     const text = std.fmt.bufPrint(&buffer, "<{s}>{s}</{s}>", .{ element, value, element }) catch return false;
     return std.mem.find(u8, xml, text) != null;
@@ -209,6 +199,9 @@ fn write_members(call: Call, resource: *const Resource, set: []const u8) Call.Re
     try call.writer.print("<{s}>", .{set});
     while (place < all.len and written < max_results) : (place += 1) {
         if (all.items[place].resource != call.index_of(resource) or !passes_filters(call, resource.type, &all.items[place].xml)) continue;
+        // A table of a transit gateway has two lists.
+        const is_route = std.mem.find(u8, all.items[place].xml.slice(), "<destinationCidrBlock>") != null;
+        if (is_route != std.mem.eql(u8, set, "routeSet")) continue;
         try call.writer.print("<item>{s}</item>", .{all.items[place].xml.slice()});
         written += 1;
     }
