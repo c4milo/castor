@@ -217,6 +217,21 @@ that GitHub Actions uses to deploy a website.
 [examples/bucket.star](examples/bucket.star) declares a bucket with encryption, lifecycle rules and a copy in another region.
 [OCI images](docs/images.md) explains `oci_image`, and how to run an image with Podman or Docker.
 
+### Compute the blocks of subnets
+
+`cidr_subnets` divides a block of IP addresses, so that you do not write the block of each subnet by hand:
+
+```python
+private_block, public_block, database_block = cidr_subnets(
+    cidr_block     = "10.0.0.0/16",
+    prefix_lengths = [18, 20, 20],
+)
+```
+
+You can add a subnet at the end of the list, and the others keep their blocks.
+[Built-in functions](docs/functions.md) explains this function and four more, and
+[examples/subnets.star](examples/subnets.star) uses it for a VPC in three zones.
+
 ## Write your own functions
 
 castor has functions only for the plain resources of AWS, and none for a service or an environment. You write those in

@@ -2,6 +2,7 @@
 const std = @import("std");
 const alondra = @import("alondra");
 const aws = @import("resources/aws.zig");
+const cidr_functions = @import("cidr_functions.zig");
 const limits = @import("limits.zig");
 const oci_image = @import("oci_image.zig");
 
@@ -53,6 +54,7 @@ pub const Configuration = struct {
     fn define(configuration: *Configuration) alondra.Error!void {
         const evaluator = &configuration.evaluator;
         try evaluator.define("struct", alondra.struct_constructor());
+        try cidr_functions.define(evaluator);
         try aws.define(evaluator, &configuration.resources);
         try configuration.images.define(evaluator);
     }
