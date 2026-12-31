@@ -45,6 +45,9 @@ pub const limits = @import("limits.zig");
 pub const path = @import("path.zig");
 /// Writes what `castor adopt` found, for a person or a program to read.
 pub const AdoptionReport = @import("adopt/report.zig").AdoptionReport;
+pub const request_retry = @import("request_retry.zig");
+/// Keeps the requests of a program under the limits of a provider.
+pub const RequestLimiter = @import("request_limiter.zig").RequestLimiter;
 /// Writes what the files declare, for a person to read.
 pub const show = @import("show.zig").show;
 pub const ComparisonOptions = @import("show_comparison.zig").Options;

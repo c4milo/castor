@@ -127,6 +127,12 @@ pub const adopt_rule_arguments_max: usize = 5 * different_security_group_rules_m
 pub const adopt_variable_name_bytes_max: usize = 64;
 /// The texts of all the variables in the code of `castor adopt`, with the ones that were in use already.
 pub const adopt_variable_text_bytes_max: usize = adopt_variable_name_bytes_max * (10 * resources_max + adopt_lookups_max);
+/// The attempts of one request that the provider throttles, or that fails for a short time.
+pub const request_attempts_max: usize = 5;
+/// The longest wait between two attempts, the same as in the SDKs of AWS.
+pub const request_retry_wait_ms_max: u64 = 20_000;
+/// One for each operation in each region of each account.
+pub const request_buckets_max: usize = 40 * regions_max;
 
 /// The memory for the body of a request. The user data takes most of it: base 64 and then percent-encoding.
 pub const request_body_bytes: usize = 128 << 10;

@@ -2,9 +2,13 @@
 //!
 //! A request with a `client_token` is idempotent: AWS answers a repeat with the resource that the first one made.
 const blob = @import("../blob.zig");
+const request_rate = @import("request_rate.zig");
 const types = @import("types.zig");
 
 pub const service = types.service_metadata;
+pub const RequestRate = request_rate.RequestRate;
+/// How many requests of an operation an account can send. It takes only operations that read.
+pub const request_rate_of = request_rate.of;
 
 pub const Blob = blob.Blob;
 pub const Filter = types.Filter;
