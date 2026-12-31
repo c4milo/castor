@@ -41,12 +41,15 @@ jobs:
         if: matrix.mode == 'Debug'
         run: (cd examples/network_service && zig build run | diff -u expected.txt -)
         shell: bash
+      # When as many steps run as the limit allows, Zig runs the next step in a thread that starts others, and those wait.
+      # `-j` sets the limit. With 32, up to 19 compilers ran at one time. With 8, one compiler ran alone for minutes on 4
+      # cores. The peak memory with 32 is 12 GB of 16.
       - name: Test and lint
         if: matrix.mode == 'Debug'
-        run: zig build test --summary all
+        run: zig build test -j32 --summary all
       - name: Test in ReleaseSafe
         if: matrix.mode == 'ReleaseSafe'
-        run: zig build test --release=safe --summary all
+        run: zig build test --release=safe -j32 --summary all
 
   boot:
     name: Install from an ISO image
