@@ -129,3 +129,8 @@ test "a program sets the limits of a run and can stop it" {
     configuration.reset();
     try configuration.run("empty.star", "");
 }
+
+test {
+    // `-Dtest-filter` can leave out every test that uses castor, and castor names what stdx needs to link.
+    _ = castor;
+}
