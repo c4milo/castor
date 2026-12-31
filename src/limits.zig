@@ -80,6 +80,15 @@ pub const tag_value_characters_max: usize = 256;
 pub const tags_max: usize = 48;
 /// For the name of a security group, and for the description of a group or of a rule.
 pub const security_group_characters_max: usize = 255;
+/// AWS allows five IPv4 blocks for a VPC, and raises the quota to 50 when a person asks.
+pub const vpc_ipv4_blocks_max: usize = 50;
+pub const network_acl_rule_number: Range = .{ .min = 1, .max = 32_766 };
+/// In one direction. It is the most that AWS allows on request, and an account starts with 20.
+pub const network_acl_entries_max: usize = 40;
+/// For the DNS, NTP and NetBIOS servers of DHCP options, each.
+pub const dhcp_servers_max: usize = 4;
+pub const dhcp_ipv6_lease_seconds: Range = .{ .min = 140, .max = (1 << 31) - 1 };
+pub const log_group_name_characters_max: usize = 512;
 /// For the ICMP type and the ICMP code of a rule. Each one is a byte in the packet, and -1 means all of them.
 pub const icmp_number_max: u32 = 255;
 /// For the name of a prefix list, and for the description of an entry.
@@ -145,8 +154,13 @@ pub const bucket_policy_bytes_max: usize = 20 << 10;
 /// For a VPC and for a subnet. The shortest prefix is that of the largest network.
 pub const network_prefix_length_min: u6 = 16;
 pub const network_prefix_length_max: u6 = 28;
+/// The /64 blocks in the /56 block that AWS gives a VPC.
+pub const subnet_ipv6_cidr_block_index: Range = .{ .min = 0, .max = 255 };
 /// For a load balancer and for a target group.
 pub const load_balancer_name_characters_max: usize = 32;
+pub const application_load_balancer_subnets_min: usize = 2;
+/// For its subnets in availability zones. It needs addresses to grow.
+pub const application_load_balancer_prefix_length_max: u6 = 27;
 /// AWS takes no more in one request.
 pub const load_balancer_attributes_max: usize = 20;
 /// For the attributes of a load balancer and of a target group.
@@ -161,6 +175,25 @@ pub const health_check_interval_seconds: Range = .{ .min = 5, .max = 300 };
 pub const health_check_timeout_seconds: Range = .{ .min = 2, .max = 120 };
 pub const health_check_threshold_count: Range = .{ .min = 2, .max = 10 };
 pub const health_check_path_characters_max: usize = 1024;
+/// castor's own limit for the text of a `matcher`. AWS documents none.
+pub const matcher_characters_max: usize = 256;
+/// The status codes of a healthy target behind an application load balancer.
+pub const http_matcher_codes: Range = .{ .min = 200, .max = 499 };
+pub const grpc_matcher_codes: Range = .{ .min = 0, .max = 99 };
+/// The status codes of a healthy target behind a network load balancer.
+pub const network_matcher_codes: Range = .{ .min = 200, .max = 599 };
+pub const listener_rule_priority: Range = .{ .min = 1, .max = 50_000 };
+pub const listener_rule_condition_values_max: usize = 3;
+/// For all the conditions of a rule together.
+pub const listener_rule_values_max: usize = 5;
+/// The page about conditions says 5, and the page about quotas says 6.
+pub const listener_rule_wildcards_max: usize = 5;
+pub const listener_rule_value_characters_max: usize = 128;
+/// For the name of a header and for a method.
+pub const listener_rule_name_characters_max: usize = 40;
+/// For the host, the path and the query of a redirect.
+pub const redirect_part_characters_max: usize = 128;
+pub const fixed_response_characters_max: usize = 1024;
 pub const db_instance_name_characters_max: usize = 63;
 /// For a subnet group and for a parameter group.
 pub const db_group_name_characters_max: usize = 255;

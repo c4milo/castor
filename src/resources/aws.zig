@@ -14,8 +14,15 @@
 //!   `AllocationId`. `security_groups` of a network interface is `GroupSet`. `tags` of a launch template is `TagSpecifications`.
 //!   `service` of an endpoint is `ServiceName`, for a service of the files. `name` of a prefix list is `PrefixListName`, and
 //!   its entries are `PrefixListEntry`, the name in the API of EC2.
+//!   `ipv6_cidr_block_index` of a subnet is castor's own, for `Ipv6CidrBlock`: AWS chooses the block of the VPC, so no
+//!   file can name a part of it.
+//!   `from_port` and `to_port` of an entry in a network ACL are `PortRange`, or the type and the code in `Icmp`. `vpc`,
+//!   `subnet` and so on of a flow log are `ResourceId`, and its `log_destination` is a bucket.
 //! - Auto scaling: `subnets` of a group is `VPCZoneIdentifier`.
-//! - Load balancing: `target_group` of a listener is the one action in `DefaultActions`.
+//! - Load balancing: `target_group`, `redirect_config` and `fixed_response_config` of a listener or a rule are the one action
+//!   in `DefaultActions` or in `Actions`. `certificate_arn` is the one certificate in `Certificates`. `values` and
+//!   `http_header_name` of a condition are in the property for its field, such as `HostHeaderConfig`. `matcher` is `HttpCode`
+//!   or `GrpcCode` in `Matcher`.
 //! - S3: `versioning` is `Status` in `VersioningConfiguration`. `bucket_encryption` is the one rule in it, with
 //!   `ServerSideEncryptionByDefault`. `object_ownership` is that of the one rule in `OwnershipControls`. `lifecycle_rules`,
 //!   `cors_rules` and `replication_rules` are the `Rules` or `CorsRules` in `LifecycleConfiguration`, `CorsConfiguration` and
@@ -35,18 +42,24 @@
 const alondra = @import("alondra");
 const auto_scaling = @import("auto_scaling.zig");
 const database = @import("database.zig");
+const dhcp_options = @import("dhcp_options.zig");
 const ec2_instance = @import("ec2_instance.zig");
+const flow_log = @import("flow_log.zig");
 const iam = @import("iam.zig");
 const iam_provider = @import("iam_provider.zig");
+const listener = @import("listener.zig");
+const listener_action = @import("listener_action.zig");
 const load_balancer = @import("load_balancer.zig");
 const location = @import("location.zig");
 const network = @import("network.zig");
+const network_acl = @import("network_acl.zig");
 const network_interface = @import("network_interface.zig");
 const prefix_list = @import("prefix_list.zig");
 const resource = @import("resource.zig");
 const resource_list = @import("resource_list.zig");
 const route = @import("route.zig");
 const route53 = @import("route53.zig");
+const rule_condition = @import("rule_condition.zig");
 const s3_bucket = @import("s3_bucket.zig");
 const s3_bucket_policy = @import("s3_bucket_policy.zig");
 const s3_cors = @import("s3_cors.zig");
@@ -60,6 +73,7 @@ const security_group = @import("security_group.zig");
 const statement = @import("statement.zig");
 const transit_gateway = @import("transit_gateway.zig");
 const volume = @import("volume.zig");
+const vpc_cidr_block = @import("vpc_cidr_block.zig");
 const vpc_endpoint = @import("vpc_endpoint.zig");
 const vpc_endpoint_service = @import("vpc_endpoint_service.zig");
 const vpc_peering_connection = @import("vpc_peering_connection.zig");
@@ -77,13 +91,21 @@ pub const function_of = resource_list.function_of;
 /// One declared resource of AWS. The name of the field is the name of the function.
 pub const Resource = union(enum) {
     aws_vpc: network.Vpc,
+    aws_vpc_cidr_block: vpc_cidr_block.VpcCidrBlock,
     aws_subnet: network.Subnet,
     aws_internet_gateway: network.InternetGateway,
+    aws_egress_only_internet_gateway: network.EgressOnlyInternetGateway,
     aws_vpc_gateway_attachment: network.VpcGatewayAttachment,
     aws_nat_gateway: route.NatGateway,
     aws_route_table: route.RouteTable,
     aws_route: route.Route,
     aws_subnet_route_table_association: route.SubnetRouteTableAssociation,
+    aws_network_acl: network_acl.NetworkAcl,
+    aws_network_acl_entry: network_acl.NetworkAclEntry,
+    aws_subnet_network_acl_association: network_acl.SubnetNetworkAclAssociation,
+    aws_dhcp_options: dhcp_options.DhcpOptions,
+    aws_vpc_dhcp_options_association: dhcp_options.VpcDhcpOptionsAssociation,
+    aws_flow_log: flow_log.FlowLog,
     aws_vpc_peering_connection: vpc_peering_connection.VpcPeeringConnection,
     aws_transit_gateway: transit_gateway.TransitGateway,
     aws_transit_gateway_attachment: transit_gateway.TransitGatewayAttachment,
@@ -101,7 +123,8 @@ pub const Resource = union(enum) {
     aws_auto_scaling_group: auto_scaling.AutoScalingGroup,
     aws_load_balancer: load_balancer.LoadBalancer,
     aws_target_group: load_balancer.TargetGroup,
-    aws_listener: load_balancer.Listener,
+    aws_listener: listener.Listener,
+    aws_listener_rule: listener.ListenerRule,
     aws_volume: volume.Volume,
     aws_volume_attachment: volume.VolumeAttachment,
     aws_db_subnet_group: database.DbSubnetGroup,
@@ -124,6 +147,8 @@ const value_types = .{
     vpc_endpoint.VpcEndpointType,
     prefix_list.AddressFamily,
     prefix_list.PrefixListEntry,
+    network_acl.RuleAction,
+    flow_log.TrafficType,
     security_group.IpProtocol,
     security_group.Ingress,
     security_group.Egress,
@@ -132,7 +157,11 @@ const value_types = .{
     load_balancer.Scheme,
     load_balancer.SubnetMapping,
     load_balancer.Protocol,
+    load_balancer.ProtocolVersion,
     load_balancer.HealthCheckProtocol,
+    listener_action.RedirectConfig,
+    listener_action.FixedResponseConfig,
+    rule_condition.RuleCondition,
     volume.VolumeType,
     database.Engine,
     database.StorageType,

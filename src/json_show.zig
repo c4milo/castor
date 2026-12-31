@@ -233,9 +233,20 @@ fn write_reference(line: *Line, resources: *const ResourceList, handle: anytype)
     switch (Target) {
         aws.Account => try line.member("id", target.id),
         aws.Region => try line.member("account", resources.get(target.account).id),
-        else => try write_location(line, resources, target),
+        else => {
+            try write_location(line, resources, target);
+            if (comptime resource_list.name_field(Target) == null) try write_key(line, resources, target);
+        },
     }
     try line.json.endObject();
+}
+
+/// Writes what identifies a resource without a name, such as the load balancer and the port of a listener.
+fn write_key(line: *Line, resources: *const ResourceList, target: anytype) Error!void {
+    inline for (@TypeOf(target).key.fields) |field| {
+        try line.name(field);
+        try write_argument(line, resources, @field(target, field));
+    }
 }
 
 fn write_found(line: *Line, resources: *const ResourceList, declared: anytype, found: comparison_module.State.Found) Error!void {

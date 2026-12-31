@@ -1,5 +1,5 @@
-//! What connects the VPCs of the fake EC2: peering connections, transit gateways, prefix lists, endpoints and endpoint
-//! services. A test puts their XML in the memory of the service, because castor does not make them yet.
+//! The resources of the fake EC2 that castor only reads, such as peering connections, network ACLs and flow logs. A test puts
+//! their XML in the memory of the service.
 const std = @import("std");
 const ec2_module = @import("ec2.zig");
 const limits = @import("limits.zig");
@@ -13,6 +13,10 @@ const Text = resource_module.Text;
 const Writer = std.Io.Writer;
 
 pub const actions = [_]Action{
+    .{ "DescribeNetworkAcls", describe_network_acls },
+    .{ "DescribeDhcpOptions", describe_dhcp_options },
+    .{ "DescribeFlowLogs", describe_flow_logs },
+    .{ "DescribeEgressOnlyInternetGateways", describe_egress_only_gateways },
     .{ "DescribeVpcPeeringConnections", describe_peering_connections },
     .{ "DescribeTransitGateways", describe_transit_gateways },
     .{ "DescribeTransitGatewayVpcAttachments", describe_attachments },
@@ -47,15 +51,42 @@ pub fn has_tag_filter(resource_type: ResourceType) bool {
 
 pub fn write_connection(writer: *Writer, resource: *const Resource) Writer.Error!void {
     const element = switch (resource.type) {
+        .@"egress-only-internet-gateway" => "egressOnlyInternetGatewayId",
         .@"vpc-peering-connection" => "vpcPeeringConnectionId",
         .@"transit-gateway" => "transitGatewayId",
         .@"transit-gateway-attachment" => "transitGatewayAttachmentId",
         .@"prefix-list" => "prefixListId",
         .@"vpc-endpoint" => "vpcEndpointId",
         .@"vpc-endpoint-service" => "serviceId",
+        .@"network-acl" => "networkAclId",
+        .@"dhcp-options" => "dhcpOptionsId",
+        .@"vpc-flow-log" => "flowLogId",
         else => unreachable,
     };
     try writer.print("<{s}>{s}</{s}>{s}", .{ element, resource.id.slice(), element, resource.xml.slice() });
+}
+
+/// Whether the ACL has an association with the subnet of this ID, for the filter `association.subnet-id`.
+pub fn has_subnet(acl: *const Resource, subnet_id: []const u8) bool {
+    var buffer: [64]u8 = undefined;
+    const element = std.fmt.bufPrint(&buffer, "<subnetId>{s}</subnetId>", .{subnet_id}) catch return false;
+    return std.mem.find(u8, acl.xml.slice(), element) != null;
+}
+
+fn describe_network_acls(call: Call) Call.Result {
+    return call.describe(.@"network-acl", "networkAclSet", "NetworkAclId.{d}");
+}
+
+fn describe_dhcp_options(call: Call) Call.Result {
+    return call.describe(.@"dhcp-options", "dhcpOptionsSet", "DhcpOptionsId.{d}");
+}
+
+fn describe_flow_logs(call: Call) Call.Result {
+    return call.describe(.@"vpc-flow-log", "flowLogSet", "FlowLogId.{d}");
+}
+
+fn describe_egress_only_gateways(call: Call) Call.Result {
+    return call.describe(.@"egress-only-internet-gateway", "egressOnlyInternetGatewaySet", "EgressOnlyInternetGatewayId.{d}");
 }
 
 fn describe_peering_connections(call: Call) Call.Result {

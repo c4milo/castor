@@ -72,6 +72,26 @@ test "a resource of CoreWeave, and a reference to it, say their zone" {
     );
 }
 
+test "flow logs with one name in two regions, and each one says its region" {
+    var output: std.Io.Writer.Allocating = .init(std.testing.allocator);
+    defer output.deinit();
+    var configuration: castor.Configuration = undefined;
+    try configuration.init(std.testing.allocator, .{});
+    defer configuration.deinit(std.testing.allocator);
+    try configuration.run("a.star",
+        \\account = aws_account(name = "production", id = "222222222222")
+        \\for_region = {name: aws_region(account = account, name = name) for name in ["us-east-1", "eu-west-1"]}
+        \\vpcs = [aws_vpc(name = "web", region = region, cidr_block = "10.0.0.0/16") for region in for_region.values()]
+        \\logs = aws_s3_bucket(name = "logs", region = for_region["us-east-1"])
+        \\[aws_flow_log(name = "web", vpc = vpc, traffic_type = "ALL", log_destination = logs) for vpc in vpcs]
+    );
+    try (castor.JsonShow{ .writer = &output.writer, .folder_path = "." }).show_all(&configuration);
+    inline for (.{ "us-east-1", "eu-west-1" }) |region| {
+        const start = "\"function\":\"aws_flow_log\",\"name\":\"web\",\"file\":\"a.star\",\"line\":5,\"column\":14,\"account\":\"222222222222\",\"region\":\"" ++ region ++ "\"";
+        try std.testing.expect(std.mem.find(u8, output.written(), start) != null);
+    }
+}
+
 test "a resource of a whole organization has no zone, and its name can be an ID" {
     try expect_lines(
         \\ci = coreweave_iam_service_account(id = "ci", organization_id = "a1b2c3")

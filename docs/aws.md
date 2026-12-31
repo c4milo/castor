@@ -39,12 +39,14 @@ Most names are those of the resource types of AWS CloudFormation, with underscor
 | Function | Arguments |
 | --- | --- |
 | `aws_vpc` * | `name`, `region`, `cidr_block`, `enable_dns_support?`, `enable_dns_hostnames?` |
-| `aws_subnet` * | `name`, `vpc`, `cidr_block`, `availability_zone`, `map_public_ip_on_launch?` |
+| [`aws_vpc_cidr_block`](#more-blocks-and-ipv6) | `vpc`, and either `cidr_block` or `amazon_provided_ipv6_cidr_block = True` |
+| `aws_subnet` * | `name`, `vpc`, `cidr_block`, `availability_zone`, `map_public_ip_on_launch?`, [`ipv6_cidr_block_index?`, `assign_ipv6_address_on_creation?`](#more-blocks-and-ipv6) |
 | `aws_internet_gateway` * | `name`, `region` |
+| [`aws_egress_only_internet_gateway`](#more-blocks-and-ipv6) * | `name`, `vpc` |
 | `aws_vpc_gateway_attachment` | `vpc`, `internet_gateway` |
 | `aws_nat_gateway` * | `name`, `subnet`, `eip` |
 | `aws_route_table` * | `name`, `vpc` |
-| `aws_route` | `route_table`, `destination_cidr_block`, and one [target](#routes) |
+| `aws_route` | `route_table`, and one [destination and one target](#routes) |
 | `aws_subnet_route_table_association` | `subnet`, `route_table` |
 | [`aws_vpc_peering_connection`](#connections-between-vpcs) * | `name`, `vpc`, `peer_vpc` |
 | [`aws_transit_gateway`](#connections-between-vpcs) * | `name`, `region`, `description?`, `amazon_side_asn?` |
@@ -54,6 +56,12 @@ Most names are those of the resource types of AWS CloudFormation, with underscor
 | `aws_vpc_endpoint_service_permissions` | `service`, `allowed_principals` |
 | `aws_security_group` * | `name`, `vpc`, `description`, [`ingress`, `egress`](#security-group-rules) |
 | [`aws_prefix_list`](#prefix-lists) * | `name`, `region`, `address_family`, `max_entries`, `entries` |
+| [`aws_network_acl`](#network-acls) * | `name`, `vpc` |
+| [`aws_network_acl_entry`](#network-acls) | `network_acl`, `rule_number`, `protocol`, `rule_action`, `egress?`, either `cidr_block` or `ipv6_cidr_block`, `from_port?`, `to_port?` |
+| `aws_subnet_network_acl_association` | `subnet`, `network_acl` |
+| [`aws_dhcp_options`](#dhcp-options) * | `name`, `region`, `domain_name_servers`, `domain_name?`, `ntp_servers?`, `netbios_name_servers?`, `netbios_node_type?`, `ipv6_address_preferred_lease_time?` |
+| `aws_vpc_dhcp_options_association` | `vpc`, `dhcp_options` |
+| [`aws_flow_log`](#flow-logs) * | `name`, one [source](#flow-logs), `traffic_type?`, either `log_destination`, or `log_group_name` and `deliver_logs_permission`, `max_aggregation_interval?` |
 
 ### Instances and volumes
 
@@ -120,8 +128,9 @@ you replace it. These rules apply:
 | Function | Arguments |
 | --- | --- |
 | `aws_load_balancer` * | `name`, `type`, `scheme`, `subnet_mappings`, `security_groups`, `load_balancer_attributes?` |
-| `aws_target_group` * | `name`, `vpc`, `protocol`, `port`, `targets?`, `target_group_attributes?`, and the [health check](#load-balancers) |
-| `aws_listener` | `load_balancer`, `port`, `protocol`, `target_group` |
+| `aws_target_group` * | `name`, `vpc`, `protocol`, `port`, `protocol_version?`, `targets?`, `target_group_attributes?`, and the [health check](#load-balancers) |
+| `aws_listener` | `load_balancer`, `port`, `protocol`, `certificate_arn?`, `ssl_policy?`, and one [action](#listeners-and-rules) |
+| `aws_listener_rule` | `listener`, `priority`, `conditions`, and one [action](#listeners-and-rules) |
 | `aws_route53_hosted_zone` * | `name`, `account` |
 | `aws_route53_record_set` | `hosted_zone`, `name`, `type`, and either `ttl` and `resource_records`, or `alias_target` |
 
@@ -169,7 +178,11 @@ castor differs from the defaults of AWS in these cases:
 - `aws_db_instance` needs `engine_version`. Without it, AWS chooses a version, and that choice changes with time.
 - `aws_vpc_endpoint` with the type `"Interface"` needs a security group. Without one, AWS uses the default group of the VPC.
 - `aws_security_group` needs `egress`. Without it, AWS lets all traffic out.
+- `aws_dhcp_options` needs `domain_name_servers`. Without them, the instances can have no DNS.
 - `aws_load_balancer` needs `type` and `scheme`. Without them, AWS makes a public application load balancer.
+- `aws_listener` with the protocol `"HTTPS"` or `"TLS"` has the `ssl_policy` that AWS recommends,
+  `ELBSecurityPolicy-TLS13-1-2-Res-PQ-2025-09`. The default of the API is `ELBSecurityPolicy-2016-08`, which allows
+  TLS 1.0.
 - `aws_instance`, `aws_launch_template`, `aws_network_interface`, `aws_db_instance` and `aws_load_balancer` need a
   security group. Without one, AWS gives a network load balancer none, and the others the default group of the VPC.
 - `aws_network_interface_attachment` has `delete_on_termination = True`, as in CloudFormation: AWS deletes the network
@@ -207,28 +220,82 @@ These also need an earlier call:
 
 - A route to a transit gateway needs the `aws_transit_gateway_attachment` of its VPC.
 - A route to a part of its own VPC needs the `aws_subnet` with exactly that block.
+- A subnet with `ipv6_cidr_block_index` needs the `aws_vpc_cidr_block` with the IPv6 block of its VPC.
 - A security group rule that names a group of another VPC needs the `aws_vpc_peering_connection` between the two.
+
+## More blocks and IPv6
+
+`aws_vpc_cidr_block` gives a VPC one more IPv4 block, or an IPv6 block:
+
+```python
+aws_vpc_cidr_block(vpc = vpc, cidr_block = "10.8.0.0/16")
+aws_vpc_cidr_block(vpc = vpc, amazon_provided_ipv6_cidr_block = True)
+aws_subnet(
+    name                  = "web-a",
+    vpc                   = vpc,
+    cidr_block            = "10.0.0.0/24",
+    availability_zone     = "us-east-1a",
+    ipv6_cidr_block_index = 0,
+)
+```
+
+[examples/ipv6_network.star](../examples/ipv6_network.star) uses them for a network with private subnets.
+
+These rules apply to an IPv4 block:
+
+- It cannot overlap another block of the VPC, or a block of a VPC with a peering connection to it.
+- No route of the VPC can lead to the block or to a part of it.
+- A block in `10.0.0.0/8`, `172.16.0.0/12`, `192.168.0.0/16` or `198.19.0.0/16` needs a first block in the same range. The
+  first block is that of `aws_vpc`.
+- It cannot be inside `172.31.0.0/16`. When the VPC has a block inside `10.0.0.0/15`, it cannot be inside `10.0.0.0/16`.
+- A subnet in the block needs the call of `aws_vpc_cidr_block` before its own.
+- A VPC can have 50 IPv4 blocks. AWS allows five, until you ask it for more.
+- A VPC that asked for a peering connection can get no more blocks until the other side accepts the connection.
+
+These rules apply to an IPv6 block:
+
+- AWS chooses the block, which is a /56, so a file cannot name it. castor offers one IPv6 block for each VPC.
+- `ipv6_cidr_block_index` is the number of a /64 block in it, from 0 to 255, and each subnet has a different one.
+- `assign_ipv6_address_on_creation = True` gives each new network interface in the subnet an IPv6 address.
+- A subnet in a local zone or a Wavelength zone cannot have an IPv6 block yet.
+- An IPv6 address is public. To let servers open connections to the internet and accept none, lead their IPv6 traffic to
+  an `aws_egress_only_internet_gateway`. A VPC can have only one of these gateways.
+
+`castor compare` does not show a block that no file declares, because the blocks have no tags.
 
 ## Routes
 
-Each `aws_route` has exactly one of these targets:
+Each `aws_route` has exactly one of these destinations:
+
+| Argument | Which traffic the route is for |
+| --- | --- |
+| `destination_cidr_block` | Traffic to an IPv4 block |
+| `destination_ipv6_cidr_block` | Traffic to an IPv6 block |
+| `destination_prefix_list` | Traffic to each block of an [`aws_prefix_list`](#prefix-lists) |
+| `destination_prefix_list_id` | Traffic to each block of a prefix list that no file declares |
+
+It also has exactly one of these targets:
 
 | Argument | Where the traffic goes |
 | --- | --- |
 | `internet_gateway` | To the internet, through a gateway that is attached to the VPC |
-| `nat_gateway` | To the internet, through a NAT gateway in the VPC |
+| `egress_only_internet_gateway` | To the internet, through a gateway that lets no connection in. Only for IPv6 |
+| `nat_gateway` | To the internet, through a NAT gateway in the VPC. For IPv6, only traffic to `64:ff9b::/96`, the block that NAT64 uses to reach IPv4 addresses. castor does not allow it with an `aws_prefix_list` of IPv6 blocks |
 | `network_interface` | To an instance in the VPC that forwards traffic. The network interface needs `source_dest_check = False` |
 | `vpc_peering_connection` | To the other VPC of the connection |
 | `transit_gateway` | To the VPCs that are attached to the gateway |
-| `vpc_endpoint` | To the firewall behind an endpoint of the type `"GatewayLoadBalancer"` |
+| `vpc_endpoint` | To the firewall behind an endpoint of the type `"GatewayLoadBalancer"`. AWS allows no prefix list as the destination |
 
-`destination_cidr_block` is an IPv4 block:
+These rules apply to `destination_cidr_block`:
 
-- It cannot be the block of the VPC, because each route table has a route for it already.
+- It cannot be a block of the VPC, because each route table has a route for it already.
 - It cannot be inside `169.254.168.0/22`, which AWS keeps for its services.
-- It can be inside the block of the VPC only when it is exactly the block of a subnet, and the target is a `nat_gateway`,
+- It can be inside a block of the VPC only when it is exactly the block of a subnet, and the target is a `nat_gateway`,
   a `network_interface` or a `vpc_endpoint`. With one of the last two, such a route can send the traffic between two
   subnets through a firewall.
+
+`destination_ipv6_cidr_block` cannot be inside `fd00:ec2::/32`, which AWS keeps for its services. castor does not know the
+IPv6 block of the VPC, so it does not check a route to a part of it.
 
 ## Connections between VPCs
 
@@ -360,7 +427,7 @@ Egress(cidr_ip = "0.0.0.0/0")
 
 ### Prefix lists
 
-A prefix list gives a name to a list of blocks, so that many rules can use it:
+A prefix list gives a name to a list of blocks, so that many rules and routes can use it:
 
 ```python
 offices = aws_prefix_list(
@@ -374,11 +441,92 @@ Ingress(from_port = 443, to_port = 443, source_prefix_list = offices)
 ```
 
 - `address_family` is `"IPv4"` or `"IPv6"`, for all entries.
-- `max_entries` is from 1 to 1000. A rule that names the list counts as `max_entries` rules in the quota of the security
-  group, also when the list has fewer entries.
+- `max_entries` is from 1 to 1000. A rule or a route that names the list counts as `max_entries` rules or routes in the
+  quota of its security group or route table, also when the list has fewer entries.
 - `entries` has at most `max_entries` entries, and no block twice. The `description` of an entry is optional.
-- The list must be in the account and the region of each security group that names it.
+- The list must be in the account and the region of each security group and each route table that uses it.
 - The `name` cannot start with `com.amazonaws`.
+
+## Network ACLs
+
+A network ACL filters the traffic of whole subnets. A security group filters that of single network interfaces.
+
+```python
+acl = aws_network_acl(name = "servers", vpc = vpc)
+aws_subnet_network_acl_association(subnet = subnet, network_acl = acl)
+aws_network_acl_entry(
+    network_acl = acl,
+    rule_number = 100,
+    protocol    = "tcp",
+    rule_action = "allow",
+    cidr_block  = "10.0.0.0/16",
+    from_port   = 443,
+    to_port     = 443,
+)
+```
+
+[examples/network_controls.star](../examples/network_controls.star) uses an ACL with DHCP options and flow logs.
+
+- An ACL denies all traffic that no entry allows. A subnet without an association has the default ACL of the VPC, which
+  allows all traffic unless somebody changed it.
+- An ACL is stateless: it does not remember connections. The answers need an entry in the other direction, often for the ports from 1024
+  to 65535.
+- An ACL does not filter the traffic to the DNS server of AWS. It filters that to other DNS servers.
+- `egress = True` is for the traffic that leaves the subnet. Without it, the entry is for the traffic that arrives.
+- `rule_number` is from 1 to 32766. AWS starts with the lowest number, and the first entry that fits the traffic decides.
+  The two directions have their own numbers.
+- `protocol` is `"tcp"`, `"udp"`, `"icmp"`, `"icmpv6"`, or `"-1"` for all traffic. An entry with `"-1"` takes no ports, and
+  the others need both. For ICMP, they are the type and the code, as in a [security group rule](#security-group-rules).
+- `"icmpv6"` needs `ipv6_cidr_block`.
+- An ACL can have 40 entries for each direction. AWS allows 20, until you ask it for more.
+- `castor compare` does not show an entry that no file declares.
+
+## DHCP options
+
+A set of DHCP options tells the instances of a VPC which servers to use for names and for the time:
+
+```python
+options = aws_dhcp_options(
+    name                = "company",
+    region              = virginia,
+    domain_name         = "corp.example.com",
+    domain_name_servers = ["10.0.8.10", "10.0.8.11"],
+)
+aws_vpc_dhcp_options_association(vpc = vpc, dhcp_options = options)
+```
+
+- `domain_name_servers`, `ntp_servers` and `netbios_name_servers` have at most four IPv4 addresses each. The order counts.
+- castor needs `domain_name_servers`, because without them the instances can have no DNS. `["AmazonProvidedDNS"]` is the
+  DNS server of AWS. castor does not take it together with another server, because AWS warns about that.
+- castor does not take IPv6 addresses of servers, or several names in `domain_name`.
+- `netbios_name_servers` needs `netbios_node_type`, which is 1, 2, 4 or 8. AWS recommends 2.
+- `ipv6_address_preferred_lease_time` is from 140 to 2147483647 seconds.
+- A VPC has one set. AWS cannot change a set, so another value means a new set.
+
+## Flow logs
+
+A flow log records which addresses sent traffic to which, and whether AWS let it through:
+
+```python
+aws_flow_log(name = "web", vpc = vpc, traffic_type = "ALL", log_destination = bucket)
+```
+
+- The source is one of `vpc`, `subnet`, `network_interface`, `transit_gateway` and `transit_gateway_attachment`.
+- `traffic_type` is `"ACCEPT"`, `"REJECT"` or `"ALL"`. A VPC, a subnet and a network interface need it. A transit
+  gateway and its attachment do not take it.
+- The destination is either a bucket, in `log_destination`, or a group of CloudWatch Logs, in `log_group_name`. The group
+  needs `deliver_logs_permission`, a role that `vpc-flow-logs.amazonaws.com` can assume. AWS makes the group if it does
+  not exist.
+- `max_aggregation_interval` is 60 or 600 seconds. The default is 600, and for a transit gateway only 60 is possible.
+- AWS cannot change a flow log, so another value means a new one.
+
+> [!WARNING]
+> When a flow log writes to a bucket of the same account, AWS can replace the policy of the bucket with its own. It does so
+> when the person or role that creates the flow log can change that policy. Do not use a bucket that has an
+> `aws_s3_bucket_policy`.
+
+A bucket in another account needs a policy that lets `delivery.logs.amazonaws.com` write to it, or AWS does not make the
+flow log. castor does not check this.
 
 ## IAM policies
 
@@ -807,7 +955,8 @@ of them.
 
 ## Load balancers
 
-castor offers network load balancers, `type = "network"`. The `scheme` is `"internet-facing"` or `"internal"`.
+castor offers two types. A load balancer with `type = "network"` forwards connections. One with `type = "application"`
+reads HTTP requests, and can choose a target group for each request. The `scheme` is `"internet-facing"` or `"internal"`.
 
 ```python
 balancer = aws_load_balancer(
@@ -821,18 +970,90 @@ targets = aws_target_group(name = "web", vpc = vpc, protocol = "TCP", port = 443
 aws_listener(load_balancer = balancer, port = 443, protocol = "TCP", target_group = targets)
 ```
 
-- `protocol` is `"TCP"`, `"UDP"` or `"TCP_UDP"`.
+- An application load balancer needs subnets in two availability zones or more, each with a block of /27 or larger.
+  Its zones must have one type: availability zones, local zones or Wavelength zones.
 - `eip` gives an internet-facing load balancer a fixed address in that subnet. Without it, AWS chooses one. An
-  internal load balancer takes no `eip`.
+  internal load balancer takes no `eip`, and neither does an application load balancer.
 - The instances come from the `targets` of the target group, or from an auto scaling group that names it in
   `target_groups`. One target group cannot have both.
 - `load_balancer_attributes` and `target_group_attributes` are dicts with the attribute names of AWS, such as
   `{"proxy_protocol_v2.enabled": "true"}` for a target group.
 - The arguments of the health check are `health_check_protocol`, `health_check_port`, `health_check_path`,
-  `health_check_interval_seconds`, `health_check_timeout_seconds`, `healthy_threshold_count` and
-  `unhealthy_threshold_count`. All of them are optional, but an interval of less than 10 seconds, or of less
-  than 6 for HTTP, also needs a timeout.
-- `health_check_protocol` is `"TCP"`, `"HTTP"` or `"HTTPS"`, and `health_check_path` needs one of the last two.
+  `health_check_interval_seconds`, `health_check_timeout_seconds`, `healthy_threshold_count`,
+  `unhealthy_threshold_count` and `matcher`. All of them are optional.
+- The timeout cannot be more than the interval. With the protocol `"HTTP"` or `"HTTPS"`, it must be less. A short interval
+  needs a timeout of its own: one of 5 seconds with these two protocols, and with the others one of less than 10, or of
+  less than 6 for an HTTP health check.
+- `health_check_protocol` is `"TCP"`, `"HTTP"` or `"HTTPS"`, and `health_check_path` and `matcher` need one of the last
+  two. The default is `"HTTP"` when `protocol` is `"HTTP"` or `"HTTPS"`, and then `"TCP"` is a mistake.
+- `matcher` has the status codes of a healthy target, such as `"200-299"` or `"200,204"`.
+- `protocol_version` is `"HTTP1"`, `"HTTP2"` or `"GRPC"`, for a target group with the protocol `"HTTP"` or `"HTTPS"`. The
+  last two need an HTTPS listener.
+
+The protocol of a target group must fit the protocol of its listener:
+
+| Type | Listener | Target group |
+| --- | --- | --- |
+| `"network"` | `"TCP"` | `"TCP"` or `"TCP_UDP"` |
+| `"network"` | `"UDP"` | `"UDP"` or `"TCP_UDP"` |
+| `"network"` | `"TCP_UDP"` | `"TCP_UDP"` |
+| `"network"` | `"TLS"` | `"TCP"` or `"TLS"` |
+| `"application"` | `"HTTP"` or `"HTTPS"` | `"HTTP"` or `"HTTPS"` |
+
+### Listeners and rules
+
+A listener with the protocol `"HTTPS"` or `"TLS"` needs `certificate_arn`, the ARN of a certificate of AWS Certificate
+Manager (ACM) in the same region, or of a server certificate of IAM. castor cannot declare a certificate yet.
+
+```python
+aws_listener(
+    load_balancer   = balancer,
+    port            = 80,
+    protocol        = "HTTP",
+    redirect_config = RedirectConfig(status_code = "HTTP_301", protocol = "HTTPS", port = "443"),
+)
+secure = aws_listener(
+    load_balancer   = balancer,
+    port            = 443,
+    protocol        = "HTTPS",
+    certificate_arn = CERTIFICATE_ARN,
+    target_group    = pages,
+)
+aws_listener_rule(
+    listener     = secure,
+    priority     = 20,
+    conditions   = [RuleCondition(field = "path-pattern", values = ["/api/*"])],
+    target_group = api,
+)
+```
+
+`balancer` is an application load balancer, and `pages` and `api` are target groups.
+[examples/web_application.star](../examples/web_application.star) is a complete file.
+
+A listener and a rule have exactly one action. A network load balancer takes only the first:
+
+- `target_group` gets the traffic. One target group belongs to one load balancer.
+- `redirect_config` sends the browser to another address. `status_code` is `"HTTP_301"` or `"HTTP_302"`. The optional
+  arguments are `protocol`, `host`, `port`, `path` and `query`. A part that you leave out stays the same.
+  A redirect from port 80 to HTTPS without `port = "443"` goes to port 80, where HTTPS does not work. castor does not find
+  this mistake. `#{host}`, `#{port}`, `#{path}` and `#{query}` stand for the parts of the request.
+- `fixed_response_config` answers without a target. `status_code` is a text such as `"404"`, and `content_type` and
+  `message_body` are optional.
+
+`aws_listener_rule` is only for an application load balancer. AWS starts with the lowest `priority`, and the first rule
+whose conditions are all true takes the request. The action of the listener is for the other requests. The `field` of a
+`RuleCondition` is one of these, and one of its `values` is enough:
+
+| `field` | `values` |
+| --- | --- |
+| `"host-header"` | Hosts such as `"*.example.com"` |
+| `"path-pattern"` | Paths such as `"/images/*"` |
+| `"http-header"` | Values of the header with the name `http_header_name` |
+| `"http-request-method"` | Methods such as `"GET"` |
+| `"source-ip"` | CIDR blocks, IPv4 or IPv6 |
+
+In the first three, `*` is for any characters, and `?` for one. A condition has three values at most. A rule has five values
+and five wildcards at most, and only `"http-header"` can be there more than once.
 
 ## RDS databases
 

@@ -48,7 +48,7 @@ test "resources that are the same, missing, not compared and not declared" {
         \\
     );
     try expect_lines(self,
-        \\{"type":"resource","function":"aws_subnet","name":"web-a","file":"a.star","line":4,"column":11,"account":"111122223333","region":"us-east-1","status":"missing","arguments":{"vpc":{"ref":"aws_vpc","name":"web","account":"111122223333","region":"us-east-1"},"cidr_block":"10.0.0.0/24","availability_zone":"us-east-1a","map_public_ip_on_launch":false}}
+        \\{"type":"resource","function":"aws_subnet","name":"web-a","file":"a.star","line":4,"column":11,"account":"111122223333","region":"us-east-1","status":"missing","arguments":{"vpc":{"ref":"aws_vpc","name":"web","account":"111122223333","region":"us-east-1"},"cidr_block":"10.0.0.0/24","availability_zone":"us-east-1a","map_public_ip_on_launch":false,"assign_ipv6_address_on_creation":false}}
         \\{"type":"resource","function":"aws_s3_bucket","name":"example-files","file":"a.star","line":5,"column":14,"account":"111122223333","region":"us-east-1","status":"not_compared","arguments":{"region":{"ref":"aws_region","name":"us-east-1","account":"111122223333"}}}
         \\{"type":"undeclared","function":"aws_internet_gateway","name":"old\u202e","account":"111122223333","region":"us-east-1","id":"igw-00000000000000002"}
         \\{"type":"summary","same":1,"different":0,"missing":1,"not_compared":1,"undeclared":1}

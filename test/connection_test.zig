@@ -12,7 +12,7 @@ const attachment = transit ++ "aws_transit_gateway_attachment(name = 'a', transi
 /// Makes `interface`, which takes the traffic of others.
 const router = "interface = aws_network_interface(name = 'a', subnet = subnet, security_groups = [group], source_dest_check = False)\n";
 const firewall = "firewall = aws_vpc_endpoint(name = 'a', vpc = vpc, vpc_endpoint_type = 'GatewayLoadBalancer', service_name = 'com.amazonaws.vpce.us-east-1.vpce-svc-0123456789abcdef0', subnets = [subnet])\n";
-const one_target = "aws_route: the route needs exactly one of internet_gateway, nat_gateway, network_interface, vpc_peering_connection, transit_gateway and vpc_endpoint";
+const one_target = "aws_route: the route needs exactly one of internet_gateway, egress_only_internet_gateway, nat_gateway, network_interface, vpc_peering_connection, transit_gateway and vpc_endpoint";
 
 inline fn route(comptime arguments: []const u8) []const u8 {
     return "aws_route(route_table = routes, destination_cidr_block = '10.8.0.0/16', " ++ arguments ++ ")\n";
@@ -88,6 +88,8 @@ test "routes with a wrong target" {
         .{ transit ++ route("transit_gateway = transit"), "aws_route: for parameter transit_gateway: the route needs an earlier call of aws_transit_gateway_attachment for this gateway and the VPC a" },
         .{ attachment ++ "aws_route(route_table = other_routes, destination_cidr_block = '10.8.0.0/16', transit_gateway = transit)", "aws_route: for parameter transit_gateway: the route needs an earlier call of aws_transit_gateway_attachment for this gateway and the VPC b" },
         .{ firewall ++ "aws_route(route_table = other_routes, destination_cidr_block = '10.8.0.0/16', vpc_endpoint = firewall)", "aws_route: for parameter vpc_endpoint: a is in the VPC a, and not in b" },
+        .{ firewall ++ "offices = aws_prefix_list(name = 'a', region = virginia, address_family = 'IPv4', max_entries = 1, entries = [])\naws_route(route_table = routes, destination_prefix_list = offices, vpc_endpoint = firewall)", "aws_route: for parameter vpc_endpoint: AWS allows no prefix list as the destination of a route to an endpoint" },
+        .{ firewall ++ "aws_route(route_table = routes, destination_prefix_list_id = 'pl-0123456789abcdef0', vpc_endpoint = firewall)", "aws_route: for parameter vpc_endpoint: AWS allows no prefix list as the destination of a route to an endpoint" },
         .{ link ++ route("vpc_endpoint = link"), "aws_route: for parameter vpc_endpoint: a has the type Interface, and a route can lead only to one of the type GatewayLoadBalancer" },
         .{ "s3 = aws_vpc_endpoint(name = 'a', vpc = vpc, service_name = 'com.amazonaws.us-east-1.s3', route_tables = [routes])\n" ++ route("vpc_endpoint = s3"), "aws_route: for parameter vpc_endpoint: a has the type Gateway, and a route can lead only to one of the type GatewayLoadBalancer" },
         .{ peering ++ attachment ++ route("vpc_peering_connection = peering, transit_gateway = transit"), one_target },

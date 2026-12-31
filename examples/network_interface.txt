@@ -5,16 +5,18 @@ aws_vpc "logs"  # network_interface.star:7
     enable_dns_hostnames = False
 
 aws_subnet "servers"  # network_interface.star:8
-    vpc                     = aws_vpc "logs"
-    cidr_block              = "10.0.0.0/24"
-    availability_zone       = "us-east-1a"
-    map_public_ip_on_launch = False
+    vpc                             = aws_vpc "logs"
+    cidr_block                      = "10.0.0.0/24"
+    availability_zone               = "us-east-1a"
+    map_public_ip_on_launch         = False
+    assign_ipv6_address_on_creation = False
 
 aws_subnet "addresses"  # network_interface.star:14
-    vpc                     = aws_vpc "logs"
-    cidr_block              = "10.0.1.0/24"
-    availability_zone       = "us-east-1a"
-    map_public_ip_on_launch = False
+    vpc                             = aws_vpc "logs"
+    cidr_block                      = "10.0.1.0/24"
+    availability_zone               = "us-east-1a"
+    map_public_ip_on_launch         = False
+    assign_ipv6_address_on_creation = False
 
 aws_internet_gateway "logs"  # network_interface.star:22
     region = aws_region "us-east-1" in aws_account "production" (222222222222)

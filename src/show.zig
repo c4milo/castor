@@ -268,7 +268,9 @@ pub const Printer = struct {
             try printer.canvas.write(.quiet, " in ");
             return printer.write_reference(target.account);
         }
-        try printer.write_reference_title(comptime aws.function_of(@TypeOf(target)), target);
+        const function = comptime aws.function_of(@TypeOf(target));
+        if (comptime resource_list.name_field(@TypeOf(target)) == null) return printer.write_key_reference(function, target);
+        try printer.write_reference_title(function, target);
         const has_location = comptime resource_list.has_account(@TypeOf(target)) or resource_list.has_zone(@TypeOf(target));
         if (has_location and !printer.has_unique_name(target)) try printer.write_location(target);
     }
@@ -278,6 +280,18 @@ pub const Printer = struct {
         if (comptime resource_list.has_zone(@TypeOf(target))) return printer.write_value(printer.resources.zone_of(target));
         const location = printer.resources.location_of(target);
         if (location.region) |region| try printer.write_reference(region) else try printer.write_reference(location.account);
+    }
+
+    /// Writes what identifies a resource without a name: `aws_listener(load_balancer = aws_load_balancer "web", port = 443)`.
+    fn write_key_reference(printer: Printer, function: []const u8, target: anytype) Error!void {
+        try printer.canvas.write(.record, function);
+        try printer.canvas.write(.quiet, "(");
+        inline for (@TypeOf(target).key.fields, 0..) |name, index| {
+            if (index > 0) try printer.canvas.write(.quiet, ", ");
+            try (uikit.Key{ .name = name, .columns = name.len }).write(printer.canvas);
+            try printer.write_value(@field(target, name));
+        }
+        try printer.canvas.write(.quiet, ")");
     }
 
     fn write_reference_title(printer: Printer, function: []const u8, target: anytype) Error!void {

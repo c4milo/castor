@@ -60,7 +60,7 @@ uv run test/emulator_test.py zig-out/bin/castor
 
 Each service has a folder in [src/aws/](src/aws), such as [src/aws/ec2/](src/aws/ec2). The types of the requests are in
 its `types.zig`, and those of the answers in its `outputs.zig`. Both come from AWS's own model of the service, at commit
-`8dd9701` of [aws/api-models-aws](https://github.com/aws/api-models-aws). Add the name of the request to the
+`88ab1a9` of [aws/api-models-aws](https://github.com/aws/api-models-aws). Add the name of the request to the
 `operations.zon` of the service, and the members of the answer that castor reads to `outputs` there. Then get the newest
 models, and write the types again:
 

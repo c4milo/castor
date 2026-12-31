@@ -1,5 +1,6 @@
 //! The ways out of a network: `aws_nat_gateway`, `aws_route_table`, `aws_route` and
 //! `aws_subnet_route_table_association`.
+const cidr = @import("../builtin/cidr.zig");
 const std = @import("std");
 const alondra = @import("alondra");
 const dique = @import("dique");
@@ -7,8 +8,10 @@ const ec2_instance = @import("ec2_instance.zig");
 const ipv4_block = @import("ipv4_block.zig");
 const network = @import("network.zig");
 const network_interface = @import("network_interface.zig");
+const prefix_list = @import("prefix_list.zig");
 const scope_module = @import("scope.zig");
 const transit_gateway = @import("transit_gateway.zig");
+const vpc_cidr_block = @import("vpc_cidr_block.zig");
 const vpc_endpoint = @import("vpc_endpoint.zig");
 const vpc_peering_connection = @import("vpc_peering_connection.zig");
 
@@ -21,6 +24,10 @@ const Tags = scope_module.Tags;
 
 /// `169.254.168.0/22`, where an instance finds services of AWS such as its metadata.
 const reserved_block = ipv4_block.Ipv4Block.parse("169.254.168.0/22") catch unreachable;
+/// The same for IPv6.
+const reserved_ipv6_block = cidr.Block.parse_ipv6("fd00:ec2::/32") catch unreachable;
+/// The addresses that stand for those of IPv4 (RFC 6052). A NAT gateway takes no other IPv6 traffic.
+const nat64_block = cidr.Block.parse_ipv6("64:ff9b::/96") catch unreachable;
 
 /// AWS::EC2::NatGateway, with a public address in one zone.
 pub const NatGateway = struct {
@@ -58,9 +65,13 @@ pub const RouteTable = struct {
     pub const parent = "vpc";
 };
 
+/// The destinations of a route.
+const destinations = .{ "destination_cidr_block", "destination_ipv6_cidr_block", "destination_prefix_list", "destination_prefix_list_id" };
+
 /// The targets of a route: the field in the files, and that of an answer. An answer has no field of its own for an endpoint.
 pub const targets = .{
     .{ "internet_gateway", "gateway_id" },
+    .{ "egress_only_internet_gateway", "egress_only_internet_gateway_id" },
     .{ "nat_gateway", "nat_gateway_id" },
     .{ "network_interface", "network_interface_id" },
     .{ "vpc_peering_connection", "vpc_peering_connection_id" },
@@ -68,11 +79,18 @@ pub const targets = .{
     .{ "vpc_endpoint", "gateway_id" },
 };
 
-/// AWS::EC2::Route. Exactly one of the fields after the destination says where the traffic goes.
+/// AWS::EC2::Route. It has exactly one destination, and exactly one of the fields after `destination_prefix_list_id`, which
+/// say where the traffic goes.
 pub const Route = struct {
     route_table: Handle(RouteTable),
-    destination_cidr_block: []const u8,
+    destination_cidr_block: ?[]const u8 = null,
+    destination_ipv6_cidr_block: ?[]const u8 = null,
+    destination_prefix_list: ?Handle(prefix_list.PrefixList) = null,
+    /// The ID of a list that no file declares, such as those of AWS.
+    destination_prefix_list_id: ?[]const u8 = null,
     internet_gateway: ?Handle(network.InternetGateway) = null,
+    /// Only for IPv6.
+    egress_only_internet_gateway: ?Handle(network.EgressOnlyInternetGateway) = null,
     nat_gateway: ?Handle(NatGateway) = null,
     network_interface: ?Handle(network_interface.NetworkInterface) = null,
     vpc_peering_connection: ?Handle(vpc_peering_connection.VpcPeeringConnection) = null,
@@ -82,18 +100,21 @@ pub const Route = struct {
 
     pub const rules = .{
         .destination_cidr_block = Rule.custom,
+        .destination_ipv6_cidr_block = Rule.custom,
+        .destination_prefix_list_id = prefix_list.id_rule,
     };
 
-    pub const key: Key = .{ .fields = &.{ "route_table", "destination_cidr_block" } };
+    pub const key: Key = .{ .fields = &.{ "route_table", "destination_cidr_block", "destination_ipv6_cidr_block", "destination_prefix_list", "destination_prefix_list_id" } };
     pub const parent = "route_table";
 
     pub fn check(route: Route, scope: Scope) Error!void {
-        const destination = try scope.check_block("destination_cidr_block", route.destination_cidr_block);
-        if (reserved_block.contains(destination)) return scope.refuse("destination_cidr_block", "{s} is inside 169.254.168.0/22, which AWS keeps for its services", .{route.destination_cidr_block});
-        const vpc = scope.resources.get(scope.resources.vpc_of(route));
-        if (vpc.block().contains(destination)) try route.check_subnet_destination(scope, vpc);
-        if (route.count_targets() != 1) return scope.fail("the route needs exactly one of internet_gateway, nat_gateway, network_interface, vpc_peering_connection, transit_gateway and vpc_endpoint", .{});
+        if (scope_module.count_given(route, destinations) != 1) return scope.fail("the route needs exactly one of destination_cidr_block, destination_ipv6_cidr_block, destination_prefix_list and destination_prefix_list_id", .{});
+        if (route.destination_cidr_block) |text| try route.check_ipv4_destination(scope, text);
+        if (route.destination_ipv6_cidr_block) |text| try route.check_ipv6_destination(scope, text);
+        if (route.destination_prefix_list) |handle| try route.check_prefix_list(scope, handle);
+        if (route.count_targets() != 1) return scope.fail("the route needs exactly one of internet_gateway, egress_only_internet_gateway, nat_gateway, network_interface, vpc_peering_connection, transit_gateway and vpc_endpoint", .{});
         try route.check_connection(scope);
+        if (route.egress_only_internet_gateway) |handle| try scope.check_same_vpc(route, "egress_only_internet_gateway", handle);
         if (route.nat_gateway) |handle| try scope.check_same_vpc(route, "nat_gateway", handle);
         if (route.network_interface) |handle| try route.check_network_interface(scope, handle);
         if (route.vpc_endpoint) |handle| try route.check_vpc_endpoint(scope, handle);
@@ -103,6 +124,43 @@ pub const Route = struct {
         var count: usize = 0;
         inline for (targets) |target| count += @intFromBool(@field(route, target[0]) != null);
         return count;
+    }
+
+    fn check_ipv4_destination(route: Route, scope: Scope, text: []const u8) Error!void {
+        const destination = try scope.check_block("destination_cidr_block", text);
+        if (reserved_block.contains(destination)) return scope.refuse("destination_cidr_block", "{s} is inside 169.254.168.0/22, which AWS keeps for its services", .{text});
+        try route.refuse_egress_only(scope);
+        var blocks: vpc_cidr_block.BlockIterator = .init(scope, scope.resources.vpc_of(route));
+        while (blocks.next()) |block| {
+            if (network.parse_checked(block).contains(destination)) return route.check_subnet_destination(scope, text, block);
+        }
+    }
+
+    fn check_ipv6_destination(route: Route, scope: Scope, text: []const u8) Error!void {
+        const parameter = "destination_ipv6_cidr_block";
+        const destination = try scope.check_ipv6_block(parameter, text);
+        if (reserved_ipv6_block.contains(destination)) return scope.refuse(parameter, "{s} is inside fd00:ec2::/32, which AWS keeps for its services", .{text});
+        if (route.nat_gateway != null and !nat64_block.contains(destination)) return scope.refuse("nat_gateway", "it takes no IPv6 traffic but that to 64:ff9b::/96. For the internet, use an egress_only_internet_gateway", .{});
+        var routes = scope.resources.all(Route);
+        while (routes.next()) |other| {
+            const other_text = other.destination_ipv6_cidr_block orelse continue;
+            // `refuse_duplicate` finds the same text.
+            if (other.route_table.index != route.route_table.index or std.mem.eql(u8, other_text, text)) continue;
+            if (cidr.is_same_ipv6(other_text, text)) return scope.refuse(parameter, "{s} is the same block as {s}, for which the table has a route already", .{ text, other_text });
+        }
+    }
+
+    fn check_prefix_list(route: Route, scope: Scope, handle: Handle(prefix_list.PrefixList)) Error!void {
+        try scope.check_same_location(route, "destination_prefix_list", handle);
+        const list = scope.resources.get(handle);
+        switch (list.address_family) {
+            .IPv4 => try route.refuse_egress_only(scope),
+            .IPv6 => if (route.nat_gateway != null) return scope.refuse("nat_gateway", "castor does not allow it with a list of IPv6 blocks, and {s} is one. For the internet, use an egress_only_internet_gateway", .{list.name}),
+        }
+    }
+
+    fn refuse_egress_only(route: Route, scope: Scope) Error!void {
+        if (route.egress_only_internet_gateway != null) return scope.refuse("egress_only_internet_gateway", "it is only for IPv6 traffic. For IPv4, use a nat_gateway", .{});
     }
 
     /// Checks that an earlier call connects the VPC of the route table to a gateway or to another VPC.
@@ -129,17 +187,18 @@ pub const Route = struct {
 
     fn check_vpc_endpoint(route: Route, scope: Scope, handle: Handle(vpc_endpoint.VpcEndpoint)) Error!void {
         try scope.check_same_vpc(route, "vpc_endpoint", handle);
+        if (route.destination_prefix_list != null or route.destination_prefix_list_id != null) return scope.refuse("vpc_endpoint", "AWS allows no prefix list as the destination of a route to an endpoint", .{});
         const endpoint = scope.resources.get(handle);
         if (endpoint.type_of() != .GatewayLoadBalancer) return scope.refuse("vpc_endpoint", "{s} has the type {t}, and a route can lead only to one of the type GatewayLoadBalancer", .{ endpoint.name, endpoint.type_of() });
     }
 
-    /// Each route table has a route for the block of its VPC. AWS allows a narrower one only for a whole subnet, and only to
+    /// Each route table has a route for each block of its VPC. AWS allows a narrower one only for a whole subnet, and only to
     /// some targets.
-    fn check_subnet_destination(route: Route, scope: Scope, vpc: network.Vpc) Error!void {
-        if (std.mem.eql(u8, route.destination_cidr_block, vpc.cidr_block)) return scope.refuse("destination_cidr_block", "{s} is the block of the VPC, and each route table has a route for it already", .{vpc.cidr_block});
+    fn check_subnet_destination(route: Route, scope: Scope, destination: []const u8, vpc_block: []const u8) Error!void {
+        if (std.mem.eql(u8, destination, vpc_block)) return scope.refuse("destination_cidr_block", "{s} is the block of the VPC, and each route table has a route for it already", .{vpc_block});
         const has_inner_target = route.nat_gateway != null or route.network_interface != null or route.vpc_endpoint != null;
-        if (has_inner_target and has_subnet(scope, scope.resources.vpc_of(route), route.destination_cidr_block)) return;
-        return scope.refuse("destination_cidr_block", "{s} is inside {s}, the block of the VPC. The route needs a nat_gateway, a network_interface or a vpc_endpoint, and an earlier call of aws_subnet with exactly this block", .{ route.destination_cidr_block, vpc.cidr_block });
+        if (has_inner_target and has_subnet(scope, scope.resources.vpc_of(route), destination)) return;
+        return scope.refuse("destination_cidr_block", "{s} is inside {s}, the block of the VPC. The route needs a nat_gateway, a network_interface or a vpc_endpoint, and an earlier call of aws_subnet with exactly this block", .{ destination, vpc_block });
     }
 };
 

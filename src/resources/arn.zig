@@ -40,6 +40,11 @@ pub const Arn = struct {
     }
 };
 
+/// The name at the end of the ARN of a role or an instance profile, such as `arn:aws:iam::111122223333:role/path/web`.
+pub fn name_of(arn: []const u8) []const u8 {
+    return arn[if (std.mem.findScalarLast(u8, arn, '/')) |slash| slash + 1 else 0..];
+}
+
 fn has_wildcard(text: []const u8) bool {
     return std.mem.findAny(u8, text, "*?") != null;
 }

@@ -5,58 +5,67 @@ aws_vpc "shop"  # subnets.star:11
     enable_dns_hostnames = False
 
 aws_subnet "private-us-east-1a"  # subnets.star:21
-    vpc                     = aws_vpc "shop"
-    cidr_block              = "10.0.0.0/20"
-    availability_zone       = "us-east-1a"
-    map_public_ip_on_launch = False
+    vpc                             = aws_vpc "shop"
+    cidr_block                      = "10.0.0.0/20"
+    availability_zone               = "us-east-1a"
+    map_public_ip_on_launch         = False
+    assign_ipv6_address_on_creation = False
 
 aws_subnet "private-us-east-1b"  # subnets.star:21
-    vpc                     = aws_vpc "shop"
-    cidr_block              = "10.0.16.0/20"
-    availability_zone       = "us-east-1b"
-    map_public_ip_on_launch = False
+    vpc                             = aws_vpc "shop"
+    cidr_block                      = "10.0.16.0/20"
+    availability_zone               = "us-east-1b"
+    map_public_ip_on_launch         = False
+    assign_ipv6_address_on_creation = False
 
 aws_subnet "private-us-east-1c"  # subnets.star:21
-    vpc                     = aws_vpc "shop"
-    cidr_block              = "10.0.32.0/20"
-    availability_zone       = "us-east-1c"
-    map_public_ip_on_launch = False
+    vpc                             = aws_vpc "shop"
+    cidr_block                      = "10.0.32.0/20"
+    availability_zone               = "us-east-1c"
+    map_public_ip_on_launch         = False
+    assign_ipv6_address_on_creation = False
 
 aws_subnet "public-us-east-1a"  # subnets.star:21
-    vpc                     = aws_vpc "shop"
-    cidr_block              = "10.0.64.0/24"
-    availability_zone       = "us-east-1a"
-    map_public_ip_on_launch = False
+    vpc                             = aws_vpc "shop"
+    cidr_block                      = "10.0.64.0/24"
+    availability_zone               = "us-east-1a"
+    map_public_ip_on_launch         = False
+    assign_ipv6_address_on_creation = False
 
 aws_subnet "public-us-east-1b"  # subnets.star:21
-    vpc                     = aws_vpc "shop"
-    cidr_block              = "10.0.65.0/24"
-    availability_zone       = "us-east-1b"
-    map_public_ip_on_launch = False
+    vpc                             = aws_vpc "shop"
+    cidr_block                      = "10.0.65.0/24"
+    availability_zone               = "us-east-1b"
+    map_public_ip_on_launch         = False
+    assign_ipv6_address_on_creation = False
 
 aws_subnet "public-us-east-1c"  # subnets.star:21
-    vpc                     = aws_vpc "shop"
-    cidr_block              = "10.0.66.0/24"
-    availability_zone       = "us-east-1c"
-    map_public_ip_on_launch = False
+    vpc                             = aws_vpc "shop"
+    cidr_block                      = "10.0.66.0/24"
+    availability_zone               = "us-east-1c"
+    map_public_ip_on_launch         = False
+    assign_ipv6_address_on_creation = False
 
 aws_subnet "database-us-east-1a"  # subnets.star:21
-    vpc                     = aws_vpc "shop"
-    cidr_block              = "10.0.80.0/24"
-    availability_zone       = "us-east-1a"
-    map_public_ip_on_launch = False
+    vpc                             = aws_vpc "shop"
+    cidr_block                      = "10.0.80.0/24"
+    availability_zone               = "us-east-1a"
+    map_public_ip_on_launch         = False
+    assign_ipv6_address_on_creation = False
 
 aws_subnet "database-us-east-1b"  # subnets.star:21
-    vpc                     = aws_vpc "shop"
-    cidr_block              = "10.0.81.0/24"
-    availability_zone       = "us-east-1b"
-    map_public_ip_on_launch = False
+    vpc                             = aws_vpc "shop"
+    cidr_block                      = "10.0.81.0/24"
+    availability_zone               = "us-east-1b"
+    map_public_ip_on_launch         = False
+    assign_ipv6_address_on_creation = False
 
 aws_subnet "database-us-east-1c"  # subnets.star:21
-    vpc                     = aws_vpc "shop"
-    cidr_block              = "10.0.82.0/24"
-    availability_zone       = "us-east-1c"
-    map_public_ip_on_launch = False
+    vpc                             = aws_vpc "shop"
+    cidr_block                      = "10.0.82.0/24"
+    availability_zone               = "us-east-1c"
+    map_public_ip_on_launch         = False
+    assign_ipv6_address_on_creation = False
 
 aws_internet_gateway "shop"  # subnets.star:39
     region = aws_region "us-east-1" in aws_account "production" (222222222222)

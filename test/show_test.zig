@@ -288,6 +288,43 @@ test "a resource of a whole organization has no zone, and its title can be an ID
     );
 }
 
+/// A listener and its rule. A listener has no name.
+const rule_source =
+    \\virginia = aws_region(account = aws_account(name = "production", id = "222222222222"), name = "us-east-1")
+    \\vpc = aws_vpc(name = "a", region = virginia, cidr_block = "10.0.0.0/16")
+    \\subnets = [aws_subnet(name = zone, vpc = vpc, cidr_block = block, availability_zone = zone) for zone, block in [("us-east-1a", "10.0.0.0/24"), ("us-east-1b", "10.0.1.0/24")]]
+    \\group = aws_security_group(name = "a", vpc = vpc, description = "a", ingress = [], egress = [])
+    \\web = aws_load_balancer(name = "web", type = "application", scheme = "internal", subnet_mappings = [SubnetMapping(subnet = subnet) for subnet in subnets], security_groups = [group])
+    \\listener = aws_listener(load_balancer = web, port = 80, protocol = "HTTP", fixed_response_config = FixedResponseConfig(status_code = "404"))
+    \\aws_listener_rule(listener = listener, priority = 1, conditions = [RuleCondition(field = "path-pattern", values = ["/old/*"])], redirect_config = RedirectConfig(status_code = "HTTP_301", path = "/new"))
+;
+
+test "a reference to a resource without a name has what identifies it" {
+    const gpa = std.testing.allocator;
+    var configuration: castor.Configuration = undefined;
+    try configuration.init(gpa, .{});
+    defer configuration.deinit(gpa);
+    try configuration.run("a.star", rule_source);
+    var output: std.Io.Writer.Allocating = .init(gpa);
+    defer output.deinit();
+    try castor.show(&configuration, .{ .writer = &output.writer, .mode = .no_color });
+    try std.testing.expectStringEndsWith(output.written(),
+        \\aws_listener_rule  # a.star:7
+        \\    listener        = aws_listener(load_balancer = aws_load_balancer "web", port = 80)
+        \\    priority        = 1
+        \\    conditions      = [RuleCondition(field = "path-pattern", values = ["/old/*"])]
+        \\    redirect_config = RedirectConfig(status_code = "HTTP_301", path = "/new")
+        \\
+        \\7 resources
+        \\
+    );
+    output.clearRetainingCapacity();
+    try (castor.JsonShow{ .writer = &output.writer, .folder_path = "" }).show_all(&configuration);
+    try std.testing.expect(std.mem.find(u8, output.written(),
+        \\"arguments":{"listener":{"ref":"aws_listener","name":null,"account":"222222222222","region":"us-east-1","load_balancer":{"ref":"aws_load_balancer","name":"web","account":"222222222222","region":"us-east-1"},"port":80},"priority":1,
+    ) != null);
+}
+
 test {
     // `-Dtest-filter` can leave out every test that uses castor, and castor names what stdx needs to link.
     _ = castor;

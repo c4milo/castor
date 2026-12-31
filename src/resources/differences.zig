@@ -25,6 +25,12 @@ pub const Differences = struct {
         try differences.add(field, .{ .text = try differences.comparison.copy(text) }, change);
     }
 
+    /// As `check_text`, for a field that can be empty in the files and at AWS.
+    pub fn check_optional_text(differences: Differences, field: []const u8, declared: ?[]const u8, actual: ?[]const u8, change: Change) Comparison.Error!void {
+        if (actual) |text| return differences.check_text(field, declared orelse "", text, change);
+        if (declared != null) try differences.add(field, .none, change);
+    }
+
     pub fn check_boolean(differences: Differences, field: []const u8, declared: bool, actual: ?bool, change: Change) Comparison.Error!void {
         const value = actual orelse return error.IncompleteAnswer;
         if (declared != value) try differences.add(field, .{ .boolean = value }, change);
@@ -55,7 +61,8 @@ pub const Differences = struct {
         if (!try has_same_ids(reader, declared, actual)) try differences.add_ids(field, actual, change);
     }
 
-    /// Adds a list of an answer. Each element of `actual` is an ID, an ARN, or a security group with its ID.
+    /// Adds a list of an answer. Each element of `actual` is an ID, an ARN, a security group with its ID, or a
+    /// value of a DHCP option.
     pub fn add_ids(differences: Differences, field: []const u8, actual: anytype, change: Change) Comparison.Error!void {
         const results = differences.comparison;
         const start = results.ids.items.len;
@@ -114,5 +121,7 @@ fn has_same_ids(reader: anytype, declared: anytype, actual: anytype) Comparison.
 }
 
 fn id_of_item(item: anytype) Comparison.Error![]const u8 {
-    return if (@TypeOf(item) == []const u8) item else item.group_id orelse error.IncompleteAnswer;
+    if (@TypeOf(item) == []const u8) return item;
+    const id = if (@hasField(@TypeOf(item), "value")) item.value else item.group_id;
+    return id orelse error.IncompleteAnswer;
 }

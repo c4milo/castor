@@ -1,10 +1,10 @@
 //! What the check of a resource needs: the resources before it, and a way to fail with the words that alondra uses.
+const cidr = @import("../builtin/cidr.zig");
 const std = @import("std");
 const alondra = @import("alondra");
 const aws_region = @import("aws").region;
 const dique = @import("dique");
 const ipv4_block = @import("ipv4_block.zig");
-const ipv6_block = @import("ipv6_block.zig");
 const limits = @import("../limits.zig");
 const resource_list = @import("resource_list.zig");
 
@@ -36,6 +36,13 @@ const reserved_tag_prefixes = [_][]const u8{ "aws:", "castor:" };
 
 /// What every service of AWS allows in a tag, besides letters, digits and spaces. Some services, such as EC2, allow more.
 const tag_characters = "_.:/=+-@";
+
+/// How many of these optional fields have a value.
+pub fn count_given(declared: anytype, comptime fields: anytype) usize {
+    var count: usize = 0;
+    inline for (fields) |field| count += @intFromBool(@field(declared, field) != null);
+    return count;
+}
 
 pub const Scope = struct {
     evaluator: *alondra.Evaluator,
@@ -125,8 +132,8 @@ pub const Scope = struct {
         };
     }
 
-    pub fn check_ipv6_block(scope: Scope, parameter: []const u8, text: []const u8) Error!void {
-        _ = ipv6_block.Ipv6Block.parse(text) catch |err| return switch (err) {
+    pub fn check_ipv6_block(scope: Scope, parameter: []const u8, text: []const u8) Error!cidr.Block {
+        return cidr.Block.parse_ipv6(text) catch |err| switch (err) {
             error.InvalidBlock => scope.refuse(parameter, "\"{s}\" is not an IPv6 CIDR block such as 2001:db8::/32", .{text}),
             error.HostBits => scope.refuse(parameter, "{s} does not start at the first address of its block", .{text}),
         };

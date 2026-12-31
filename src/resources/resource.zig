@@ -43,7 +43,9 @@ pub fn define(evaluator: *Evaluator, resources: *ResourceList, comptime Resource
 
 fn Declaration(comptime function: []const u8, comptime Type: type, comptime check_tags: ?fn (Scope, Tags) Error!void) type {
     return struct {
-        fn add(resources: *ResourceList, evaluator: *Evaluator, declared: Type) Error!Handle(Type) {
+        fn add(resources: *ResourceList, evaluator: *Evaluator, given: Type) Error!Handle(Type) {
+            // Some defaults depend on another argument.
+            const declared = if (@hasDecl(Type, "with_defaults")) given.with_defaults() else given;
             const scope: Scope = .{ .evaluator = evaluator, .resources = resources, .function = function };
             try dique.check(scope, declared);
             if (check_tags) |check| if (@hasField(Type, "tags")) try check(scope, declared.tags);

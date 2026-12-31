@@ -37,9 +37,11 @@ pub const VpcEndpointService = struct {
         for (service.network_load_balancers, 0..) |handle, index| {
             const element = scope.at(.{ .list = list, .index = index });
             try element.check_same_location(service, null, handle);
+            const balancer = scope.resources.get(handle);
+            if (balancer.type != .network) return element.fail("{s} is {s}, and an endpoint service takes only network load balancers", .{ balancer.name, balancer.type.description() });
             var services = scope.resources.all(VpcEndpointService);
             while (services.next()) |other| {
-                if (other.has_load_balancer(handle)) return element.fail("{s} belongs to the endpoint service {s} already", .{ scope.resources.get(handle).name, other.name });
+                if (other.has_load_balancer(handle)) return element.fail("{s} belongs to the endpoint service {s} already", .{ balancer.name, other.name });
             }
         }
     }

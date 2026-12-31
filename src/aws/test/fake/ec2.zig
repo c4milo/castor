@@ -324,7 +324,7 @@ pub const Call = struct {
 
     fn has_value(call: Call, resource: *const Resource, name: []const u8, value: []const u8) bool {
         if (std.mem.eql(u8, name, "tag-key")) return resource.tag_value(value) != null;
-        if (std.mem.eql(u8, name, "association.subnet-id")) return call.ec2.routes.has_subnet(call.index_of(resource), &call.ec2.resources, value);
+        if (std.mem.eql(u8, name, "association.subnet-id")) return if (resource.type == .@"network-acl") ec2_connections.has_subnet(resource, value) else call.ec2.routes.has_subnet(call.index_of(resource), &call.ec2.resources, value);
         return std.mem.eql(u8, value, call.filtered(resource, name) orelse return false);
     }
 
@@ -342,7 +342,7 @@ pub const Call = struct {
             if (!ec2_connections.has_tag_filter(resource_type)) return false;
             const vpc_filter = if (resource_type == .@"internet-gateway") "attachment.vpc-id" else "vpc-id";
             const is_known = std.mem.startsWith(u8, name, "tag:") or std.mem.eql(u8, name, "tag-key") or std.mem.eql(u8, name, vpc_filter);
-            const is_association = resource_type == .@"route-table" and std.mem.eql(u8, name, "association.subnet-id");
+            const is_association = (resource_type == .@"route-table" or resource_type == .@"network-acl") and std.mem.eql(u8, name, "association.subnet-id");
             if (!is_known and !is_association) return false;
         }
         return true;

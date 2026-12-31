@@ -9,6 +9,7 @@ Usage: uv run test/emulator_test.py zig-out/bin/castor
 `zig build test` does not run it, because it needs Python and moto. It sends nothing to AWS.
 """
 
+import ipaddress
 import json
 import logging
 import os
@@ -97,6 +98,35 @@ routes = aws_route_table(name = "app", vpc = app)
 aws_vpc_endpoint(name = "s3", vpc = app, service_name = "com.amazonaws.eu-west-1.s3", route_tables = [routes])
 aws_route(route_table = routes, destination_cidr_block = "10.1.0.0/16", vpc_peering_connection = peering)
 aws_route(route_table = routes, destination_cidr_block = "10.2.0.0/16", transit_gateway = hub)
+"""
+
+# The IPv6 blocks of a VPC, and what uses them. It is in a third region.
+IPV6 = """
+production = aws_account(name = "production", id = "123456789012")
+region = aws_region(account = production, name = "us-west-2")
+web = aws_vpc(name = "web", region = region, cidr_block = "10.0.0.0/16")
+aws_vpc_cidr_block(vpc = web, cidr_block = "10.8.0.0/16")
+aws_vpc_cidr_block(vpc = web, amazon_provided_ipv6_cidr_block = True)
+subnet = aws_subnet(name = "web-a", vpc = web, cidr_block = "10.8.0.0/24", availability_zone = "us-west-2a", ipv6_cidr_block_index = 10)
+outbound = aws_egress_only_internet_gateway(name = "web", vpc = web)
+routes = aws_route_table(name = "web", vpc = web)
+aws_route(route_table = routes, destination_ipv6_cidr_block = "::/0", egress_only_internet_gateway = outbound)
+"""
+
+# What controls and records the traffic of a VPC. It is in a fourth region.
+CONTROLS = """
+production = aws_account(name = "production", id = "123456789012")
+region = aws_region(account = production, name = "ap-southeast-2")
+web = aws_vpc(name = "web", region = region, cidr_block = "10.0.0.0/16")
+subnet = aws_subnet(name = "web-a", vpc = web, cidr_block = "10.0.0.0/24", availability_zone = "ap-southeast-2a")
+options = aws_dhcp_options(name = "web", region = region, domain_name = "example.com", domain_name_servers = ["10.0.0.2", "10.0.0.3"])
+aws_vpc_dhcp_options_association(vpc = web, dhcp_options = options)
+acl = aws_network_acl(name = "web", vpc = web)
+aws_network_acl_entry(network_acl = acl, rule_number = 100, protocol = "tcp", rule_action = "allow", cidr_block = "10.0.0.0/8", from_port = 443, to_port = 443)
+aws_network_acl_entry(network_acl = acl, egress = True, rule_number = 100, protocol = "-1", rule_action = "allow", cidr_block = "0.0.0.0/0")
+aws_subnet_network_acl_association(subnet = subnet, network_acl = acl)
+writer = aws_iam_role(name = "writer", account = production, assume_role_policy = [Statement(actions = ["sts:AssumeRole"], principal_service = "vpc-flow-logs.amazonaws.com")])
+aws_flow_log(name = "web", vpc = web, traffic_type = "ALL", log_group_name = "web", deliver_logs_permission = writer)
 """
 
 
@@ -243,6 +273,59 @@ def make_endpoints(ec2, elb, ids):
     ec2.create_route(RouteTableId=ids["routes"], DestinationCidrBlock="10.2.0.0/16", TransitGatewayId=ids["hub"])
 
 
+def make_ipv6(ec2):
+    """Makes what IPV6 declares."""
+    ids = {}
+    ids["vpc"] = ec2.create_vpc(CidrBlock="10.0.0.0/16", TagSpecifications=tags("vpc", "web"))["Vpc"]["VpcId"]
+    ec2.modify_vpc_attribute(VpcId=ids["vpc"], EnableDnsHostnames={"Value": False})
+    ec2.associate_vpc_cidr_block(VpcId=ids["vpc"], CidrBlock="10.8.0.0/16")
+    ec2.associate_vpc_cidr_block(VpcId=ids["vpc"], AmazonProvidedIpv6CidrBlock=True)
+    block = ec2.describe_vpcs(VpcIds=[ids["vpc"]])["Vpcs"][0]["Ipv6CidrBlockAssociationSet"][0]["Ipv6CidrBlock"]
+    blocks = list(ipaddress.ip_network(block).subnets(new_prefix=64))
+    ids["subnet"] = ec2.create_subnet(
+        VpcId=ids["vpc"], CidrBlock="10.8.0.0/24", Ipv6CidrBlock=str(blocks[10]), AvailabilityZone="us-west-2a",
+        TagSpecifications=tags("subnet", "web-a"),
+    )["Subnet"]["SubnetId"]
+    ids["outbound"] = ec2.create_egress_only_internet_gateway(
+        VpcId=ids["vpc"], TagSpecifications=tags("egress-only-internet-gateway", "web")
+    )["EgressOnlyInternetGateway"]["EgressOnlyInternetGatewayId"]
+    ids["routes"] = ec2.create_route_table(VpcId=ids["vpc"], TagSpecifications=tags("route-table", "web"))["RouteTable"]["RouteTableId"]
+    ec2.create_route(RouteTableId=ids["routes"], DestinationIpv6CidrBlock="::/0", EgressOnlyInternetGatewayId=ids["outbound"])
+    return ids
+
+
+def make_controls(ec2):
+    """Makes what CONTROLS declares."""
+    ids = {}
+    ids["vpc"] = ec2.create_vpc(CidrBlock="10.0.0.0/16", TagSpecifications=tags("vpc", "web"))["Vpc"]["VpcId"]
+    ec2.modify_vpc_attribute(VpcId=ids["vpc"], EnableDnsHostnames={"Value": False})
+    ids["subnet"] = ec2.create_subnet(
+        VpcId=ids["vpc"], CidrBlock="10.0.0.0/24", AvailabilityZone="ap-southeast-2a", TagSpecifications=tags("subnet", "web-a")
+    )["Subnet"]["SubnetId"]
+    ids["options"] = ec2.create_dhcp_options(
+        DhcpConfigurations=[
+            {"Key": "domain-name", "Values": ["example.com"]},
+            {"Key": "domain-name-servers", "Values": ["10.0.0.2", "10.0.0.3"]},
+        ],
+    )["DhcpOptions"]["DhcpOptionsId"]
+    # moto ignores the tags in the request.
+    ec2.create_tags(Resources=[ids["options"]], Tags=tags("dhcp-options", "web")[0]["Tags"])
+    ec2.associate_dhcp_options(VpcId=ids["vpc"], DhcpOptionsId=ids["options"])
+    ids["acl"] = ec2.create_network_acl(VpcId=ids["vpc"], TagSpecifications=tags("network-acl", "web"))["NetworkAcl"]["NetworkAclId"]
+    entry = {"NetworkAclId": ids["acl"], "RuleNumber": 100, "RuleAction": "allow"}
+    ec2.create_network_acl_entry(**entry, Egress=False, Protocol="6", CidrBlock="10.0.0.0/8", PortRange={"From": 443, "To": 443})
+    ec2.create_network_acl_entry(**entry, Egress=True, Protocol="-1", CidrBlock="0.0.0.0/0")
+    filters = [{"Name": "association.subnet-id", "Values": [ids["subnet"]]}]
+    associations = ec2.describe_network_acls(Filters=filters)["NetworkAcls"][0]["Associations"]
+    association = next(one for one in associations if one["SubnetId"] == ids["subnet"])
+    ec2.replace_network_acl_association(AssociationId=association["NetworkAclAssociationId"], NetworkAclId=ids["acl"])
+    ids["log"] = ec2.create_flow_logs(
+        ResourceIds=[ids["vpc"]], ResourceType="VPC", TrafficType="ALL", LogGroupName="web",
+        DeliverLogsPermissionArn="arn:aws:iam::123456789012:role/writer", TagSpecifications=tags("vpc-flow-log", "web"),
+    )["FlowLogIds"][0]
+    return ids
+
+
 class Castor:
     def __init__(self, program, folder, url):
         self.program = str(pathlib.Path(program).resolve())
@@ -326,6 +409,8 @@ def run(program, folder):
 
         clients = [emulator.client(service, credentials, "eu-west-1") for service in ("ec2", "elbv2")]
         compare_connections(castor, *clients)
+        compare_ipv6(castor, emulator.client("ec2", credentials, "us-west-2"))
+        compare_controls(castor, emulator.client("ec2", credentials, "ap-southeast-2"))
     finally:
         emulator.server.stop()
 
@@ -353,6 +438,49 @@ def compare_connections(castor, ec2, elb):
         "acceptance_required: AWS can change it\n        file: True\n        AWS:  False",
         'aws_vpc_peering_connection "app-data"',
         "1 missing, 1 not compared, 0 not declared",
+    )
+
+
+def compare_ipv6(castor, ec2):
+    """Compares IPV6 with what an empty region has, then with the same resources, and then with changed ones."""
+    (castor.folder / "web.star").write_text(IPV6)
+    castor.expect(0, "0 the same, 0 different, 7 missing, 0 not compared, 0 not declared")
+    ids = make_ipv6(ec2)
+    # moto writes the state of a subnet's block as `{'State': 'associated'}`, so castor sees no block in use.
+    castor.expect(
+        0,
+        "ipv6_cidr_block_index: AWS can change it\n        file: 10\n        AWS:  None",
+        "6 the same, 1 different, 0 missing, 0 not compared, 0 not declared",
+    )
+    ec2.modify_subnet_attribute(SubnetId=ids["subnet"], AssignIpv6AddressOnCreation={"Value": True})
+    ec2.delete_egress_only_internet_gateway(EgressOnlyInternetGatewayId=ids["outbound"])
+    castor.expect(
+        0,
+        "assign_ipv6_address_on_creation: AWS can change it\n        file: False\n        AWS:  True",
+        'aws_egress_only_internet_gateway "web"',
+        "0 not compared, 0 not declared",
+    )
+
+
+def compare_controls(castor, ec2):
+    """Compares CONTROLS with what an empty region has, then with the same resources, and then with changed ones."""
+    (castor.folder / "web.star").write_text(CONTROLS)
+    castor.expect(0, "0 the same, 0 different, 9 missing, 1 not compared, 0 not declared")
+    ids = make_controls(ec2)
+    castor.expect(0, "9 the same, 0 different, 0 missing, 1 not compared, 0 not declared")
+    ec2.replace_network_acl_entry(
+        NetworkAclId=ids["acl"], RuleNumber=100, Egress=False, Protocol="17", RuleAction="allow",
+        CidrBlock="10.0.0.0/8", PortRange={"From": 443, "To": 444},
+    )
+    ec2.associate_dhcp_options(VpcId=ids["vpc"], DhcpOptionsId="default")
+    ec2.delete_flow_logs(FlowLogIds=[ids["log"]])
+    castor.expect(
+        0,
+        "protocol: AWS can change it\n        file: \"tcp\"\n        AWS:  \"udp\"",
+        "to_port: AWS can change it\n        file: 443\n        AWS:  444",
+        "dhcp_options: AWS can change it",
+        'aws_flow_log "web"',
+        "6 the same, 2 different, 1 missing, 1 not compared, 0 not declared",
     )
 
 

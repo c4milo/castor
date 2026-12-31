@@ -1,8 +1,8 @@
 //! Security groups: `aws_security_group`, and its rules `Ingress` and `Egress`.
+const cidr = @import("../builtin/cidr.zig");
 const std = @import("std");
 const alondra = @import("alondra");
 const dique = @import("dique");
-const ipv6_block = @import("ipv6_block.zig");
 const limits = @import("../limits.zig");
 const network = @import("network.zig");
 const prefix_list = @import("prefix_list.zig");
@@ -20,7 +20,6 @@ const VpcPeeringConnection = @import("vpc_peering_connection.zig").VpcPeeringCon
 const description_characters = "._-:/()#,@[]+=&;{}!$* ";
 
 const description_rule: Rule = .{ .text = .{ .characters_max = limits.security_group_characters_max, .other_characters = description_characters } };
-const prefix_list_id_rule: Rule = .{ .format = .{ .is_valid = is_prefix_list_id, .description = "an ID such as pl-0123456789abcdef0" } };
 
 /// `-1` is AWS's word for every protocol.
 pub const IpProtocol = enum { tcp, udp, icmp, icmpv6, @"-1" };
@@ -48,7 +47,7 @@ pub const Ingress = struct {
         .to_port = Rule.custom,
         .cidr_ip = Rule.custom,
         .cidr_ipv6 = Rule.custom,
-        .source_prefix_list_id = prefix_list_id_rule,
+        .source_prefix_list_id = prefix_list.id_rule,
         .description = description_rule,
     };
     pub const group_field = "source_security_group";
@@ -78,7 +77,7 @@ pub const Egress = struct {
         .to_port = Rule.custom,
         .cidr_ip = Rule.custom,
         .cidr_ipv6 = Rule.custom,
-        .destination_prefix_list_id = prefix_list_id_rule,
+        .destination_prefix_list_id = prefix_list.id_rule,
         .description = description_rule,
     };
     pub const group_field = "destination_security_group";
@@ -126,7 +125,7 @@ pub const SecurityGroup = struct {
         const peers = [_]bool{ rule.cidr_ip != null, rule.cidr_ipv6 != null, @field(rule, group_field) != null, @field(rule, list_field) != null, @field(rule, list_field ++ "_id") != null, rule.self };
         if (std.mem.countScalar(bool, &peers, true) != 1) return scope.fail("the rule needs exactly one of cidr_ip, cidr_ipv6, " ++ group_field ++ ", " ++ list_field ++ ", " ++ list_field ++ "_id and self", .{});
         if (rule.cidr_ip) |text| _ = try scope.check_block("cidr_ip", text);
-        if (rule.cidr_ipv6) |text| try scope.check_ipv6_block("cidr_ipv6", text);
+        if (rule.cidr_ipv6) |text| _ = try scope.check_ipv6_block("cidr_ipv6", text);
         if (@field(rule, group_field)) |other| try group.check_peer(scope, group_field, other);
         if (@field(rule, list_field)) |list| try scope.check_same_location(group, list_field, list);
         for (earlier, 0..) |other, index| {
@@ -151,7 +150,7 @@ pub const SecurityGroup = struct {
 fn allows_same(a: anytype, b: @TypeOf(a)) bool {
     if (protocol_of(a) != protocol_of(b) or a.from_port != b.from_port or a.to_port != b.to_port or a.self != b.self) return false;
     if (a.cidr_ip) |block| return std.mem.eql(u8, block, b.cidr_ip orelse return false);
-    if (a.cidr_ipv6) |block| return ipv6_block.Ipv6Block.is_same(block, b.cidr_ipv6 orelse return false);
+    if (a.cidr_ipv6) |block| return cidr.is_same_ipv6(block, b.cidr_ipv6 orelse return false);
     const group_field = @TypeOf(a).group_field;
     const list_field = @TypeOf(a).list_field;
     const id_field = list_field ++ "_id";
@@ -173,8 +172,12 @@ fn check_ports(scope: Scope, rule: anytype) Error!void {
     };
     // AWS ignores the ports then, and opens all of them.
     if (is_all) return scope.fail("ip_protocol = \"-1\" takes no ports", .{});
-    const to_port = rule.to_port.?;
-    switch (protocol_of(rule)) {
+    try check_port_range(scope, protocol_of(rule), from_port, rule.to_port.?);
+}
+
+/// Checks the ports of TCP and UDP, or the type and the code of ICMP. The caller refuses ports for all protocols.
+pub fn check_port_range(scope: Scope, protocol: IpProtocol, from_port: i32, to_port: i32) Error!void {
+    switch (protocol) {
         .icmp, .icmpv6 => return check_icmp(scope, from_port, to_port),
         .tcp, .udp, .@"-1" => {},
     }
@@ -189,8 +192,4 @@ fn check_icmp(scope: Scope, icmp_type: i32, icmp_code: i32) Error!void {
     if (icmp_type < -1 or icmp_type > limits.icmp_number_max) return scope.refuse("from_port", "{d} is not an ICMP type between 0 and {d}, or -1 for all types", .{ icmp_type, limits.icmp_number_max });
     if (icmp_code < -1 or icmp_code > limits.icmp_number_max) return scope.refuse("to_port", "{d} is not an ICMP code between 0 and {d}, or -1 for all codes", .{ icmp_code, limits.icmp_number_max });
     if (icmp_type == -1 and icmp_code != -1) return scope.refuse("to_port", "from_port = -1 is for all ICMP types, and needs to_port = -1", .{});
-}
-
-fn is_prefix_list_id(text: []const u8) bool {
-    return scope_module.is_id(text, "pl-");
 }

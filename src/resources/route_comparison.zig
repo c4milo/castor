@@ -1,6 +1,7 @@
 //! Compares the NAT gateways and the route tables of route.zig, with their routes and associations, with those of AWS.
 //!
 //! castor does not list a route or an association that no file declares, because AWS gives them no tags.
+const cidr = @import("../builtin/cidr.zig");
 const std = @import("std");
 const aws = @import("aws");
 const comparison = @import("comparison.zig");
@@ -54,7 +55,7 @@ const RouteTable = struct {
         for (reader.resources.entries.items, reader.comparison.states.items) |entry, *state| {
             const declared = entry.as(route.Route) orelse continue;
             if (declared.route_table.index != index) continue;
-            const actual_route = try find_route(actual.routes, declared.destination_cidr_block) orelse continue;
+            const actual_route = try find_route(reader, actual.routes, declared) orelse continue;
             const differences = reader.comparison.new_differences();
             try compare_target(reader, differences, declared, actual_route);
             state.* = .{ .found = .{ .id = null, .differences = differences.all() } };
@@ -72,12 +73,21 @@ fn compare_target(reader: anytype, differences: Differences, declared: route.Rou
 }
 
 /// The route that a request made. A virtual private gateway can add another one for the same block.
-fn find_route(routes: anytype, block: []const u8) comparison.Comparison.Error!?@typeInfo(@TypeOf(routes)).pointer.child {
+fn find_route(reader: anytype, routes: anytype, declared: route.Route) comparison.Comparison.Error!?@typeInfo(@TypeOf(routes)).pointer.child {
     for (routes) |actual| {
-        if (!std.mem.eql(u8, actual.destination_cidr_block orelse continue, block)) continue;
+        if (!has_destination(reader, actual, declared)) continue;
         if (std.mem.eql(u8, actual.origin orelse return error.IncompleteAnswer, "CreateRoute")) return actual;
     }
     return null;
+}
+
+fn has_destination(reader: anytype, actual: anytype, declared: route.Route) bool {
+    if (declared.destination_cidr_block) |block| return std.mem.eql(u8, actual.destination_cidr_block orelse return false, block);
+    // AWS writes an IPv6 block in its own way.
+    if (declared.destination_ipv6_cidr_block) |block| return cidr.is_same_ipv6(actual.destination_ipv6_cidr_block orelse return false, block);
+    // Null when AWS does not have the declared list.
+    const list_id = if (declared.destination_prefix_list) |handle| reader.id_of(handle) else declared.destination_prefix_list_id;
+    return std.mem.eql(u8, actual.destination_prefix_list_id orelse return false, list_id orelse return false);
 }
 
 /// A subnet has at most one association, which can be with a table that castor does not know.
@@ -101,13 +111,7 @@ fn compare_associations(reader: anytype) !void {
 fn find_association(associations: anytype, subnet_id: []const u8) ?[]const u8 {
     for (associations) |association| {
         if (!std.mem.eql(u8, association.subnet_id orelse continue, subnet_id)) continue;
-        if (is_in_use(association)) return association.route_table_association_id;
+        if (comparison.is_in_use(association.association_state)) return association.route_table_association_id;
     }
     return null;
-}
-
-/// An answer without a state is one of an association in use, as in the samples of the API reference.
-fn is_in_use(association: anytype) bool {
-    const state = (association.association_state orelse return true).state orelse return true;
-    return std.mem.eql(u8, state, "associating") or std.mem.eql(u8, state, "associated");
 }

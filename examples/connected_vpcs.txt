@@ -5,10 +5,11 @@ aws_vpc "app"  # connected_vpcs.star:7
     enable_dns_hostnames = False
 
 aws_subnet "app-a"  # connected_vpcs.star:8
-    vpc                     = aws_vpc "app"
-    cidr_block              = "10.0.0.0/24"
-    availability_zone       = "us-east-1a"
-    map_public_ip_on_launch = False
+    vpc                             = aws_vpc "app"
+    cidr_block                      = "10.0.0.0/24"
+    availability_zone               = "us-east-1a"
+    map_public_ip_on_launch         = False
+    assign_ipv6_address_on_creation = False
 
 aws_route_table "app"  # connected_vpcs.star:14
     vpc = aws_vpc "app"
@@ -24,10 +25,11 @@ aws_vpc "database"  # connected_vpcs.star:7
     enable_dns_hostnames = False
 
 aws_subnet "database-a"  # connected_vpcs.star:8
-    vpc                     = aws_vpc "database"
-    cidr_block              = "10.1.0.0/24"
-    availability_zone       = "us-east-1a"
-    map_public_ip_on_launch = False
+    vpc                             = aws_vpc "database"
+    cidr_block                      = "10.1.0.0/24"
+    availability_zone               = "us-east-1a"
+    map_public_ip_on_launch         = False
+    assign_ipv6_address_on_creation = False
 
 aws_route_table "database"  # connected_vpcs.star:14
     vpc = aws_vpc "database"
@@ -43,10 +45,11 @@ aws_vpc "monitoring"  # connected_vpcs.star:7
     enable_dns_hostnames = False
 
 aws_subnet "monitoring-a"  # connected_vpcs.star:8
-    vpc                     = aws_vpc "monitoring"
-    cidr_block              = "10.2.0.0/24"
-    availability_zone       = "us-east-1a"
-    map_public_ip_on_launch = False
+    vpc                             = aws_vpc "monitoring"
+    cidr_block                      = "10.2.0.0/24"
+    availability_zone               = "us-east-1a"
+    map_public_ip_on_launch         = False
+    assign_ipv6_address_on_creation = False
 
 aws_route_table "monitoring"  # connected_vpcs.star:14
     vpc = aws_vpc "monitoring"

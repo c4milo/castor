@@ -1,18 +1,24 @@
 //! Compares the resources of network.zig with those of AWS.
+const cidr = @import("../builtin/cidr.zig");
 const std = @import("std");
 const aws = @import("aws");
 const comparison = @import("comparison.zig");
+const dhcp_options = @import("dhcp_options.zig");
 const network = @import("network.zig");
+const vpc_cidr_block = @import("vpc_cidr_block.zig");
 
 const Differences = comparison.Differences;
 const ec2 = aws.ec2;
 
 /// `reader` is the `Reader` of comparison.zig.
 pub fn compare(reader: anytype) !void {
+    reader.set_missing(vpc_cidr_block.VpcCidrBlock);
+    reader.set_missing(dhcp_options.VpcDhcpOptionsAssociation);
     try reader.compare_tagged(Vpc);
     try reader.compare_tagged(Subnet);
     try reader.compare_tagged(InternetGateway);
     try compare_attachments(reader);
+    try reader.compare_tagged(EgressOnlyInternetGateway);
 }
 
 const Vpc = struct {
@@ -28,6 +34,41 @@ const Vpc = struct {
         try differences.check_boolean("enable_dns_support", declared.enable_dns_support, value_of(support.enable_dns_support), .in_place);
         const hostnames = try describe_attribute(reader, declared, actual.vpc_id, .enableDnsHostnames);
         try differences.check_boolean("enable_dns_hostnames", declared.enable_dns_hostnames, value_of(hostnames.enable_dns_hostnames), .in_place);
+    }
+
+    /// Compares the DHCP options and the other blocks that the files declare for the VPC.
+    pub fn compare_parts(reader: anytype, index: usize, actual: anytype) !void {
+        try compare_blocks(reader, index, actual);
+        const association = reader.part_of(dhcp_options.VpcDhcpOptionsAssociation, index) orelse return;
+        const differences = reader.comparison.new_differences();
+        // A VPC always has this value: the ID of a set, or `default` for none.
+        try differences.check_id("dhcp_options", reader.id_of(association.declared.dhcp_options), actual.dhcp_options_id, .in_place);
+        association.state.* = .{ .found = .{ .id = null, .differences = differences.all() } };
+    }
+
+    /// AWS gives a block no tags, so castor does not list one that no file declares.
+    fn compare_blocks(reader: anytype, index: usize, actual: anytype) !void {
+        for (reader.resources.entries.items, reader.comparison.states.items) |entry, *state| {
+            const declared = entry.as(vpc_cidr_block.VpcCidrBlock) orelse continue;
+            if (declared.vpc.index != index) continue;
+            const association_id = if (declared.cidr_block) |block| find_ipv4_association(actual, block) else find_ipv6_association(actual);
+            if (association_id) |text| state.* = .{ .found = .{ .id = try reader.comparison.copy(text), .differences = &.{} } };
+        }
+    }
+
+    fn find_ipv4_association(actual: anytype, block: []const u8) ?[]const u8 {
+        for (actual.cidr_block_association_set) |association| {
+            if (comparison.is_in_use(association.cidr_block_state) and std.mem.eql(u8, association.cidr_block orelse continue, block)) return association.association_id;
+        }
+        return null;
+    }
+
+    /// The block that AWS chose. A VPC can also have one from a pool of the account, whose name is an ID.
+    fn find_ipv6_association(actual: anytype) ?[]const u8 {
+        for (actual.ipv6_cidr_block_association_set) |association| {
+            if (comparison.is_in_use(association.ipv6_cidr_block_state) and std.mem.eql(u8, association.ipv6_pool orelse "Amazon", "Amazon")) return association.association_id;
+        }
+        return null;
     }
 
     fn describe_attribute(reader: anytype, declared: network.Vpc, vpc_id: []const u8, attribute: anytype) !ec2.DescribeVpcAttribute.Output {
@@ -50,6 +91,30 @@ const Subnet = struct {
         try differences.check_text("cidr_block", declared.cidr_block, actual.cidr_block, .replacement);
         try differences.check_text("availability_zone", declared.availability_zone, actual.availability_zone, .replacement);
         try differences.check_boolean("map_public_ip_on_launch", declared.map_public_ip_on_launch, actual.map_public_ip_on_launch, .in_place);
+        try compare_ipv6_block(differences, declared, actual);
+        try differences.check_boolean("assign_ipv6_address_on_creation", declared.assign_ipv6_address_on_creation, actual.assign_ipv6_address_on_creation, .in_place);
+    }
+
+    fn compare_ipv6_block(differences: Differences, declared: network.Subnet, actual: anytype) !void {
+        const field = "ipv6_cidr_block_index";
+        const text = find_ipv6_block(actual) orelse {
+            if (declared.ipv6_cidr_block_index != null) try differences.add(field, .none, .in_place);
+            return;
+        };
+        const block = cidr.Block.parse_ipv6(text) catch return error.IncompleteAnswer;
+        // A block of another size has no index. castor cannot declare it.
+        if (block.prefix_length != 64) return differences.add(field, .{ .text = try differences.comparison.copy(text) }, .in_place);
+        // The VPC has a /56 block, and the next 8 bits number its parts.
+        const index: u8 = @truncate(block.first_address.number >> 64);
+        if (declared.ipv6_cidr_block_index != index) try differences.add(field, .{ .number = index }, .in_place);
+    }
+
+    /// A subnet has at most one IPv6 block.
+    fn find_ipv6_block(actual: anytype) ?[]const u8 {
+        for (actual.ipv6_cidr_block_association_set) |association| {
+            if (comparison.is_in_use(association.ipv6_cidr_block_state)) return association.ipv6_cidr_block;
+        }
+        return null;
     }
 };
 
@@ -61,6 +126,20 @@ const InternetGateway = struct {
 
     /// A gateway has only its tags.
     pub fn compare(_: anytype, _: Differences, _: network.InternetGateway, _: anytype) !void {}
+};
+
+const EgressOnlyInternetGateway = struct {
+    pub const Declared = network.EgressOnlyInternetGateway;
+    pub const Describe = ec2.DescribeEgressOnlyInternetGateways;
+    pub const list = "egress_only_internet_gateways";
+    pub const id = "egress_only_internet_gateway_id";
+
+    pub fn compare(reader: anytype, differences: Differences, declared: network.EgressOnlyInternetGateway, actual: anytype) !void {
+        const vpc_id = for (actual.attachments) |attachment| {
+            if (!comparison.is_detached(attachment.state orelse "")) break attachment.vpc_id;
+        } else null;
+        try differences.check_optional_id("vpc", reader.id_of(declared.vpc), vpc_id, .replacement);
+    }
 };
 
 /// An attachment has no tags and no ID. AWS lists it with its gateway.
