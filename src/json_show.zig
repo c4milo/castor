@@ -5,6 +5,7 @@ const alondra = @import("alondra");
 const aws = @import("resources/aws.zig");
 const comparison_module = @import("resources/comparison.zig");
 const FailureReport = @import("failure_report.zig").FailureReport;
+const iso_image = @import("iso_image.zig");
 const json_lines = @import("json_lines.zig");
 const oci_image = @import("oci_image.zig");
 const resource_list = @import("resources/resource_list.zig");
@@ -34,6 +35,12 @@ pub const JsonShow = struct {
             try line.member("digest", &image.digest.text());
             try line.end();
         }
+        for (configuration.isos.entries.items) |*iso| {
+            var line: Line = try .start(json.writer, "image");
+            try json.heading(&line, iso_image.function, iso.declaration, &iso.trace);
+            try write_arguments(&line, resources, iso.declaration, .show);
+            try line.end();
+        }
         for (resources.entries.items) |entry| {
             var line: Line = try .start(json.writer, "resource");
             switch (entry.resource) {
@@ -47,7 +54,7 @@ pub const JsonShow = struct {
         }
         var line: Line = try .start(json.writer, "summary");
         try line.member("resources", resources.entries.items.len);
-        try line.member("images", configuration.images.entries.items.len);
+        try line.member("images", configuration.images.entries.items.len + configuration.isos.entries.items.len);
         try line.end();
     }
 
@@ -183,6 +190,7 @@ fn write_arguments(line: *Line, resources: *const ResourceList, declared: anytyp
 fn write_argument(line: *Line, resources: *const ResourceList, value: anytype) Error!void {
     const Type = @TypeOf(value);
     if (Type == []const u8) return line.exact(value);
+    if (Type == oci_image.OciImage) return write_image_reference(line, value);
     switch (@typeInfo(Type)) {
         .optional => if (value) |inner| try write_argument(line, resources, inner) else try line.json.write(null),
         .pointer => {
@@ -198,6 +206,13 @@ fn write_argument(line: *Line, resources: *const ResourceList, value: anytype) E
             try write_record(line, resources, value),
         else => try line.json.write(value),
     }
+}
+
+fn write_image_reference(line: *Line, image: oci_image.OciImage) Error!void {
+    try line.json.beginObject();
+    try line.member("ref", oci_image.function);
+    try line.member("name", image.name);
+    try line.json.endObject();
 }
 
 fn write_dict(line: *Line, resources: *const ResourceList, dict: anytype) Error!void {

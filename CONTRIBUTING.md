@@ -42,6 +42,19 @@ zig build
 uv run test/emulator_test.py zig-out/bin/castor
 ```
 
+After a change to `src/boot/`, `src/disk/` or `src/io/boot_programs/`, also start an ISO image in a virtual machine. The
+test needs Ubuntu 26.04, and CI runs it. `boot_files.sh` adds the other architecture to apt on your computer. The job
+`boot` of [ci.yml](.github/workflows/ci.yml) shows the packages:
+
+```sh
+zig build
+sudo test/boot_files.sh boot
+test/boot_test.sh zig-out/bin/castor boot
+```
+
+Such a change, a new stdx or a new release of Zig can change the digest of the ISO image. Then update
+`iso_digest` in `test/command_test.sh`.
+
 ## Add a resource
 
 1. Write a struct in `src/resources/` with the arguments of the function. For AWS, their names are those of the
@@ -129,6 +142,9 @@ explains how to take a newer schema, and how to refuse a key.
 | [src/io/source_files.zig](src/io/source_files.zig) | The part that reads the Starlark files |
 | [src/oci_image.zig](src/oci_image.zig) | `oci_image`, its checks, and the list of images |
 | [src/io/layer_files.zig](src/io/layer_files.zig) and [src/io/image_layout.zig](src/io/image_layout.zig) | The part that reads the files of an image, and writes the image |
+| [src/iso_image.zig](src/iso_image.zig) | `iso_image`, its checks, and the list of ISO images |
+| [src/io/iso_file.zig](src/io/iso_file.zig) | The part that writes an ISO image |
+| [src/io/boot_programs/](src/io/boot_programs) | The programs that run on the computer that an ISO image starts: the installer, the start of a unified kernel image, and the first program under Linux |
 | [src/io/aws_client.zig](src/io/aws_client.zig) | The part that sends signed requests to an emulator of AWS |
 | [src/configuration.zig](src/configuration.zig) | The run of the files |
 | [src/builtin/](src/builtin) | The [built-in functions](docs/functions.md) that belong to no cloud provider, and the computation under them |
@@ -140,8 +156,10 @@ explains how to take a newer schema, and how to refuse a key.
 | [src/resources/](src/resources) | The resources of AWS and CoreWeave, their checks, and the comparison with what AWS has |
 | [src/aws/](src/aws) | The library that writes and signs requests to AWS, reads the answers and a credentials file, and makes login tokens for RDS. Its tests have a fake EC2 |
 | [src/oci/](src/oci) | The library that writes the documents of an OCI image. It knows nothing about castor, and does no I/O |
+| [src/boot/](src/boot) | The library that makes an ISO image: the initramfs, the EFI programs and their signatures. It does no I/O |
+| [src/disk/](src/disk) | The library that writes a partition table, a FAT32 volume and an ISO 9660 image. The installer uses it too |
 | [src/dique/](src/dique) | dique, the library that checks the fields of a struct against the rules that the struct declares. It knows nothing about AWS or castor |
 | [src/uikit/](src/uikit) | uikit, the styles and the parts of what castor prints, such as a title and a summary. It knows nothing about castor, and does no I/O |
-| [test/](test) | The message for each mistake in a file, also in an image, the command line, what `castor show` writes for files that are right, the comparison of declared resources with a fake EC2, the comparison of castor's limits with those of AWS's models, and the test of `castor compare` with moto, which CI does not run. [library_test.zig](test/library_test.zig) tests what another program uses |
+| [test/](test) | The message for each mistake in a file, also in an image, the command line, the start of an ISO image in a virtual machine, what `castor show` writes for files that are right, the comparison of declared resources with a fake EC2, the comparison of castor's limits with those of AWS's models, and the test of `castor compare` with moto, which CI does not run. [library_test.zig](test/library_test.zig) tests what another program uses |
 | [build/](build) and [tools/](tools) | The lint, the check of the commit messages, and the tools that write the types of `src/aws/` and compare its regions with those of AWS |
 | [examples/](examples) | Files that are right, and what `castor show` prints for them. [network_service](examples/network_service) is a program that uses castor as a library |

@@ -1,0 +1,49 @@
+oci_image "web1-amd64"  # install_images.star:9
+    files        = {
+        "/usr/bin/server":  "build/server-amd64",
+        "/etc/server.toml": "machines/web1.toml",
+    }
+    architecture = "amd64"
+    entrypoint   = ["/usr/bin/server", "--config", "/etc/server.toml"]
+    digest       = "sha256:fbe146230282419971d03fc2afae604b21466a79efac134ccb0429891693edb9"
+
+oci_image "web1-arm64"  # install_images.star:9
+    files        = {
+        "/usr/bin/server":  "build/server-arm64",
+        "/etc/server.toml": "machines/web1.toml",
+    }
+    architecture = "arm64"
+    entrypoint   = ["/usr/bin/server", "--config", "/etc/server.toml"]
+    digest       = "sha256:231ede62ae9097f5f79de9e8b31431338b60c709ba56f11ed372ca95ae635eb1"
+
+oci_image "web2-amd64"  # install_images.star:9
+    files        = {
+        "/usr/bin/server":  "build/server-amd64",
+        "/etc/server.toml": "machines/web2.toml",
+    }
+    architecture = "amd64"
+    entrypoint   = ["/usr/bin/server", "--config", "/etc/server.toml"]
+    digest       = "sha256:fe460522889a543e30a54c284e34e9122f1be45d746f3dd09a3d3d8f00f446ed"
+
+oci_image "web2-arm64"  # install_images.star:9
+    files        = {
+        "/usr/bin/server":  "build/server-arm64",
+        "/etc/server.toml": "machines/web2.toml",
+    }
+    architecture = "arm64"
+    entrypoint   = ["/usr/bin/server", "--config", "/etc/server.toml"]
+    digest       = "sha256:db3a312effd2d795de15a7a1a402992ee0b36b3fd57c5dae2719b2d11edf4c5d"
+
+iso_image "web1"  # install_images.star:22
+    images      = [oci_image "web1-amd64", oci_image "web1-arm64"]
+    kernels     = {"amd64": "build/vmlinuz-amd64", "arm64": "build/vmlinuz-arm64"}
+    cmdline     = "console=ttyS0 console=ttyAMA0 panic=10 ip=10.0.1.11::10.0.1.1:255.255.255.0::eth0:off"
+    certificate = "secure_boot.pem"
+
+iso_image "web2"  # install_images.star:22
+    images      = [oci_image "web2-amd64", oci_image "web2-arm64"]
+    kernels     = {"amd64": "build/vmlinuz-amd64", "arm64": "build/vmlinuz-arm64"}
+    cmdline     = "console=ttyS0 console=ttyAMA0 panic=10 ip=10.0.1.12::10.0.1.1:255.255.255.0::eth0:off"
+    certificate = "secure_boot.pem"
+
+6 images

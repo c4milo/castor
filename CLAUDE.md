@@ -8,7 +8,7 @@ general tool: it names no organization that uses it.
 
 - `REVIEW.md`, before you review a pull request or ask for a review: who reviews what, and what stops
   a merge.
-- `README.md`, `docs/aws.md`, `docs/coreweave.md` and `docs/images.md`: what a file can declare.
+- `README.md`, `docs/aws.md`, `docs/coreweave.md`, `docs/images.md` and `docs/iso_images.md`: what a file can declare.
 - `src/resources/aws.zig` and `src/resources/coreweave/coreweave.zig`: how the functions of each provider get their names.
 
 ## Non-negotiables
@@ -31,10 +31,11 @@ general tool: it names no organization that uses it.
      They cannot see `require_pq`. They skip `src/io/boot_programs/`, for programs that run in the firmware, where
      `stdx.crypto` does not build. Such a program takes only SHA-256 from `std.crypto`.
 
-   The owner agreed to two exceptions, for features that are not on `main` yet:
+   The owner agreed to two exceptions:
    - The signature of an ISO image for Secure Boot is RSA, because the firmware of today checks RSA. Only
      `src/boot/PrivateKey.zig` makes it.
-   - A file can name one BMC that may use another TLS 1.3 key exchange. The output of castor must then say so.
+   - A file can name one BMC that may use another TLS 1.3 key exchange. The output of castor must then say so. This
+     feature is not on `main` yet.
 
 ## Conventions
 

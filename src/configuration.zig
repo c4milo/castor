@@ -5,6 +5,7 @@ const aws = @import("resources/aws.zig");
 const cidr_functions = @import("builtin/cidr_functions.zig");
 const cloud_config = @import("builtin/cloud_init/cloud_config.zig");
 const coreweave = @import("resources/coreweave/coreweave.zig");
+const iso_image = @import("iso_image.zig");
 const limits = @import("limits.zig");
 const Mistake = @import("mistake.zig").Mistake;
 const oci_image = @import("oci_image.zig");
@@ -12,7 +13,7 @@ const oci_image = @import("oci_image.zig");
 const Allocator = std.mem.Allocator;
 
 pub const Configuration = struct {
-    /// Owns the strings and the slices of `resources` and `images`. After an error, its `failure` tells what is wrong.
+    /// Owns the strings and the slices of `resources`, `images` and `isos`. After an error, its `failure` tells what is wrong.
     evaluator: alondra.Evaluator,
     resources: aws.ResourceList,
     images: oci_image.ImageList,
@@ -20,6 +21,7 @@ pub const Configuration = struct {
     cloud_config_mistake: Mistake,
     /// Whether the file of the last `run` defines a function `main`, which `run` does not call.
     defines_main: bool,
+    isos: iso_image.IsoList,
 
     pub const Options = struct {
         /// Gives the files that `load` names.
@@ -37,8 +39,10 @@ pub const Configuration = struct {
     pub fn init(configuration: *Configuration, gpa: Allocator, options: Options) Allocator.Error!void {
         configuration.resources = try .init(gpa);
         errdefer configuration.resources.deinit(gpa);
-        configuration.images = try .init(gpa, options.file_reader);
+        configuration.images = try .init(gpa, options.file_reader, &configuration.isos);
         errdefer configuration.images.deinit(gpa);
+        configuration.isos = try .init(gpa, &configuration.images);
+        errdefer configuration.isos.deinit(gpa);
         try configuration.evaluator.init(gpa, .{
             .heap_bytes = options.heap_bytes,
             .steps_max = options.steps_max,
@@ -53,6 +57,7 @@ pub const Configuration = struct {
     pub fn deinit(configuration: *Configuration, gpa: Allocator) void {
         configuration.evaluator.deinit(gpa);
         configuration.resources.deinit(gpa);
+        configuration.isos.deinit(gpa);
         configuration.images.deinit(gpa);
         configuration.* = undefined;
     }
@@ -88,18 +93,20 @@ pub const Configuration = struct {
         configuration.cloud_config_mistake = .{};
         configuration.resources.clear();
         configuration.images.clear();
+        configuration.isos.clear();
     }
 
     fn start(configuration: *Configuration) error{Failed}!void {
         std.debug.assert(configuration.resources.entries.items.len == 0);
         std.debug.assert(configuration.resources.accounts.items.len == 0);
         std.debug.assert(configuration.images.entries.items.len == 0);
+        std.debug.assert(configuration.isos.entries.items.len == 0);
         configuration.define() catch |err| return configuration.evaluator.explain(err);
     }
 
     /// What the check of castor that refused the files knows about the mistake. Null when the failure comes from alondra.
     pub fn mistake(configuration: *const Configuration) ?*const Mistake {
-        for ([_]*const Mistake{ &configuration.resources.mistake, &configuration.images.mistake, &configuration.cloud_config_mistake }) |kept| {
+        for ([_]*const Mistake{ &configuration.resources.mistake, &configuration.images.mistake, &configuration.isos.mistake, &configuration.cloud_config_mistake }) |kept| {
             if (kept.function.len > 0) return kept;
         }
         return null;
@@ -115,5 +122,6 @@ pub const Configuration = struct {
         try aws.define(evaluator, &configuration.resources);
         try coreweave.define(evaluator, &configuration.resources);
         try configuration.images.define(evaluator);
+        try configuration.isos.define(evaluator);
     }
 };

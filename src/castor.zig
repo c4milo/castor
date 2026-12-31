@@ -1,4 +1,4 @@
-//! castor: reads Starlark files that declare the resources of a cloud account, and OCI images.
+//! castor: reads Starlark files that declare the resources of a cloud account, OCI images, and ISO images.
 //!
 //! This is the library under the program of `main.zig`. Other programs can use it too, as docs/library.md explains. It does
 //! no I/O: `src/io/` does it.
@@ -15,8 +15,11 @@ pub const Configuration = @import("configuration.zig").Configuration;
 pub const FileReader = oci_image.FileReader;
 /// Writes what is wrong in the files, for a person to read.
 pub const FailureReport = @import("failure_report.zig").FailureReport;
+pub const has_pem_text = @import("secret_names.zig").has_pem_text;
 pub const Image = oci_image.Image;
 pub const ImageFiles = oci_image.ImageFiles;
+/// An ISO image that a file declares.
+pub const Iso = @import("iso_image.zig").Iso;
 /// Writes the declared resources, a comparison or a failure as JSON Lines.
 pub const JsonShow = @import("json_show.zig").JsonShow;
 pub const limits = @import("limits.zig");
