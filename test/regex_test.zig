@@ -23,9 +23,9 @@ test "a file can replace and split" {
 }
 
 /// Runs the source, and expects a failure at the call on its second line.
-fn expect_failure_at_call(source: []const u8, message: []const u8) !void {
+fn expect_failure_at_call(steps_max: u64, source: []const u8, message: []const u8) !void {
     var configuration: castor.Configuration = undefined;
-    try configuration.init(std.testing.allocator, .{});
+    try configuration.init(std.testing.allocator, .{ .steps_max = steps_max });
     defer configuration.deinit(std.testing.allocator);
     try std.testing.expectError(error.Failed, configuration.run("a.star", source));
     const failure = &configuration.evaluator.failure;
@@ -35,12 +35,12 @@ fn expect_failure_at_call(source: []const u8, message: []const u8) !void {
 }
 
 test "a mistake in a pattern has the place of the call" {
-    try expect_failure_at_call("name = 'web'\nregex.search('(', name)", "search: a \")\" is missing in the pattern \"(\"");
+    try expect_failure_at_call(castor.limits.steps_max, "name = 'web'\nregex.search('(', name)", "search: at byte 0: a \"(\" has no \")\" in the pattern \"(\"");
     // In RE2, `\10` is a character. The search would find nothing, without an error.
-    try expect_failure_at_call("name = 'aa'\nregex.search(r'(a)\\10', name)", "search: a backreference, such as \"\\10\", is not supported (write a character in a form such as \"\\x08\") in the pattern \"(a)\\\\10\"");
+    try expect_failure_at_call(castor.limits.steps_max, "name = 'aa'\nregex.search(r'(a)\\10', name)", "search: at byte 3: a backreference, such as \"\\10\", is not supported (write a character in a form such as \"\\x08\") in the pattern \"(a)\\\\10\"");
 }
 
 test "a search that reaches the limit of steps stops at its call" {
-    // This search tries few instructions, but alondra counts all of the pattern's, about 1,000, for each byte.
-    try expect_failure_at_call("text = 'a' * 1000000\nregex.search('b{1000}', text)", std.fmt.comptimePrint("the limit of {d} steps was reached", .{castor.limits.steps_max}));
+    // Each byte can start a match, so the search does about 1,000 steps of work for each one. A lower limit makes the test fast.
+    try expect_failure_at_call(100_000, "text = 'a' * 1000000\nregex.search('a{1000}b', text)", "the limit of 100000 steps was reached");
 }
