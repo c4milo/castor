@@ -23,10 +23,12 @@ pub const Route = struct {
     /// The index of the route table in `Ec2.resources`.
     table: usize,
     destination: Text,
+    /// The kind of the destination, as the name of its XML element.
+    destination_element: []const u8 = "destinationCidrBlock",
     target: Target,
     origin: []const u8 = "CreateRoute",
 
-    pub const Target = union(enum) { gateway: Text, nat_gateway: Text, network_interface: Text, vpc_peering_connection: Text, transit_gateway: Text };
+    pub const Target = union(enum) { gateway: Text, egress_only_internet_gateway: Text, nat_gateway: Text, network_interface: Text, vpc_peering_connection: Text, transit_gateway: Text };
 };
 
 pub const Association = struct {
@@ -144,9 +146,10 @@ pub fn write_table(call: Call, table: *const Resource, vpc: *const Resource) Wri
     const all = &call.ec2.routes;
     for (all.routes[0..all.routes_len]) |*route| {
         if (route.table != index) continue;
-        try writer.print("<item><destinationCidrBlock>{s}</destinationCidrBlock>", .{route.destination.slice()});
+        try writer.print("<item><{s}>{s}</{s}>", .{ route.destination_element, route.destination.slice(), route.destination_element });
         switch (route.target) {
             .gateway => |*target| try writer.print("<gatewayId>{s}</gatewayId>", .{target.slice()}),
+            .egress_only_internet_gateway => |*target| try writer.print("<egressOnlyInternetGatewayId>{s}</egressOnlyInternetGatewayId>", .{target.slice()}),
             .nat_gateway => |*target| try writer.print("<natGatewayId>{s}</natGatewayId>", .{target.slice()}),
             .network_interface => |*target| try writer.print("<networkInterfaceId>{s}</networkInterfaceId>", .{target.slice()}),
             .vpc_peering_connection => |*target| try writer.print("<vpcPeeringConnectionId>{s}</vpcPeeringConnectionId>", .{target.slice()}),

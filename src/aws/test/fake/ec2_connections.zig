@@ -1,5 +1,5 @@
 //! What connects the VPCs of the fake EC2: peering connections, transit gateways, prefix lists, endpoints and endpoint
-//! services. A test puts their XML in the memory of the service, because castor does not make them yet.
+//! services. It also has the egress-only internet gateways. A test puts their XML in the memory of the service, because castor does not make them yet.
 const std = @import("std");
 const ec2_module = @import("ec2.zig");
 const limits = @import("limits.zig");
@@ -13,6 +13,7 @@ const Text = resource_module.Text;
 const Writer = std.Io.Writer;
 
 pub const actions = [_]Action{
+    .{ "DescribeEgressOnlyInternetGateways", describe_egress_only_gateways },
     .{ "DescribeVpcPeeringConnections", describe_peering_connections },
     .{ "DescribeTransitGateways", describe_transit_gateways },
     .{ "DescribeTransitGatewayVpcAttachments", describe_attachments },
@@ -47,6 +48,7 @@ pub fn has_tag_filter(resource_type: ResourceType) bool {
 
 pub fn write_connection(writer: *Writer, resource: *const Resource) Writer.Error!void {
     const element = switch (resource.type) {
+        .@"egress-only-internet-gateway" => "egressOnlyInternetGatewayId",
         .@"vpc-peering-connection" => "vpcPeeringConnectionId",
         .@"transit-gateway" => "transitGatewayId",
         .@"transit-gateway-attachment" => "transitGatewayAttachmentId",
@@ -56,6 +58,10 @@ pub fn write_connection(writer: *Writer, resource: *const Resource) Writer.Error
         else => unreachable,
     };
     try writer.print("<{s}>{s}</{s}>{s}", .{ element, resource.id.slice(), element, resource.xml.slice() });
+}
+
+fn describe_egress_only_gateways(call: Call) Call.Result {
+    return call.describe(.@"egress-only-internet-gateway", "egressOnlyInternetGatewaySet", "EgressOnlyInternetGatewayId.{d}");
 }
 
 fn describe_peering_connections(call: Call) Call.Result {

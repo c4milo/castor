@@ -27,12 +27,13 @@ pub fn write_network(writer: *Writer, resource: *const Resource, vpc: ?*const Re
     switch (resource.type) {
         .vpc => {
             try writer.print("<vpcId>{s}</vpcId><ownerId>111122223333</ownerId><state>{s}</state><cidrBlock>{s}</cidrBlock>", .{ id, resource.state.?, resource.cidr_block.slice() });
-            try writer.print("<cidrBlockAssociationSet><item><cidrBlock>{s}</cidrBlock><associationId>vpc-cidr-assoc-1</associationId><cidrBlockState><state>associated</state></cidrBlockState></item></cidrBlockAssociationSet>", .{resource.cidr_block.slice()});
+            try writer.print("<cidrBlockAssociationSet><item><cidrBlock>{s}</cidrBlock><associationId>vpc-cidr-assoc-1</associationId><cidrBlockState><state>associated</state></cidrBlockState></item>{s}</cidrBlockAssociationSet>", .{ resource.cidr_block.slice(), resource.ipv4_associations.slice() });
+            try writer.print("<ipv6CidrBlockAssociationSet>{s}</ipv6CidrBlockAssociationSet>", .{resource.ipv6_associations.slice()});
             try writer.writeAll("<dhcpOptionsId>dopt-19edf471</dhcpOptionsId><instanceTenancy>default</instanceTenancy><isDefault>false</isDefault>");
         },
         .subnet => {
             try writer.print("<subnetId>{s}</subnetId><state>available</state><vpcId>{s}</vpcId><cidrBlock>{s}</cidrBlock>", .{ id, vpc.?.id.slice(), resource.cidr_block.slice() });
-            try writer.print("<ipv6CidrBlockAssociationSet/><availabilityZone>{s}</availabilityZone><availableIpAddressCount>251</availableIpAddressCount>", .{resource.availability_zone.slice()});
+            try writer.print("<ipv6CidrBlockAssociationSet>{s}</ipv6CidrBlockAssociationSet><assignIpv6AddressOnCreation>{}</assignIpv6AddressOnCreation><availabilityZone>{s}</availabilityZone><availableIpAddressCount>251</availableIpAddressCount>", .{ resource.ipv6_associations.slice(), resource.assign_ipv6_address_on_creation, resource.availability_zone.slice() });
             try writer.print("<defaultForAz>false</defaultForAz><mapPublicIpOnLaunch>{}</mapPublicIpOnLaunch>", .{resource.map_public_ip_on_launch});
         },
         .@"internet-gateway" => {

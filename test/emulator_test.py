@@ -9,6 +9,7 @@ Usage: uv run test/emulator_test.py zig-out/bin/castor
 `zig build test` does not run it, because it needs Python and moto. It sends nothing to AWS.
 """
 
+import ipaddress
 import json
 import logging
 import os
@@ -97,6 +98,19 @@ routes = aws_route_table(name = "app", vpc = app)
 aws_vpc_endpoint(name = "s3", vpc = app, service_name = "com.amazonaws.eu-west-1.s3", route_tables = [routes])
 aws_route(route_table = routes, destination_cidr_block = "10.1.0.0/16", vpc_peering_connection = peering)
 aws_route(route_table = routes, destination_cidr_block = "10.2.0.0/16", transit_gateway = hub)
+"""
+
+# The IPv6 blocks of a VPC, and what uses them. It is in a third region.
+IPV6 = """
+production = aws_account(name = "production", id = "123456789012")
+region = aws_region(account = production, name = "us-west-2")
+web = aws_vpc(name = "web", region = region, cidr_block = "10.0.0.0/16")
+aws_vpc_cidr_block(vpc = web, cidr_block = "10.8.0.0/16")
+aws_vpc_cidr_block(vpc = web, amazon_provided_ipv6_cidr_block = True)
+subnet = aws_subnet(name = "web-a", vpc = web, cidr_block = "10.8.0.0/24", availability_zone = "us-west-2a", ipv6_cidr_block_index = 10)
+outbound = aws_egress_only_internet_gateway(name = "web", vpc = web)
+routes = aws_route_table(name = "web", vpc = web)
+aws_route(route_table = routes, destination_ipv6_cidr_block = "::/0", egress_only_internet_gateway = outbound)
 """
 
 
@@ -243,6 +257,27 @@ def make_endpoints(ec2, elb, ids):
     ec2.create_route(RouteTableId=ids["routes"], DestinationCidrBlock="10.2.0.0/16", TransitGatewayId=ids["hub"])
 
 
+def make_ipv6(ec2):
+    """Makes what IPV6 declares."""
+    ids = {}
+    ids["vpc"] = ec2.create_vpc(CidrBlock="10.0.0.0/16", TagSpecifications=tags("vpc", "web"))["Vpc"]["VpcId"]
+    ec2.modify_vpc_attribute(VpcId=ids["vpc"], EnableDnsHostnames={"Value": False})
+    ec2.associate_vpc_cidr_block(VpcId=ids["vpc"], CidrBlock="10.8.0.0/16")
+    ec2.associate_vpc_cidr_block(VpcId=ids["vpc"], AmazonProvidedIpv6CidrBlock=True)
+    block = ec2.describe_vpcs(VpcIds=[ids["vpc"]])["Vpcs"][0]["Ipv6CidrBlockAssociationSet"][0]["Ipv6CidrBlock"]
+    blocks = list(ipaddress.ip_network(block).subnets(new_prefix=64))
+    ids["subnet"] = ec2.create_subnet(
+        VpcId=ids["vpc"], CidrBlock="10.8.0.0/24", Ipv6CidrBlock=str(blocks[10]), AvailabilityZone="us-west-2a",
+        TagSpecifications=tags("subnet", "web-a"),
+    )["Subnet"]["SubnetId"]
+    ids["outbound"] = ec2.create_egress_only_internet_gateway(
+        VpcId=ids["vpc"], TagSpecifications=tags("egress-only-internet-gateway", "web")
+    )["EgressOnlyInternetGateway"]["EgressOnlyInternetGatewayId"]
+    ids["routes"] = ec2.create_route_table(VpcId=ids["vpc"], TagSpecifications=tags("route-table", "web"))["RouteTable"]["RouteTableId"]
+    ec2.create_route(RouteTableId=ids["routes"], DestinationIpv6CidrBlock="::/0", EgressOnlyInternetGatewayId=ids["outbound"])
+    return ids
+
+
 class Castor:
     def __init__(self, program, folder, url):
         self.program = str(pathlib.Path(program).resolve())
@@ -326,6 +361,7 @@ def run(program, folder):
 
         clients = [emulator.client(service, credentials, "eu-west-1") for service in ("ec2", "elbv2")]
         compare_connections(castor, *clients)
+        compare_ipv6(castor, emulator.client("ec2", credentials, "us-west-2"))
     finally:
         emulator.server.stop()
 
@@ -353,6 +389,27 @@ def compare_connections(castor, ec2, elb):
         "acceptance_required: AWS can change it\n        file: True\n        AWS:  False",
         'aws_vpc_peering_connection "app-data"',
         "1 missing, 1 not compared, 0 not declared",
+    )
+
+
+def compare_ipv6(castor, ec2):
+    """Compares IPV6 with what an empty region has, then with the same resources, and then with changed ones."""
+    (castor.folder / "web.star").write_text(IPV6)
+    castor.expect(0, "0 the same, 0 different, 7 missing, 0 not compared, 0 not declared")
+    ids = make_ipv6(ec2)
+    # moto writes the state of a subnet's block as `{'State': 'associated'}`, so castor sees no block in use.
+    castor.expect(
+        0,
+        "ipv6_cidr_block_index: AWS can change it\n        file: 10\n        AWS:  None",
+        "6 the same, 1 different, 0 missing, 0 not compared, 0 not declared",
+    )
+    ec2.modify_subnet_attribute(SubnetId=ids["subnet"], AssignIpv6AddressOnCreation={"Value": True})
+    ec2.delete_egress_only_internet_gateway(EgressOnlyInternetGatewayId=ids["outbound"])
+    castor.expect(
+        0,
+        "assign_ipv6_address_on_creation: AWS can change it\n        file: False\n        AWS:  True",
+        'aws_egress_only_internet_gateway "web"',
+        "0 not compared, 0 not declared",
     )
 
 

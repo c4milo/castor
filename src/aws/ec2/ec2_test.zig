@@ -131,6 +131,18 @@ test "internet gateways" {
         },
         ec2.DescribeInternetGateways{ .internet_gateway_ids = &.{"igw-1"}, .filters = &.{.{ .name = "attachment.vpc-id", .values = &.{"vpc-1"} }} },
     );
+    try expect_body(
+        &.{
+            .{ .name = "Action", .value = "DescribeEgressOnlyInternetGateways" },
+            .{ .name = "Version", .value = "2016-11-15" },
+            .{ .name = "EgressOnlyInternetGatewayId.1", .value = "eigw-1" },
+            .{ .name = "MaxResults", .value = "50" },
+            .{ .name = "NextToken", .value = "next" },
+            .{ .name = "Filter.1.Name", .value = "tag-key" },
+            .{ .name = "Filter.1.Value.1", .value = "castor:name" },
+        },
+        ec2.DescribeEgressOnlyInternetGateways{ .egress_only_internet_gateway_ids = &.{"eigw-1"}, .max_results = 50, .next_token = "next", .filters = &.{.{ .name = "tag-key", .values = &.{"castor:name"} }} },
+    );
 }
 
 test "tags" {

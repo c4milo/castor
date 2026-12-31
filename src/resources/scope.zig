@@ -9,6 +9,7 @@ const limits = @import("../limits.zig");
 const resource_list = @import("resource_list.zig");
 
 const Ipv4Block = ipv4_block.Ipv4Block;
+const Ipv6Block = ipv6_block.Ipv6Block;
 const text_module = dique.text;
 
 /// What tells the resources of one type apart, for castor and at AWS.
@@ -125,8 +126,8 @@ pub const Scope = struct {
         };
     }
 
-    pub fn check_ipv6_block(scope: Scope, parameter: []const u8, text: []const u8) Error!void {
-        _ = ipv6_block.Ipv6Block.parse(text) catch |err| return switch (err) {
+    pub fn check_ipv6_block(scope: Scope, parameter: []const u8, text: []const u8) Error!Ipv6Block {
+        return Ipv6Block.parse(text) catch |err| switch (err) {
             error.InvalidBlock => scope.refuse(parameter, "\"{s}\" is not an IPv6 CIDR block such as 2001:db8::/32", .{text}),
             error.HostBits => scope.refuse(parameter, "{s} does not start at the first address of its block", .{text}),
         };

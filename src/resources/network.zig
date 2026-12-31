@@ -1,10 +1,12 @@
-//! Networks: `aws_vpc`, `aws_subnet`, `aws_internet_gateway` and `aws_vpc_gateway_attachment`.
+//! Networks: `aws_vpc`, `aws_subnet`, and the gateways to the internet. vpc_cidr_block.zig has more blocks for a VPC.
 const std = @import("std");
 const alondra = @import("alondra");
 const dique = @import("dique");
 const ipv4_block = @import("ipv4_block.zig");
+const limits = @import("../limits.zig");
 const location = @import("location.zig");
 const scope_module = @import("scope.zig");
+const vpc_cidr_block = @import("vpc_cidr_block.zig");
 
 const Error = alondra.Error;
 const Handle = alondra.Handle;
@@ -34,18 +36,19 @@ pub const Vpc = struct {
     pub const key: Key = .{ .fields = &.{"name"} };
 
     pub fn check(vpc: Vpc, scope: Scope) Error!void {
-        const own_block = try scope.check_network_block("cidr_block", vpc.cidr_block);
-        for (refused_blocks) |text| {
-            if (parse_checked(text).contains(own_block)) return scope.refuse("cidr_block", "{s} is inside {s}, which AWS does not allow", .{ vpc.cidr_block, text });
-        }
+        _ = try check_vpc_block(scope, vpc.cidr_block);
         if (vpc.enable_dns_hostnames and !vpc.enable_dns_support) return scope.refuse("enable_dns_hostnames", "it needs enable_dns_support", .{});
     }
-
-    /// The block of a VPC that passed its check.
-    pub fn block(vpc: Vpc) Ipv4Block {
-        return parse_checked(vpc.cidr_block);
-    }
 };
+
+/// Checks one IPv4 block of a VPC, the first one or another one.
+pub fn check_vpc_block(scope: Scope, text: []const u8) Error!Ipv4Block {
+    const block = try scope.check_network_block("cidr_block", text);
+    for (refused_blocks) |refused| {
+        if (parse_checked(refused).contains(block)) return scope.refuse("cidr_block", "{s} is inside {s}, which AWS does not allow", .{ text, refused });
+    }
+    return block;
+}
 
 /// AWS::EC2::Subnet
 pub const Subnet = struct {
@@ -54,12 +57,17 @@ pub const Subnet = struct {
     cidr_block: []const u8,
     availability_zone: []const u8,
     map_public_ip_on_launch: bool = false,
+    /// Which /64 block the subnet gets of the /56 block that Amazon gives the VPC. The first one has the index 0. No file can
+    /// name the block itself, because Amazon chooses it.
+    ipv6_cidr_block_index: ?u32 = null,
+    assign_ipv6_address_on_creation: bool = false,
     tags: Tags = scope_module.no_tags,
 
     pub const rules = .{
         .name = scope_module.tag_name_rule,
         .cidr_block = Rule.custom,
         .availability_zone = Rule.custom,
+        .ipv6_cidr_block_index = Rule{ .range = limits.subnet_ipv6_cidr_block_index },
     };
 
     pub const key: Key = .{ .fields = &.{"name"} };
@@ -67,14 +75,38 @@ pub const Subnet = struct {
 
     pub fn check(subnet: Subnet, scope: Scope) Error!void {
         const own_block = try scope.check_network_block("cidr_block", subnet.cidr_block);
-        const vpc = scope.resources.get(subnet.vpc);
-        if (!vpc.block().contains(own_block)) return scope.refuse("cidr_block", "{s} is outside {s}, the block of the VPC {s}", .{ subnet.cidr_block, vpc.cidr_block, vpc.name });
+        try subnet.check_inside_vpc(scope, own_block);
         try scope.check_zone(subnet, subnet.availability_zone);
+        if (subnet.ipv6_cidr_block_index) |index| try subnet.check_ipv6_index(scope, index);
+        if (subnet.assign_ipv6_address_on_creation and subnet.ipv6_cidr_block_index == null) return scope.refuse("assign_ipv6_address_on_creation", "it needs ipv6_cidr_block_index", .{});
         var subnets = scope.resources.all(Subnet);
         while (subnets.next()) |other| {
             if (other.vpc.index != subnet.vpc.index) continue;
             const other_block = other.block();
             if (own_block.contains(other_block) or other_block.contains(own_block)) return scope.refuse("cidr_block", "{s} overlaps {s}, the block of the subnet {s}", .{ subnet.cidr_block, other.cidr_block, other.name });
+        }
+    }
+
+    fn check_inside_vpc(subnet: Subnet, scope: Scope, own_block: Ipv4Block) Error!void {
+        var blocks: vpc_cidr_block.BlockIterator = .init(scope, subnet.vpc);
+        var count: usize = 0;
+        while (blocks.next()) |block_of_vpc| : (count += 1) {
+            if (parse_checked(block_of_vpc).contains(own_block)) return;
+        }
+        const vpc = scope.resources.get(subnet.vpc);
+        if (count == 1) return scope.refuse("cidr_block", "{s} is outside {s}, the block of the VPC {s}", .{ subnet.cidr_block, vpc.cidr_block, vpc.name });
+        return scope.refuse("cidr_block", "{s} is outside each of the {d} IPv4 blocks of the VPC {s}", .{ subnet.cidr_block, count, vpc.name });
+    }
+
+    fn check_ipv6_index(subnet: Subnet, scope: Scope, index: u32) Error!void {
+        const parameter = "ipv6_cidr_block_index";
+        const vpc = scope.resources.get(subnet.vpc);
+        if (!vpc_cidr_block.has_ipv6_block(scope, subnet.vpc)) return scope.refuse(parameter, "the VPC {s} needs an earlier call of aws_vpc_cidr_block with amazon_provided_ipv6_cidr_block = True", .{vpc.name});
+        // An IPv6 block belongs to one network border group too, as an elastic IP does. See `check_address_zone`.
+        if (!is_in_availability_zone(scope, subnet)) return scope.refuse(parameter, "the subnet is in {s}, and castor has no IPv6 blocks for a local zone or a Wavelength zone yet", .{subnet.availability_zone});
+        var subnets = scope.resources.all(Subnet);
+        while (subnets.next()) |other| {
+            if (other.vpc.index == subnet.vpc.index and other.ipv6_cidr_block_index == index) return scope.refuse(parameter, "{d} is the index of the subnet {s} already", .{ index, other.name });
         }
     }
 
@@ -95,6 +127,27 @@ pub const InternetGateway = struct {
     };
 
     pub const key: Key = .{ .fields = &.{"name"} };
+};
+
+/// AWS::EC2::EgressOnlyInternetGateway. It lets a VPC open connections to the internet over IPv6, and lets none in.
+pub const EgressOnlyInternetGateway = struct {
+    name: []const u8,
+    vpc: Handle(Vpc),
+    tags: Tags = scope_module.no_tags,
+
+    pub const rules = .{
+        .name = scope_module.tag_name_rule,
+    };
+
+    pub const key: Key = .{ .fields = &.{"name"} };
+    pub const parent = "vpc";
+
+    pub fn check(gateway: EgressOnlyInternetGateway, scope: Scope) Error!void {
+        var gateways = scope.resources.all(EgressOnlyInternetGateway);
+        while (gateways.next()) |other| {
+            if (other.vpc.index == gateway.vpc.index) return scope.refuse("vpc", "{s} is the egress-only internet gateway of the VPC already", .{other.name});
+        }
+    }
 };
 
 /// AWS::EC2::VPCGatewayAttachment
@@ -123,7 +176,7 @@ pub const VpcGatewayAttachment = struct {
 };
 
 /// Reads a block that a check has parsed before.
-fn parse_checked(text: []const u8) Ipv4Block {
+pub fn parse_checked(text: []const u8) Ipv4Block {
     return Ipv4Block.parse(text) catch unreachable;
 }
 

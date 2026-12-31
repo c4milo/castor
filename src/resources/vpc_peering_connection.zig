@@ -2,6 +2,7 @@
 const alondra = @import("alondra");
 const network = @import("network.zig");
 const scope_module = @import("scope.zig");
+const vpc_cidr_block = @import("vpc_cidr_block.zig");
 
 const Error = alondra.Error;
 const Handle = alondra.Handle;
@@ -25,11 +26,19 @@ pub const VpcPeeringConnection = struct {
     pub const parent = "vpc";
 
     pub fn check(connection: VpcPeeringConnection, scope: Scope) Error!void {
+        if (connection.vpc.index == connection.peer_vpc.index) return scope.refuse("peer_vpc", "it is the same VPC as vpc", .{});
+        try connection.check_blocks(scope);
+        if (find(scope, connection.vpc, connection.peer_vpc)) |other| return scope.refuse("peer_vpc", "{s} connects the two VPCs already", .{other.name});
+    }
+
+    fn check_blocks(connection: VpcPeeringConnection, scope: Scope) Error!void {
         const vpc = scope.resources.get(connection.vpc);
         const peer = scope.resources.get(connection.peer_vpc);
-        if (connection.vpc.index == connection.peer_vpc.index) return scope.refuse("peer_vpc", "it is the same VPC as vpc", .{});
-        if (vpc.block().contains(peer.block()) or peer.block().contains(vpc.block())) return scope.refuse("peer_vpc", "{s}, the block of the VPC {s}, overlaps {s}, the block of the VPC {s}", .{ peer.cidr_block, peer.name, vpc.cidr_block, vpc.name });
-        if (find(scope, connection.vpc, connection.peer_vpc)) |other| return scope.refuse("peer_vpc", "{s} connects the two VPCs already", .{other.name});
+        var peer_blocks: vpc_cidr_block.BlockIterator = .init(scope, connection.peer_vpc);
+        while (peer_blocks.next()) |peer_block| {
+            const block = vpc_cidr_block.find_overlap(scope, connection.vpc, network.parse_checked(peer_block)) orelse continue;
+            return scope.refuse("peer_vpc", "{s}, the block of the VPC {s}, overlaps {s}, the block of the VPC {s}", .{ peer_block, peer.name, block, vpc.name });
+        }
     }
 
     pub fn has_vpc(connection: VpcPeeringConnection, vpc: Handle(network.Vpc)) bool {

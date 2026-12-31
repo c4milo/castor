@@ -27,6 +27,11 @@ pub const Ipv4Block = struct {
         return inner.prefix_length >= block.prefix_length and inner.address & block.mask() == block.address;
     }
 
+    /// Whether the two blocks have an address in common.
+    pub fn overlaps(block: Ipv4Block, other: Ipv4Block) bool {
+        return block.contains(other) or other.contains(block);
+    }
+
     pub fn last_address(block: Ipv4Block) u32 {
         return block.address | ~block.mask();
     }
@@ -67,6 +72,12 @@ test "a block contains itself and its parts" {
     const outer = try Ipv4Block.parse("10.16.0.0/16");
     for ([_][]const u8{ "10.16.0.0/16", "10.16.0.0/24", "10.16.255.0/24" }) |text| try std.testing.expect(outer.contains(try .parse(text)));
     for ([_][]const u8{ "10.17.0.0/24", "10.0.0.0/8", "0.0.0.0/0" }) |text| try std.testing.expect(!outer.contains(try .parse(text)));
+}
+
+test "two blocks overlap when one contains the other" {
+    const block = try Ipv4Block.parse("10.16.0.0/16");
+    for ([_][]const u8{ "10.16.0.0/16", "10.16.1.0/24", "10.0.0.0/8" }) |text| try std.testing.expect(block.overlaps(try .parse(text)));
+    for ([_][]const u8{ "10.17.0.0/16", "10.15.255.0/24" }) |text| try std.testing.expect(!block.overlaps(try .parse(text)));
 }
 
 test "the last address of a block" {

@@ -7,6 +7,7 @@ pub const ResourceType = enum {
     vpc,
     subnet,
     @"internet-gateway",
+    @"egress-only-internet-gateway",
     @"route-table",
     @"security-group",
     instance,
@@ -27,6 +28,7 @@ pub const ResourceType = enum {
             .vpc => "vpc-",
             .subnet => "subnet-",
             .@"internet-gateway" => "igw-",
+            .@"egress-only-internet-gateway" => "eigw-",
             .@"route-table" => "rtb-",
             .@"security-group" => "sg-",
             .instance => "i-",
@@ -49,6 +51,7 @@ pub const ResourceType = enum {
             .vpc => "InvalidVpcID.NotFound",
             .subnet => "InvalidSubnetID.NotFound",
             .@"internet-gateway" => "InvalidInternetGatewayID.NotFound",
+            .@"egress-only-internet-gateway" => "InvalidGatewayID.NotFound",
             .@"route-table" => "InvalidRouteTableID.NotFound",
             .@"security-group" => "InvalidGroup.NotFound",
             .instance => "InvalidInstanceID.NotFound",
@@ -101,6 +104,10 @@ pub const Resource = struct {
     enable_dns_support: bool = true,
     enable_dns_hostnames: bool = false,
     map_public_ip_on_launch: bool = false,
+    assign_ipv6_address_on_creation: bool = false,
+    /// The XML of the items of `cidrBlockAssociationSet` after the first one, and of `ipv6CidrBlockAssociationSet`.
+    ipv4_associations: Text = .{},
+    ipv6_associations: Text = .{},
     /// The name of a security group.
     group_name: Text = .{},
     /// The description of a security group or of a network interface.

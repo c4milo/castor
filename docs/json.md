@@ -37,7 +37,8 @@ $ castor show --json examples/instance.star | jq 'select(.function == "aws_subne
     },
     "cidr_block": "10.0.0.0/24",
     "availability_zone": "us-east-1a",
-    "map_public_ip_on_launch": false
+    "map_public_ip_on_launch": false,
+    "assign_ipv6_address_on_creation": false
   }
 }
 ```

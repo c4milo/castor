@@ -5,10 +5,11 @@ aws_vpc "web"  # instance.star:6
     enable_dns_hostnames = False
 
 aws_subnet "web-a"  # instance.star:7
-    vpc                     = aws_vpc "web"
-    cidr_block              = "10.0.0.0/24"
-    availability_zone       = "us-east-1a"
-    map_public_ip_on_launch = False
+    vpc                             = aws_vpc "web"
+    cidr_block                      = "10.0.0.0/24"
+    availability_zone               = "us-east-1a"
+    map_public_ip_on_launch         = False
+    assign_ipv6_address_on_creation = False
 
 aws_internet_gateway "web"  # instance.star:15
     region = aws_region "us-east-1" in aws_account "production" (222222222222)

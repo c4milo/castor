@@ -27,6 +27,11 @@ pub const Ipv6Block = struct {
         return std.meta.eql(parse(a) catch return false, parse(b) catch return false);
     }
 
+    /// Whether each address of `inner` is in this block too.
+    pub fn contains(block: Ipv6Block, inner: Ipv6Block) bool {
+        return inner.prefix_length >= block.prefix_length and inner.address & block.mask() == block.address;
+    }
+
     fn mask(block: Ipv6Block) u128 {
         std.debug.assert(block.prefix_length <= 128);
         if (block.prefix_length == 0) return 0;
@@ -50,6 +55,12 @@ test "other texts are no block" {
     const wrong = [_][]const u8{ "", "/", "::", "::/", "::/129", "::/064", ":/0", ":::/0", "1::2::3/128", "1:2:3:4:5:6:7/128", "1:2:3:4:5:6:7:8:9/128", "1:2:3:4:5:6:7:8::/128", "12345::/16", "g::/16", "1:/16", ":1/16", " ::/0", "::/0 ", "+1::/16", "1_0::/16", "10.0.0.0/8", "10.0.0.1/8", "::ffff:192.0.2.1/128", "fe80::1%en0/128" };
     for (wrong) |text| try std.testing.expectError(error.InvalidBlock, Ipv6Block.parse(text));
     for ([_][]const u8{ "2001:db8::1/32", "::1/0", "::1/127" }) |text| try std.testing.expectError(error.HostBits, Ipv6Block.parse(text));
+}
+
+test "a block contains itself and its parts" {
+    const outer = try Ipv6Block.parse("2001:db8::/32");
+    for ([_][]const u8{ "2001:db8::/32", "2001:db8:1::/48", "2001:db8::1/128" }) |text| try std.testing.expect(outer.contains(try .parse(text)));
+    for ([_][]const u8{ "2001:db9::/32", "2001::/16", "::/0" }) |text| try std.testing.expect(!outer.contains(try .parse(text)));
 }
 
 test "one block has many spellings" {

@@ -409,6 +409,11 @@ pub fn is_detached(state: []const u8) bool {
     return std.mem.eql(u8, state, "detaching") or std.mem.eql(u8, state, "detached");
 }
 
+/// Whether AWS has associated something with this state, or is about to.
+pub fn is_associated(state: []const u8) bool {
+    return std.mem.eql(u8, state, "associating") or std.mem.eql(u8, state, "associated");
+}
+
 /// Whether the resource failed, or AWS has deleted it, or will do so soon. AWS lists some resources for an hour after that.
 fn is_gone(comptime Kind: type, actual: anytype) bool {
     const state = state_of(Kind, actual) orelse return false;

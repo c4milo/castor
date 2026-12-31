@@ -39,12 +39,14 @@ Most names are those of the resource types of AWS CloudFormation, with underscor
 | Function | Arguments |
 | --- | --- |
 | `aws_vpc` * | `name`, `region`, `cidr_block`, `enable_dns_support?`, `enable_dns_hostnames?` |
-| `aws_subnet` * | `name`, `vpc`, `cidr_block`, `availability_zone`, `map_public_ip_on_launch?` |
+| [`aws_vpc_cidr_block`](#more-blocks-and-ipv6) | `vpc`, and either `cidr_block` or `amazon_provided_ipv6_cidr_block = True` |
+| `aws_subnet` * | `name`, `vpc`, `cidr_block`, `availability_zone`, `map_public_ip_on_launch?`, [`ipv6_cidr_block_index?`, `assign_ipv6_address_on_creation?`](#more-blocks-and-ipv6) |
 | `aws_internet_gateway` * | `name`, `region` |
+| [`aws_egress_only_internet_gateway`](#more-blocks-and-ipv6) * | `name`, `vpc` |
 | `aws_vpc_gateway_attachment` | `vpc`, `internet_gateway` |
 | `aws_nat_gateway` * | `name`, `subnet`, `eip` |
 | `aws_route_table` * | `name`, `vpc` |
-| `aws_route` | `route_table`, `destination_cidr_block`, and one [target](#routes) |
+| `aws_route` | `route_table`, and one [destination and one target](#routes) |
 | `aws_subnet_route_table_association` | `subnet`, `route_table` |
 | [`aws_vpc_peering_connection`](#connections-between-vpcs) * | `name`, `vpc`, `peer_vpc` |
 | [`aws_transit_gateway`](#connections-between-vpcs) * | `name`, `region`, `description?`, `amazon_side_asn?` |
@@ -195,28 +197,80 @@ These also need an earlier call:
 
 - A route to a transit gateway needs the `aws_transit_gateway_attachment` of its VPC.
 - A route to a part of its own VPC needs the `aws_subnet` with exactly that block.
+- A subnet with `ipv6_cidr_block_index` needs the `aws_vpc_cidr_block` with the IPv6 block of its VPC.
 - A security group rule that names a group of another VPC needs the `aws_vpc_peering_connection` between the two.
+
+## More blocks and IPv6
+
+`aws_vpc_cidr_block` gives a VPC one more IPv4 block, or an IPv6 block:
+
+```python
+aws_vpc_cidr_block(vpc = vpc, cidr_block = "10.8.0.0/16")
+aws_vpc_cidr_block(vpc = vpc, amazon_provided_ipv6_cidr_block = True)
+aws_subnet(
+    name                  = "web-a",
+    vpc                   = vpc,
+    cidr_block            = "10.0.0.0/24",
+    availability_zone     = "us-east-1a",
+    ipv6_cidr_block_index = 0,
+)
+```
+
+[examples/ipv6_network.star](../examples/ipv6_network.star) uses them for servers that no one can reach from the internet.
+
+These rules apply to an IPv4 block:
+
+- It cannot overlap another block of the VPC, or a block of a VPC with a peering connection to it.
+- No route of the VPC can lead to the block or to a part of it.
+- A block in `10.0.0.0/8`, `172.16.0.0/12`, `192.168.0.0/16` or `198.19.0.0/16` needs a first block in the same range. The
+  first block is that of `aws_vpc`.
+- It cannot be inside `172.31.0.0/16`. When the VPC has a block inside `10.0.0.0/15`, it cannot be inside `10.0.0.0/16`.
+- A subnet in the block needs the call of `aws_vpc_cidr_block` before its own.
+- By default, a VPC can have five IPv4 blocks. AWS can raise this quota, so castor does not check it.
+- A VPC that asked for a peering connection can get no more blocks until the other side accepts the connection.
+
+These rules apply to an IPv6 block:
+
+- Amazon chooses a block of the size /56 when AWS makes it, so a file cannot name it. `ipv6_cidr_block_index` is the
+  number of a /64 block in it, from 0 to 255, and each subnet has a different one.
+- `assign_ipv6_address_on_creation = True` gives each new network interface in the subnet an IPv6 address.
+- A subnet in a local zone or a Wavelength zone cannot have an IPv6 block yet.
+- An IPv6 address is public. To let servers open connections to the internet and accept none, lead their IPv6 traffic to
+  an `aws_egress_only_internet_gateway`. A VPC can have only one.
 
 ## Routes
 
-Each `aws_route` has exactly one of these targets:
+Each `aws_route` has exactly one of these destinations:
+
+| Argument | Which traffic the route is for |
+| --- | --- |
+| `destination_cidr_block` | Traffic to an IPv4 block |
+| `destination_ipv6_cidr_block` | Traffic to an IPv6 block |
+| `destination_prefix_list` | Traffic to each block of an [`aws_prefix_list`](#prefix-lists) |
+| `destination_prefix_list_id` | Traffic to each block of a prefix list that no file declares |
+
+It also has exactly one of these targets:
 
 | Argument | Where the traffic goes |
 | --- | --- |
 | `internet_gateway` | To the internet, through a gateway that is attached to the VPC |
-| `nat_gateway` | To the internet, through a NAT gateway in the VPC |
+| `egress_only_internet_gateway` | To the internet, through a gateway that lets no connection in. Only for IPv6 |
+| `nat_gateway` | To the internet, through a NAT gateway in the VPC. For IPv6, only traffic to `64:ff9b::/96`, whose addresses stand for those of IPv4 |
 | `network_interface` | To an instance in the VPC that forwards traffic. The network interface needs `source_dest_check = False` |
 | `vpc_peering_connection` | To the other VPC of the connection |
 | `transit_gateway` | To the VPCs that are attached to the gateway |
 | `vpc_endpoint` | To the firewall behind an endpoint of the type `"GatewayLoadBalancer"` |
 
-`destination_cidr_block` is an IPv4 block:
+These rules apply to `destination_cidr_block`:
 
-- It cannot be the block of the VPC, because each route table has a route for it already.
+- It cannot be a block of the VPC, because each route table has a route for it already.
 - It cannot be inside `169.254.168.0/22`, which AWS keeps for its services.
-- It can be inside the block of the VPC only when it is exactly the block of a subnet, and the target is a `nat_gateway`,
+- It can be inside a block of the VPC only when it is exactly the block of a subnet, and the target is a `nat_gateway`,
   a `network_interface` or a `vpc_endpoint`. With one of the last two, such a route can send the traffic between two
   subnets through a firewall.
+
+`destination_ipv6_cidr_block` cannot be inside `fd00:ec2::/32`, which AWS keeps for its services. castor does not know the
+IPv6 block of the VPC, so it does not check a route to a part of it.
 
 ## Connections between VPCs
 
@@ -348,7 +402,7 @@ Egress(cidr_ip = "0.0.0.0/0")
 
 ### Prefix lists
 
-A prefix list gives a name to a list of blocks, so that many rules can use it:
+A prefix list gives a name to a list of blocks, so that many rules and routes can use it:
 
 ```python
 offices = aws_prefix_list(
@@ -362,10 +416,10 @@ Ingress(from_port = 443, to_port = 443, source_prefix_list = offices)
 ```
 
 - `address_family` is `"IPv4"` or `"IPv6"`, for all entries.
-- `max_entries` is from 1 to 1000. A rule that names the list counts as `max_entries` rules in the quota of the security
-  group, also when the list has fewer entries.
+- `max_entries` is from 1 to 1000. A rule or a route that names the list counts as `max_entries` rules or routes in the
+  quota of its security group or route table, also when the list has fewer entries.
 - `entries` has at most `max_entries` entries, and no block twice. The `description` of an entry is optional.
-- The list must be in the account and the region of each security group that names it.
+- The list must be in the account and the region of each security group and each route table that uses it.
 - The `name` cannot start with `com.amazonaws`.
 
 ## IAM policies

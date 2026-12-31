@@ -76,7 +76,7 @@ pub const ResourceList = struct {
         return .{ .entries = list.entries.items };
     }
 
-    fn Iterator(comptime Type: type) type {
+    pub fn Iterator(comptime Type: type) type {
         return struct {
             entries: []const Entry,
             index: usize = 0,
@@ -132,7 +132,7 @@ pub const ResourceList = struct {
                 if (entry.resource != tag) continue;
                 if (!list.has_same_key(declared, @field(entry.resource, @tagName(tag)))) continue;
                 const position = entry.trace.call(0).position;
-                return scope.fail("{s}:{d}:{d} already declares one with the same {s}{s}", .{ position.file, position.line, position.column, comptime join(@TypeOf(declared).key.fields), if (@TypeOf(declared).key.ignores_case) ". AWS ignores case" else "" });
+                return scope.fail("{s}:{d}:{d} already declares one with the same {f}{s}", .{ position.file, position.line, position.column, KeyNames(@TypeOf(declared)){ .declared = declared }, if (@TypeOf(declared).key.ignores_case) ". AWS ignores case" else "" });
             },
         }
     }
@@ -172,17 +172,30 @@ pub fn name_field(comptime Type: type) ?[]const u8 {
     return if (@hasField(Type, "name")) "name" else null;
 }
 
-/// Whether two texts, two handles, two numbers or two enum values are equal.
+/// Whether two texts, two handles, two numbers or two enum values are equal, or both are null.
 pub fn is_equal(a: anytype, b: @TypeOf(a), ignores_case: bool) bool {
+    if (@typeInfo(@TypeOf(a)) == .optional) return is_equal(a orelse return b == null, b orelse return false, ignores_case);
     if (@TypeOf(a) == []const u8) return if (ignores_case) std.ascii.eqlIgnoreCase(a, b) else std.mem.eql(u8, a, b);
     if (@typeInfo(@TypeOf(a)) == .@"struct") return a.index == b.index;
     return a == b;
 }
 
-fn join(comptime names: []const []const u8) []const u8 {
-    comptime var text: []const u8 = names[0];
-    inline for (names[1..]) |name| text = text ++ " and " ++ name;
-    return text;
+/// Writes the names of the key's fields, without those that are null.
+fn KeyNames(comptime Type: type) type {
+    return struct {
+        declared: Type,
+
+        pub fn format(names: @This(), writer: *std.Io.Writer) std.Io.Writer.Error!void {
+            var separator: []const u8 = "";
+            inline for (Type.key.fields) |name| {
+                const is_optional = @typeInfo(@FieldType(Type, name)) == .optional;
+                if (!is_optional or @field(names.declared, name) != null) {
+                    try writer.print("{s}{s}", .{ separator, name });
+                    separator = " and ";
+                }
+            }
+        }
+    };
 }
 
 /// The type of what the field `parent` of a type names: a resource, or a record that names one.

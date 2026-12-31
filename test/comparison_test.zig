@@ -293,6 +293,7 @@ test "the second page" {
 test {
     _ = @import("connection_comparison_test.zig");
     _ = @import("ec2_instance_comparison_test.zig");
+    _ = @import("ipv6_network_comparison_test.zig");
     _ = @import("network_interface_comparison_test.zig");
     _ = @import("private_link_comparison_test.zig");
     _ = @import("route_comparison_test.zig");

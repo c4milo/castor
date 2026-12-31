@@ -357,6 +357,27 @@ pub const DescribeAvailabilityZones = struct {
     pub const Output = outputs.DescribeAvailabilityZonesResult;
 };
 
+pub const DescribeEgressOnlyInternetGateways = struct {
+    dry_run: ?bool = null,
+    egress_only_internet_gateway_ids: []const []const u8 = &.{},
+    max_results: ?i32 = null,
+    next_token: ?[]const u8 = null,
+    filters: []const Filter = &.{},
+
+    pub const query_names = .{
+        .egress_only_internet_gateway_ids = "EgressOnlyInternetGatewayId",
+        .filters = "Filter",
+    };
+
+    pub const constraints = .{
+        .max_results = .{ .min = 5, .max = 255 },
+    };
+
+    pub const service = service_metadata;
+    pub const action = "DescribeEgressOnlyInternetGateways";
+    pub const Output = outputs.DescribeEgressOnlyInternetGatewaysResult;
+};
+
 pub const DescribeImages = struct {
     executable_users: []const []const u8 = &.{},
     image_ids: []const []const u8 = &.{},

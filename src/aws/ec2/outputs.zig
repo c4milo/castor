@@ -165,6 +165,16 @@ pub const DescribeAvailabilityZonesResult = struct {
     };
 };
 
+pub const DescribeEgressOnlyInternetGatewaysResult = struct {
+    egress_only_internet_gateways: []const EgressOnlyInternetGateway = &.{},
+    next_token: ?[]const u8 = null,
+
+    pub const xml_name_style = .camel_case;
+    pub const xml_fields: xml.Fields(@This()) = .{
+        .egress_only_internet_gateways = .{ .name = "egressOnlyInternetGatewaySet", .item_name = "item" },
+    };
+};
+
 pub const DescribeImagesResult = struct {
     next_token: ?[]const u8 = null,
     images: []const Image = &.{},
@@ -535,6 +545,8 @@ pub const RouteTable = struct {
 };
 
 pub const Subnet = struct {
+    assign_ipv6_address_on_creation: ?bool = null,
+    ipv6_cidr_block_association_set: []const SubnetIpv6CidrBlockAssociation = &.{},
     tags: []const Tag = &.{},
     subnet_id: []const u8,
     state: []const u8,
@@ -545,6 +557,7 @@ pub const Subnet = struct {
 
     pub const xml_name_style = .camel_case;
     pub const xml_fields: xml.Fields(@This()) = .{
+        .ipv6_cidr_block_association_set = .{ .item_name = "item" },
         .tags = .{ .name = "tagSet", .item_name = "item" },
     };
 };
@@ -557,6 +570,8 @@ pub const Tag = struct {
 };
 
 pub const Vpc = struct {
+    ipv6_cidr_block_association_set: []const VpcIpv6CidrBlockAssociation = &.{},
+    cidr_block_association_set: []const VpcCidrBlockAssociation = &.{},
     tags: []const Tag = &.{},
     vpc_id: []const u8,
     state: []const u8,
@@ -564,6 +579,8 @@ pub const Vpc = struct {
 
     pub const xml_name_style = .camel_case;
     pub const xml_fields: xml.Fields(@This()) = .{
+        .ipv6_cidr_block_association_set = .{ .item_name = "item" },
+        .cidr_block_association_set = .{ .item_name = "item" },
         .tags = .{ .name = "tagSet", .item_name = "item" },
     };
 };
@@ -614,6 +631,18 @@ pub const AvailabilityZone = struct {
     pub const xml_name_style = .camel_case;
     pub const xml_fields: xml.Fields(@This()) = .{
         .state = .{ .name = "zoneState" },
+    };
+};
+
+pub const EgressOnlyInternetGateway = struct {
+    attachments: []const InternetGatewayAttachment = &.{},
+    egress_only_internet_gateway_id: []const u8,
+    tags: []const Tag = &.{},
+
+    pub const xml_name_style = .camel_case;
+    pub const xml_fields: xml.Fields(@This()) = .{
+        .attachments = .{ .name = "attachmentSet", .item_name = "item" },
+        .tags = .{ .name = "tagSet", .item_name = "item" },
     };
 };
 
@@ -848,6 +877,9 @@ pub const RouteTableAssociation = struct {
 
 pub const Route = struct {
     destination_cidr_block: ?[]const u8 = null,
+    destination_ipv6_cidr_block: ?[]const u8 = null,
+    destination_prefix_list_id: ?[]const u8 = null,
+    egress_only_internet_gateway_id: ?[]const u8 = null,
     gateway_id: ?[]const u8 = null,
     nat_gateway_id: ?[]const u8 = null,
     transit_gateway_id: ?[]const u8 = null,
@@ -855,6 +887,31 @@ pub const Route = struct {
     origin: ?[]const u8 = null,
     state: []const u8,
     vpc_peering_connection_id: ?[]const u8 = null,
+
+    pub const xml_name_style = .camel_case;
+};
+
+pub const SubnetIpv6CidrBlockAssociation = struct {
+    association_id: []const u8,
+    ipv6_cidr_block: ?[]const u8 = null,
+    ipv6_cidr_block_state: ?SubnetCidrBlockState = null,
+
+    pub const xml_name_style = .camel_case;
+};
+
+pub const VpcIpv6CidrBlockAssociation = struct {
+    association_id: []const u8,
+    ipv6_cidr_block: ?[]const u8 = null,
+    ipv6_cidr_block_state: ?VpcCidrBlockState = null,
+    ipv6_pool: ?[]const u8 = null,
+
+    pub const xml_name_style = .camel_case;
+};
+
+pub const VpcCidrBlockAssociation = struct {
+    association_id: []const u8,
+    cidr_block: ?[]const u8 = null,
+    cidr_block_state: ?VpcCidrBlockState = null,
 
     pub const xml_name_style = .camel_case;
 };
@@ -935,6 +992,18 @@ pub const LaunchTemplateInstanceMetadataOptions = struct {
 };
 
 pub const RouteTableAssociationState = struct {
+    state: ?[]const u8 = null,
+
+    pub const xml_name_style = .camel_case;
+};
+
+pub const SubnetCidrBlockState = struct {
+    state: ?[]const u8 = null,
+
+    pub const xml_name_style = .camel_case;
+};
+
+pub const VpcCidrBlockState = struct {
     state: ?[]const u8 = null,
 
     pub const xml_name_style = .camel_case;

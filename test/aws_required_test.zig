@@ -39,14 +39,16 @@ const no_request = .{};
 /// optional parts of a resource are not here.
 const requests = .{
     .aws_vpc = .{.{ ec2.CreateVpc, .{ .cidr_block = unmodeled("cidr_block") } }},
+    .aws_vpc_cidr_block = no_request,
     .aws_subnet = .{.{ ec2.CreateSubnet, .{ .vpc_id = argument("vpc"), .cidr_block = unmodeled("cidr_block") } }},
     .aws_internet_gateway = .{.{ ec2.CreateInternetGateway, .{} }},
+    .aws_egress_only_internet_gateway = no_request,
     .aws_vpc_gateway_attachment = .{.{ ec2.AttachInternetGateway, .{ .internet_gateway_id = argument("internet_gateway"), .vpc_id = argument("vpc") } }},
     .aws_nat_gateway = .{.{ ec2.CreateNatGateway, .{ .allocation_id = argument("eip"), .client_token = .castor, .subnet_id = argument("subnet") } }},
     .aws_route_table = .{.{ ec2.CreateRouteTable, .{ .client_token = .castor, .vpc_id = argument("vpc") } }},
     .aws_route = .{.{ ec2.CreateRoute, .{
         .route_table_id = argument("route_table"),
-        .destination_cidr_block = argument("destination_cidr_block"),
+        .destination_cidr_block = .check,
         .target = .check,
     } }},
     .aws_subnet_route_table_association = .{.{ ec2.AssociateRouteTable, .{ .subnet_id = argument("subnet"), .route_table_id = argument("route_table") } }},

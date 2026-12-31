@@ -1,4 +1,4 @@
-//! Customer-managed prefix lists: `aws_prefix_list`, a named list of blocks that the rules of security groups can use.
+//! Customer-managed prefix lists: `aws_prefix_list`, a named list of blocks that routes and the rules of security groups can use.
 const std = @import("std");
 const alondra = @import("alondra");
 const dique = @import("dique");
@@ -13,6 +13,9 @@ const Key = scope_module.Key;
 const Rule = dique.Rule;
 const Scope = scope_module.Scope;
 const Tags = scope_module.Tags;
+
+/// The rule for the ID of a list that no file declares.
+pub const id_rule: Rule = .{ .format = .{ .is_valid = is_id, .description = "an ID such as pl-0123456789abcdef0" } };
 
 pub const AddressFamily = enum { IPv4, IPv6 };
 
@@ -51,7 +54,7 @@ pub const PrefixList = struct {
             const element = scope.at(.{ .list = "entries", .index = index });
             switch (list.address_family) {
                 .IPv4 => _ = try element.check_block("cidr", entry.cidr),
-                .IPv6 => try element.check_ipv6_block("cidr", entry.cidr),
+                .IPv6 => _ = try element.check_ipv6_block("cidr", entry.cidr),
             }
             for (list.entries[0..index], 0..) |other, other_index| {
                 if (list.is_same_block(entry.cidr, other.cidr)) return element.refuse("cidr", "entries[{d}] has the same block", .{other_index});
@@ -66,3 +69,7 @@ pub const PrefixList = struct {
         };
     }
 };
+
+fn is_id(text: []const u8) bool {
+    return scope_module.is_id(text, "pl-");
+}

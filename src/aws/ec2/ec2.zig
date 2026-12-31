@@ -59,6 +59,7 @@ pub const CreateVpcEndpoint = types.CreateVpcEndpoint;
 pub const DescribeAddresses = types.DescribeAddresses;
 /// Lists the zones that the account has in the region.
 pub const DescribeAvailabilityZones = types.DescribeAvailabilityZones;
+pub const DescribeEgressOnlyInternetGateways = types.DescribeEgressOnlyInternetGateways;
 pub const DescribeImages = types.DescribeImages;
 /// Gives one attribute. `DescribeInstances` gives neither the user data nor the protection from termination.
 pub const DescribeInstanceAttribute = types.DescribeInstanceAttribute;

@@ -14,6 +14,8 @@
 //!   `AllocationId`. `security_groups` of a network interface is `GroupSet`. `tags` of a launch template is `TagSpecifications`.
 //!   `service` of an endpoint is `ServiceName`, for a service of the files. `name` of a prefix list is `PrefixListName`, and
 //!   its entries are `PrefixListEntry`, the name in the API of EC2.
+//!   `ipv6_cidr_block_index` of a subnet is castor's own, for `Ipv6CidrBlock`: Amazon chooses the block of the VPC, so no
+//!   file can name a part of it.
 //! - Auto scaling: `subnets` of a group is `VPCZoneIdentifier`.
 //! - Load balancing: `target_group` of a listener is the one action in `DefaultActions`.
 //! - S3: `versioning` is `Status` in `VersioningConfiguration`. `bucket_encryption` is the one rule in it, with
@@ -60,6 +62,7 @@ const security_group = @import("security_group.zig");
 const statement = @import("statement.zig");
 const transit_gateway = @import("transit_gateway.zig");
 const volume = @import("volume.zig");
+const vpc_cidr_block = @import("vpc_cidr_block.zig");
 const vpc_endpoint = @import("vpc_endpoint.zig");
 const vpc_endpoint_service = @import("vpc_endpoint_service.zig");
 const vpc_peering_connection = @import("vpc_peering_connection.zig");
@@ -77,8 +80,10 @@ pub const function_of = resource_list.function_of;
 /// One declared resource of AWS. The name of the field is the name of the function.
 pub const Resource = union(enum) {
     aws_vpc: network.Vpc,
+    aws_vpc_cidr_block: vpc_cidr_block.VpcCidrBlock,
     aws_subnet: network.Subnet,
     aws_internet_gateway: network.InternetGateway,
+    aws_egress_only_internet_gateway: network.EgressOnlyInternetGateway,
     aws_vpc_gateway_attachment: network.VpcGatewayAttachment,
     aws_nat_gateway: route.NatGateway,
     aws_route_table: route.RouteTable,

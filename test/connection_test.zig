@@ -12,7 +12,7 @@ const attachment = transit ++ "aws_transit_gateway_attachment(name = 'a', transi
 /// Makes `interface`, which takes the traffic of others.
 const router = "interface = aws_network_interface(name = 'a', subnet = subnet, security_groups = [group], source_dest_check = False)\n";
 const firewall = "firewall = aws_vpc_endpoint(name = 'a', vpc = vpc, vpc_endpoint_type = 'GatewayLoadBalancer', service_name = 'com.amazonaws.vpce.us-east-1.vpce-svc-0123456789abcdef0', subnets = [subnet])\n";
-const one_target = "aws_route: the route needs exactly one of internet_gateway, nat_gateway, network_interface, vpc_peering_connection, transit_gateway and vpc_endpoint";
+const one_target = "aws_route: the route needs exactly one of internet_gateway, egress_only_internet_gateway, nat_gateway, network_interface, vpc_peering_connection, transit_gateway and vpc_endpoint";
 
 inline fn route(comptime arguments: []const u8) []const u8 {
     return "aws_route(route_table = routes, destination_cidr_block = '10.8.0.0/16', " ++ arguments ++ ")\n";

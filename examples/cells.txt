@@ -28,60 +28,66 @@ aws_vpc_endpoint "us-east-s3"  # cells/network.star:16
     route_tables = [aws_route_table "us-east-public", aws_route_table "us-east-private"]
 
 aws_subnet "us-east-public-1"  # cells/network.star:28
-    vpc                     = aws_vpc "us-east"
-    cidr_block              = "10.16.0.0/24"
-    availability_zone       = "us-east-1a"
-    map_public_ip_on_launch = False
+    vpc                             = aws_vpc "us-east"
+    cidr_block                      = "10.16.0.0/24"
+    availability_zone               = "us-east-1a"
+    map_public_ip_on_launch         = False
+    assign_ipv6_address_on_creation = False
 
 aws_subnet_route_table_association  # cells/network.star:34
     subnet      = aws_subnet "us-east-public-1"
     route_table = aws_route_table "us-east-public"
 
 aws_subnet "us-east-public-2"  # cells/network.star:28
-    vpc                     = aws_vpc "us-east"
-    cidr_block              = "10.16.1.0/24"
-    availability_zone       = "us-east-1b"
-    map_public_ip_on_launch = False
+    vpc                             = aws_vpc "us-east"
+    cidr_block                      = "10.16.1.0/24"
+    availability_zone               = "us-east-1b"
+    map_public_ip_on_launch         = False
+    assign_ipv6_address_on_creation = False
 
 aws_subnet_route_table_association  # cells/network.star:34
     subnet      = aws_subnet "us-east-public-2"
     route_table = aws_route_table "us-east-public"
 
 aws_subnet "us-east-public-3"  # cells/network.star:28
-    vpc                     = aws_vpc "us-east"
-    cidr_block              = "10.16.2.0/24"
-    availability_zone       = "us-east-1c"
-    map_public_ip_on_launch = False
+    vpc                             = aws_vpc "us-east"
+    cidr_block                      = "10.16.2.0/24"
+    availability_zone               = "us-east-1c"
+    map_public_ip_on_launch         = False
+    assign_ipv6_address_on_creation = False
 
 aws_subnet_route_table_association  # cells/network.star:34
     subnet      = aws_subnet "us-east-public-3"
     route_table = aws_route_table "us-east-public"
 
 aws_subnet "us-east-private-1"  # cells/network.star:28
-    vpc                     = aws_vpc "us-east"
-    cidr_block              = "10.16.100.0/24"
-    availability_zone       = "us-east-1a"
-    map_public_ip_on_launch = False
+    vpc                             = aws_vpc "us-east"
+    cidr_block                      = "10.16.100.0/24"
+    availability_zone               = "us-east-1a"
+    map_public_ip_on_launch         = False
+    assign_ipv6_address_on_creation = False
 
 aws_subnet_route_table_association  # cells/network.star:34
     subnet      = aws_subnet "us-east-private-1"
     route_table = aws_route_table "us-east-private"
 
 aws_subnet "us-east-private-2"  # cells/network.star:28
-    vpc                     = aws_vpc "us-east"
-    cidr_block              = "10.16.101.0/24"
-    availability_zone       = "us-east-1b"
-    map_public_ip_on_launch = False
+    vpc                             = aws_vpc "us-east"
+    cidr_block                      = "10.16.101.0/24"
+    availability_zone               = "us-east-1b"
+    map_public_ip_on_launch         = False
+    assign_ipv6_address_on_creation = False
 
 aws_subnet_route_table_association  # cells/network.star:34
     subnet      = aws_subnet "us-east-private-2"
     route_table = aws_route_table "us-east-private"
 
 aws_subnet "us-east-private-3"  # cells/network.star:28
-    vpc                     = aws_vpc "us-east"
-    cidr_block              = "10.16.102.0/24"
-    availability_zone       = "us-east-1c"
-    map_public_ip_on_launch = False
+    vpc                             = aws_vpc "us-east"
+    cidr_block                      = "10.16.102.0/24"
+    availability_zone               = "us-east-1c"
+    map_public_ip_on_launch         = False
+    assign_ipv6_address_on_creation = False
 
 aws_subnet_route_table_association  # cells/network.star:34
     subnet      = aws_subnet "us-east-private-3"
@@ -373,60 +379,66 @@ aws_vpc_endpoint "eu-west-s3"  # cells/network.star:16
     route_tables = [aws_route_table "eu-west-public", aws_route_table "eu-west-private"]
 
 aws_subnet "eu-west-public-1"  # cells/network.star:28
-    vpc                     = aws_vpc "eu-west"
-    cidr_block              = "10.17.0.0/24"
-    availability_zone       = "eu-west-1a"
-    map_public_ip_on_launch = False
+    vpc                             = aws_vpc "eu-west"
+    cidr_block                      = "10.17.0.0/24"
+    availability_zone               = "eu-west-1a"
+    map_public_ip_on_launch         = False
+    assign_ipv6_address_on_creation = False
 
 aws_subnet_route_table_association  # cells/network.star:34
     subnet      = aws_subnet "eu-west-public-1"
     route_table = aws_route_table "eu-west-public"
 
 aws_subnet "eu-west-public-2"  # cells/network.star:28
-    vpc                     = aws_vpc "eu-west"
-    cidr_block              = "10.17.1.0/24"
-    availability_zone       = "eu-west-1b"
-    map_public_ip_on_launch = False
+    vpc                             = aws_vpc "eu-west"
+    cidr_block                      = "10.17.1.0/24"
+    availability_zone               = "eu-west-1b"
+    map_public_ip_on_launch         = False
+    assign_ipv6_address_on_creation = False
 
 aws_subnet_route_table_association  # cells/network.star:34
     subnet      = aws_subnet "eu-west-public-2"
     route_table = aws_route_table "eu-west-public"
 
 aws_subnet "eu-west-public-3"  # cells/network.star:28
-    vpc                     = aws_vpc "eu-west"
-    cidr_block              = "10.17.2.0/24"
-    availability_zone       = "eu-west-1c"
-    map_public_ip_on_launch = False
+    vpc                             = aws_vpc "eu-west"
+    cidr_block                      = "10.17.2.0/24"
+    availability_zone               = "eu-west-1c"
+    map_public_ip_on_launch         = False
+    assign_ipv6_address_on_creation = False
 
 aws_subnet_route_table_association  # cells/network.star:34
     subnet      = aws_subnet "eu-west-public-3"
     route_table = aws_route_table "eu-west-public"
 
 aws_subnet "eu-west-private-1"  # cells/network.star:28
-    vpc                     = aws_vpc "eu-west"
-    cidr_block              = "10.17.100.0/24"
-    availability_zone       = "eu-west-1a"
-    map_public_ip_on_launch = False
+    vpc                             = aws_vpc "eu-west"
+    cidr_block                      = "10.17.100.0/24"
+    availability_zone               = "eu-west-1a"
+    map_public_ip_on_launch         = False
+    assign_ipv6_address_on_creation = False
 
 aws_subnet_route_table_association  # cells/network.star:34
     subnet      = aws_subnet "eu-west-private-1"
     route_table = aws_route_table "eu-west-private"
 
 aws_subnet "eu-west-private-2"  # cells/network.star:28
-    vpc                     = aws_vpc "eu-west"
-    cidr_block              = "10.17.101.0/24"
-    availability_zone       = "eu-west-1b"
-    map_public_ip_on_launch = False
+    vpc                             = aws_vpc "eu-west"
+    cidr_block                      = "10.17.101.0/24"
+    availability_zone               = "eu-west-1b"
+    map_public_ip_on_launch         = False
+    assign_ipv6_address_on_creation = False
 
 aws_subnet_route_table_association  # cells/network.star:34
     subnet      = aws_subnet "eu-west-private-2"
     route_table = aws_route_table "eu-west-private"
 
 aws_subnet "eu-west-private-3"  # cells/network.star:28
-    vpc                     = aws_vpc "eu-west"
-    cidr_block              = "10.17.102.0/24"
-    availability_zone       = "eu-west-1c"
-    map_public_ip_on_launch = False
+    vpc                             = aws_vpc "eu-west"
+    cidr_block                      = "10.17.102.0/24"
+    availability_zone               = "eu-west-1c"
+    map_public_ip_on_launch         = False
+    assign_ipv6_address_on_creation = False
 
 aws_subnet_route_table_association  # cells/network.star:34
     subnet      = aws_subnet "eu-west-private-3"
