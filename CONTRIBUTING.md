@@ -110,6 +110,8 @@ has a limit that the test does not mention.
 | [src/limits.zig](src/limits.zig) | The limits |
 | [src/show.zig](src/show.zig) | The output of `castor show` |
 | [src/show_comparison.zig](src/show_comparison.zig) | The output of `castor compare` |
+| [src/json_show.zig](src/json_show.zig) and [src/json_lines.zig](src/json_lines.zig) | The output of both with `--json`. After a change, also change [docs/json.md](docs/json.md) |
+| [src/cli/reporter.zig](src/cli/reporter.zig) | The choice between text and JSON |
 | [src/resources/](src/resources) | The resources of AWS, their checks, and the comparison with what AWS has |
 | [src/aws/](src/aws) | The library that writes and signs requests to AWS, reads the answers and a credentials file, and makes login tokens for RDS. Its tests have a fake EC2 |
 | [src/oci/](src/oci) | The library that writes the documents of an OCI image. It knows nothing about castor, and does no I/O |

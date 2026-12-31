@@ -1,0 +1,75 @@
+//! The part of the program that prints what a command found, as text for a person or as JSON Lines for a program.
+const std = @import("std");
+const castor = @import("castor");
+const io_module = @import("io");
+
+const aws_client = io_module.aws_client;
+const Configuration = castor.Configuration;
+const Io = std.Io;
+const SourceFiles = io_module.source_files.SourceFiles;
+const Terminal = Io.Terminal;
+const VisibleText = castor.VisibleText;
+
+pub const Reporter = struct {
+    io: Io,
+    gpa: std.mem.Allocator,
+    /// Gets what the command shows. With JSON, it also gets what is wrong, so that a program reads one stream.
+    output: Terminal,
+    /// What the standard error can show.
+    stderr_mode: Terminal.Mode,
+    /// Null for text.
+    json: ?castor.JsonShow,
+
+    pub fn show(reporter: Reporter, configuration: *const Configuration) !void {
+        if (reporter.json) |json| try json.show_all(configuration) else try castor.show(configuration, reporter.output);
+    }
+
+    pub fn show_comparison(reporter: Reporter, configuration: *const Configuration, comparison: *const castor.Comparison) !void {
+        if (reporter.json) |json| return json.show_comparison(configuration, comparison);
+        try castor.show_comparison(configuration, comparison, reporter.output.writer);
+    }
+
+    /// Prints the mistakes of a file that cannot run. `refusal` says why castor could not load another file.
+    pub fn refuse_configuration(reporter: Reporter, configuration: *const Configuration, refusal: ?SourceFiles.Refusal) !bool {
+        const failure = &configuration.evaluator.failure;
+        if (reporter.json) |json| {
+            try json.show_failure(failure, if (refusal) |refused| refused.reason else null);
+            return false;
+        }
+        var buffer: [4096]u8 = undefined;
+        var stderr = Io.File.stderr().writerStreaming(reporter.io, &buffer);
+        if (refusal) |refused| try stderr.interface.print("castor: cannot load {f}: {s}\n", .{ VisibleText{ .text = refused.path }, refused.reason });
+        try failure.render(.{ .writer = &stderr.interface, .mode = reporter.stderr_mode });
+        try stderr.interface.flush();
+        return false;
+    }
+
+    pub fn refuse_file(reporter: Reporter, path: []const u8, err: anyerror) !bool {
+        const reason = io_module.source_files.reason(err);
+        if (reporter.json) |json| try json.show_refusal("read", reason, path) else std.debug.print("castor: cannot read {f}: {s}\n", .{ VisibleText{ .text = path }, reason });
+        return false;
+    }
+
+    pub fn refuse_comparison(reporter: Reporter, reason: []const u8) !bool {
+        if (reporter.json) |json| try json.show_refusal("compare", reason, null) else std.debug.print("castor: cannot compare: {s}\n", .{reason});
+        return false;
+    }
+
+    /// Prints which resource the emulator has twice.
+    pub fn refuse_same_name(reporter: Reporter, configuration: *const Configuration, same_name: castor.Comparison.SameName) !bool {
+        var reason: Io.Writer.Allocating = .init(reporter.gpa);
+        defer reason.deinit();
+        try castor.show_same_name(configuration, same_name, &reason.writer);
+        return reporter.refuse_comparison(reason.written());
+    }
+
+    /// Prints the error that the emulator answered with.
+    pub fn refuse_answer(reporter: Reporter, answer: @FieldType(aws_client.AwsClient, "service_error")) !bool {
+        var reason: Io.Writer.Allocating = .init(reporter.gpa);
+        defer reason.deinit();
+        try reason.writer.print("the emulator answered with the status {d}", .{answer.status});
+        // A proxy, or moto for a wrong signature, answers without an error in the form of EC2.
+        if (answer.code.len > 0) try reason.writer.print(" and {f}: {f}", .{ VisibleText{ .text = answer.code }, VisibleText{ .text = answer.message } });
+        return reporter.refuse_comparison(reason.written());
+    }
+};

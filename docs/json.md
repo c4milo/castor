@@ -1,0 +1,144 @@
+# JSON output
+
+With `--json`, `castor show` and `castor compare` print [JSON Lines](https://jsonlines.org): one JSON object on each
+line, for a script or an AI agent to read. Each object has the member `type`:
+
+| `type` | Command | What the line is |
+| --- | --- | --- |
+| `image` | `show` | An image that the file declares |
+| `resource` | both | For `show`, a resource that the file declares. For `compare`, one that is not the same in the emulator |
+| `undeclared` | `compare` | A resource that has the tag `castor:name` in the emulator, but is not in the files |
+| `summary` | both | The totals. It is always the last line, and castor prints it only when the command could finish |
+| `error` | both | One mistake in a file, or the reason that the command could not finish |
+| `omitted` | both | `errors`: how many more type errors the files have, when castor does not print all of them |
+
+So check that the last line is a `summary`. Without one, a file has a mistake, castor could not finish, or something cut
+the output. The exit status is the same as without `--json`. For `compare`, a difference does not change it.
+
+## Resources and images
+
+```console
+$ castor show --json examples/instance.star | jq 'select(.function == "aws_subnet")'
+{
+  "type": "resource",
+  "function": "aws_subnet",
+  "name": "web-a",
+  "file": "examples/instance.star",
+  "line": 7,
+  "column": 20,
+  "account": "222222222222",
+  "region": "us-east-1",
+  "arguments": {
+    "vpc": {
+      "ref": "aws_vpc",
+      "name": "web",
+      "account": "222222222222",
+      "region": "us-east-1"
+    },
+    "cidr_block": "10.0.0.0/24",
+    "availability_zone": "us-east-1a",
+    "map_public_ip_on_launch": false
+  }
+}
+```
+
+| Member | Value |
+| --- | --- |
+| `function` | The function that declares it |
+| `name` | Its name, or `null` for a resource without one, such as a route |
+| `file`, `line`, `column` | The call in the files. The path starts at the current folder, or at the root when the path that you gave to castor does |
+| `account` | The ID of its account. An image has none |
+| `region` | Its region. An image has none, and neither has a resource that belongs to no region, such as an IAM role |
+| `arguments` | The arguments, with castor's defaults. An argument that has no value is left out |
+| `digest` | Only for an image: its digest |
+
+A reference to another resource is an object with `ref`, the function of that resource, and its `name`, `account` and
+`region`. A reference to an account has `ref`, `name` and `id`. One to a region has `ref`, `name` and `account`.
+
+A function or a loop can declare several resources without a name on one line of the file. Their `arguments` tell them
+apart.
+
+> [!CAUTION]
+> `castor show` prints the full `user_data`, with `--json` and without it. Put no secret in it, because each program
+> that reads the output gets it.
+
+The `summary` of `show` counts them:
+
+```json
+{"type":"summary","resources":10,"images":0}
+```
+
+## Differences
+
+For `castor compare`, a `resource` line also has these members:
+
+| Member | Value |
+| --- | --- |
+| `status` | `different`, `missing`, or `not_compared` for a type that castor cannot compare yet |
+| `id` | Its ID in the emulator, when it is `different`. It is `null` for a resource that has no ID there, such as a route |
+| `differences` | A list with an object for each field that differs, when it is `different` |
+
+```json
+{"field":"instance_type","declared":"m7a.xlarge","actual":"m7a.large","change":"while_stopped"}
+```
+
+`field` is the name of an argument. `declared` is the value in the file, or `null` when the file gives none. `actual` is
+the value in the emulator, or `null` when it has none. There, a reference is an ID.
+
+`castor compare` never prints `user_data`, because it can hold a password. The difference has only `field` and `change`,
+and `arguments` does not have it.
+
+For `ingress` and `egress`, `declared` and `actual` have all rules of the group. A rule in `actual` has `id`,
+`ip_protocol`, `from_port` and `to_port`, which are `-1` or `null` for all ports, and one of `cidr_ip`, `cidr_ipv6`,
+`prefix_list_id` and `security_group_id`. It has a `description` only when AWS has one.
+
+`change` says whether AWS can change the field:
+
+| `change` | Meaning |
+| --- | --- |
+| `in_place` | AWS can change it |
+| `while_stopped` | AWS can change it while the instance is stopped |
+| `replacement` | AWS cannot change it, so the resource needs a replacement |
+
+An `undeclared` line has `function`, `name`, `account`, `region` and `id`. The `summary` of `compare` counts the
+resources by `status`, with the number that are the same and the number that are not declared:
+
+```json
+{"type":"summary","same":8,"different":3,"missing":1,"not_compared":0,"undeclared":1}
+```
+
+## Errors
+
+With `--json`, castor prints the errors to the standard output, and not to the standard error, so a program reads only
+one stream. Each type error has its own line. castor stops at the first mistake of any other kind:
+
+```json
+{"type":"error","kind":"type","message":"aws_vpc: for parameter cidr_block: got int, want str","file":"web.star","line":3,"column":61}
+{"type":"error","kind":"type","message":"aws_subnet: for parameter vpc: got InternetGateway, want Vpc","file":"web.star","line":7,"column":25}
+```
+
+| `kind` | Meaning |
+| --- | --- |
+| `syntax` | The file is not correct Starlark, or it uses a name that it does not define |
+| `type` | An argument has the wrong type, is missing, or is one that the function does not have |
+| `evaluation` | The run of the file failed, for example because castor refuses a value or cannot load a file |
+| `heap_full`, `step_limit` | The run needs more memory or more steps than castor allows |
+| `read` | castor cannot read the file that you gave to it |
+| `compare` | castor cannot compare, for example because the emulator does not answer |
+
+`message` says what is wrong, for a person to read. Its text can change between versions, so a script must decide by
+`kind`. An error also has these members:
+
+| Member | Value |
+| --- | --- |
+| `file`, `line`, `column` | The place in the files. An error of the kind `read` has only `file`, and one of the kind `compare` has none of them |
+| `reason` | Only when `load` cannot read a file: the reason |
+| `calls` | Only for a mistake in the run of a file: the calls that led to it, the innermost one first. Each has `function`, `file`, `line` and `column`. The function `<toplevel>` is the code outside all functions |
+
+Two texts still go to the standard error: what `print` in a file writes, and what is wrong with the command line.
+
+## Text
+
+The output is ASCII. A character outside it is an escape, such as `\u00e9`, so a value cannot change your terminal. JSON
+can hold only valid UTF-8. An argument with other bytes is an object, `{"base64": "..."}`. In all other texts, such as a
+message or a path, each such byte becomes `\ufffd`.

@@ -17,6 +17,14 @@ fn expect_output(self: *Test, expected: []const u8) !void {
     try testing.expectEqualStrings(expected, output.written());
 }
 
+fn expect_lines(self: *Test, expected: []const u8) !void {
+    var output: std.Io.Writer.Allocating = .init(testing.allocator);
+    defer output.deinit();
+    const json: castor.JsonShow = .{ .writer = &output.writer, .folder_path = "." };
+    try json.show_comparison(&self.configuration, &self.comparison);
+    try testing.expectEqualStrings(expected, output.written());
+}
+
 test "resources that are the same, missing, not compared and not declared" {
     const self = try Test.start(support.vpc_source ++
         \\aws_subnet(name = "web-a", vpc = web, cidr_block = "10.0.0.0/24", availability_zone = "us-east-1a")
@@ -37,6 +45,13 @@ test "resources that are the same, missing, not compared and not declared" {
         \\aws_internet_gateway "old\xe2\x80\xae" is igw-00000000000000002 in aws_region "us-east-1" in aws_account "production" (111122223333), and the files do not declare it
         \\
         \\1 the same, 0 different, 1 missing, 1 not compared, 1 not declared
+        \\
+    );
+    try expect_lines(self,
+        \\{"type":"resource","function":"aws_subnet","name":"web-a","file":"a.star","line":4,"column":11,"account":"111122223333","region":"us-east-1","status":"missing","arguments":{"vpc":{"ref":"aws_vpc","name":"web","account":"111122223333","region":"us-east-1"},"cidr_block":"10.0.0.0/24","availability_zone":"us-east-1a","map_public_ip_on_launch":false}}
+        \\{"type":"resource","function":"aws_s3_bucket","name":"example-files","file":"a.star","line":5,"column":14,"account":"111122223333","region":"us-east-1","status":"not_compared","arguments":{"region":{"ref":"aws_region","name":"us-east-1","account":"111122223333"}}}
+        \\{"type":"undeclared","function":"aws_internet_gateway","name":"old\u202e","account":"111122223333","region":"us-east-1","id":"igw-00000000000000002"}
+        \\{"type":"summary","same":1,"different":0,"missing":1,"not_compared":1,"undeclared":1}
         \\
     );
 }
@@ -92,6 +107,15 @@ test "each kind of value that differs" {
         \\1 the same, 4 different, 0 missing, 0 not compared, 0 not declared
         \\
     );
+    // No line has the user data, in the same way as in the text.
+    try expect_lines(self,
+        \\{"type":"resource","function":"aws_vpc","name":"web","file":"a.star","line":3,"column":14,"account":"111122223333","region":"us-east-1","status":"different","arguments":{"region":{"ref":"aws_region","name":"us-east-1","account":"111122223333"},"cidr_block":"10.0.0.0/16","enable_dns_support":true,"enable_dns_hostnames":false,"tags":{"team":"web","stage":"live"}},"id":"vpc-00000000000000001","differences":[{"field":"tags","declared":{"team":"web","stage":"live"},"actual":{"stage":"live","team":"other"},"change":"in_place"}]}
+        \\{"type":"resource","function":"aws_security_group","name":"server","file":"a.star","line":5,"column":27,"account":"111122223333","region":"us-east-1","status":"different","arguments":{"vpc":{"ref":"aws_vpc","name":"web","account":"111122223333","region":"us-east-1"},"description":"Test","ingress":[],"egress":[{"cidr_ip":"10.0.0.0/8","self":false}]},"id":"sg-00000000000000003","differences":[{"field":"egress","declared":[{"cidr_ip":"10.0.0.0/8","self":false}],"actual":[{"id":"sgr-00000000000000001","ip_protocol":"-1","from_port":-1,"to_port":-1,"cidr_ip":"0.0.0.0/0"}],"change":"in_place"}]}
+        \\{"type":"resource","function":"aws_instance","name":"server","file":"a.star","line":6,"column":22,"account":"111122223333","region":"us-east-1","status":"different","arguments":{"subnet":{"ref":"aws_subnet","name":"web-a","account":"111122223333","region":"us-east-1"},"image_id":"ami-0123456789abcdef0","instance_type":"m7a.xlarge","security_groups":[{"ref":"aws_security_group","name":"server","account":"111122223333","region":"us-east-1"}],"disable_api_termination":true},"id":"i-00000000000000004","differences":[{"field":"instance_type","declared":"m7a.xlarge","actual":"m7a.large","change":"while_stopped"},{"field":"security_groups","declared":[{"ref":"aws_security_group","name":"server","account":"111122223333","region":"us-east-1"}],"actual":["sg-by-hand"],"change":"in_place"},{"field":"iam_instance_profile","declared":null,"actual":"arn:aws:iam::111122223333:instance-profile/Server","change":"in_place"},{"field":"user_data","change":"while_stopped"}]}
+        \\{"type":"resource","function":"aws_volume","name":"data","file":"a.star","line":7,"column":11,"account":"111122223333","region":"us-east-1","status":"different","arguments":{"region":{"ref":"aws_region","name":"us-east-1","account":"111122223333"},"availability_zone":"us-east-1a","size":20,"volume_type":"gp3","encrypted":true},"id":"vol-00000000000000005","differences":[{"field":"size","declared":20,"actual":10,"change":"in_place"}]}
+        \\{"type":"summary","same":1,"different":4,"missing":0,"not_compared":0,"undeclared":0}
+        \\
+    );
 }
 
 test "two resources at AWS with the name of one" {
@@ -102,5 +126,5 @@ test "two resources at AWS with the name of one" {
     var output: std.Io.Writer.Allocating = .init(testing.allocator);
     defer output.deinit();
     try castor.show_same_name(&self.configuration, self.comparison.same_name.?, &output.writer);
-    try testing.expectEqualStrings("aws_vpc \"web\" is two resources at AWS, vpc-00000000000000001 and vpc-00000000000000002. Remove the tag castor:name from one of them\n", output.written());
+    try testing.expectEqualStrings("aws_vpc \"web\" is two resources at AWS, vpc-00000000000000001 and vpc-00000000000000002. Remove the tag castor:name from one of them", output.written());
 }

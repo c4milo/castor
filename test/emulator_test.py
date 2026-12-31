@@ -177,6 +177,17 @@ class Castor:
         if result.returncode != status or missing:
             raise SystemExit(f"expected status {status} and {texts}, got status {result.returncode}; not there: {missing}")
 
+    def compare_as_json(self):
+        """Compares with --json, and returns the object of each line."""
+        environment = {
+            "PATH": os.environ["PATH"],
+            "AWS_ENDPOINT_URL": self.url,
+            "AWS_SHARED_CREDENTIALS_FILE": str(self.folder / "credentials"),
+        }
+        command = [self.program, "compare", "--json", str(self.folder / "web.star")]
+        result = subprocess.run(command, env=environment, capture_output=True, text=True, timeout=60, check=True)
+        return [json.loads(line) for line in result.stdout.splitlines()]
+
 
 def run(program, folder):
     emulator = Emulator()
@@ -210,6 +221,12 @@ def run(program, folder):
             'aws_vpc "old" is vpc-',
             "8 the same, 3 different, 1 missing, 0 not compared, 1 not declared",
         )
+
+        lines = castor.compare_as_json()
+        assert lines[-1] == {"type": "summary", "same": 8, "different": 3, "missing": 1, "not_compared": 0, "undeclared": 1}, lines
+        subnet = next(line for line in lines if line.get("function") == "aws_subnet")
+        assert subnet["id"] == ids["subnet"], subnet
+        assert subnet["differences"] == [{"field": "map_public_ip_on_launch", "declared": False, "actual": True, "change": "in_place"}], subnet
     finally:
         emulator.server.stop()
 

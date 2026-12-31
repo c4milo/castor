@@ -10,6 +10,8 @@ pub const Configuration = @import("configuration.zig").Configuration;
 pub const FileReader = oci_image.FileReader;
 pub const Image = oci_image.Image;
 pub const ImageFiles = oci_image.ImageFiles;
+/// Writes the declared resources, a comparison or a failure as JSON Lines.
+pub const JsonShow = @import("json_show.zig").JsonShow;
 pub const limits = @import("limits.zig");
 pub const path = @import("path.zig");
 /// Writes what the files declare, for a person to read.
@@ -27,4 +29,7 @@ comptime {
 
 test {
     std.testing.refAllDecls(@This());
+    // No declaration here leads to the tests of these files.
+    _ = @import("json_lines.zig");
+    _ = @import("resources/policy_document.zig");
 }

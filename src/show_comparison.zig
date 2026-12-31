@@ -14,16 +14,11 @@ const State = comparison_module.State;
 const VisibleText = uikit.VisibleText;
 const Writer = std.Io.Writer;
 
-const Outcome = enum { same, different, missing, not_compared };
-
 /// `comparison` is the result of a run with the resources of `configuration`.
 pub fn show_comparison(configuration: *const Configuration, comparison: *const Comparison, writer: *Writer) Error!void {
     const printer: Printer = .{ .resources = &configuration.resources, .canvas = .plain(writer) };
-    var counts: std.EnumArray(Outcome, usize) = .initFill(0);
     for (configuration.resources.entries.items, comparison.states.items) |entry, state| {
-        const outcome = outcome_of(state);
-        counts.getPtr(outcome).* += 1;
-        if (outcome == .same) continue;
+        if (state.outcome() == .same) continue;
         switch (entry.resource) {
             inline else => |declared, tag| {
                 try show.write_heading(printer.canvas, @tagName(tag), declared, &entry.trace);
@@ -39,6 +34,7 @@ pub fn show_comparison(configuration: *const Configuration, comparison: *const C
         try printer.write_value(undeclared.region);
         try writer.writeAll(", and the files do not declare it\n\n");
     }
+    const counts = comparison.count_outcomes();
     try writer.print("{d} the same, {d} different, {d} missing, {d} not compared, {d} not declared\n", .{
         counts.get(.same), counts.get(.different), counts.get(.missing), counts.get(.not_compared), comparison.undeclared.items.len,
     });
@@ -49,17 +45,9 @@ pub fn show_same_name(configuration: *const Configuration, same_name: Comparison
     switch (configuration.resources.entries.items[same_name.index].resource) {
         inline else => |declared, tag| try show.title_of(@tagName(tag), declared).write(.plain(writer)),
     }
-    try writer.print(" is two resources at AWS, {f} and {f}. Remove the tag castor:name from one of them\n", .{
+    try writer.print(" is two resources at AWS, {f} and {f}. Remove the tag castor:name from one of them", .{
         VisibleText{ .text = same_name.ids[0] }, VisibleText{ .text = same_name.ids[1] },
     });
-}
-
-fn outcome_of(state: State) Outcome {
-    return switch (state) {
-        .not_compared => .not_compared,
-        .missing => .missing,
-        .found => |found| if (found.differences.len == 0) .same else .different,
-    };
 }
 
 fn write_state(printer: Printer, declared: anytype, state: State) Error!void {
@@ -136,7 +124,7 @@ fn write_rule(printer: Printer, rule: SecurityGroupRule) Error!void {
     try writer.print("{f}", .{VisibleText{ .text = rule.ip_protocol }});
     const has_ports = rule.from_port != null and rule.to_port != null and rule.from_port.? != -1;
     if (has_ports) try writer.print(" {d}-{d}", .{ rule.from_port.?, rule.to_port.? });
-    try writer.print(" {f}", .{VisibleText{ .text = rule.peer }});
+    try writer.print(" {f}", .{VisibleText{ .text = rule.peer.text() }});
     if (rule.description.len == 0) return;
     try writer.writeByte(' ');
     try printer.write_value(rule.description);

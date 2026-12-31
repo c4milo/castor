@@ -215,4 +215,5 @@ test "a reference says its place when its name is not the only one" {
 test {
     // `-Dtest-filter` can leave out every test that uses castor, and castor names what stdx needs to link.
     _ = castor;
+    _ = @import("json_show_test.zig");
 }

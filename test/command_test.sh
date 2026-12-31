@@ -51,6 +51,7 @@ expect 0 '0 resources' show app/empty.star
 
 # compare must not call AWS, and must not read the file with the credentials of the person.
 unset AWS_ENDPOINT_URL AWS_SHARED_CREDENTIALS_FILE AWS_PROFILE
+expect 1 '{"type":"error","kind":"compare","message":"castor does not call AWS yet. Set AWS_ENDPOINT_URL to the URL of an emulator, such as http://127.0.0.1:4566"}' compare --json app/empty.star
 expect 1 'castor: cannot compare: castor does not call AWS yet. Set AWS_ENDPOINT_URL to the URL of an emulator, such as http://127.0.0.1:4566' compare app/empty.star
 for url in https://ec2.us-east-1.amazonaws.com http://192.0.2.1:5000 http://127.0.0.1.example.com:5000; do
   AWS_ENDPOINT_URL=$url expect 1 'castor: cannot compare: AWS_ENDPOINT_URL must be the http URL of an emulator on this computer, such as http://127.0.0.1:4566' compare app/empty.star
@@ -112,6 +113,17 @@ printf 'x = = 1\n' > files/deep/b.star
 printf 'x=1\n' > files/deep/c.star
 refused=$("$castor" fmt files 2>&1) && exit 1
 [[ $refused == *"got '='"*'files/deep/b.star:1:5'* && $refused == *'files/deep/c.star'* && $(< files/deep/b.star) == 'x = = 1' ]] || exit 1
+# With --json, the standard output has the mistakes too, and the standard error has nothing of castor.
+json=$("$castor" show --json app/image.star 2> errors)
+[[ $json == '{"type":"image","function":"oci_image",'*'"digest":"'"$digest"'"}'$'\n''{"type":"summary","resources":0,"images":1}' && ! -s errors ]] || exit 1
+[[ $("$castor" show app/image.star --json) == "$json" ]] || exit 1
+expect 1 '{"type":"error","kind":"read","message":"there is no such file","file":"none.star"}' show --json none.star
+expect 1 '{"type":"error","kind":"syntax","message":"got '"'='"', want primary expression","file":"files/deep/b.star","line":1,"column":5}' show --json files/deep/b.star
+printf 'load("none.star", "x")\n' > loads.star
+expect 1 '{"type":"error","kind":"evaluation","message":"cannot load none.star: no such module","file":"loads.star","line":1,"column":19,"reason":"there is no such file"}' show --json loads.star
+expect 1 'castor: cannot read : there is no such file' build '' out
+expect_usage 'castor: Unknown option: --json' build --json app/image.star out
+expect_usage 'castor: Unknown option: --json' fmt --json files
 # castor formats the files in the order of their paths, and its messages have the same order.
 mkdir -p order/b
 for file in order/{d,a,b/z,b/a,c}.star; do printf 'x=1\n' > "$file"; done

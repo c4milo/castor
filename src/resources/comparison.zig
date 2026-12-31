@@ -36,7 +36,19 @@ pub const State = union(enum) {
         /// Empty when AWS has what the files declare.
         differences: []const Difference,
     };
+
+    pub fn outcome(state: State) Outcome {
+        return switch (state) {
+            .not_compared => .not_compared,
+            .missing => .missing,
+            .found => |found| if (found.differences.len == 0) .same else .different,
+        };
+    }
 };
+
+/// What a comparison says about one resource. The totals have one number for each.
+pub const Outcome = enum { same, different, missing, not_compared };
+pub const Counts = std.EnumArray(Outcome, usize);
 
 /// A field with another value at AWS than in the files.
 pub const Difference = struct {
@@ -73,10 +85,24 @@ pub const SecurityGroupRule = struct {
     /// AWS gives -1, or nothing, for all ports.
     from_port: ?i32,
     to_port: ?i32,
-    /// A block, or the ID of a security group or of a prefix list.
-    peer: []const u8,
+    peer: Peer,
     /// Empty when the rule has none.
     description: []const u8,
+
+    /// Where the traffic comes from or goes to: a block, or the ID of something with blocks. The names are those of a rule in
+    /// CloudFormation, but for the ID of the group, which has another name in each direction there.
+    pub const Peer = union(enum) {
+        cidr_ip: []const u8,
+        cidr_ipv6: []const u8,
+        prefix_list_id: []const u8,
+        security_group_id: []const u8,
+
+        pub fn text(peer: Peer) []const u8 {
+            return switch (peer) {
+                inline else => |value| value,
+            };
+        }
+    };
 };
 
 pub const Change = enum {
@@ -114,6 +140,13 @@ pub const Comparison = struct {
     page_answer: []u8,
     /// Holds the answer about one resource.
     resource_answer: []u8,
+
+    /// The number of resources with each outcome.
+    pub fn count_outcomes(comparison: *const Comparison) Counts {
+        var counts: Counts = .initFill(0);
+        for (comparison.states.items) |state| counts.getPtr(state.outcome()).* += 1;
+        return counts;
+    }
 
     pub const SameName = struct {
         /// The position of the resource in the `ResourceList`.

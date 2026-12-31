@@ -10,17 +10,20 @@ const stdx = @import("stdx");
 
 const Io = std.Io;
 const LayerFiles = @import("io").LayerFiles;
+const Reporter = @import("cli/reporter.zig").Reporter;
 
 const usage =
     \\castor formats Starlark files, shows the AWS resources that a file declares, builds its OCI
     \\images, and compares the resources with those of an AWS emulator.
     \\
     \\Usage:
-    \\  castor show <file>             Check the file, and print each resource and image that it declares
+    \\  castor show [--json] <file>    Check the file, and print each resource and image that it declares
     \\  castor build <file> <folder>   Write each image that the file declares into the folder
-    \\  castor compare <file>          Print what differs between the file and an AWS emulator
+    \\  castor compare [--json] <file> Print what differs between the file and an AWS emulator
     \\  castor fmt [--check] <path>... Format each file, or each .star file in a folder. With --check, only list them
     \\  castor help                    Print this text
+    \\
+    \\With --json, show and compare print JSON Lines: one JSON object on each line, for a program to read.
     \\
     \\castor does not call AWS yet. For compare, start an emulator on this computer, and set
     \\AWS_ENDPOINT_URL to its URL, such as http://127.0.0.1:4566, and AWS_SHARED_CREDENTIALS_FILE to a
@@ -59,6 +62,7 @@ fn show_usage() u8 {
 }
 
 const check_option = "--check";
+const json_option = "--json";
 
 /// The arguments of `castor fmt`, or null after it has printed what is wrong with them.
 fn parse_format(arguments: []const [:0]const u8) ?[]const [:0]const u8 {
@@ -109,6 +113,8 @@ const Command = struct {
     /// The Starlark file.
     path: []const u8,
     action: Action,
+    /// Whether to print JSON Lines and not text.
+    is_json: bool,
 
     const Action = union(enum) {
         show,
@@ -121,18 +127,28 @@ const Command = struct {
 fn parse_command(arguments: []const []const u8) ?Command {
     if (arguments.len == 0) return refuse_usage("No command", "");
     const action = std.meta.stringToEnum(std.meta.Tag(Command.Action), arguments[0]) orelse return refuse_usage("Unknown command: ", arguments[0]);
+    const paths_max: usize = if (action == .build) 2 else 1;
+    var paths: [2][]const u8 = undefined;
+    var paths_len: usize = 0;
+    var is_json = false;
     for (arguments[1..]) |argument| {
-        if (std.mem.startsWith(u8, argument, "-")) return refuse_usage("Unknown option: ", argument);
+        if (action != .build and std.mem.eql(u8, argument, json_option)) {
+            is_json = true;
+        } else if (std.mem.startsWith(u8, argument, "-")) {
+            return refuse_usage("Unknown option: ", argument);
+        } else if (paths_len == paths_max) {
+            return refuse_usage("Unexpected argument: ", argument);
+        } else {
+            paths[paths_len] = argument;
+            paths_len += 1;
+        }
     }
-    if (arguments.len < 2) return refuse_usage(arguments[0], " needs a file");
-    const is_build = action == .build;
-    if (is_build and arguments.len < 3) return refuse_usage("build needs a folder to write the images into", "");
-    const expected: usize = if (is_build) 3 else 2;
-    if (arguments.len > expected) return refuse_usage("Unexpected argument: ", arguments[expected]);
-    return .{ .path = arguments[1], .action = switch (action) {
+    if (paths_len == 0) return refuse_usage(arguments[0], " needs a file");
+    if (paths_len < paths_max) return refuse_usage("build needs a folder to write the images into", "");
+    return .{ .path = paths[0], .is_json = is_json, .action = switch (action) {
         .show => .show,
         .compare => .compare,
-        .build => .{ .build = arguments[2] },
+        .build => .{ .build = paths[1] },
     } };
 }
 
@@ -160,24 +176,28 @@ fn asks_for_help(arguments: []const []const u8) bool {
 fn run_file(init: std.process.Init, command: Command, output: *Io.Writer) !bool {
     const folder_path = std.fs.path.dirname(command.path) orelse ".";
     const file_name = std.fs.path.basename(command.path);
-    var folder = Io.Dir.cwd().openDir(init.io, folder_path, .{}) catch |err| return refuse_file(command.path, err);
+    const reporter: Reporter = .{
+        .io = init.io,
+        .gpa = init.gpa,
+        .output = .{ .writer = output, .mode = try find_mode(init, .stdout()) },
+        .stderr_mode = try find_mode(init, .stderr()),
+        .json = if (command.is_json) .{ .writer = output, .folder_path = folder_path } else null,
+    };
+    var folder = Io.Dir.cwd().openDir(init.io, folder_path, .{}) catch |err| return reporter.refuse_file(command.path, err);
     defer folder.close(init.io);
     const arena = init.arena.allocator();
     var files: source_files.SourceFiles = .{ .io = init.io, .arena = arena, .folder = folder, .folder_path = folder_path };
-    const source = files.read(file_name) catch |err| return refuse_file(command.path, err);
+    const source = files.read(file_name) catch |err| return reporter.refuse_file(command.path, err);
     const random: std.Random.IoSource = .{ .io = init.io };
     var layers: LayerFiles = .{ .sources = &files, .crypto = stdx.crypto.init(.detect(), random.interface()) };
 
     var configuration: castor.Configuration = undefined;
     try configuration.init(init.gpa, .{ .loader = files.loader(), .file_reader = layers.reader(), .printer = .{ .write = print } });
     defer configuration.deinit(init.gpa);
-    configuration.run(file_name, source) catch {
-        try write_failure(init, &configuration);
-        return false;
-    };
+    configuration.run(file_name, source) catch return reporter.refuse_configuration(&configuration, files.refusal);
     switch (command.action) {
-        .show => try castor.show(&configuration, .{ .writer = output, .mode = try find_mode(init, .stdout()) }),
-        .compare => return compare(init, &configuration, layers.crypto, output),
+        .show => try reporter.show(&configuration),
+        .compare => return compare(init, &configuration, layers.crypto, reporter),
         .build => |path| {
             const images = configuration.images.entries.items;
             if (images.len > 0) return build_images(&layers, images, path, output);
@@ -189,40 +209,21 @@ fn run_file(init: std.process.Init, command: Command, output: *Io.Writer) !bool 
 }
 
 /// Compares the resources with those of the emulator, and prints what differs. Returns whether castor could compare them.
-fn compare(init: std.process.Init, configuration: *const castor.Configuration, crypto: stdx.crypto.Context, output: *Io.Writer) !bool {
-    const options = aws_client.AwsClient.Options.from_environment(init.environ_map, crypto) catch |err| return refuse_comparison(aws_client.reason(err));
-    if (configuration.resources.accounts.items.len > 1) return refuse_comparison("the files name more than one account, and castor can compare only one");
+fn compare(init: std.process.Init, configuration: *const castor.Configuration, crypto: stdx.crypto.Context, reporter: Reporter) !bool {
+    const options = aws_client.AwsClient.Options.from_environment(init.environ_map, crypto) catch |err| return reporter.refuse_comparison(aws_client.reason(err));
+    if (configuration.resources.accounts.items.len > 1) return reporter.refuse_comparison("the files name more than one account, and castor can compare only one");
     var client: aws_client.AwsClient = undefined;
     try client.init(init.gpa, init.io, options);
     defer client.deinit(init.gpa);
     var comparison: castor.Comparison = try .init(init.gpa);
     defer comparison.deinit(init.gpa);
     comparison.run(&configuration.resources, &client) catch |err| {
-        if (comparison.same_name) |same_name| return refuse_same_name(init.io, configuration, same_name);
-        if (err != error.ServiceError) return refuse_comparison(aws_client.reason(err));
-        const answer = client.service_error;
-        std.debug.print("castor: cannot compare: the emulator answered with the status {d}", .{answer.status});
-        // A proxy, or moto for a wrong signature, answers without an error in the form of EC2.
-        if (answer.code.len > 0) std.debug.print(" and {f}: {f}", .{ castor.VisibleText{ .text = answer.code }, castor.VisibleText{ .text = answer.message } });
-        std.debug.print("\n", .{});
-        return false;
+        if (comparison.same_name) |same_name| return reporter.refuse_same_name(configuration, same_name);
+        if (err != error.ServiceError) return reporter.refuse_comparison(aws_client.reason(err));
+        return reporter.refuse_answer(client.service_error);
     };
-    try castor.show_comparison(configuration, &comparison, output);
+    try reporter.show_comparison(configuration, &comparison);
     return true;
-}
-
-fn refuse_comparison(reason: []const u8) bool {
-    std.debug.print("castor: cannot compare: {s}\n", .{reason});
-    return false;
-}
-
-fn refuse_same_name(io: Io, configuration: *const castor.Configuration, same_name: castor.Comparison.SameName) !bool {
-    var buffer: [4096]u8 = undefined;
-    var stderr = Io.File.stderr().writerStreaming(io, &buffer);
-    try stderr.interface.writeAll("castor: cannot compare: ");
-    try castor.show_same_name(configuration, same_name, &stderr.interface);
-    try stderr.interface.flush();
-    return false;
 }
 
 /// Writes each image into a folder with its name, and prints its digest and that folder.
@@ -254,18 +255,6 @@ fn refuse_image(layers: *const LayerFiles, path: []const u8, err: anyerror) void
         return std.debug.print("castor: cannot read {f}: {s}\n", .{ castor.VisibleText{ .text = refusal.path }, refusal.reason });
     }
     std.debug.print("castor: cannot write {f}: {s}\n", .{ castor.VisibleText{ .text = path }, source_files.reason(err) });
-}
-
-fn refuse_file(path: []const u8, err: anyerror) bool {
-    std.debug.print("castor: cannot read {f}: {s}\n", .{ castor.VisibleText{ .text = path }, source_files.reason(err) });
-    return false;
-}
-
-fn write_failure(init: std.process.Init, configuration: *const castor.Configuration) !void {
-    var buffer: [4096]u8 = undefined;
-    var stderr = Io.File.stderr().writerStreaming(init.io, &buffer);
-    try configuration.evaluator.failure.render(.{ .writer = &stderr.interface, .mode = try find_mode(init, .stderr()) });
-    try stderr.interface.flush();
 }
 
 /// Whether what castor writes to the file has colors. An empty variable counts as one that is not set.
