@@ -224,7 +224,7 @@ fn run_file(init: std.process.Init, command: Command, output: *Io.Writer) !bool 
     if (!try run_source(init, command, source, &configuration, &files, reporter)) return false;
     // Without this, the output of a run that lost the option looks complete.
     const skips_main = command.arguments_path == null and configuration.defines_main and declares_nothing(&configuration);
-    if (skips_main) std.debug.print("castor: {f} defines main, and castor did not call it. To call it, give --arguments <values.json>\n", .{castor.VisibleText{ .text = command.path }});
+    if (skips_main) std.debug.print("castor: {f} declares nothing. It has a function main, which castor calls only with --arguments <values.json>\n", .{castor.VisibleText{ .text = command.path }});
     switch (command.action) {
         .show => try reporter.show(&configuration),
         .compare => return compare(init, &configuration, layers.crypto, reporter),

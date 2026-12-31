@@ -143,7 +143,7 @@ one stream. Each error of the kinds `type` and `arguments` has its own line. cas
 | `calls` | Only for a mistake in the run of a file: the calls that led to it, the innermost one first. Each has `function`, `file`, `line` and `column`. The function `<toplevel>` is the code outside all functions |
 
 Three texts still go to the standard error: what `print` in a file writes, what is wrong with the command line, and a
-warning when the file declares nothing and castor did not call its `main`.
+warning when the file declares nothing and has a `main`, but castor has no `--arguments` for it.
 
 ## Text
 

@@ -14,7 +14,7 @@ pub const Configuration = struct {
     evaluator: alondra.Evaluator,
     resources: aws.ResourceList,
     images: oci_image.ImageList,
-    /// Whether the file of the last `run` defines the name `main`, which `run` does not call.
+    /// Whether the file of the last `run` defines a function `main`, which `run` does not call.
     defines_main: bool,
 
     pub const Options = struct {
@@ -62,7 +62,9 @@ pub const Configuration = struct {
     pub fn run(configuration: *Configuration, file_name: []const u8, source: []const u8) error{Failed}!void {
         try configuration.start();
         const module = try configuration.evaluator.evaluate(file_name, source);
-        configuration.defines_main = if (module.find("main")) |index| module.is_exported[index] else false;
+        const index = module.find("main") orelse return;
+        // A name from `load` is not exported.
+        configuration.defines_main = module.is_exported[index] and module.globals[index].as(alondra.object.Function) != null;
     }
 
     /// Runs the files as `run` does, and then calls a function of the first one. The fields of the struct `arguments`, or
