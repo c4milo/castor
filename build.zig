@@ -5,6 +5,7 @@
 //! - `zig build test` runs the tests, the lint, the format check and `hook-check`, and compares the output of the examples.
 //! - `zig build aws-types -- <models>` writes the types of src/aws from AWS's models. See tools/aws_types.zig.
 //! - `zig build aws-regions` prints the regions of src/aws. tools/aws_update.sh runs both.
+//! - `zig build cloud-init-types` writes the types of `cloud_config`. See tools/cloud_init/README.md.
 //! - `zig build lint` scores cognitive complexity, runs the rules of tools/lint.zig and checks the format.
 //! - `zig build lint-commits` checks the commit messages that this branch adds.
 //! - `zig build pre-push` runs the lint and the format check.
@@ -109,6 +110,7 @@ pub fn build(b: *std.Build) void {
     test_step.dependOn(&command_test.step);
 
     add_aws_types(b, test_step, filters);
+    add_cloud_init_types(b, test_step, filters);
     const print_regions = b.addExecutable(.{
         .name = "aws_regions",
         .root_module = b.createModule(.{ .root_source_file = b.path("tools/aws_regions.zig"), .target = target, .optimize = optimize }),
@@ -146,6 +148,27 @@ fn add_aws_types(b: *std.Build, test_step: *std.Build.Step, filters: []const []c
         for ([_][]const u8{ "types", "outputs" }) |name| run.addArg(b.pathFromRoot(b.fmt("src/aws/{s}/{s}.zig", .{ service, name })));
         step.dependOn(&run.step);
     }
+}
+
+fn add_cloud_init_types(b: *std.Build, test_step: *std.Build.Step, filters: []const []const u8) void {
+    const generator = b.addExecutable(.{
+        .name = "cloud_init_types",
+        .root_module = b.createModule(.{ .root_source_file = b.path("tools/cloud_init/generator.zig"), .target = b.graph.host, .optimize = .Debug }),
+    });
+    generator.root_module.addAnonymousImport("constraint", .{ .root_source_file = b.path("src/builtin/cloud_init/constraint.zig") });
+    test_step.dependOn(&b.addRunArtifact(b.addTest(.{ .root_module = generator.root_module, .filters = filters })).step);
+    const run = b.addRunArtifact(generator);
+    run.addFileArg(b.path("tools/cloud_init/schema-cloud-config-v1.json"));
+    const update = b.addUpdateSourceFiles();
+    const path = "src/builtin/cloud_init/types.zig";
+    const output = run.addOutputFileArg("types.zig");
+    update.addCopyFileToSource(output, path);
+    const compare = b.addSystemCommand(&.{ "diff", "-u" });
+    compare.addFileArg(b.path(path));
+    compare.addFileArg(output);
+    compare.expectExitCode(0);
+    test_step.dependOn(&compare.step);
+    b.step("cloud-init-types", "Write the types of cloud_config from the schema of cloud-init").dependOn(&update.step);
 }
 
 /// Runs the program on each example, and compares what it prints with the file beside the example.

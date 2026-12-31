@@ -105,6 +105,12 @@ type for the request yet, write `no_request`, and replace it when castor gets th
 resource is missing from it. It fails when an argument that AWS requires has a default, unless the test gives its source
 as `default`. When AWS requires a member and the model does not, add the member with the source `unmodeled`.
 
+## Change the settings of cloud-init
+
+A program writes the types of `cloud_config` from the schema of cloud-init. Do not edit
+`src/builtin/cloud_init/types.zig` by hand. [tools/cloud_init/](tools/cloud_init/README.md)
+explains how to take a newer schema, and how to refuse a key.
+
 ## Commits
 
 - The subject is `type: description` or `type(scope): description`, in 72 columns or fewer. A scope has lowercase
