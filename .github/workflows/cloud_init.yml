@@ -1,0 +1,46 @@
+# Checks the user data that `cloud_config` writes with cloud-init itself, on each push to main and each pull request.
+name: cloud-init
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: cloud-init-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  schema:
+    name: Check user data with cloud-init
+    runs-on: ubuntu-26.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      # The version whose schema is in tools/cloud_init.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: canonical/cloud-init
+          ref: 0578e3b752afe67d8366300841e1252cb987f91f # 26.2
+          path: cloud-init/26.2
+      # The version of Amazon Linux 2023.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: canonical/cloud-init
+          ref: 905d10891051496bd196798b2a8e0d77f161db74 # 22.2.2
+          path: cloud-init/22.2.2
+      - name: Install Zig
+        run: tools/install_zig.sh "$RUNNER_TEMP/zig" >> "$GITHUB_PATH"
+      - name: Install the packages of cloud-init
+        run: |
+          python3 -m venv "$RUNNER_TEMP/python"
+          "$RUNNER_TEMP/python/bin/pip" install --no-deps --only-binary :all: --requirement tools/cloud_init/requirements.txt
+      - run: zig build
+      - name: Check with cloud-init 26.2
+        run: '"$RUNNER_TEMP/python/bin/python" tools/cloud_init/check_user_data.py --all-arguments cloud-init/26.2'
+      - name: Check with cloud-init 22.2.2
+        run: '"$RUNNER_TEMP/python/bin/python" tools/cloud_init/check_user_data.py cloud-init/22.2.2'
