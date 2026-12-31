@@ -42,5 +42,5 @@ test "a mistake in a pattern has the place of the call" {
 
 test "a search that reaches the limit of steps stops at its call" {
     // This search tries few instructions, but alondra counts all of the pattern's, about 1,000, for each byte.
-    try expect_failure_at_call("text = 'a' * 1000000\nregex.search('b{1000}', text)", "the limit of 100000000 steps was reached");
+    try expect_failure_at_call("text = 'a' * 1000000\nregex.search('b{1000}', text)", std.fmt.comptimePrint("the limit of {d} steps was reached", .{castor.limits.steps_max}));
 }

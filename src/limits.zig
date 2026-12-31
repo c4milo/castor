@@ -10,6 +10,9 @@ pub const source_bytes_max: usize = 1 << 20;
 pub const folder_files_max: usize = 10_000;
 /// The memory for the values and the compiled code of all the files of a run.
 pub const heap_bytes: usize = 256 << 20;
+/// The steps of all the files of a run, or of one file that `castor fmt` formats. In a run, a step is a small part of the
+/// work, such as a call or an iteration of a loop, and the README of alondra has the list. In `castor fmt`, it is a token.
+pub const steps_max: u64 = 100_000_000;
 pub const accounts_max: usize = 64;
 /// The same region in two accounts counts twice.
 pub const regions_max: usize = 512;

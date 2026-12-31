@@ -31,6 +31,7 @@ pub const Configuration = struct {
         errdefer configuration.images.deinit(gpa);
         try configuration.evaluator.init(gpa, .{
             .heap_bytes = limits.heap_bytes,
+            .steps_max = limits.steps_max,
             .dialect = .{ .types = .required },
             .loader = options.loader,
             .printer = options.printer,
