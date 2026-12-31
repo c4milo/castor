@@ -148,7 +148,7 @@ virginia = aws_region(account = production, name = "us-east-1")
 aws_secrets_manager_secret(name = "web", region = virginia, secret_string = "hunter2")
 STAR
 refused=$("$castor" show app/secret.star 2>&1) && exit 1
-[[ $refused == *'Unexpected keyword argument secret_string'*'secret_string = "*******")'* && $refused != *hunter2* ]] || exit 1
+[[ $refused == *'secret_string has the wrong type'*'secret_string = "*******")'* && $refused != *hunter2* ]] || exit 1
 cat > app/secret.star <<'STAR'
 coreweave_observability_telemetry_relay_endpoint_s3(
     slug = "logs",

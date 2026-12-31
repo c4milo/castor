@@ -47,6 +47,18 @@ pub const cloud_config_key_characters_max: usize = 1022;
 
 /// The calls of `mask`.
 pub const masked_texts_max: usize = 16 * resources_max;
+/// The calls of `encrypted_secret`.
+pub const secrets_max: usize = resources_max;
+/// The levels of objects in a file of secrets.
+pub const secret_key_names_max: usize = 32;
+/// For each name that leads to a secret.
+pub const secret_key_characters_max: usize = 1024;
+pub const secret_path_characters_max: usize = 1024;
+pub const secret_file_bytes_max: usize = 1 << 20;
+/// The file with the keys of a person.
+pub const secret_key_file_bytes_max: usize = 1 << 16;
+/// What a person can type for one secret. A terminal keeps only about 1000 bytes of a line on macOS, and 4095 on Linux.
+pub const secret_line_bytes_max: usize = 1000;
 
 /// For the OCI images, for the ISO images, and for the disk images.
 pub const images_max: usize = 64;

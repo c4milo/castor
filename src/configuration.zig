@@ -12,6 +12,7 @@ const iso_image = @import("iso_image.zig");
 const limits = @import("limits.zig");
 const Mistake = @import("mistake.zig").Mistake;
 const oci_image = @import("oci_image.zig");
+const SecretReader = @import("builtin/encrypted_secret.zig").SecretReader;
 
 const Allocator = std.mem.Allocator;
 const ResourceList = @import("resources/resource_list.zig").ResourceList;
@@ -34,6 +35,8 @@ pub const Configuration = struct {
         loader: ?alondra.Loader = null,
         /// Reads the files of the images. Without it, a file that declares an image fails.
         file_reader: ?oci_image.FileReader = null,
+        /// Checks the files of secrets. Without it, a file that calls `encrypted_secret` fails.
+        secret_reader: ?SecretReader = null,
         /// Takes what the files print.
         printer: ?alondra.Printer = null,
         /// The memory for the values and the compiled code of all the files of a run. More than 0.
@@ -45,6 +48,7 @@ pub const Configuration = struct {
     pub fn init(configuration: *Configuration, gpa: Allocator, options: Options) Allocator.Error!void {
         configuration.resources = try .init(gpa, &configuration.disks);
         errdefer configuration.resources.deinit(gpa);
+        configuration.resources.secrets.reader = options.secret_reader;
         configuration.images = try .init(gpa, options.file_reader, &configuration.isos, &configuration.disks);
         errdefer configuration.images.deinit(gpa);
         configuration.isos = try .init(gpa, &configuration.images, &configuration.disks);
@@ -129,7 +133,7 @@ pub const Configuration = struct {
 
     /// What the check of castor that refused the files knows about the mistake. Null when the failure comes from alondra.
     pub fn mistake(configuration: *const Configuration) ?*const Mistake {
-        for ([_]*const Mistake{ &configuration.resources.mistake, &configuration.images.mistake, &configuration.isos.mistake, &configuration.disks.mistake, &configuration.cloud_config_mistake }) |kept| {
+        for ([_]*const Mistake{ &configuration.resources.mistake, &configuration.resources.secrets.mistake, &configuration.images.mistake, &configuration.isos.mistake, &configuration.disks.mistake, &configuration.cloud_config_mistake }) |kept| {
             if (kept.is_kept) return kept;
         }
         return null;
@@ -143,6 +147,7 @@ pub const Configuration = struct {
         try cidr_functions.define(evaluator);
         try cloud_config.define(evaluator, &configuration.cloud_config_mistake);
         try configuration.resources.masked_texts.define(evaluator);
+        try configuration.resources.secrets.define(evaluator);
         try configuration.images.define(evaluator);
         try configuration.isos.define(evaluator);
         try configuration.disks.define(evaluator);

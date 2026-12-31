@@ -70,9 +70,15 @@ aws_db_instance(
     tags                           = {"team": "shop"},
 )
 
-# The file declares the secret without its value. Set the value with the AWS CLI or the console.
+# The encrypted value is only an example, and your key cannot decrypt it. For a secret of your own, delete
+# database_secrets.json, and run this in its folder:
+# castor secrets set database_secrets.json payment_provider api_key
 aws_secrets_manager_secret(
-    name        = "shop/payment-key",
-    region      = virginia,
-    description = "The key for the API of the payment provider",
+    name          = "shop/payment-key",
+    region        = virginia,
+    description   = "The key for the API of the payment provider",
+    secret_string = encrypted_secret(
+        file  = "database_secrets.json",
+        names = ["payment_provider", "api_key"],
+    ),
 )

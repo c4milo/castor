@@ -101,11 +101,15 @@ try configuration.call("network.star", @embedFile("network.star"), "main", reque
 - The text of the file must stay valid until `reset` or `deinit`, because castor reads its lines again for a message.
 - For a file that uses `load`, give `init` a `loader`, which returns the text of each loaded file. The same rule applies to
   these texts.
+- For a file that uses [`encrypted_secret`](secrets.md), give `init` a `secret_reader`. Its function `check` gets the file
+  and the names that lead to a value, and returns null when the file has an encrypted value there. castor gives the program
+  only this reference. The library has no function that decrypts the value yet.
 - When Zig does not know the names of the values, `call` also takes a dict. The README of alondra
   [explains it](https://github.com/c4milo/alondra#give-values-to-a-file), and `castor.alondra` has its types.
 
 > [!CAUTION]
-> Give no secret to a file. A message can have a value in it, and `castor show` prints the arguments of each resource.
+> Give no secret to a file, except as a reference with `encrypted_secret`. A message can have a value in it, and
+> `castor show` prints the arguments of each resource.
 > [`mask()`](functions.md#keep-a-value-out-of-the-output) hides a value only after the file calls it.
 
 ## Read the resources

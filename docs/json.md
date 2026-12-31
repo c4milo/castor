@@ -65,6 +65,9 @@ A reference to a resource without a name has `name: null`, and also the argument
 are its `load_balancer` and its `port`. One that the file does not give is `null`.
 A public hosted zone and a private one can have the same name, so a reference to a private zone also has its `vpcs`.
 
+A secret from an [encrypted file](secrets.md) is an object with three members: `secret`, which is always
+`"encrypted_secret"`, `file`, and `names`, which lead to the value. The output never has the value.
+
 A function or a loop can declare several resources without a name on one line of the file. Their `arguments` tell them
 apart.
 

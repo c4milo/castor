@@ -5,6 +5,8 @@ pub const disk_file = @import("disk_file.zig");
 pub const image_layout = @import("image_layout.zig");
 pub const iso_file = @import("iso_file.zig");
 pub const LayerFiles = @import("layer_files.zig").LayerFiles;
+pub const secret_files = @import("secret_files.zig");
+pub const SecretFiles = secret_files.SecretFiles;
 pub const source_files = @import("source_files.zig");
 pub const system_files = @import("system_files.zig");
 pub const PrivateKey = @import("boot").PrivateKey;
@@ -16,6 +18,7 @@ test {
     _ = disk_file;
     _ = image_layout;
     _ = iso_file;
+    _ = secret_files;
     _ = source_files;
     _ = system_files;
     _ = @import("disk_file_test.zig");

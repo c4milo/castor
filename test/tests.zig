@@ -14,4 +14,5 @@ test {
     _ = @import("oci_image_test.zig");
     _ = @import("show_data_source_test.zig");
     _ = @import("show_test.zig");
+    _ = @import("encrypted_secret_test.zig");
 }

@@ -7,6 +7,7 @@ const limits = @import("../limits.zig");
 const MaskedTexts = @import("../builtin/mask.zig").MaskedTexts;
 const Mistake = @import("../mistake.zig").Mistake;
 const resource_module = @import("resource.zig");
+const SecretList = @import("../builtin/encrypted_secret.zig").SecretList;
 const scope_module = @import("scope.zig");
 
 const Adoption = @import("adoption.zig").Adoption;
@@ -52,6 +53,8 @@ pub const ResourceList = struct {
     disks: *DiskList,
     /// The resources that exist already and get their tag with the next apply.
     adoptions: std.ArrayList(Adoption),
+    /// What the files gave to `encrypted_secret`.
+    secrets: SecretList,
     /// What the check that failed knows about the mistake.
     mistake: Mistake = .{},
 
@@ -89,7 +92,9 @@ pub const ResourceList = struct {
         errdefer unchecked.deinit(gpa);
         var entries: std.ArrayList(Entry) = try .initCapacity(gpa, limits.resources_max);
         errdefer entries.deinit(gpa);
-        return .{ .providers = providers, .entries = entries, .dependencies = dependencies, .unchecked = unchecked, .masked_texts = masked_texts, .disks = disks, .adoptions = try .initCapacity(gpa, limits.resources_max) };
+        var adoptions: std.ArrayList(Adoption) = try .initCapacity(gpa, limits.resources_max);
+        errdefer adoptions.deinit(gpa);
+        return .{ .providers = providers, .entries = entries, .dependencies = dependencies, .unchecked = unchecked, .masked_texts = masked_texts, .disks = disks, .adoptions = adoptions, .secrets = try .init(gpa) };
     }
 
     pub fn deinit(list: *ResourceList, gpa: Allocator) void {
@@ -99,6 +104,7 @@ pub const ResourceList = struct {
         list.unchecked.deinit(gpa);
         list.masked_texts.deinit(gpa);
         list.adoptions.deinit(gpa);
+        list.secrets.deinit(gpa);
         list.* = undefined;
     }
 
@@ -110,6 +116,7 @@ pub const ResourceList = struct {
         list.unchecked.clearRetainingCapacity();
         list.masked_texts.texts.clearRetainingCapacity();
         list.adoptions.clearRetainingCapacity();
+        list.secrets.clear();
         list.mistake = .{};
     }
 

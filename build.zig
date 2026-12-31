@@ -45,6 +45,8 @@ pub fn build(b: *std.Build) void {
     boot.addImport("disk", disk);
     boot.addImport("oci", oci);
     boot.addImport("stdx", stdx);
+    const secret_file = b.createModule(.{ .root_source_file = b.path("src/secret_file/secret_file.zig"), .target = target, .optimize = optimize });
+    secret_file.addImport("stdx", stdx);
     // A module of its own, because it knows nothing about castor.
     const uikit = b.createModule(.{ .root_source_file = b.path("src/uikit/uikit.zig"), .target = target, .optimize = optimize });
     uikit.addImport("dique", dique);
@@ -62,12 +64,14 @@ pub fn build(b: *std.Build) void {
     io.addImport("boot", boot);
     io.addImport("castor", castor);
     io.addImport("oci", oci);
+    io.addImport("secret_file", secret_file);
     io.addImport("stdx", stdx);
     boot_programs.add(b, io);
     const program = b.createModule(.{ .root_source_file = b.path("src/main.zig"), .target = target, .optimize = optimize });
     program.addImport("alondra", alondra);
     program.addImport("castor", castor);
     program.addImport("io", io);
+    program.addImport("secret_file", secret_file);
     program.addImport("stdx", stdx);
 
     const executable = b.addExecutable(.{ .name = "castor", .root_module = program });
@@ -92,6 +96,9 @@ pub fn build(b: *std.Build) void {
     castor_tests.addImport("fake", fake);
     castor_tests.addImport("oci", oci);
     castor_tests.addImport("stdx", stdx);
+    const secret_file_tests = b.createModule(.{ .root_source_file = b.path("test/secret_file_test.zig"), .target = target, .optimize = optimize });
+    secret_file_tests.addImport("secret_file", secret_file);
+    secret_file_tests.addImport("stdx", stdx);
     const aws_limits = b.createModule(.{ .root_source_file = b.path("test/aws_limits_test.zig"), .target = target, .optimize = optimize });
     aws_limits.addAnonymousImport("limits", .{ .root_source_file = b.path("src/limits.zig"), .imports = &.{.{ .name = "dique", .module = dique }} });
     // The files of the types, because the module `aws` does not export each type that has limits.
@@ -99,7 +106,7 @@ pub fn build(b: *std.Build) void {
         aws_limits.addAnonymousImport(b.fmt("{s}_types", .{service}), .{ .root_source_file = b.path(b.fmt("src/aws/{s}/types.zig", .{service})) });
     }
     const filters = b.option([]const []const u8, "test-filter", "Run only the tests whose name has this text") orelse &.{};
-    for ([_]*std.Build.Module{ castor, castor_tests, io, program, dique, uikit, oci, disk, boot, region, aws, aws_limits, calls, fake }) |module| {
+    for ([_]*std.Build.Module{ castor, castor_tests, io, program, dique, uikit, oci, secret_file, secret_file_tests, disk, boot, region, aws, aws_limits, calls, fake }) |module| {
         test_step.dependOn(&b.addRunArtifact(b.addTest(.{ .root_module = module, .filters = filters })).step);
     }
     add_example_checks(b, test_step, executable);
@@ -108,6 +115,13 @@ pub fn build(b: *std.Build) void {
     command_test.addFileArg(executable.getEmittedBin());
     command_test.expectExitCode(0);
     test_step.dependOn(&command_test.step);
+    const secrets_test = b.addSystemCommand(&.{"bash"});
+    secrets_test.addFileArg(b.path("test/secrets_test.sh"));
+    secrets_test.addFileArg(executable.getEmittedBin());
+    const terminal = b.addExecutable(.{ .name = "terminal", .root_module = b.createModule(.{ .root_source_file = b.path("test/terminal.zig"), .target = target, .optimize = optimize, .link_libc = true }) });
+    secrets_test.addFileArg(terminal.getEmittedBin());
+    secrets_test.expectExitCode(0);
+    test_step.dependOn(&secrets_test.step);
 
     add_aws_types(b, test_step, filters);
     add_cloud_init_types(b, test_step, filters);
