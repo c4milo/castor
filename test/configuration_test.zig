@@ -442,6 +442,7 @@ test "what is right at the edge of a rule" {
 
 test {
     _ = castor; // For the reason in comparison_test.zig.
+    _ = @import("cidr_functions_test.zig");
     _ = @import("connection_test.zig");
     _ = @import("database_test.zig");
     _ = @import("iam_test.zig");

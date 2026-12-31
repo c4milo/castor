@@ -1,10 +1,10 @@
 //! The values of a DNS record, in the notation of a zone file (RFC 1035, section 5).
 const std = @import("std");
+const cidr = @import("../builtin/cidr.zig");
 const dique = @import("dique");
 const ipv4_block = @import("ipv4_block.zig");
 const limits = @import("../limits.zig");
 
-const ipv6_groups = 8;
 const text_module = dique.text;
 
 pub const RecordType = enum { A, AAAA, CAA, CNAME, MX, NS, SRV, TXT };
@@ -12,7 +12,7 @@ pub const RecordType = enum { A, AAAA, CAA, CNAME, MX, NS, SRV, TXT };
 pub fn is_valid(record_type: RecordType, value: []const u8) bool {
     return switch (record_type) {
         .A => ipv4_block.is_address(value),
-        .AAAA => parse_ipv6_address(value) != null,
+        .AAAA => cidr.parse_ipv6(value) != null,
         .CAA => is_caa(value),
         .MX => has_numbers_and_host(value, 1),
         .SRV => has_numbers_and_host(value, 3),
@@ -69,40 +69,10 @@ pub fn is_domain_name(name: []const u8) bool {
     return true;
 }
 
-/// The eight groups of an address such as `2001:db8::1` (RFC 4291, section 2.2), without an IPv4 address in it. Null when
-/// the text is no such address.
-fn parse_ipv6_address(text: []const u8) ?[ipv6_groups]u16 {
-    var address: [ipv6_groups]u16 = @splat(0);
-    const gap = std.mem.find(u8, text, "::") orelse {
-        const count = read_groups(text, &address) orelse return null;
-        return if (count == ipv6_groups) address else null;
-    };
-    const before = read_groups(text[0..gap], &address) orelse return null;
-    var last: [ipv6_groups]u16 = undefined;
-    const after = read_groups(text[gap + 2 ..], &last) orelse return null;
-    if (before + after >= ipv6_groups) return null;
-    @memcpy(address[ipv6_groups - after ..], last[0..after]);
-    return address;
-}
-
-/// Reads groups of one to four hexadecimal digits, and returns their count. Null when one of them is something else, or when
-/// there are too many.
-fn read_groups(text: []const u8, groups: *[ipv6_groups]u16) ?usize {
-    if (text.len == 0) return 0;
-    var parts = std.mem.splitScalar(u8, text, ':');
-    var count: usize = 0;
-    while (parts.next()) |part| : (count += 1) {
-        if (count == ipv6_groups or part.len == 0 or part.len > 4) return null;
-        if (!text_module.has_only(part, std.ascii.isHex, "")) return null;
-        groups[count] = std.fmt.parseInt(u16, part, 16) catch return null;
-    }
-    return count;
-}
-
 /// Whether two values are the same for AWS. Both must be valid. One IPv6 address can have several notations.
 pub fn is_equivalent(record_type: RecordType, a: []const u8, b: []const u8) bool {
     if (record_type != .AAAA) return std.mem.eql(u8, a, b);
-    return std.mem.eql(u16, &parse_ipv6_address(a).?, &parse_ipv6_address(b).?);
+    return cidr.parse_ipv6(a).? == cidr.parse_ipv6(b).?;
 }
 
 /// Whether the value is one or more texts in quotes, with or without spaces between them. `\` escapes the character after it. Route

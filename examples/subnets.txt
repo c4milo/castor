@@ -1,0 +1,94 @@
+aws_vpc "shop"  # subnets.star:11
+    region               = aws_region "us-east-1" in aws_account "production" (222222222222)
+    cidr_block           = "10.0.0.0/16"
+    enable_dns_support   = True
+    enable_dns_hostnames = False
+
+aws_subnet "private-us-east-1a"  # subnets.star:21
+    vpc                     = aws_vpc "shop"
+    cidr_block              = "10.0.0.0/20"
+    availability_zone       = "us-east-1a"
+    map_public_ip_on_launch = False
+
+aws_subnet "private-us-east-1b"  # subnets.star:21
+    vpc                     = aws_vpc "shop"
+    cidr_block              = "10.0.16.0/20"
+    availability_zone       = "us-east-1b"
+    map_public_ip_on_launch = False
+
+aws_subnet "private-us-east-1c"  # subnets.star:21
+    vpc                     = aws_vpc "shop"
+    cidr_block              = "10.0.32.0/20"
+    availability_zone       = "us-east-1c"
+    map_public_ip_on_launch = False
+
+aws_subnet "public-us-east-1a"  # subnets.star:21
+    vpc                     = aws_vpc "shop"
+    cidr_block              = "10.0.64.0/24"
+    availability_zone       = "us-east-1a"
+    map_public_ip_on_launch = False
+
+aws_subnet "public-us-east-1b"  # subnets.star:21
+    vpc                     = aws_vpc "shop"
+    cidr_block              = "10.0.65.0/24"
+    availability_zone       = "us-east-1b"
+    map_public_ip_on_launch = False
+
+aws_subnet "public-us-east-1c"  # subnets.star:21
+    vpc                     = aws_vpc "shop"
+    cidr_block              = "10.0.66.0/24"
+    availability_zone       = "us-east-1c"
+    map_public_ip_on_launch = False
+
+aws_subnet "database-us-east-1a"  # subnets.star:21
+    vpc                     = aws_vpc "shop"
+    cidr_block              = "10.0.80.0/24"
+    availability_zone       = "us-east-1a"
+    map_public_ip_on_launch = False
+
+aws_subnet "database-us-east-1b"  # subnets.star:21
+    vpc                     = aws_vpc "shop"
+    cidr_block              = "10.0.81.0/24"
+    availability_zone       = "us-east-1b"
+    map_public_ip_on_launch = False
+
+aws_subnet "database-us-east-1c"  # subnets.star:21
+    vpc                     = aws_vpc "shop"
+    cidr_block              = "10.0.82.0/24"
+    availability_zone       = "us-east-1c"
+    map_public_ip_on_launch = False
+
+aws_internet_gateway "shop"  # subnets.star:39
+    region = aws_region "us-east-1" in aws_account "production" (222222222222)
+
+aws_vpc_gateway_attachment  # subnets.star:40
+    vpc              = aws_vpc "shop"
+    internet_gateway = aws_internet_gateway "shop"
+
+aws_route_table "public"  # subnets.star:41
+    vpc = aws_vpc "shop"
+
+aws_route  # subnets.star:42
+    route_table            = aws_route_table "public"
+    destination_cidr_block = "0.0.0.0/0"
+    internet_gateway       = aws_internet_gateway "shop"
+
+aws_subnet_route_table_association  # subnets.star:43
+    subnet      = aws_subnet "public-us-east-1a"
+    route_table = aws_route_table "public"
+
+aws_subnet_route_table_association  # subnets.star:43
+    subnet      = aws_subnet "public-us-east-1b"
+    route_table = aws_route_table "public"
+
+aws_subnet_route_table_association  # subnets.star:43
+    subnet      = aws_subnet "public-us-east-1c"
+    route_table = aws_route_table "public"
+
+aws_security_group "database"  # subnets.star:46
+    vpc         = aws_vpc "shop"
+    description = "Lets the private subnets reach the databases"
+    ingress     = [Ingress(from_port = 5432, to_port = 5432, cidr_ip = "10.0.0.0/18")]
+    egress      = []
+
+18 resources

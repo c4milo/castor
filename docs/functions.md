@@ -1,0 +1,134 @@
+# Built-in functions
+
+A network has a block of addresses, such as `10.0.0.0/16`, and each of its subnets needs a part that no other subnet
+has. These functions compute the parts and compare blocks, so that a file does not list each block by hand.
+
+A block is a string in CIDR notation: its first address, a slash, and its prefix length. The prefix length is the number
+of bits, from the left, that all addresses of the block have in common. An IPv4 address has 32 bits, so a `/24` leaves 8
+bits free and has 2^8 = 256 addresses. A prefix length that is larger by 1 gives a block of half the size. A `/16` has
+space for two `/17` blocks, four `/18` blocks or 256 `/24` blocks.
+
+| Function | Result |
+| --- | --- |
+| `cidr_subnet(cidr_block, prefix_length, index)` | The part of a block that has this size and this position |
+| `cidr_address(cidr_block, index)` | One address of a block, without a prefix length |
+| `cidr_contains(outer, inner)` | Whether each address of the block `inner` is also in the block `outer` |
+| `cidr_overlaps(cidr_blocks)` | A list of the pairs of blocks that have an address in common |
+
+Write the names of the arguments, as for every function of castor. Blocks and addresses are strings, so a result can go
+directly into an argument such as `cidr_block`.
+
+## Compute the block of a subnet
+
+```python
+cidr_subnet(cidr_block = "10.0.0.0/16", prefix_length = 20, index = 0)  # "10.0.0.0/20"
+cidr_subnet(cidr_block = "10.0.0.0/16", prefix_length = 20, index = 4)  # "10.0.64.0/20"
+```
+
+`index` counts parts of the size that you ask for, from 0. A `/16` has 16 parts of the size `/20`, so the last one has
+the index 15.
+
+### Use subnets of different sizes
+
+The parts of two sizes cover the same addresses, so skip those that a subnet has already. A `/18` is as large as four
+`/20`. After the first `/18`, the first free `/20` has the index 4, and not 1:
+
+| Block of `10.0.0.0/16` | `/18` | `/20` |
+| --- | --- | --- |
+| `10.0.0.0/18` | 0 | 0 to 3 |
+| `10.0.64.0/18` | 1 | 4 to 7 |
+| `10.0.128.0/18` | 2 | 8 to 11 |
+| `10.0.192.0/18` | 3 | 12 to 15 |
+
+For other sizes, multiply: the `/18` with the index `n` starts at the `/20` with the index `n * 2^(20 - 18)`. Place the
+largest blocks first, so that no space is lost between them.
+
+`aws_subnet` refuses a block that overlaps another subnet of the VPC. An index that is higher than necessary only leaves
+addresses free, if no other subnet has that part. `castor show` prints the block that each subnet gets.
+
+`aws_vpc` and `aws_subnet` accept only blocks from `/16` to `/28`, as AWS does. `cidr_subnet` can return a smaller one,
+and `aws_subnet` then refuses it.
+
+### Divide a VPC in two steps
+
+Give each kind of subnet a block of its own, and then divide that block among the zones:
+
+```python
+private_block = cidr_subnet(cidr_block = "10.0.0.0/16", prefix_length = 18, index = 0)  # "10.0.0.0/18"
+public_block = cidr_subnet(cidr_block = "10.0.0.0/16", prefix_length = 20, index = 4)   # "10.0.64.0/20"
+private_a = cidr_subnet(cidr_block = private_block, prefix_length = 20, index = 0)      # "10.0.0.0/20"
+public_a = cidr_subnet(cidr_block = public_block, prefix_length = 24, index = 0)        # "10.0.64.0/24"
+```
+
+One rule of a security group can then name all the private subnets. Make each block larger than its subnets need today:
+this `/18` has space for private subnets of the size `/20` in four zones, and not in a fifth.
+[examples/subnets.star](../examples/subnets.star) has a private, a public and a database subnet in each of three zones.
+
+### Keep the subnets where they are
+
+AWS cannot change the block of a subnet. When the block in the file changes, somebody must replace the subnet and
+everything in it. So give each zone a number, and never change it:
+
+```python
+ZONES = {"us-east-1a": 0, "us-east-1b": 1, "us-east-1c": 2}
+
+blocks = [
+    cidr_subnet(cidr_block = "10.0.64.0/20", prefix_length = 24, index = index)
+    for zone, index in ZONES.items()
+]
+```
+
+You can then add, remove or sort the zones, and no other subnet moves. These edits do move subnets:
+
+- A different `prefix_length`, because `index` then counts parts of another size.
+- A different `cidr_block` or `index`, also in the call that computes the block of a kind of subnet.
+- Numbers from `enumerate` or from `range`. They change when somebody adds or removes a zone before the last one.
+
+## Take one address
+
+```python
+cidr_address(cidr_block = "10.0.1.0/24", index = 10)  # "10.0.1.10"
+```
+
+The first address has the index 0. AWS keeps the first four addresses of a subnet and the last one. `cidr_address`
+returns these too, and `aws_network_interface` refuses them.
+
+## Compare blocks
+
+A VPN or a peering connection cannot join two networks that have the same addresses. castor compares the subnets of one
+VPC, but not two VPCs, and it does not know the network of your office. To stop the run
+when two blocks overlap, write a function:
+
+```python
+def check_blocks(cidr_blocks: list[str]) -> None:
+    overlaps = cidr_overlaps(cidr_blocks = cidr_blocks)
+    if overlaps:
+        fail("these blocks overlap: %s" % overlaps)
+```
+
+Each pair is a list of two blocks, in the order of `cidr_blocks`. When no blocks overlap, the result is an empty list,
+which counts as false. [examples/networks.star](../examples/networks.star) checks the VPCs of two accounts and an
+office.
+
+`cidr_contains(outer = "10.0.0.0/16", inner = "10.0.1.0/24")` returns `True`, because the first block has all addresses
+of the second one. To look for one address, write it as a block: `10.0.1.10/32`, or `2001:db8::a/128` for IPv6.
+
+## IPv4 and IPv6
+
+Every function takes both. An IPv4 block and an IPv6 block have no address in common. `cidr_subnet` and `cidr_address`
+write an IPv6 address in its shortest form, in lowercase letters, such as `2001:db8::/64`. `cidr_overlaps` returns each
+block as you wrote it. castor compares an IPv4 address that is written as IPv6, such as `::ffff:a00:1`, as IPv6.
+
+The rules of a [security group](aws.md#security-group-rules) and the entries of a [prefix list](aws.md#prefix-lists) take IPv6
+blocks. A VPC, a subnet and a route take only IPv4 blocks.
+
+## What castor refuses
+
+Each mistake is an error with its place in the file:
+
+- A text that is not a block, such as `10.0.0.0` or `10.0.0.0/33`. castor also refuses an IPv6 address with an IPv4
+  address in it, such as `::ffff:10.0.0.0/112`.
+- A block whose address is not its first one, such as `10.0.0.1/16`. Write `10.0.0.0/16`.
+- A prefix length that is less than that of the block, or more than 32 for IPv4 or 128 for IPv6.
+- An `index` after the last subnet or address, a negative one, or one of 2^63 or more in an IPv6 block.
+- More than 1000 blocks in one call of `cidr_overlaps`.

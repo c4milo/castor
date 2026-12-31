@@ -217,11 +217,28 @@ that GitHub Actions uses to deploy a website.
 [examples/bucket.star](examples/bucket.star) declares a bucket with encryption, lifecycle rules and a copy in another region.
 [OCI images](docs/images.md) explains `oci_image`, and how to run an image with Podman or Docker.
 
+## Compute the blocks of subnets
+
+`cidr_subnet` gives one part of a block of IP addresses, so that you do not write the block of each subnet by hand. The
+prefix length sets the size of the part: a `/20` has 4096 addresses, and a larger number gives a smaller part. `index`
+is its position, from 0:
+
+```python
+cidr_subnet(cidr_block = "10.0.0.0/16", prefix_length = 20, index = 4)  # "10.0.64.0/20"
+```
+
+A subnet keeps its block when you add, remove or sort the others, because each one states its position.
+[examples/subnets.star](examples/subnets.star) uses the function for a VPC in three zones.
+
+`cidr_overlaps` finds the blocks that overlap in a list. [examples/networks.star](examples/networks.star) uses it to
+check the VPCs of two accounts and the network of an office. [Built-in functions](docs/functions.md) explains both, and
+also `cidr_address` and `cidr_contains`.
+
 ## Write your own functions
 
-castor has functions only for the plain resources of AWS, and none for a service or an environment. You write those in
-Starlark, and `load` them from other files. [examples/cells.star](examples/cells.star) declares 114 resources in two
-regions, with one call for each region:
+For cloud resources, castor has functions only for the plain resources of AWS, and none for a service or an environment.
+You write those in Starlark, and `load` them from other files. [examples/cells.star](examples/cells.star) declares 114
+resources in two regions, with one call for each region:
 
 ```python
 load("cells/cell.star", "cell")
