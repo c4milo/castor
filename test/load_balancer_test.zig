@@ -1,5 +1,5 @@
-//! Mistakes with application load balancers, secure listeners and the rules of a listener. configuration_test.zig has those
-//! with network load balancers.
+//! Mistakes with application load balancers, secure listeners and the rules of a listener. configuration_test.zig has
+//! most of those with network load balancers.
 const support = @import("mistake_support.zig");
 
 const expect_failures = support.expect_failures;
@@ -57,6 +57,17 @@ inline fn condition(comptime field: []const u8, comptime rest: []const u8) []con
     return "RuleCondition(field = '" ++ field ++ "', " ++ rest ++ ")";
 }
 
+/// A network load balancer with a second subnet in the zone.
+inline fn in_oregon(comptime zone: []const u8) []const u8 {
+    return
+    \\oregon = aws_vpc(name = "o", region = aws_region(account = production, name = "us-west-2"), cidr_block = "10.0.0.0/16")
+    \\first = aws_subnet(name = "a", vpc = oregon, cidr_block = "10.0.0.0/24", availability_zone = "us-west-2a")
+    \\guard = aws_security_group(name = "o", vpc = oregon, description = "o", ingress = [], egress = [])
+    \\
+    ++ "other = aws_subnet(name = 'b', vpc = oregon, cidr_block = '10.0.1.0/24', availability_zone = '" ++ zone ++ "')\n" ++
+        "aws_load_balancer(name = 'o', type = 'network', scheme = 'internal', subnet_mappings = [SubnetMapping(subnet = first), SubnetMapping(subnet = other)], security_groups = [guard])\n";
+}
+
 test "application load balancers" {
     const public = "scheme = 'internet-facing', ";
     try expect_success(balancer(public ++ "subnet_mappings = both"));
@@ -71,6 +82,13 @@ test "application load balancers" {
         .{ balancer("scheme = 'internal', subnet_mappings = [SubnetMapping(subnet = aws_subnet(name = 'c', vpc = vpc, cidr_block = '10.0.2.0/24', availability_zone = 'us-east-1-bos-1a')), SubnetMapping(subnet = subnet)]"), "aws_load_balancer: for parameter subnet_mappings[1].subnet: c is in us-east-1-bos-1a and a in us-east-1a, and the zones of an application load balancer must have one type: availability zones, local zones or Wavelength zones" },
         .{ balancer("scheme = 'internal', subnet_mappings = [SubnetMapping(subnet = aws_subnet(name = 'c', vpc = vpc, cidr_block = '10.0.2.0/24', availability_zone = 'us-east-1-bos-1a')), SubnetMapping(subnet = aws_subnet(name = 'd', vpc = vpc, cidr_block = '10.0.3.0/24', availability_zone = 'us-east-1-wl1-bos-wlz-1'))]"), "aws_load_balancer: for parameter subnet_mappings[1].subnet: c is in us-east-1-bos-1a and d in us-east-1-wl1-bos-wlz-1, and the zones of an application load balancer must have one type: availability zones, local zones or Wavelength zones" },
         .{ balancers ++ "aws_vpc_endpoint_service(name = 'x', network_load_balancers = [flows, web])", "aws_vpc_endpoint_service: for parameter network_load_balancers[1]: web is an application load balancer, and an endpoint service takes only network load balancers" },
+    });
+}
+
+test "the zones of a network load balancer" {
+    inline for (.{ "us-west-2b", "us-west-2-phx-2a" }) |zone| try expect_success(in_oregon(zone));
+    inline for (.{ "us-west-2-lax-1a", "us-west-2-wl1-sea-wlz-1" }) |zone| try expect_failures(&.{
+        .{ in_oregon(zone), "aws_load_balancer: for parameter subnet_mappings[1].subnet: b is in " ++ zone ++ ", and a network load balancer takes only availability zones and the local zone us-west-2-phx-2a" },
     });
 }
 

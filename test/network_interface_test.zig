@@ -64,12 +64,21 @@ test "elastic IPs of network interfaces" {
 
 test "no elastic IP goes to a local zone or a Wavelength zone" {
     const local_subnet = "local = aws_subnet(name = 'local', vpc = vpc, cidr_block = '10.0.1.0/24', availability_zone = 'us-east-1-bos-1a')\n";
+    const phoenix =
+        \\oregon = aws_region(account = production, name = "us-west-2")
+        \\oregon_vpc = aws_vpc(name = "x", region = oregon, cidr_block = "10.0.0.0/16")
+        \\aws_vpc_gateway_attachment(vpc = oregon_vpc, internet_gateway = aws_internet_gateway(name = "x", region = oregon))
+        \\local = aws_subnet(name = "local", vpc = oregon_vpc, cidr_block = "10.0.1.0/24", availability_zone = "us-west-2-phx-2a")
+        \\guard = aws_security_group(name = "x", vpc = oregon_vpc, description = "x", ingress = [], egress = [])
+        \\
+    ;
     const refusal = ": the subnet local is in us-east-1-bos-1a, and castor has no elastic IPs for a local zone or a Wavelength zone yet";
     try expect_failures(&.{
         .{ local_subnet ++ address ++ "aws_eip_association(eip = address, network_interface = aws_network_interface(name = 'x', subnet = local, security_groups = [group]))", "aws_eip_association: for parameter network_interface" ++ refusal },
         .{ local_subnet ++ "aws_eip(name = 'x', region = virginia, instance = aws_instance(name = 'x', subnet = local, image_id = 'ami-0123456789abcdef0', instance_type = 'm7a.large', security_groups = [group]))", "aws_eip: for parameter instance" ++ refusal },
         .{ local_subnet ++ address ++ "aws_nat_gateway(name = 'x', subnet = local, eip = address)", "aws_nat_gateway: for parameter eip" ++ refusal },
-        .{ local_subnet ++ address ++ "aws_load_balancer(name = 'x', type = 'network', scheme = 'internet-facing', subnet_mappings = [SubnetMapping(subnet = local, eip = address)], security_groups = [group])", "aws_load_balancer: for parameter subnet_mappings[0].eip" ++ refusal },
+        // Phoenix is the only local zone that takes a network load balancer.
+        .{ phoenix ++ "aws_load_balancer(name = 'x', type = 'network', scheme = 'internet-facing', subnet_mappings = [SubnetMapping(subnet = local, eip = aws_eip(name = 'x', region = oregon))], security_groups = [guard])", "aws_load_balancer: for parameter subnet_mappings[0].eip: the subnet local is in us-west-2-phx-2a, and castor has no elastic IPs for a local zone or a Wavelength zone yet" },
     });
     // The rule is about elastic IPs alone.
     try expect_success(local_subnet ++ "aws_network_interface(name = 'x', subnet = local, security_groups = [group])");
