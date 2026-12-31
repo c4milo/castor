@@ -43,8 +43,15 @@ expect_usage 'castor: No command'
 expect_usage 'castor: Unknown command: bild' bild app/image.star
 expect_usage 'castor: Unknown option: --force' build app/image.star --force
 expect_usage 'castor: show needs a file' show
-expect_usage 'castor: compare needs a file' compare
-expect_usage 'castor: Unexpected argument: more' compare app/image.star more
+expect_usage 'castor: apply needs a file' apply --dry-run
+expect_usage 'castor: apply cannot change a resource yet. Give --dry-run to print what differs' apply app/image.star
+expect_usage 'castor: apply cannot change a resource yet. Give --dry-run to print what differs' apply --json app/image.star
+expect_usage 'castor: apply cannot change a resource yet. Give --dry-run to print what differs' apply
+expect_usage 'castor: --dry-run takes no value' apply --dry-run=true app/image.star
+expect_usage 'castor: Unexpected argument: more' apply app/image.star --dry-run more
+expect_usage 'castor: Unknown option: --dry-run' show --dry-run app/image.star
+expect_usage 'castor: Unknown command: compare' compare app/image.star
+expect_usage 'castor: Unexpected argument: more' apply --dry-run app/image.star more
 expect_usage 'castor: build needs a folder to write the images into' build app/image.star
 expect_usage 'castor: Unexpected argument: more' build app/image.star out more
 
@@ -60,7 +67,7 @@ echo '{"name": "files"}' > values.json
 shown=$("$castor" show app/main.star --arguments values.json)
 [[ $shown == *'coreweave_object_storage_bucket "files"'*'1 resource' ]] || exit 1
 [[ $("$castor" show --arguments - app/main.star < values.json) == "$shown" ]] || exit 1
-[[ $("$castor" compare --arguments values.json app/main.star) == *'1 not compared, 0 not declared' ]] || exit 1
+[[ $("$castor" apply --dry-run --arguments values.json app/main.star) == *'1 not compared, 0 not declared' ]] || exit 1
 expect 1 'castor: app/main.star declares no image. Declare one with oci_image' build --arguments values.json app/main.star out
 # castor hides a value that main gives to mask, also when the text has a mistake.
 cat > app/masked.star <<'STAR'
@@ -105,26 +112,26 @@ expect_usage 'castor: --arguments needs a JSON file, or - for the standard input
 expect_usage 'castor: --arguments needs a JSON file, or - for the standard input' show --arguments --json app/main.star
 expect_usage 'castor: Give --arguments only once' show --arguments values.json --arguments values.json app/main.star
 
-# compare must not call AWS, and must not read the file with the credentials of the person.
+# apply must not call AWS, and must not read the file with the credentials of the person.
 unset AWS_ENDPOINT_URL AWS_SHARED_CREDENTIALS_FILE AWS_PROFILE
-expect 1 '{"type":"error","kind":"compare","message":"castor does not call AWS yet. Set AWS_ENDPOINT_URL to the URL of an emulator, such as http://127.0.0.1:4566"}' compare --json app/empty.star
-expect 1 'castor: cannot compare: castor does not call AWS yet. Set AWS_ENDPOINT_URL to the URL of an emulator, such as http://127.0.0.1:4566' compare app/empty.star
+expect 1 '{"type":"error","kind":"apply","message":"castor does not call AWS yet. Set AWS_ENDPOINT_URL to the URL of an emulator, such as http://127.0.0.1:4566"}' apply --dry-run --json app/empty.star
+expect 1 'castor: cannot compare: castor does not call AWS yet. Set AWS_ENDPOINT_URL to the URL of an emulator, such as http://127.0.0.1:4566' apply --dry-run app/empty.star
 for url in https://ec2.us-east-1.amazonaws.com http://192.0.2.1:5000 http://127.0.0.1.example.com:5000; do
-  AWS_ENDPOINT_URL=$url expect 1 'castor: cannot compare: AWS_ENDPOINT_URL must be the http URL of an emulator on this computer, such as http://127.0.0.1:4566' compare app/empty.star
+  AWS_ENDPOINT_URL=$url expect 1 'castor: cannot compare: AWS_ENDPOINT_URL must be the http URL of an emulator on this computer, such as http://127.0.0.1:4566' apply --dry-run app/empty.star
 done
 # castor compares nothing of CoreWeave yet, so a file with no resource of AWS needs no emulator.
 echo 'coreweave_object_storage_bucket(name = "files", zone = "US-EAST-04A")' > app/coreweave.star
 expect 0 'coreweave_object_storage_bucket "files"  # coreweave.star:1
     castor cannot compare this type yet
 
-0 the same, 0 different, 0 missing, 1 not compared, 0 not declared' compare app/coreweave.star
+0 the same, 0 different, 0 missing, 1 not compared, 0 not declared' apply --dry-run app/coreweave.star
 export AWS_ENDPOINT_URL=http://127.0.0.1:5000
-expect 1 'castor: cannot compare: set AWS_SHARED_CREDENTIALS_FILE to a file with temporary credentials of the emulator' compare app/empty.star
+expect 1 'castor: cannot compare: set AWS_SHARED_CREDENTIALS_FILE to a file with temporary credentials of the emulator' apply --dry-run app/empty.star
 cat > app/two.star <<'STAR'
 aws_account(name = "production", id = "111122223333")
 aws_account(name = "test", id = "444455556666")
 STAR
-AWS_SHARED_CREDENTIALS_FILE=none expect 1 'castor: cannot compare: the files name more than one account, and castor can compare only one' compare app/two.star
+AWS_SHARED_CREDENTIALS_FILE=none expect 1 'castor: cannot compare: the files name more than one account, and castor can compare only one' apply --dry-run app/two.star
 unset AWS_ENDPOINT_URL
 
 # The log of a run must not have a secret that somebody put into a file.

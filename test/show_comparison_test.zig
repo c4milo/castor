@@ -1,4 +1,4 @@
-//! What `castor compare` writes for declared resources and those of the fake EC2.
+//! What `castor apply --dry-run` writes for declared resources and those of the fake EC2.
 const std = @import("std");
 const aws = @import("aws");
 const castor = @import("castor");

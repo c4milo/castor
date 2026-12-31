@@ -60,7 +60,7 @@ pub const Reporter = struct {
     }
 
     pub fn refuse_comparison(reporter: Reporter, reason: []const u8) !bool {
-        if (reporter.json) |json| try json.show_refusal("compare", reason, null) else std.debug.print("castor: cannot compare: {s}\n", .{reason});
+        if (reporter.json) |json| try json.show_refusal("apply", reason, null) else std.debug.print("castor: cannot compare: {s}\n", .{reason});
         return false;
     }
 

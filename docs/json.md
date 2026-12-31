@@ -1,19 +1,19 @@
 # JSON output
 
-With `--json`, `castor show` and `castor compare` print [JSON Lines](https://jsonlines.org): one JSON object on each
-line, for a script or an AI agent to read. Each object has the member `type`:
+With `--json`, `castor show` and `castor apply --dry-run` print [JSON Lines](https://jsonlines.org): one JSON object on
+each line, for a script or an AI agent to read. Each object has the member `type`:
 
 | `type` | Command | What the line is |
 | --- | --- | --- |
 | `image` | `show` | An OCI image or an ISO image that the file declares |
-| `resource` | both | For `show`, a resource that the file declares. For `compare`, one that is not the same in the emulator |
-| `undeclared` | `compare` | A resource that has the tag `castor:name` in the emulator, but is not in the files |
+| `resource` | both | For `show`, a resource that the file declares. For `apply`, one that is not the same in the emulator |
+| `undeclared` | `apply` | A resource that has the tag `castor:name` in the emulator, but is not in the files |
 | `summary` | both | The totals. It is always the last line, and castor prints it only when the command could finish |
 | `error` | both | One mistake in a file, or the reason that the command could not finish |
 | `omitted` | both | `errors`: how many more errors of the kind `type` or `arguments` there are, when castor does not print all of them |
 
 So check that the last line is a `summary`. Without one, a file has a mistake, castor could not finish, or something cut
-the output. The exit status is the same as without `--json`. For `compare`, a difference does not change it.
+the output. The exit status is the same as without `--json`. For `apply`, a difference does not change it.
 
 ## Resources and images
 
@@ -64,9 +64,10 @@ A function or a loop can declare several resources without a name on one line of
 apart.
 
 > [!CAUTION]
-> `castor show` prints the full `user_data`, with `--json` and without it. `castor show` and `castor compare --json` print
-> each value of `engine_env`. Put no secret in them. [`mask`](functions.md#keep-a-value-out-of-the-output) hides a value
-> from this output, but the value is still in the file and in git.
+> `castor show` prints the full `user_data`, with `--json` and without it. `castor show` and
+> `castor apply --dry-run --json` print each value of `engine_env`. Put no secret in them.
+> [`mask`](functions.md#keep-a-value-out-of-the-output) hides a value from this output, but the value is still in the
+> file and in git.
 
 The `summary` of `show` counts the resources and the images:
 
@@ -85,7 +86,7 @@ $ castor show --json examples/masked_values.star | jq -c 'select(.function == "a
 
 ## Differences
 
-For `castor compare`, a `resource` line also has these members:
+For `castor apply --dry-run`, a `resource` line also has these members:
 
 | Member | Value |
 | --- | --- |
@@ -101,8 +102,8 @@ For `castor compare`, a `resource` line also has these members:
 the value in the emulator, or `null` when it has none. There, a reference is an ID, with two exceptions. The `service` of
 an endpoint is the name of the service, and the `network_load_balancers` of an endpoint service are ARNs.
 
-`castor compare` never prints `user_data`, because it can hold a password. The difference has only `field` and `change`,
-and `arguments` does not have it.
+`castor apply --dry-run` never prints `user_data`, because it can hold a password. The difference has only `field` and
+`change`, and `arguments` does not have it.
 
 For `ingress` and `egress`, `declared` and `actual` have all rules of the group. A rule in `actual` has `id`,
 `ip_protocol`, `from_port` and `to_port`, and one of `cidr_ip`, `cidr_ipv6`, `prefix_list_id` and `security_group_id`. The
@@ -117,7 +118,7 @@ ports are `-1` or `null` for all ports. For ICMP, they are the type and the code
 | `while_stopped` | AWS can change it while the instance is stopped |
 | `replacement` | AWS cannot change it, so the resource needs a replacement |
 
-An `undeclared` line has `function`, `name`, `account`, `region` and `id`. The `summary` of `compare` counts the
+An `undeclared` line has `function`, `name`, `account`, `region` and `id`. The `summary` of `apply` counts the
 resources by `status`, with the number that are the same and the number that are not declared:
 
 ```json
@@ -127,7 +128,9 @@ resources by `status`, with the number that are the same and the number that are
 ## Errors
 
 With `--json`, castor prints the errors to the standard output, and not to the standard error, so a program reads only
-one stream. Each error of the kinds `type` and `arguments` has its own line. castor stops at the first mistake of any other kind:
+one stream. A mistake in the command line is the exception: castor prints it as text to the standard error, and the exit
+status is 2. Each error of the kinds `type` and `arguments` has its own line. castor stops at the first mistake of any
+other kind:
 
 ```json
 {"type":"error","kind":"type","message":"aws_vpc: for parameter cidr_block: got int, want str","file":"web.star","line":3,"column":61,"headline":"cidr_block has the wrong type","function":"aws_vpc","parameter":"cidr_block","note":"got int, want str"}
@@ -142,15 +145,15 @@ one stream. Each error of the kinds `type` and `arguments` has its own line. cas
 | `evaluation` | The run of the file failed, for example because castor refuses a value, cannot load a file, or finds no `main` for `--arguments` |
 | `heap_full`, `step_limit` | The run needs more memory or more steps than castor allows |
 | `read` | castor cannot read the file that you gave to it, or the JSON of `--arguments` |
-| `compare` | castor cannot compare, for example because the emulator does not answer |
+| `apply` | castor cannot compare, for example because the emulator does not answer |
 
 `message` says what is wrong, for a person to read. Its text can change between versions, so a script must decide by
 `kind`. An error also has these members. castor leaves out a member that has no value:
 
 | Member | Value |
 | --- | --- |
-| `file`, `line`, `column` | The place of the wrong value, or of the call when castor cannot find the value. An error of the kind `read` has only `file`, which is `-` for the standard input. The error for a file without `main` also has only `file`. An error of the kind `compare` has none of them |
-| `headline` | What is wrong, as one short sentence. It can name the parameter, and its words can differ from those of `message`. An error of the kind `read` or `compare` has none |
+| `file`, `line`, `column` | The place of the wrong value, or of the call when castor cannot find the value. An error of the kind `read` has only `file`, which is `-` for the standard input. The error for a file without `main` also has only `file`. An error of the kind `apply` has none of them |
+| `headline` | What is wrong, as one short sentence. It can name the parameter, and its words can differ from those of `message`. An error of the kind `read` or `apply` has none |
 | `function` | The function that refused the call, such as `aws_vpc` |
 | `parameter` | The path to the wrong value, such as `ingress[0].cidr_ip` |
 | `note` | More about the wrong value, such as `got int, want str` or `AWS ignores case` |

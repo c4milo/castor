@@ -2,7 +2,7 @@
 # requires-python = ">=3.10"
 # dependencies = ["moto[server,ec2,elbv2,iam,sts]==5.2.7"]
 # ///
-"""Runs `castor compare` with moto, an emulator of AWS that checks the signature of each request.
+"""Runs `castor apply --dry-run` with moto, an emulator of AWS that checks the signature of each request.
 
 Usage: uv run test/emulator_test.py zig-out/bin/castor
 
@@ -406,7 +406,7 @@ class Castor:
             "AWS_ENDPOINT_URL": self.url,
             "AWS_SHARED_CREDENTIALS_FILE": str(self.folder / "credentials"),
         }
-        command = [self.program, "compare", str(self.folder / "web.star")]
+        command = [self.program, "apply", "--dry-run", str(self.folder / "web.star")]
         result = subprocess.run(command, env=environment, capture_output=True, text=True, timeout=60)
         output = result.stdout + result.stderr
         print(output)
@@ -421,7 +421,7 @@ class Castor:
             "AWS_ENDPOINT_URL": self.url,
             "AWS_SHARED_CREDENTIALS_FILE": str(self.folder / "credentials"),
         }
-        command = [self.program, "compare", "--json", str(self.folder / "web.star")]
+        command = [self.program, "apply", "--dry-run", "--json", str(self.folder / "web.star")]
         result = subprocess.run(command, env=environment, capture_output=True, text=True, timeout=60, check=True)
         return [json.loads(line) for line in result.stdout.splitlines()]
 
@@ -565,4 +565,4 @@ if __name__ == "__main__":
         raise SystemExit(__doc__)
     with tempfile.TemporaryDirectory() as path:
         run(sys.argv[1], pathlib.Path(path))
-    print("castor compare agrees with moto")
+    print("castor apply --dry-run agrees with moto")

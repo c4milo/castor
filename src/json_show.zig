@@ -72,7 +72,7 @@ pub const JsonShow = struct {
                     try json.heading(&line, @tagName(tag), declared, &entry.trace);
                     try write_place(&line, resources, declared);
                     try line.member("status", outcome);
-                    try write_arguments(&line, resources, declared, .compare);
+                    try write_arguments(&line, resources, declared, .apply);
                     if (state == .found) try write_found(&line, resources, declared, state.found);
                 },
             }
@@ -175,12 +175,12 @@ fn write_place(line: *Line, resources: *const ResourceList, declared: anytype) E
     }
 }
 
-/// Writes the arguments that have a value. The text of `castor compare` leaves out the user data, and so does its JSON.
-fn write_arguments(line: *Line, resources: *const ResourceList, declared: anytype, comptime command: enum { show, compare }) Error!void {
+/// Writes the arguments that have a value. The text of `castor apply --dry-run` leaves out the user data, and so does its JSON.
+fn write_arguments(line: *Line, resources: *const ResourceList, declared: anytype, comptime command: enum { show, apply }) Error!void {
     try line.name("arguments");
     try line.json.beginObject();
     inline for (@typeInfo(@TypeOf(declared)).@"struct".fields) |field| {
-        if (command == .compare and comptime std.mem.eql(u8, field.name, "user_data")) continue;
+        if (command == .apply and comptime std.mem.eql(u8, field.name, "user_data")) continue;
         if (show.is_shown(field, declared)) {
             try line.name(field.name);
             try write_argument(line, resources, @field(declared, field.name));
@@ -294,7 +294,7 @@ fn write_found(line: *Line, resources: *const ResourceList, declared: anytype, f
     for (found.differences) |difference| {
         try line.json.beginObject();
         try line.member("field", difference.field);
-        // The text of `castor compare` leaves out these values too.
+        // The text of `castor apply --dry-run` leaves out these values too.
         if (difference.actual != .base64) {
             try write_declared(line, resources, declared, difference.field);
             try line.name("actual");

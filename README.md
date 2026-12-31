@@ -19,8 +19,9 @@ These are the main differences from Terraform:
 > [!WARNING]
 > castor is in development, and there is no release yet. Today it formats and checks the files, shows what they
 > declare, and builds [container images](docs/images.md) in the OCI format, without Docker. From them, it makes
-> [ISO images](docs/iso_images.md) that install them on a computer. It can also compare a file with an emulator of AWS on your
-> computer. It does not call AWS or CoreWeave yet, so it cannot create or change a resource.
+> [ISO images](docs/iso_images.md) that install them on a computer. With `castor apply --dry-run`, it also prints what
+> differs between a file and an emulator of AWS on your computer. It does not call AWS or CoreWeave yet, so it cannot
+> create or change a resource.
 
 This 43-second video shows the [JSON](docs/json.md) that castor prints for files with mistakes and for a correct file.
 Since the video, an error has more members, such as `headline` and `help`:
@@ -77,7 +78,7 @@ The program is `zig-out/bin/castor`. The other examples call it `castor`, as if 
 | --- | --- |
 | `castor show [--json] [--arguments <values.json>] <file>` | Checks the file, and prints each image and then each resource that it declares |
 | `castor build [--arguments <values.json>] [--secure-boot-key <key file>] <file> <folder>` | Checks the file, and writes each image that it declares into the folder. An ISO image needs the private key of its certificate |
-| `castor compare [--json] [--arguments <values.json>] <file>` | Checks the file, and prints what differs between it and an emulator of AWS |
+| `castor apply --dry-run [--json] [--arguments <values.json>] <file>` | Checks the file, and prints what differs between it and an emulator of AWS |
 | `castor fmt <path>...` | Formats each file, and each `.star` file in a folder |
 | `castor help` | Prints the commands |
 
@@ -124,10 +125,12 @@ line between two arguments starts a new column.
 is 1. In a folder, castor skips hidden folders and symbolic links. castor uses the
 formatter of [alondra](https://github.com/c4milo/alondra#the-formatter), whose README lists all the rules.
 
-### Compare a file with an emulator
+### See what differs from an emulator
 
-`castor compare` sends signed requests to an emulator such as [moto](https://github.com/getmoto/moto), and changes
-nothing there. It accepts only an `http` URL on this computer, so it cannot send a request to AWS.
+`castor apply` will make the provider match your files. castor cannot change a resource yet, so the command works only
+with `--dry-run`, which prints what differs and changes nothing. It sends signed requests to an emulator of AWS, such as
+[moto](https://github.com/getmoto/moto). It accepts only an `http` URL on this computer, so it cannot send a request to
+AWS.
 
 Start moto with [uv](https://docs.astral.sh/uv/):
 
@@ -149,7 +152,7 @@ Then, in another terminal, run castor:
 ```sh
 export AWS_ENDPOINT_URL=http://127.0.0.1:4566
 export AWS_SHARED_CREDENTIALS_FILE=credentials
-castor compare examples/instance.star
+castor apply --dry-run examples/instance.star
 ```
 
 In an empty emulator, each resource is missing. castor reads these variables:
@@ -191,9 +194,9 @@ change the exit status.
 
 ### Read the output with a program
 
-With `--json`, `castor show` and `castor compare` print one JSON object on each line, for a script or an AI agent to
-read. Each resource has its place in the files, its account and region or its zone, and its arguments. For `compare`, it
-also has what differs. This prints the ingress rules of the example:
+With `--json`, `castor show` and `castor apply --dry-run` print one JSON object on each line, for a script or an AI
+agent to read. Each resource has its place in the files, its account and region or its zone, and its arguments. For
+`apply`, it also has what differs. This prints the ingress rules of the example:
 
 ```console
 $ castor show --json examples/instance.star |
@@ -381,7 +384,7 @@ shows the same resources as `staging.star`:
 castor show --arguments examples/environments/staging.json examples/environments/network.star
 ```
 
-- `castor build` and `castor compare` take the option too. The path `-` means the standard input.
+- `castor build` and `castor apply --dry-run` take the option too. The path `-` means the standard input.
 - An object gives a dict, an array gives a list, and `null` gives `None`. `1` is an `int`, and `1.0` is a `float`.
 - For a value of the wrong type, the message shows the parameter of `main`, and not the line of the JSON.
 - Without the option, castor does not call `main`. When the file then declares nothing, castor prints a warning.

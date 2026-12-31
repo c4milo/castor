@@ -227,9 +227,9 @@ castor keeps these defaults of AWS, which are weak for production:
 
 ## Names
 
-`castor compare` finds a resource by the tag `castor:name`, which has the `name` from the file. It finds a resource without
-tags, such as a route, by what identifies it at AWS. Two resources of one function cannot have the same `name` in one
-region, with these exceptions:
+`castor apply --dry-run` finds a resource by the tag `castor:name`, which has the `name` from the file. It finds a
+resource without tags, such as a route, by what identifies it at AWS. Two resources of one function cannot have the same
+`name` in one region, with these exceptions:
 
 - The name of an IAM resource or a public hosted zone must be unique in the account, because it has no region. This
   includes the `name` of an OIDC provider, which is only a tag at AWS. AWS identifies that provider by its URL.
@@ -298,7 +298,7 @@ These rules apply to an IPv6 block:
 - An IPv6 address is public. To let servers open connections to the internet and accept none, lead their IPv6 traffic to
   an `aws_egress_only_internet_gateway`. A VPC can have only one of these gateways.
 
-`castor compare` does not show a block that no file declares, because the blocks have no tags.
+`castor apply --dry-run` does not show a block that no file declares, because the blocks have no tags.
 
 ## Routes
 
@@ -359,7 +359,7 @@ aws_route(route_table = app_routes, destination_cidr_block = "10.2.0.0/16", tran
 - The blocks of two VPCs with a peering connection cannot overlap. Two VPCs can have only one connection.
 - `peer_vpc` can be in another region or in another account. The connection belongs to the account and the region of `vpc`.
 - A person must accept a peering connection at AWS within 7 days. Before that, it carries no traffic, and a security group
-  rule cannot name a group of the other VPC. `castor compare` does not show that a connection waits for this.
+  rule cannot name a group of the other VPC. `castor apply --dry-run` does not show that a connection waits for this.
 - Traffic needs a route in both directions. A peering connection does not lead to a third VPC.
 - castor attaches only a VPC in the account and the region of the transit gateway. `subnets` has one subnet for each
   availability zone that uses the gateway, and none in a local zone or a Wavelength zone.
@@ -408,8 +408,8 @@ aws_transit_gateway_route(
 - castor has no function for the peering, Connect and multicast features of a transit gateway, and none for its prefix
   lists.
 
-`castor compare` does not print an association, a propagation or a route that no file declares, because these have no
-tags.
+`castor apply --dry-run` does not print an association, a propagation or a route that no file declares, because these
+have no tags.
 
 ## VPN connections
 
@@ -442,7 +442,8 @@ apply:
   are behind it. For a device without BGP, set `static_routes_only = True`. Then give a virtual private gateway one
   `aws_vpn_connection_route` for each network, and a transit gateway one `aws_transit_gateway_route`.
 - A connection to a virtual private gateway can have 100 static routes. AWS does not raise this quota.
-- `castor compare` does not print an `aws_vpn_connection_route` that no file declares, because these routes have no tags.
+- `castor apply --dry-run` does not print an `aws_vpn_connection_route` that no file declares, because these routes have
+  no tags.
 - `bgp_asn` identifies the device in BGP. The default is 65000, as at AWS. castor refuses the numbers that AWS keeps
   for itself: 7224 in every region, 9059 in `eu-west-1`, 10124 in `ap-northeast-1` and 17943 in `ap-southeast-1`.
   With BGP, it must differ from the `amazon_side_asn` of the virtual private gateway.
@@ -484,8 +485,9 @@ bandwidth of a connection that exists. castor does not check this. The user guid
 [the regions that can change it](https://docs.aws.amazon.com/vpn/latest/s2svpn/modify-vpn-connection-options.html).
 
 `VpnTunnelOptionsSpecification` has these arguments. AWS chooses a value for each one that the file does not give, and
-`castor compare` does not compare that one. AWS does not say which tunnel is the first one, so castor accepts them in
-either order. Give two elements to set the options of both tunnels: with one, the other tunnel keeps the defaults of AWS.
+`castor apply --dry-run` does not compare that one. AWS does not say which tunnel is the first one, so castor accepts
+them in either order. Give two elements to set the options of both tunnels: with one, the other tunnel keeps the
+defaults of AWS.
 
 The two ends set up a tunnel with IKE (Internet Key Exchange), in two phases. Phase 1 protects the negotiation, and phase
 2 protects the traffic. In each phase, the ends agree on a key through a Diffie-Hellman group, and replace the key (a
@@ -660,7 +662,7 @@ aws_network_acl_entry(
   the others need both. For ICMP, they are the type and the code, as in a [security group rule](#security-group-rules).
 - `"icmpv6"` needs `ipv6_cidr_block`.
 - An ACL can have 40 entries for each direction. AWS allows 20, until you ask it for more.
-- `castor compare` does not show an entry that no file declares.
+- `castor apply --dry-run` does not show an entry that no file declares.
 
 ## DHCP options
 
@@ -1140,7 +1142,7 @@ aws_s3_bucket(
 - **Event notifications.** S3 sends them to Lambda, SQS, SNS or EventBridge, and castor can declare none of those targets.
 - Replication to another account, replication with multi-Region keys of KMS, and lifecycle rules with a
   date.
-- **`castor compare`.** It does not read buckets yet.
+- **`castor apply --dry-run`.** It does not read buckets yet.
 
 ## Auto scaling groups
 

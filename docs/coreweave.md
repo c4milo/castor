@@ -2,8 +2,8 @@
 
 This page has the arguments and the rules of each `coreweave_` function. The [README](../README.md) shows how to run a file.
 
-castor checks and shows these resources. `castor compare` lists each one as not compared, and castor sends no request to
-CoreWeave.
+castor checks and shows these resources. `castor apply --dry-run` lists each one as not compared, and castor sends no
+request to CoreWeave.
 
 Three examples declare them:
 
@@ -213,8 +213,8 @@ the Terraform provider out:
 castor refuses them. When it prints the line with the mistake, it hides the strings of a statement that has `credentials`
 or `api_key`, `env` in `SandboxOverrides`, or `base` in `SandboxPolicy`.
 
-Do not put a secret in `engine_env` of an `InferenceRuntime` either. `castor show` and `castor compare --json` print each
-value, unless you mask it, as in `engine_env = {"VLLM_LOGGING_LEVEL": mask("DEBUG")}`. A
+Do not put a secret in `engine_env` of an `InferenceRuntime` either. `castor show` and `castor apply --dry-run --json`
+print each value, unless you mask it, as in `engine_env = {"VLLM_LOGGING_LEVEL": mask("DEBUG")}`. A
 [masked value](functions.md#keep-a-value-out-of-the-output) is still in the file, in git and at CoreWeave.
 
 CoreWeave gives the secret of an access key only when it creates the key.
