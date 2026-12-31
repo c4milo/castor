@@ -1,6 +1,6 @@
 # /// script
 # requires-python = ">=3.10"
-# dependencies = ["moto[server,ec2,iam,sts]==5.2.7"]
+# dependencies = ["moto[server,ec2,elbv2,iam,sts]==5.2.7"]
 # ///
 """Runs `castor compare` with moto, an emulator of AWS that checks the signature of each request.
 
@@ -61,6 +61,44 @@ aws_eip_association(eip = public, network_interface = router)
 aws_volume(name = "data", region = region, availability_zone = "us-east-1a", size = 10)
 """
 
+# What connects VPCs. It is in another region, where the resources of FILE do not count.
+CONNECTIONS = """
+production = aws_account(name = "production", id = "123456789012")
+region = aws_region(account = production, name = "eu-west-1")
+app = aws_vpc(name = "app", region = region, cidr_block = "10.0.0.0/16")
+data = aws_vpc(name = "data", region = region, cidr_block = "10.1.0.0/16")
+subnet = aws_subnet(name = "app-a", vpc = app, cidr_block = "10.0.0.0/24", availability_zone = "eu-west-1a")
+peering = aws_vpc_peering_connection(name = "app-data", vpc = app, peer_vpc = data)
+hub = aws_transit_gateway(name = "hub", region = region, description = "The hub")
+aws_transit_gateway_attachment(name = "app", transit_gateway = hub, vpc = app, subnets = [subnet])
+offices = aws_prefix_list(
+    name = "offices",
+    region = region,
+    address_family = "IPv4",
+    max_entries = 5,
+    entries = [PrefixListEntry(cidr = "192.0.2.0/24", description = "Lisbon"), PrefixListEntry(cidr = "198.51.100.0/24")],
+)
+group = aws_security_group(
+    name = "app",
+    vpc = app,
+    description = "app",
+    ingress = [
+        Ingress(ip_protocol = "icmp", from_port = 8, to_port = -1, cidr_ip = "10.0.0.0/8"),
+        Ingress(from_port = 443, to_port = 443, cidr_ipv6 = "2001:db8::/32"),
+        Ingress(from_port = 22, to_port = 22, source_prefix_list = offices),
+    ],
+    egress = [Egress(cidr_ip = "0.0.0.0/0")],
+)
+balancer = aws_load_balancer(name = "app", type = "network", scheme = "internal", subnet_mappings = [SubnetMapping(subnet = subnet)], security_groups = [group])
+service = aws_vpc_endpoint_service(name = "app", network_load_balancers = [balancer])
+aws_vpc_endpoint_service_permissions(service = service, allowed_principals = ["arn:aws:iam::111122223333:root"])
+aws_vpc_endpoint(name = "ec2", vpc = app, vpc_endpoint_type = "Interface", service_name = "com.amazonaws.eu-west-1.ec2", subnets = [subnet], security_groups = [group])
+routes = aws_route_table(name = "app", vpc = app)
+aws_vpc_endpoint(name = "s3", vpc = app, service_name = "com.amazonaws.eu-west-1.s3", route_tables = [routes])
+aws_route(route_table = routes, destination_cidr_block = "10.1.0.0/16", vpc_peering_connection = peering)
+aws_route(route_table = routes, destination_cidr_block = "10.2.0.0/16", transit_gateway = hub)
+"""
+
 
 class Emulator:
     def __init__(self):
@@ -69,12 +107,12 @@ class Emulator:
         self.server.start()
         self.url = "http://{}:{}".format(*self.server.get_host_and_port())
 
-    def client(self, service, credentials=None):
+    def client(self, service, credentials=None, region=REGION):
         keys = credentials or {"AccessKeyId": "AKIAEXAMPLE", "SecretAccessKey": "example", "SessionToken": None}
         return boto3.client(
             service,
             endpoint_url=self.url,
-            region_name=REGION,
+            region_name=region,
             aws_access_key_id=keys["AccessKeyId"],
             aws_secret_access_key=keys["SecretAccessKey"],
             aws_session_token=keys["SessionToken"],
@@ -85,7 +123,7 @@ class Emulator:
         """Makes a role that can use EC2, and returns temporary credentials for it."""
         iam = self.client("iam")
         trust = {"Effect": "Allow", "Principal": {"AWS": "*"}, "Action": "sts:AssumeRole"}
-        allowed = {"Effect": "Allow", "Action": "ec2:*", "Resource": "*"}
+        allowed = {"Effect": "Allow", "Action": ["ec2:*", "elasticloadbalancing:*"], "Resource": "*"}
         iam.create_role(RoleName="castor", AssumeRolePolicyDocument=policy(trust))
         iam.put_role_policy(RoleName="castor", PolicyName="ec2", PolicyDocument=policy(allowed))
         arn = f"arn:aws:iam::{ACCOUNT}:role/castor"
@@ -145,6 +183,64 @@ def make_router(ec2, ids):
     ec2.attach_network_interface(NetworkInterfaceId=ids["interface"], InstanceId=ids["instance"], DeviceIndex=1)
     ids["public"] = ec2.allocate_address(TagSpecifications=tags("elastic-ip", "router"))["AllocationId"]
     ec2.associate_address(AllocationId=ids["public"], NetworkInterfaceId=ids["interface"])
+
+
+def make_connections(ec2, elb):
+    """Makes what CONNECTIONS declares."""
+    ids = {}
+    for name, block in (("app", "10.0.0.0/16"), ("data", "10.1.0.0/16")):
+        ids[name] = ec2.create_vpc(CidrBlock=block, TagSpecifications=tags("vpc", name))["Vpc"]["VpcId"]
+        ec2.modify_vpc_attribute(VpcId=ids[name], EnableDnsHostnames={"Value": False})
+    ids["subnet"] = ec2.create_subnet(
+        VpcId=ids["app"], CidrBlock="10.0.0.0/24", AvailabilityZone="eu-west-1a", TagSpecifications=tags("subnet", "app-a")
+    )["Subnet"]["SubnetId"]
+    ids["peering"] = ec2.create_vpc_peering_connection(
+        VpcId=ids["app"], PeerVpcId=ids["data"], TagSpecifications=tags("vpc-peering-connection", "app-data")
+    )["VpcPeeringConnection"]["VpcPeeringConnectionId"]
+    ec2.accept_vpc_peering_connection(VpcPeeringConnectionId=ids["peering"])
+    ids["hub"] = ec2.create_transit_gateway(
+        Description="The hub", Options={"AmazonSideAsn": 64512}, TagSpecifications=tags("transit-gateway", "hub")
+    )["TransitGateway"]["TransitGatewayId"]
+    attachment = ec2.create_transit_gateway_vpc_attachment(TransitGatewayId=ids["hub"], VpcId=ids["app"], SubnetIds=[ids["subnet"]])
+    # moto ignores the tags in the request that makes an attachment.
+    attachment_id = attachment["TransitGatewayVpcAttachment"]["TransitGatewayAttachmentId"]
+    ec2.create_tags(Resources=[attachment_id], Tags=tags("", "app")[0]["Tags"])
+    ids["offices"] = ec2.create_managed_prefix_list(
+        PrefixListName="offices", MaxEntries=5, AddressFamily="IPv4",
+        Entries=[{"Cidr": "192.0.2.0/24", "Description": "Lisbon"}, {"Cidr": "198.51.100.0/24"}],
+        TagSpecifications=tags("prefix-list", "offices"),
+    )["PrefixList"]["PrefixListId"]
+    ids["group"] = ec2.create_security_group(
+        GroupName="app", Description="app", VpcId=ids["app"], TagSpecifications=tags("security-group", "app")
+    )["GroupId"]
+    ec2.authorize_security_group_ingress(GroupId=ids["group"], IpPermissions=[
+        {"IpProtocol": "icmp", "FromPort": 8, "ToPort": -1, "IpRanges": [{"CidrIp": "10.0.0.0/8"}]},
+        {"IpProtocol": "tcp", "FromPort": 443, "ToPort": 443, "Ipv6Ranges": [{"CidrIpv6": "2001:db8::/32"}]},
+        {"IpProtocol": "tcp", "FromPort": 22, "ToPort": 22, "PrefixListIds": [{"PrefixListId": ids["offices"]}]},
+    ])
+    make_endpoints(ec2, elb, ids)
+    return ids
+
+
+def make_endpoints(ec2, elb, ids):
+    """Makes an endpoint service and two endpoints, and the routes."""
+    balancer = elb.create_load_balancer(Name="app", Type="network", Scheme="internal", Subnets=[ids["subnet"]])
+    ids["service"] = ec2.create_vpc_endpoint_service_configuration(
+        NetworkLoadBalancerArns=[balancer["LoadBalancers"][0]["LoadBalancerArn"]], AcceptanceRequired=True,
+        TagSpecifications=tags("vpc-endpoint-service", "app"),
+    )["ServiceConfiguration"]["ServiceId"]
+    ec2.modify_vpc_endpoint_service_permissions(ServiceId=ids["service"], AddAllowedPrincipals=["arn:aws:iam::111122223333:root"])
+    ids["routes"] = ec2.create_route_table(VpcId=ids["app"], TagSpecifications=tags("route-table", "app"))["RouteTable"]["RouteTableId"]
+    ec2.create_vpc_endpoint(
+        VpcId=ids["app"], VpcEndpointType="Interface", ServiceName="com.amazonaws.eu-west-1.ec2", SubnetIds=[ids["subnet"]],
+        SecurityGroupIds=[ids["group"]], PrivateDnsEnabled=False, TagSpecifications=tags("vpc-endpoint", "ec2"),
+    )
+    ec2.create_vpc_endpoint(
+        VpcId=ids["app"], VpcEndpointType="Gateway", ServiceName="com.amazonaws.eu-west-1.s3", RouteTableIds=[ids["routes"]],
+        TagSpecifications=tags("vpc-endpoint", "s3"),
+    )
+    ec2.create_route(RouteTableId=ids["routes"], DestinationCidrBlock="10.1.0.0/16", VpcPeeringConnectionId=ids["peering"])
+    ec2.create_route(RouteTableId=ids["routes"], DestinationCidrBlock="10.2.0.0/16", TransitGatewayId=ids["hub"])
 
 
 class Castor:
@@ -227,8 +323,37 @@ def run(program, folder):
         subnet = next(line for line in lines if line.get("function") == "aws_subnet")
         assert subnet["id"] == ids["subnet"], subnet
         assert subnet["differences"] == [{"field": "map_public_ip_on_launch", "declared": False, "actual": True, "change": "in_place"}], subnet
+
+        clients = [emulator.client(service, credentials, "eu-west-1") for service in ("ec2", "elbv2")]
+        compare_connections(castor, *clients)
     finally:
         emulator.server.stop()
+
+
+def compare_connections(castor, ec2, elb):
+    """Compares CONNECTIONS with what an empty region has, then with the same resources, and then with changed ones."""
+    (castor.folder / "web.star").write_text(CONNECTIONS)
+    castor.expect(0, "0 the same, 0 different, 15 missing, 1 not compared, 0 not declared")
+    ids = make_connections(ec2, elb)
+    # moto gives a network load balancer the ARN of an application load balancer, so the endpoint service differs.
+    castor.expect(
+        0,
+        "network_load_balancers: AWS can change it\n        file: [aws_load_balancer \"app\"]\n        AWS:  [arn:aws:elasticloadbalancing:",
+        "14 the same, 1 different, 0 missing, 1 not compared, 0 not declared",
+    )
+    # moto removes the name of the list when the request does not repeat it.
+    ec2.modify_managed_prefix_list(
+        PrefixListId=ids["offices"], PrefixListName="offices", CurrentVersion=1, RemoveEntries=[{"Cidr": "192.0.2.0/24"}]
+    )
+    ec2.modify_vpc_endpoint_service_configuration(ServiceId=ids["service"], AcceptanceRequired=False)
+    ec2.delete_vpc_peering_connection(VpcPeeringConnectionId=ids["peering"])
+    castor.expect(
+        0,
+        'AWS:  [PrefixListEntry(cidr = "198.51.100.0/24")]',
+        "acceptance_required: AWS can change it\n        file: True\n        AWS:  False",
+        'aws_vpc_peering_connection "app-data"',
+        "1 missing, 1 not compared, 0 not declared",
+    )
 
 
 if __name__ == "__main__":

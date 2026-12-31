@@ -155,7 +155,8 @@ same value. castor reports a resource without the tag `castor:name` as missing. 
 as a route, by what identifies it at AWS.
 
 For each field that differs, castor prints the value in the file, the value in the emulator, and whether AWS can change
-the field. For a reference to another resource, the second value is an ID. For `user_data`, castor prints no values:
+the field. For a reference to another resource, the second value is an ID, an ARN or the name of a service. For
+`user_data`, castor prints no values:
 
 ```text
 aws_subnet "web-a"  # network.star:5
@@ -173,7 +174,7 @@ that has the tag `castor:name` but is not in the files. The last line has the to
 ```
 
 castor compares the functions of the rows "Networks" and "Instances and volumes" [below](#what-a-file-can-declare), except
-`aws_vpc_endpoint`, `aws_launch_template` and `aws_auto_scaling_group`. It can compare only files that name one account. A
+`aws_launch_template` and `aws_auto_scaling_group`. It can compare only files that name one account. A
 difference does not change the exit status.
 
 ### Read the output with a program
@@ -201,7 +202,7 @@ The last line of a complete output is always a summary. [JSON output](docs/json.
 | Area | Functions |
 | --- | --- |
 | Location | `aws_account`, `aws_region` |
-| Networks | `aws_vpc`, `aws_subnet`, `aws_internet_gateway`, `aws_vpc_gateway_attachment`, `aws_nat_gateway`, `aws_route_table`, `aws_route`, `aws_subnet_route_table_association`, `aws_vpc_endpoint`, `aws_security_group` |
+| Networks | `aws_vpc`, `aws_subnet`, `aws_internet_gateway`, `aws_vpc_gateway_attachment`, `aws_nat_gateway`, `aws_route_table`, `aws_route`, `aws_subnet_route_table_association`, `aws_vpc_peering_connection`, `aws_transit_gateway`, `aws_transit_gateway_attachment`, `aws_vpc_endpoint`, `aws_vpc_endpoint_service`, `aws_vpc_endpoint_service_permissions`, `aws_security_group`, `aws_prefix_list` |
 | Instances and volumes | `aws_instance`, `aws_eip`, `aws_eip_association`, `aws_network_interface`, `aws_network_interface_attachment`, `aws_volume`, `aws_volume_attachment`, `aws_launch_template`, `aws_auto_scaling_group` |
 | Load balancers and DNS | `aws_load_balancer`, `aws_target_group`, `aws_listener`, `aws_route53_hosted_zone`, `aws_route53_record_set` |
 | Databases | `aws_db_instance`, `aws_db_subnet_group`, `aws_db_parameter_group` |

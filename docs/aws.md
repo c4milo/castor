@@ -44,13 +44,16 @@ Most names are those of the resource types of AWS CloudFormation, with underscor
 | `aws_vpc_gateway_attachment` | `vpc`, `internet_gateway` |
 | `aws_nat_gateway` * | `name`, `subnet`, `eip` |
 | `aws_route_table` * | `name`, `vpc` |
-| `aws_route` | `route_table`, `destination_cidr_block`, and one of `internet_gateway` and `nat_gateway` |
+| `aws_route` | `route_table`, `destination_cidr_block`, and one [target](#routes) |
 | `aws_subnet_route_table_association` | `subnet`, `route_table` |
-| `aws_vpc_endpoint` * | `name`, `vpc`, `service_name`, `route_tables` |
-| `aws_security_group` * | `name`, `vpc`, `description`, `ingress`, `egress` |
-
-`aws_vpc_endpoint` is a gateway endpoint. Its `service_name` is `com.amazonaws.<region>.s3` or
-`com.amazonaws.<region>.dynamodb`.
+| [`aws_vpc_peering_connection`](#connections-between-vpcs) * | `name`, `vpc`, `peer_vpc` |
+| [`aws_transit_gateway`](#connections-between-vpcs) * | `name`, `region`, `description?`, `amazon_side_asn?` |
+| `aws_transit_gateway_attachment` * | `name`, `transit_gateway`, `vpc`, `subnets` |
+| `aws_vpc_endpoint` * | `name`, `vpc`, `vpc_endpoint_type?`, `service_name` or `service`, and the arguments of its [type](#vpc-endpoints) |
+| [`aws_vpc_endpoint_service`](#vpc-endpoints) * | `name`, `network_load_balancers`, `acceptance_required?` |
+| `aws_vpc_endpoint_service_permissions` | `service`, `allowed_principals` |
+| `aws_security_group` * | `name`, `vpc`, `description`, [`ingress`, `egress`](#security-group-rules) |
+| [`aws_prefix_list`](#prefix-lists) * | `name`, `region`, `address_family`, `max_entries`, `entries` |
 
 ### Instances and volumes
 
@@ -92,7 +95,7 @@ you replace it. These rules apply:
 - `device_index` is 1 or more, and each network interface of an instance has a different one.
 - A network interface can have only one `aws_network_interface_attachment` and one `aws_eip_association`.
 - `source_dest_check` is `True` by default. Set it to `False` for an instance that forwards traffic, such as a router or a
-  NAT instance. castor cannot declare a route to a network interface yet.
+  NAT instance. A [route](#routes) can then lead to the network interface.
 - The operating system must set up the second network interface and its routes. Amazon Linux does this by itself. Put the
   second interface in another subnet than the first one. If both are in one subnet, the instance can send the answers
   through the wrong interface.
@@ -146,6 +149,7 @@ castor differs from the defaults of AWS in these cases:
 - `aws_volume` has the type `gp3` and is encrypted, unless the file says otherwise.
 - `aws_db_instance` is encrypted and has the storage type `gp3`, unless the file says otherwise.
 - `aws_db_instance` needs `engine_version`. Without it, AWS chooses a version, and that choice changes with time.
+- `aws_vpc_endpoint` with the type `"Interface"` needs a security group. Without one, AWS uses the default group of the VPC.
 - `aws_security_group` needs `egress`. Without it, AWS lets all traffic out.
 - `aws_load_balancer` needs `type` and `scheme`. Without them, AWS makes a public application load balancer.
 - `aws_instance`, `aws_launch_template`, `aws_network_interface`, `aws_db_instance` and `aws_load_balancer` need a
@@ -180,6 +184,131 @@ Six things need an earlier call of `aws_vpc_gateway_attachment` for their VPC, b
 - an `aws_eip_association`
 - a route to an internet gateway
 
+These also need an earlier call:
+
+- A route to a transit gateway needs the `aws_transit_gateway_attachment` of its VPC.
+- A route to a part of its own VPC needs the `aws_subnet` with exactly that block.
+- A security group rule that names a group of another VPC needs the `aws_vpc_peering_connection` between the two.
+
+## Routes
+
+Each `aws_route` has exactly one of these targets:
+
+| Argument | Where the traffic goes |
+| --- | --- |
+| `internet_gateway` | To the internet, through a gateway that is attached to the VPC |
+| `nat_gateway` | To the internet, through a NAT gateway in the VPC |
+| `network_interface` | To an instance in the VPC that forwards traffic. The network interface needs `source_dest_check = False` |
+| `vpc_peering_connection` | To the other VPC of the connection |
+| `transit_gateway` | To the VPCs that are attached to the gateway |
+| `vpc_endpoint` | To the firewall behind an endpoint of the type `"GatewayLoadBalancer"` |
+
+`destination_cidr_block` is an IPv4 block:
+
+- It cannot be the block of the VPC, because each route table has a route for it already.
+- It cannot be inside `169.254.168.0/22`, which AWS keeps for its services.
+- It can be inside the block of the VPC only when it is exactly the block of a subnet, and the target is a `nat_gateway`,
+  a `network_interface` or a `vpc_endpoint`. With one of the last two, such a route can send the traffic between two
+  subnets through a firewall.
+
+## Connections between VPCs
+
+Two VPCs cannot reach each other until you connect them. A peering connection joins exactly two VPCs. A transit gateway
+joins many, and each VPC needs one attachment to it. Use a transit gateway when each new VPC would need a peering
+connection to many others.
+
+```python
+peering = aws_vpc_peering_connection(name = "app-database", vpc = app, peer_vpc = database)
+aws_route(
+    route_table            = app_routes,
+    destination_cidr_block = "10.1.0.0/16",
+    vpc_peering_connection = peering,
+)
+
+hub = aws_transit_gateway(name = "hub", region = virginia)
+aws_transit_gateway_attachment(name = "app", transit_gateway = hub, vpc = app, subnets = [app_subnet])
+aws_route(route_table = app_routes, destination_cidr_block = "10.2.0.0/16", transit_gateway = hub)
+```
+
+[examples/connected_vpcs.star](../examples/connected_vpcs.star) uses both. These rules apply:
+
+- The blocks of two VPCs with a peering connection cannot overlap. Two VPCs can have only one connection.
+- `peer_vpc` can be in another region or in another account. The connection belongs to the account and the region of `vpc`.
+- A person must accept a peering connection at AWS within 7 days. Before that, it carries no traffic, and a security group
+  rule cannot name a group of the other VPC. `castor compare` does not show that a connection waits for this.
+- Traffic needs a route in both directions. A peering connection does not lead to a third VPC.
+- castor attaches only a VPC in the account and the region of the transit gateway. `subnets` has one subnet for each
+  availability zone that uses the gateway, and none in a local zone or a Wavelength zone.
+- `amazon_side_asn` is the number that identifies the gateway in BGP, the protocol that a VPN uses to exchange routes. It
+  is from 64512 to 65534, or from 4200000000 to 4294967294. The default is 64512, as at AWS.
+- castor uses only the default route table of a transit gateway, and all attachments share it.
+
+## VPC endpoints
+
+An endpoint lets a VPC reach a service without the internet. `vpc_endpoint_type` says how:
+
+| `vpc_endpoint_type` | Service | Its other arguments |
+| --- | --- | --- |
+| `"Gateway"`, the default | `com.amazonaws.<region>.` and `s3`, `s3express` or `dynamodb` | `route_tables` |
+| `"Interface"` | A service of AWS, or one of another VPC | `subnets`, `security_groups`, `private_dns_enabled?` |
+| `"GatewayLoadBalancer"` | The firewalls behind a Gateway Load Balancer | `subnets`, with exactly one subnet |
+
+A Gateway Load Balancer sends traffic through firewalls or other network appliances. castor cannot declare one, so the
+endpoint takes its `service_name`.
+
+An interface endpoint uses AWS PrivateLink: it has a private address in each of its subnets, with one subnet for each
+availability zone.
+
+```python
+aws_vpc_endpoint(
+    name                = "secrets",
+    vpc                 = vpc,
+    vpc_endpoint_type   = "Interface",
+    service_name        = "com.amazonaws.us-east-1.secretsmanager",
+    subnets             = [subnet],
+    security_groups     = [endpoints],
+    private_dns_enabled = True,
+)
+```
+
+With `private_dns_enabled`, the default DNS name of the service leads to the endpoint inside the VPC. It is `False` by
+default, and `True` has these rules:
+
+- The VPC needs `enable_dns_support` and `enable_dns_hostnames`.
+- The endpoint cannot have `service`, because a service that a file declares has no private DNS name.
+- For S3, the VPC needs an earlier gateway endpoint for S3. The traffic inside the VPC then uses the gateway endpoint,
+  and the interface endpoint is for the traffic from your own network.
+
+castor checks the form of `service_name`, and not whether AWS has the service.
+
+To offer a service of your own to other VPCs, put it behind an internal network load balancer. You are then the provider,
+and each VPC with an endpoint for the service is a consumer:
+
+```python
+service = aws_vpc_endpoint_service(name = "payments", network_load_balancers = [balancer])
+aws_vpc_endpoint_service_permissions(
+    service            = service,
+    allowed_principals = ["arn:aws:iam::444455556666:root"],
+)
+```
+
+[examples/private_link.star](../examples/private_link.star) has both sides. These rules apply:
+
+- An endpoint of the type `"Interface"` takes `service` for a service that a file declares. AWS chooses the name of that
+  service. For each other service, use `service_name`. The provider gives you a name such as
+  `com.amazonaws.vpce.us-east-1.vpce-svc-0123456789abcdef0`.
+- The service must be in the region of the VPC. It can be in another account.
+- A subnet of the endpoint must be in an availability zone where the service has a load balancer. castor checks this only
+  inside one account, because `us-east-1a` can be another place in another account.
+- A load balancer can belong to only one endpoint service.
+- `allowed_principals` has ARNs of accounts, roles and users. AWS does not take a role or a user with a path, such as
+  `role/teams/web`. Without `aws_vpc_endpoint_service_permissions`, no consumer can make an endpoint for the service.
+- With `acceptance_required`, which is `True` by default, a person must accept each endpoint before it works.
+
+> [!WARNING]
+> `allowed_principals = ["*"]` with `acceptance_required = False` makes the service public: each AWS account can connect
+> to it.
+
 ## Security group rules
 
 `ingress` is a list of `Ingress`, and `egress` a list of `Egress`:
@@ -190,13 +319,47 @@ Ingress(from_port = 5433, to_port = 5434, self = True)
 Egress(cidr_ip = "0.0.0.0/0")
 ```
 
-- Each rule names one peer: `cidr_ip`, another group, or `self = True` for the instances of the group itself. The
-  other group is `source_security_group` in an `Ingress`, and `destination_security_group` in an `Egress`.
-- `ip_protocol` is `"tcp"`, `"udp"`, or `"-1"` for all traffic. A rule with ports and no protocol is for TCP.
+- Each rule names exactly one peer, which is the source in an `Ingress` and the destination in an `Egress`:
+
+  | Peer | In an `Ingress` | In an `Egress` |
+  | --- | --- | --- |
+  | An IPv4 block | `cidr_ip` | `cidr_ip` |
+  | An IPv6 block | `cidr_ipv6` | `cidr_ipv6` |
+  | Another group | `source_security_group` | `destination_security_group` |
+  | An `aws_prefix_list` | `source_prefix_list` | `destination_prefix_list` |
+  | A prefix list that no file declares | `source_prefix_list_id` | `destination_prefix_list_id` |
+  | The instances of the group itself | `self = True` | `self = True` |
+
+- `ip_protocol` is `"tcp"`, `"udp"`, `"icmp"`, `"icmpv6"`, or `"-1"` for all traffic. A rule with ports and no protocol is
+  for TCP.
+- For `"icmp"` and `"icmpv6"`, `from_port` is the type of the message and `to_port` its code. `-1` is for all types or all
+  codes. `from_port = 8, to_port = -1` lets a ping through with `"icmp"`.
 - An `Egress` with no ports and no `ip_protocol` allows all traffic to its destination. An `Ingress` without ports is
   an error, unless it says `ip_protocol = "-1"`.
-- Each block in `cidr_ip` is IPv4.
+- The other group is in the same VPC, or in one with a peering connection to it in the same region.
 - `description` is optional.
+
+### Prefix lists
+
+A prefix list gives a name to a list of blocks, so that many rules can use it:
+
+```python
+offices = aws_prefix_list(
+    name           = "offices",
+    region         = virginia,
+    address_family = "IPv4",
+    max_entries    = 10,
+    entries        = [PrefixListEntry(cidr = "192.0.2.0/24", description = "Lisbon")],
+)
+Ingress(from_port = 443, to_port = 443, source_prefix_list = offices)
+```
+
+- `address_family` is `"IPv4"` or `"IPv6"`, for all entries.
+- `max_entries` is from 1 to 1000. A rule that names the list counts as `max_entries` rules in the quota of the security
+  group, also when the list has fewer entries.
+- `entries` has at most `max_entries` entries, and no block twice. The `description` of an entry is optional.
+- The list must be in the account and the region of each security group that names it.
+- The `name` cannot start with `com.amazonaws`.
 
 ## IAM policies
 
