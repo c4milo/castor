@@ -1,0 +1,18 @@
+{
+  "package_update": true,
+  "runcmd": [
+    "echo '\ud83d\ude00' \"\u00e9\" \\ \t # : {}",
+    ["printf", "a\nb\r\n", "\u0000\u0007\u001b\u007f\u0085\u00a0\u2028\u2029\ufffe\uffff"],
+    null,
+    ["yes", "no", "null", "~", "1", "1.0", "1e3", "0644", "0x1f", "12:30", "2027-01-31", "", " a ", "- b"]
+  ],
+  "write_files": [
+    {"path": "/etc/mail", "content": "MIME-Version: 1.0\n\ttab\n", "permissions": "0644", "defer": false}
+  ],
+  "salt_minion": {
+    "conf": {
+      "\ud83d\ude00 \"key\"": [1, -1, 1.0, 0.5, 1e20, 1e-7, 9223372036854775807],
+      "yes": {"1": true, "no": false, "null": null, "empty": [], "none": {}}
+    }
+  }
+}
