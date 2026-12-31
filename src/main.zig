@@ -12,8 +12,8 @@ const Io = std.Io;
 const LayerFiles = @import("layer_files.zig").LayerFiles;
 
 const usage =
-    \\castor shows the AWS resources that a Starlark file declares, builds its OCI images,
-    \\and compares the resources with those of an AWS emulator.
+    \\castor formats Starlark files, shows the AWS resources that a file declares, builds its OCI
+    \\images, and compares the resources with those of an AWS emulator.
     \\
     \\Usage:
     \\  castor show <file>             Check the file, and print each resource and image that it declares
@@ -85,6 +85,7 @@ fn format(init: std.process.Init, arguments: []const [:0]const u8, output: *Io.W
     var evaluator: alondra.Evaluator = undefined;
     try evaluator.init(init.gpa, .{ .heap_bytes = castor.limits.heap_bytes });
     defer evaluator.deinit(init.gpa);
+    const formatted = try init.arena.allocator().create([castor.limits.source_bytes_max]u8);
     var buffer: [4096]u8 = undefined;
     var stderr = Io.File.stderr().writerStreaming(init.io, &buffer);
     const formatter: format_files.Formatter = .{
@@ -94,13 +95,13 @@ fn format(init: std.process.Init, arguments: []const [:0]const u8, output: *Io.W
         .output = output,
         .stderr = .{ .writer = &stderr.interface, .mode = try find_mode(init) },
         .is_check = is_check,
+        .formatted = formatted,
     };
     var is_right = true;
     for (arguments) |argument| {
         if (std.mem.eql(u8, argument, check_option)) continue;
         if (!try formatter.format_path(argument)) is_right = false;
     }
-    try stderr.interface.flush();
     return is_right;
 }
 

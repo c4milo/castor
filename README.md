@@ -15,9 +15,9 @@ These are the main differences from Terraform:
 - **Checks across resources.** castor refuses a subnet outside its VPC, for example, before any call to AWS.
 
 > [!WARNING]
-> castor is in development, and there is no release yet. Today it checks the files, shows what they declare, and builds
-> [container images](docs/images.md) in the OCI format, without Docker. It can also compare a file with an emulator of AWS
-> on your computer. It does not call AWS yet, so it cannot create or change a resource.
+> castor is in development, and there is no release yet. Today it formats and checks the files, shows what they
+> declare, and builds [container images](docs/images.md) in the OCI format, without Docker. It can also compare a file
+> with an emulator of AWS on your computer. It does not call AWS yet, so it cannot create or change a resource.
 
 This file, `web.star`, has a mistake. The subnet is outside its VPC:
 
@@ -82,7 +82,8 @@ The exit status is 1 when a file has a mistake or castor cannot finish, and 2 wh
 
 ### Format the files
 
-`castor fmt` gives each file the same layout, and prints the name of each file that it changes. When a call has a line
+`castor fmt` gives each file the same layout, and prints the name of each file that it changes. It writes into the file
+itself, so commit your changes before you run it. When a call has a line
 for each argument, the values start in one column:
 
 ```python
@@ -98,8 +99,8 @@ A call that fits on one line goes on one line. To keep a line for each argument,
 line between two arguments starts a new column.
 
 `castor fmt --check` changes nothing. It prints the name of each file that is not formatted, and then its exit status
-is 1. In a folder, castor skips hidden folders and symbolic links. The formatter is that of
-[alondra](https://github.com/c4milo/alondra#the-formatter), which has all its rules.
+is 1. In a folder, castor skips hidden folders and symbolic links. castor uses the
+formatter of [alondra](https://github.com/c4milo/alondra#the-formatter), whose README lists all the rules.
 
 ### Compare a file with an emulator
 

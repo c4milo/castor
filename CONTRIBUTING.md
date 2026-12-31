@@ -15,10 +15,10 @@ zig build test
 zig build test --release=safe
 ```
 
-The first command runs the tests, the lint and the format check. It also compares what `castor show` prints for
-each `.star` file directly in `examples/` with the `.txt` file beside it. It also fails when an example is
-not formatted, so run `zig build run -- fmt examples` after you change one. For a new example, add its name to `add_example_checks` in [build.zig](build.zig). After a change that alters the output on purpose, write the
-file again:
+The first command runs the tests, the lint and the format check. It fails when an example is not formatted, so run
+`zig build run -- fmt examples` after you change one. It also compares what `castor show` prints for each example with
+the `.txt` file beside it. For a new example, add its name to `add_example_checks` in [build.zig](build.zig). After a
+change that alters the output on purpose, write the `.txt` file again:
 
 ```sh
 zig build run -- show examples/instance.star > examples/instance.txt

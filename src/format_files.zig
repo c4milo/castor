@@ -17,6 +17,9 @@ pub const Formatter = struct {
     stderr: Io.Terminal,
     /// Changes nothing.
     is_check: bool,
+    /// Gets the new text of one file at a time. Its size is the largest file that castor reads, because castor must be able
+    /// to read its own result.
+    formatted: *[castor.limits.source_bytes_max]u8,
 
     /// Formats a file, or each `.star` file in a folder and its subfolders. Returns whether each file is right now.
     pub fn format_path(formatter: Formatter, path: []const u8) !bool {
@@ -24,46 +27,61 @@ pub const Formatter = struct {
         return if (stat.kind == .directory) formatter.format_folder(path) else formatter.format_file(path);
     }
 
-    /// Skips each symbolic link, because it can name a file outside the folder, and each hidden folder, such as `.git`.
+    /// Formats the files in the order of their paths, so that each computer gives the same output.
     fn format_folder(formatter: Formatter, path: []const u8) !bool {
-        var folder = Io.Dir.cwd().openDir(formatter.io, path, .{ .iterate = true }) catch |err| return refuse("read", path, err);
-        defer folder.close(formatter.io);
-        var walker = try folder.walkSelectively(formatter.gpa);
-        defer walker.deinit();
+        var arena: std.heap.ArenaAllocator = .init(formatter.gpa);
+        defer arena.deinit();
+        const paths = formatter.find_files(arena.allocator(), path) catch |err| return refuse("read", path, err);
+        std.mem.sort([]const u8, paths, {}, is_before);
         var is_right = true;
-        while (walker.next(formatter.io) catch |err| return refuse("read", path, err)) |entry| {
-            if (entry.kind == .directory and entry.basename[0] != '.') {
-                walker.enter(formatter.io, entry) catch |err| return refuse("read", path, err);
-            }
-            if (entry.kind != .file or !std.mem.endsWith(u8, entry.basename, ".star")) continue;
-            const file_path = try Io.Dir.path.join(formatter.gpa, &.{ path, entry.path });
-            defer formatter.gpa.free(file_path);
+        for (paths) |file_path| {
             if (!try formatter.format_file(file_path)) is_right = false;
         }
         return is_right;
+    }
+
+    /// Skips each symbolic link, because it can name a file outside the folder, and each hidden folder, such as `.git`.
+    fn find_files(formatter: Formatter, arena: Allocator, path: []const u8) ![][]const u8 {
+        var folder = try Io.Dir.cwd().openDir(formatter.io, path, .{ .iterate = true });
+        defer folder.close(formatter.io);
+        var walker = try folder.walkSelectively(formatter.gpa);
+        defer walker.deinit();
+        var paths: std.ArrayList([]const u8) = .empty;
+        while (try walker.next(formatter.io)) |entry| {
+            if (entry.kind == .directory and entry.basename[0] != '.') try walker.enter(formatter.io, entry);
+            if (entry.kind != .file or !std.mem.endsWith(u8, entry.basename, ".star")) continue;
+            if (paths.items.len == castor.limits.folder_files_max) return error.TooManyFiles;
+            try paths.append(arena, try Io.Dir.path.join(arena, &.{ path, entry.path }));
+        }
+        return paths.items;
     }
 
     fn format_file(formatter: Formatter, path: []const u8) !bool {
         const limit: Io.Limit = .limited(castor.limits.source_bytes_max + 1);
         const source = Io.Dir.cwd().readFileAlloc(formatter.io, path, formatter.gpa, limit) catch |err| return refuse("read", path, err);
         defer formatter.gpa.free(source);
-        var formatted: Io.Writer.Allocating = .init(formatter.gpa);
-        defer formatted.deinit();
+        var writer: Io.Writer = .fixed(formatter.formatted);
         // The limit of steps is for each file.
         formatter.evaluator.reset();
-        formatter.evaluator.format_source(path, source, &formatted.writer) catch |err| switch (err) {
-            error.WriteFailed => return error.OutOfMemory,
+        formatter.evaluator.format_source(path, source, &writer) catch |err| switch (err) {
+            error.WriteFailed => return refuse("format", path, error.ResultTooLong),
             error.Failed => {
                 try formatter.evaluator.failure.render(formatter.stderr);
+                // `refuse` writes without this buffer, and the messages must stay in order.
+                try formatter.stderr.writer.flush();
                 return false;
             },
         };
-        if (std.mem.eql(u8, source, formatted.written())) return true;
-        if (!formatter.is_check) rewrite(formatter.io, path, source, formatted.written()) catch |err| return refuse("write", path, err);
+        if (std.mem.eql(u8, source, writer.buffered())) return true;
+        if (!formatter.is_check) rewrite(formatter.io, path, source, writer.buffered()) catch |err| return refuse("write", path, err);
         try formatter.output.print("{f}\n", .{castor.VisibleText{ .text = path }});
         return !formatter.is_check;
     }
 };
+
+fn is_before(_: void, a: []const u8, b: []const u8) bool {
+    return std.mem.lessThan(u8, a, b);
+}
 
 fn refuse(action: []const u8, path: []const u8, err: anyerror) !bool {
     if (err == error.OutOfMemory) return error.OutOfMemory;

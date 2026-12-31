@@ -76,6 +76,8 @@ pub fn reason(err: anyerror) []const u8 {
         error.OctalOverflow => "a file of an image must be smaller than 8 GiB",
         error.NotImageLayout => "the folder has files that castor did not write. Choose another folder, or empty this one",
         error.SymbolicLinkOnPath => "a symbolic link is on the path",
+        error.ResultTooLong => std.fmt.comptimePrint("the result would have more than {d} bytes", .{castor.limits.source_bytes_max}),
+        error.TooManyFiles => std.fmt.comptimePrint("it has more than {d} .star files", .{castor.limits.folder_files_max}),
         error.StreamTooLong => std.fmt.comptimePrint("it has more than {d} bytes", .{castor.limits.source_bytes_max}),
         else => @errorName(err),
     };

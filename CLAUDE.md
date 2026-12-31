@@ -1,7 +1,7 @@
 # castor rules
 
-castor is a tool in Zig 0.16 that will make a cloud account match the Starlark files that declare it. Today it checks
-and shows the files, builds the images in them, and compares the resources with those of an AWS emulator. It is a
+castor is a tool in Zig 0.16 that will make a cloud account match the Starlark files that declare it. Today it formats,
+checks and shows the files, builds the images in them, and compares the resources with those of an AWS emulator. It is a
 general tool: it names no organization that uses it.
 
 ## Read before you change behaviour
