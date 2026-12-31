@@ -104,6 +104,11 @@ pub const ImageList = struct {
         images.* = undefined;
     }
 
+    /// Forgets the images, and keeps the memory.
+    pub fn clear(images: *ImageList) void {
+        images.entries.clearRetainingCapacity();
+    }
+
     /// Gives the files the function and its types. `images` must not move.
     pub fn define(images: *ImageList, evaluator: *alondra.Evaluator) Error!void {
         try evaluator.define_type(oci.Architecture);

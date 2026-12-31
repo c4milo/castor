@@ -24,6 +24,13 @@ change that alters the output on purpose, write the `.txt` file again:
 zig build run -- show examples/instance.star > examples/instance.txt
 ```
 
+After a change to `Configuration`, or to how `build.zig` exports a module, also run the program that uses castor as a library.
+CI compares its output with `expected.txt`:
+
+```sh
+(cd examples/network_service && zig build run | diff -u expected.txt -)
+```
+
 `zig build test -Dtest-filter="volumes"` leaves out the unit tests that do not have that text in
 their name. The lint, the example checks and `test/command_test.sh` still run.
 
@@ -128,6 +135,6 @@ as `default`. When AWS requires a member and the model does not, add the member 
 | [src/oci/](src/oci) | The library that writes the documents of an OCI image. It knows nothing about castor, and does no I/O |
 | [src/dique/](src/dique) | dique, the library that checks the fields of a struct against the rules that the struct declares. It knows nothing about AWS or castor |
 | [src/uikit/](src/uikit) | uikit, the styles and the parts of what castor prints, such as a title and a summary. It knows nothing about castor, and does no I/O |
-| [test/](test) | The message for each mistake in a file, also in an image, the command line, what `castor show` writes for files that are right, the comparison of declared resources with a fake EC2, the comparison of castor's limits with those of AWS's models, and the test of `castor compare` with moto, which CI does not run |
+| [test/](test) | The message for each mistake in a file, also in an image, the command line, what `castor show` writes for files that are right, the comparison of declared resources with a fake EC2, the comparison of castor's limits with those of AWS's models, and the test of `castor compare` with moto, which CI does not run. [library_test.zig](test/library_test.zig) tests what another program uses |
 | [build/](build) and [tools/](tools) | The lint, the check of the commit messages, and the tools that write the types of `src/aws/` and compare its regions with those of AWS |
-| [examples/](examples) | Files that are right, and what `castor show` prints for them |
+| [examples/](examples) | Files that are right, and what `castor show` prints for them. [network_service](examples/network_service) is a program that uses castor as a library |

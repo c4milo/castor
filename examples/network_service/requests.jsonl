@@ -1,0 +1,3 @@
+{"customer": "acme", "region": "us-east-1", "cidr_block": "10.16.0.0/16", "zones": [{"name": "a", "index": 0}, {"name": "b", "index": 1, "is_public": true}]}
+{"customer": "globex", "region": "us-east-1", "cidr_block": "10.17.0.1/16", "zones": [{"name": "a", "index": 0}]}
+{"customer": "initech", "region": "eu-west-1", "cidr_block": "10.18.0.0/16", "zones": [{"name": "a", "index": 0}]}
