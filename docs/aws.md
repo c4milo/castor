@@ -861,6 +861,21 @@ has the IDs of its owner and of itself in `sub`, as in the example. An older one
 [describes both](https://docs.github.com/en/actions/reference/security/oidc). AWS also accepts a condition on
 `job_workflow_ref` alone. castor does not, because any repository can call a public workflow.
 
+castor also refuses a value with a wildcard that no token can match, such as this one:
+
+```python
+conditions = {"StringEquals": {"token.actions.githubusercontent.com:sub": ["repo:octo-org@123456/octo-repo@456789:*"]}}
+```
+
+`StringEquals` and `StringEqualsIgnoreCase` compare `*` and `?` as plain characters. In `sub`, the name of a claim, an
+owner, a repository, a branch or a tag never has these characters. Use `StringLike` for a value with a wildcard. With
+`StringLike`, this value matches every token that starts with `repo:octo-org@123456/octo-repo@456789:`. castor checks this
+also in a condition with `IfExists` or `ForAllValues:`.
+
+GitHub does not say which characters the name of an environment can have. Thus castor accepts `StringEquals` with
+`repo:octo-org@123456/octo-repo@456789:environment:*`, but that value matches only an environment with the name `*`. To
+match every environment, use `StringLike`.
+
 castor also needs a condition for these providers, with the same operators:
 
 | Provider | Key | Value |
@@ -876,6 +891,9 @@ castor also needs a condition for these providers, with the same operators:
 | The others in [the list of AWS](https://docs.aws.amazon.com/IAM/latest/UserGuide/id_roles_providers_oidc_secure-by-default.html) | The key in the list | Is complete |
 
 A complete value has no wildcard and no variable such as `${aws:username}`.
+
+For GitLab, HCP Terraform, Buildkite, Codefresh and Scalr, castor also refuses `StringEquals` and `StringEqualsIgnoreCase`
+with a wildcard in the name of a claim, or in a value that never has one. An example is `organization:example:*`.
 
 ## Buckets
 

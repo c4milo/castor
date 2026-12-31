@@ -9,19 +9,24 @@ fn role_with(comptime statement: []const u8) []const u8 {
 
 const github = "github = aws_iam_oidc_provider(name = 'github', account = production, url = 'https://token.actions.githubusercontent.com')\n";
 
+/// A role that GitHub can assume under these conditions.
+fn github_with(comptime conditions: []const u8) []const u8 {
+    return github ++ comptime role_with("actions = ['sts:AssumeRoleWithWebIdentity'], principals = [Principal(oidc_provider = github)], conditions = {" ++ conditions ++ "}");
+}
+
 /// A role that GitHub can assume when `sub` is like this value.
-fn github_with(comptime value: []const u8) []const u8 {
-    return github ++ comptime role_with("actions = ['sts:AssumeRoleWithWebIdentity'], principals = [Principal(oidc_provider = github)], conditions = {'StringLike': {'token.actions.githubusercontent.com:sub': ['" ++ value ++ "']}}");
+fn github_with_sub(comptime value: []const u8) []const u8 {
+    return github_with("'StringLike': {'token.actions.githubusercontent.com:sub': ['" ++ value ++ "']}");
 }
 
 test "a trust policy that lets others in" {
     const headline = "Any repository on GitHub could assume the role";
     const help = "Start with the complete name of the owner, as in repo:octo-org/octo-repo:*";
-    try expect_parts(github_with("repo:octo*"), .{ .headline = headline, .note = "\"repo:octo*\" has a wildcard before the end of the name", .help = help });
+    try expect_parts(github_with_sub("repo:octo*"), .{ .headline = headline, .note = "\"repo:octo*\" has a wildcard before the end of the name", .help = help });
     inline for (.{ "*", "environment:production", "repo:${aws:username}/a" }) |value| {
-        try expect_parts(github_with(value), .{ .headline = headline, .note = "\"" ++ value ++ "\" does not say which customer", .help = help });
+        try expect_parts(github_with_sub(value), .{ .headline = headline, .note = "\"" ++ value ++ "\" does not say which customer", .help = help });
     }
-    try expect_parts(github_with(""), .{ .headline = "The value of token.actions.githubusercontent.com:sub is empty", .note = "no token has an empty value", .help = help });
+    try expect_parts(github_with_sub(""), .{ .headline = "The value of token.actions.githubusercontent.com:sub is empty", .note = "no token has an empty value", .help = help });
     try expect_parts(role_with("actions = ['sts:AssumeRoleWithWebIdentity'], principals = [Principal(federated = 'accounts.google.com')], conditions = {'StringEquals': {'accounts.google.com:sub': ['']}}"), .{ .headline = "The value of accounts.google.com:sub is empty", .note = "no token has an empty value", .help = "Use a complete value, without a wildcard or a variable" });
     // StringEquals takes the wildcard for a plain character.
     const equals = "actions = ['sts:AssumeRoleWithWebIdentity'], principals = [Principal(oidc_provider = github)], conditions = {'StringEquals': {'token.actions.githubusercontent.com:sub': ['";
@@ -36,6 +41,26 @@ test "a trust policy that lets others in" {
         .headline = "The principal \"*\" is everybody on the internet, so the statement needs conditions",
         .help = "Add conditions that say who, as in {\"StringEquals\": {\"aws:PrincipalOrgID\": [\"o-example\"]}}",
     });
+}
+
+test "a trust policy with a value that no token can have" {
+    const sub = "'token.actions.githubusercontent.com:sub': [";
+    const like = "'StringLike': {" ++ sub ++ "'repo:octo-org/octo-repo:*']}, ";
+    inline for (.{
+        .{ "'StringEquals': {", "StringEquals" },
+        .{ "'ForAnyValue:StringEquals': {", "StringEquals" },
+        .{ "'StringEqualsIgnoreCase': {", "StringEqualsIgnoreCase" },
+        // These two do not limit `sub`, so the policy needs the first condition. A token always has a `sub`.
+        .{ like ++ "'ForAllValues:StringEquals': {", "StringEquals" },
+        .{ like ++ "'StringEqualsIfExists': {", "StringEquals" },
+    }) |case| {
+        const start, const operator = case;
+        try expect_parts(github_with(start ++ sub ++ "'repo:octo-org/octo-repo:ref:refs/heads/main', 'repo:octo-org/octo-repo:*']}"), .{
+            .headline = operator ++ " takes no wildcard",
+            .note = "no token has exactly the value \"repo:octo-org/octo-repo:*\"",
+            .help = "Use StringLike for every value of this key, or a complete value without a wildcard",
+        });
+    }
 }
 
 test "a trust policy with a wrong statement" {

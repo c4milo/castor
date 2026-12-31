@@ -170,6 +170,20 @@ test "a trust policy for GitHub names an owner" {
     }) |source| try expect_success(source);
 }
 
+test "a trust policy for GitHub has no value that no token can have" {
+    const start = "'StringEquals': {'" ++ github_url ++ ":sub': ['";
+    const with_wildcard = "repo:octo-org/octo-repo:*";
+    const message = in_trust ++ ".conditions.StringEquals: no token has exactly the value \"" ++ with_wildcard ++ "\" of " ++ github_url ++ ":sub, because StringEquals takes no wildcard";
+    const like = "'StringLike': {'" ++ github_url ++ ":sub': ['" ++ with_wildcard ++ "']}, ";
+    try expect_failure(github_with(start ++ with_wildcard ++ "']}"), message);
+    // The name of an environment can have the character.
+    try expect_success(github_with(start ++ "repo:octo-org/octo-repo:environment:*']}"));
+    // castor does not know the characters of the other keys.
+    try expect_success(github_with(like ++ "'StringEquals': {'" ++ github_url ++ ":job_workflow_ref': ['octo-org/a/*']}"));
+    // No token has the value, so StringNotEquals matches every token.
+    try expect_success(github_with(like ++ "'StringNotEquals': {'" ++ github_url ++ ":sub': ['" ++ with_wildcard ++ "']}"));
+}
+
 /// A role that GitLab can assume when `sub` is like this value.
 fn gitlab_with(comptime value: []const u8) []const u8 {
     return "gitlab = aws_iam_oidc_provider(name = 'gitlab', account = production, url = 'https://gitlab.com')\naws_iam_role(name = 'x', account = production, assume_role_policy = [Statement(actions = ['sts:AssumeRoleWithWebIdentity'], principals = [Principal(oidc_provider = gitlab)], conditions = {'StringLike': {'gitlab.com:sub': ['" ++ value ++ "']}})])";

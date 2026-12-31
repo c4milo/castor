@@ -109,6 +109,37 @@ test "a check can name the field of a record" {
     );
 }
 
+test "a value that two conditions have" {
+    try expect_report(
+        \\github = aws_iam_oidc_provider(name = "github", account = production, url = "https://token.actions.githubusercontent.com")
+        \\aws_iam_role(name = "web", account = production, assume_role_policy = [Statement(
+        \\    actions = ["sts:AssumeRoleWithWebIdentity"],
+        \\    principals = [Principal(oidc_provider = github)],
+        \\    conditions = {
+        \\        "StringLike": {"token.actions.githubusercontent.com:sub": ["repo:a/b:*"]},
+        \\        "StringEquals": {
+        \\            "token.actions.githubusercontent.com:sub": ["repo:a/b:*"],
+        \\        },
+        \\    },
+        \\)])
+    ,
+        \\  ✗ StringEquals takes no wildcard
+        \\
+        \\    a.star:10:57  aws_iam_role "web"
+        \\
+        \\     7 │     conditions = {
+        \\     8 │         "StringLike": {"token.actions.githubusercontent.com:sub": ["re…
+        \\     9 │         "StringEquals": {
+        \\    10 │             "token.actions.githubusercontent.com:sub": ["repo:a/b:*"],
+        \\       │                                                         ^^^^^^^^^^^^
+        \\       │ no token has exactly the value "repo:a/b:*"
+        \\
+        \\    in    assume_role_policy[0].conditions.StringEquals
+        \\    help  Use StringLike for every value of this key, or a complete value
+        \\          without a wildcard
+    );
+}
+
 test "a value that a loop gives has its argument marked" {
     try expect_report(
         \\[aws_vpc(name = "a", region = virginia, cidr_block = block) for block in ["10.0.0.5/16"]]
