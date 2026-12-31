@@ -89,8 +89,11 @@ pub fn build(b: *std.Build) void {
     for ([_][]const u8{ "auto_scaling", "elastic_load_balancing_v2", "iam" }) |service| {
         aws_limits.addAnonymousImport(b.fmt("{s}_types", .{service}), .{ .root_source_file = b.path(b.fmt("src/aws/{s}/types.zig", .{service})) });
     }
+    const aws_required = b.createModule(.{ .root_source_file = b.path("test/aws_required_test.zig"), .target = target, .optimize = optimize });
+    aws_required.addImport("aws", aws);
+    aws_required.addImport("castor", castor);
     const filters = b.option([]const []const u8, "test-filter", "Run only the tests whose name has this text") orelse &.{};
-    for ([_]*std.Build.Module{ castor, io, program, failures, outputs, images, dique, uikit, oci, region, aws, aws_limits, calls, fake, comparisons }) |module| {
+    for ([_]*std.Build.Module{ castor, io, program, failures, outputs, images, dique, uikit, oci, region, aws, aws_limits, aws_required, calls, fake, comparisons }) |module| {
         test_step.dependOn(&b.addRunArtifact(b.addTest(.{ .root_module = module, .filters = filters })).step);
     }
     add_example_checks(b, test_step, executable);

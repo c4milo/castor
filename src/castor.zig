@@ -4,6 +4,8 @@
 const std = @import("std");
 const oci_image = @import("oci_image.zig");
 
+/// The resources of AWS. Each field has the name of the function that declares it.
+pub const AwsResource = @import("resources/aws.zig").Resource;
 pub const comparison = @import("resources/comparison.zig");
 pub const Comparison = comparison.Comparison;
 pub const Configuration = @import("configuration.zig").Configuration;

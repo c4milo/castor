@@ -88,6 +88,12 @@ type that has limits to this test. The module `aws_limits` in [build.zig](build.
 test can use, so add the service there when it is not in the list. The test does not compile when a type that it names
 has a limit that the test does not mention.
 
+[test/aws_required_test.zig](test/aws_required_test.zig) does the same for the arguments that a file must give. Name each
+new resource there, with the requests that make it and the source of each member that they require. When castor has no
+type for the request yet, write `no_request`, and replace it when castor gets the type. The test does not compile when a
+resource is missing from it. It fails when an argument that AWS requires has a default, unless the test gives its source
+as `default`. When AWS requires a member and the model does not, add the member with the source `unmodeled`.
+
 ## Commits
 
 - The subject is `type: description` or `type(scope): description`, in 72 columns or fewer. A scope has lowercase
