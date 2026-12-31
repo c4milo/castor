@@ -160,14 +160,15 @@ fn add_cloud_init_types(b: *std.Build, test_step: *std.Build.Step, filters: []co
     const run = b.addRunArtifact(generator);
     run.addFileArg(b.path("tools/cloud_init/schema-cloud-config-v1.json"));
     const update = b.addUpdateSourceFiles();
-    const path = "src/builtin/cloud_init/types.zig";
-    const output = run.addOutputFileArg("types.zig");
-    update.addCopyFileToSource(output, path);
-    const compare = b.addSystemCommand(&.{ "diff", "-u" });
-    compare.addFileArg(b.path(path));
-    compare.addFileArg(output);
-    compare.expectExitCode(0);
-    test_step.dependOn(&compare.step);
+    for ([_][]const u8{ "src/builtin/cloud_init/types.zig", "docs/cloud_init_types.md" }) |path| {
+        const output = run.addOutputFileArg(std.fs.path.basename(path));
+        update.addCopyFileToSource(output, path);
+        const compare = b.addSystemCommand(&.{ "diff", "-u" });
+        compare.addFileArg(b.path(path));
+        compare.addFileArg(output);
+        compare.expectExitCode(0);
+        test_step.dependOn(&compare.step);
+    }
     b.step("cloud-init-types", "Write the types of cloud_config from the schema of cloud-init").dependOn(&update.step);
 }
 
@@ -179,7 +180,7 @@ fn add_example_checks(b: *std.Build, step: *std.Build.Step, executable: *std.Bui
     // The build does not see the files in the folder.
     format_check.has_side_effects = true;
     step.dependOn(&format_check.step);
-    for ([_][]const u8{ "instance", "network_interface", "database", "bucket", "bucket_names", "subnets", "networks", "connected_vpcs", "ipv6_network", "private_link", "web_application", "network_controls", "github_deploy", "saml_login", "cells", "coreweave", "coreweave_inference", "coreweave_sandbox", "environments/production", "environments/staging" }) |name| {
+    for ([_][]const u8{ "instance", "network_interface", "database", "bucket", "bucket_names", "subnets", "networks", "connected_vpcs", "ipv6_network", "private_link", "web_application", "web_servers", "network_controls", "github_deploy", "saml_login", "cells", "coreweave", "coreweave_inference", "coreweave_sandbox", "environments/production", "environments/staging" }) |name| {
         add_example_check(b, step, executable, name, name, null);
     }
     // The values from JSON give the same resources as those from staging.star.

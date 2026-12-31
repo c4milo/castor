@@ -7,12 +7,24 @@ const alondra = @import("alondra");
 const Allocator = std.mem.Allocator;
 
 /// The parts of a name that say that a value is secret.
-const secret_names = [_][]const u8{ "password", "secret_string", "secret_access_key", "credentials", "api_key" };
+const secret_names = [_][]const u8{
+    "password",         "secret_string", "secret_access_key", "credentials",    "api_key",
+    // Those of cloud-init, and of the programs that it sets up.
+    "chpasswd",         "hashed_passwd", "plain_text_passwd", "ssh_keys",       "private_key",
+    "privatekey",       "presharedkey",  "private-cert",      "activation_key", "activation-key",
+    "registration_key", "consumer_key",  "consumer_secret",   "token_secret",   "token_key",
+    "validation_cert",
+    // A URL of a proxy can have a password.
+     "http_proxy",    "https_proxy",
+};
 
-/// The arguments with secrets whose names are too common to look for in every statement.
-const secret_arguments = [_]struct { record: []const u8, argument: []const u8 }{
+/// The arguments with secrets whose names are also parts of other names. One with a record counts only in a statement that
+/// has the record, because other functions have an argument with the same name.
+const secret_arguments = [_]struct { record: ?[]const u8 = null, argument: []const u8 }{
     .{ .record = "SandboxOverrides", .argument = "env" },
     .{ .record = "SandboxPolicy", .argument = "base" },
+    .{ .argument = "passwd" },
+    .{ .argument = "token" },
 };
 
 /// A copy of the failure without the strings of the statements that have such a name. The lines of the failure are parts of
@@ -82,20 +94,29 @@ fn has_secret_name(text: []const u8) bool {
         if (std.ascii.findIgnoreCase(text, name) != null) return true;
     }
     return for (secret_arguments) |secret| {
-        if (std.mem.find(u8, text, secret.record) != null and has_argument(text, secret.argument)) break true;
+        const has_record = if (secret.record) |record| std.mem.find(u8, text, record) != null else true;
+        if (has_record and has_argument(text, secret.argument)) break true;
     } else false;
 }
 
-/// Whether the text has the whole name with a value, such as `env = `.
+/// Whether the text has the whole name with a value, such as `env = ` or `"env": `.
 fn has_argument(text: []const u8, name: []const u8) bool {
     var start: usize = 0;
     while (std.mem.findPos(u8, text, start, name)) |index| {
         start = index + name.len;
         const is_whole = index == 0 or !is_name_character(text[index - 1]);
-        const rest = std.mem.trimStart(u8, text[start..], " ");
-        if (is_whole and std.mem.startsWith(u8, rest, "=") and !std.mem.startsWith(u8, rest, "==")) return true;
+        if (is_whole and starts_value(text[start..])) return true;
     }
     return false;
+}
+
+/// Whether the text after a name starts the value of an argument, or of the key of a dict.
+fn starts_value(text: []const u8) bool {
+    if (text.len > 0 and (text[0] == '"' or text[0] == '\'')) {
+        return std.mem.startsWith(u8, std.mem.trimStart(u8, text[1..], " "), ":");
+    }
+    const rest = std.mem.trimStart(u8, text, " ");
+    return std.mem.startsWith(u8, rest, "=") and !std.mem.startsWith(u8, rest, "==");
 }
 
 fn is_name_character(byte: u8) bool {
@@ -119,6 +140,16 @@ test "the strings of a line with a secret" {
         .{ "SandboxPolicy(database = 'a1')", "SandboxPolicy(database = 'a1')" },
         .{ "SandboxPolicy(f(base == 'a1'))", "SandboxPolicy(f(base == 'a1'))" },
         .{ "def f(env = 'a1'):", "def f(env = 'a1'):" },
+        .{ "cloud_init.User(passwd = 'a1')", "cloud_init.User(passwd = '**')" },
+        .{ "cloud_init.User(name = 'a1', lock_passwd = True)", "cloud_init.User(name = 'a1', lock_passwd = True)" },
+        .{ "cloud_init.UbuntuPro(token = 'a1')", "cloud_init.UbuntuPro(token = '**')" },
+        .{ "U(passwd = 'a1')", "U(passwd = '**')" },
+        .{ "users = [{'passwd': 'a1'}]", "users = [{'******': '**'}]" },
+        .{ "User(**{\"passwd\" : 'a1'})", "User(**{\"******\" : '**'})" },
+        .{ "ubuntu_advantage = {'token': 'a1'}", "ubuntu_advantage = {'*****': '**'}" },
+        .{ "users = [{'lock_passwd': 'a1'}, 'passwd']", "users = [{'lock_passwd': 'a1'}, 'passwd']" },
+        .{ "f(consumer_key = 'a1')", "f(consumer_key = '**')" },
+        .{ "content = 'PrivateKey = a1'", "content = '***************'" },
     }) |case| {
         const line, const expected = case;
         const hidden = try hide_in_line(std.testing.allocator, line, &.{});

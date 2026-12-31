@@ -3,6 +3,7 @@ const std = @import("std");
 const alondra = @import("alondra");
 const aws = @import("resources/aws.zig");
 const cidr_functions = @import("builtin/cidr_functions.zig");
+const cloud_config = @import("builtin/cloud_init/cloud_config.zig");
 const coreweave = @import("resources/coreweave/coreweave.zig");
 const limits = @import("limits.zig");
 const oci_image = @import("oci_image.zig");
@@ -97,6 +98,7 @@ pub const Configuration = struct {
         try evaluator.define("regex", try alondra.create_regex(evaluator));
         try evaluator.define_type(alondra.RegexMatch);
         try cidr_functions.define(evaluator);
+        try cloud_config.define(evaluator);
         try aws.define(evaluator, &configuration.resources);
         try coreweave.define(evaluator, &configuration.resources);
         try configuration.images.define(evaluator);
