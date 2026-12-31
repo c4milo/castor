@@ -17,14 +17,16 @@ concurrency:
 
 jobs:
   test:
-    name: Test (${{ matrix.name }})
+    name: Test (${{ matrix.platform.name }}, ${{ matrix.mode }})
+    # Each mode has its own job, because the two modes together can take longer than the time limit.
     strategy:
       fail-fast: false
       matrix:
-        include:
+        platform:
           - { name: Linux x86-64, runner: ubuntu-26.04 }
           - { name: Linux arm64, runner: ubuntu-26.04-arm }
-    runs-on: ${{ matrix.runner }}
+        mode: [Debug, ReleaseSafe]
+    runs-on: ${{ matrix.platform.runner }}
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -32,11 +34,14 @@ jobs:
         run: tools/install_zig.sh "$RUNNER_TEMP/zig" >> "$GITHUB_PATH"
       # The first step that builds, so that it finds a build that works only after Zig has fetched alondra.
       - name: Run the program that uses castor as a library
+        if: matrix.mode == 'Debug'
         run: (cd examples/network_service && zig build run | diff -u expected.txt -)
         shell: bash
       - name: Test and lint
+        if: matrix.mode == 'Debug'
         run: zig build test --summary all
       - name: Test in ReleaseSafe
+        if: matrix.mode == 'ReleaseSafe'
         run: zig build test --release=safe
 
   commits:
