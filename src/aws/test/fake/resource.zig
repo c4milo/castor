@@ -14,6 +14,12 @@ pub const ResourceType = enum {
     natgateway,
     volume,
     @"network-interface",
+    @"vpc-peering-connection",
+    @"transit-gateway",
+    @"transit-gateway-attachment",
+    @"prefix-list",
+    @"vpc-endpoint",
+    @"vpc-endpoint-service",
 
     /// What each ID starts with.
     pub fn prefix(resource_type: ResourceType) []const u8 {
@@ -28,6 +34,12 @@ pub const ResourceType = enum {
             .natgateway => "nat-",
             .volume => "vol-",
             .@"network-interface" => "eni-",
+            .@"vpc-peering-connection" => "pcx-",
+            .@"transit-gateway" => "tgw-",
+            .@"transit-gateway-attachment" => "tgw-attach-",
+            .@"prefix-list" => "pl-",
+            .@"vpc-endpoint" => "vpce-",
+            .@"vpc-endpoint-service" => "vpce-svc-",
         };
     }
 
@@ -44,6 +56,12 @@ pub const ResourceType = enum {
             .natgateway => "NatGatewayNotFound",
             .volume => "InvalidVolume.NotFound",
             .@"network-interface" => "InvalidNetworkInterfaceID.NotFound",
+            .@"vpc-peering-connection" => "InvalidVpcPeeringConnectionID.NotFound",
+            .@"transit-gateway" => "InvalidTransitGatewayID.NotFound",
+            .@"transit-gateway-attachment" => "InvalidTransitGatewayAttachmentID.NotFound",
+            .@"prefix-list" => "InvalidPrefixListID.NotFound",
+            .@"vpc-endpoint" => "InvalidVpcEndpointId.NotFound",
+            .@"vpc-endpoint-service" => "InvalidVpcEndpointServiceId.NotFound",
         };
     }
 };
@@ -87,6 +105,8 @@ pub const Resource = struct {
     group_name: Text = .{},
     /// The description of a security group or of a network interface.
     description: Text = .{},
+    /// The XML of a type of ec2_connections.zig, without the ID and the tags.
+    xml: Text = .{},
 
     /// Adds a tag, or replaces the one with the same key. False when there is no space.
     pub fn set_tag(resource: *Resource, key: []const u8, value: []const u8) bool {

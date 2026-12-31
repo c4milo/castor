@@ -127,6 +127,27 @@ pub fn make_other_instance(session: *fake.Session, subnet_id: []const u8, group_
     return instance_id;
 }
 
+/// Makes a resource that the fake EC2 has no request for. `format` and `arguments` give its XML without the ID and the tags.
+pub fn make_connection(session: *fake.Session, resource_type: fake.ResourceType, name: []const u8, comptime format: []const u8, arguments: anytype) ![]const u8 {
+    const resource = session.service.add(resource_type).?;
+    var buffer: [1024]u8 = undefined;
+    resource.xml = .from(try std.fmt.bufPrint(&buffer, format, arguments));
+    for ([_][]const u8{ "Name", "castor:name" }) |key| try testing.expect(resource.set_tag(key, name));
+    return resource.id.slice();
+}
+
+/// Makes a route table with the name `private`.
+pub fn make_route_table(session: *fake.Session, vpc_id: []const u8) ![]const u8 {
+    const output = try session.call(ec2.CreateRouteTable{ .vpc_id = vpc_id, .client_token = "token", .tag_specifications = &.{.{ .resource_type = .@"route-table", .tags = &named("private") }} });
+    return lasting(session, output.route_table.route_table_id);
+}
+
+/// Replaces the XML of a resource.
+pub fn change_xml(session: *fake.Session, id: []const u8, comptime format: []const u8, arguments: anytype) !void {
+    var buffer: [1024]u8 = undefined;
+    session.service.find(id).?.xml = .from(try std.fmt.bufPrint(&buffer, format, arguments));
+}
+
 /// The place of a resource in the memory of the service.
 pub fn place_of(session: *fake.Session, id: []const u8) usize {
     const resource = session.service.find(id).?;

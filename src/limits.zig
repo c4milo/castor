@@ -33,13 +33,20 @@ pub const network_interface_description_characters_max: usize = 255;
 /// For the description of a group of RDS, and for the name and the value of a parameter. AWS documents no limit for them.
 pub const database_text_characters_max: usize = 4096;
 
+/// AWS documents no limit for it.
+pub const transit_gateway_description_characters_max: usize = 255;
+/// AWS documents no limit for it.
+pub const vpc_endpoint_service_name_characters_max: usize = 255;
+
 /// The fields of all resources with another value at AWS than in the files.
 pub const differences_max: usize = 8 * resources_max;
 /// The tags at AWS of the resources whose tags differ.
 pub const different_tags_max: usize = 16 * resources_max;
 /// The rules at AWS of the security groups whose rules differ.
 pub const different_security_group_rules_max: usize = 4 * resources_max;
-/// The IDs of the security groups at AWS of the instances and network interfaces whose groups differ.
+/// The entries at AWS of the prefix lists whose entries differ.
+pub const different_prefix_list_entries_max: usize = 4 * resources_max;
+/// The IDs at AWS in the lists that differ, such as the security groups of an instance.
 pub const different_ids_max: usize = 4 * resources_max;
 /// The texts that a comparison with AWS keeps: IDs, tags and other values.
 pub const comparison_text_bytes_max: usize = 16 << 20;
@@ -70,6 +77,16 @@ pub const tag_value_characters_max: usize = 256;
 pub const tags_max: usize = 48;
 /// For the name of a security group, and for the description of a group or of a rule.
 pub const security_group_characters_max: usize = 255;
+/// For the ICMP type and the ICMP code of a rule. Each one is a byte in the packet, and -1 means all of them.
+pub const icmp_number_max: u32 = 255;
+/// For the name of a prefix list, and for the description of an entry.
+pub const prefix_list_characters_max: usize = 255;
+/// The most that AWS allows without a request for more.
+pub const prefix_list_max_entries: Range = .{ .min = 1, .max = 1000 };
+/// The private numbers of autonomous systems with 16 bits.
+pub const transit_gateway_asn_16_bits: Range = .{ .min = 64_512, .max = 65_534 };
+/// The private numbers of autonomous systems with 32 bits.
+pub const transit_gateway_asn_32_bits: Range = .{ .min = 4_200_000_000, .max = 4_294_967_294 };
 /// The limit of AWS depends on the instance type. This is the largest number that a request can hold.
 pub const network_interface_device_index: Range = .{ .min = 0, .max = (1 << 31) - 1 };
 /// Before the encoding in base 64.

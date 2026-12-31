@@ -1,12 +1,16 @@
-//! The ways out of a network: `aws_nat_gateway`, `aws_route_table`, `aws_route`, `aws_subnet_route_table_association`
-//! and `aws_vpc_endpoint`.
+//! The ways out of a network: `aws_nat_gateway`, `aws_route_table`, `aws_route` and
+//! `aws_subnet_route_table_association`.
 const std = @import("std");
 const alondra = @import("alondra");
 const dique = @import("dique");
 const ec2_instance = @import("ec2_instance.zig");
 const ipv4_block = @import("ipv4_block.zig");
 const network = @import("network.zig");
+const network_interface = @import("network_interface.zig");
 const scope_module = @import("scope.zig");
+const transit_gateway = @import("transit_gateway.zig");
+const vpc_endpoint = @import("vpc_endpoint.zig");
+const vpc_peering_connection = @import("vpc_peering_connection.zig");
 
 const Error = alondra.Error;
 const Handle = alondra.Handle;
@@ -54,12 +58,27 @@ pub const RouteTable = struct {
     pub const parent = "vpc";
 };
 
-/// AWS::EC2::Route. Exactly one of `internet_gateway` and `nat_gateway` says where the traffic goes.
+/// The targets of a route: the field in the files, and that of an answer. An answer has no field of its own for an endpoint.
+pub const targets = .{
+    .{ "internet_gateway", "gateway_id" },
+    .{ "nat_gateway", "nat_gateway_id" },
+    .{ "network_interface", "network_interface_id" },
+    .{ "vpc_peering_connection", "vpc_peering_connection_id" },
+    .{ "transit_gateway", "transit_gateway_id" },
+    .{ "vpc_endpoint", "gateway_id" },
+};
+
+/// AWS::EC2::Route. Exactly one of the fields after the destination says where the traffic goes.
 pub const Route = struct {
     route_table: Handle(RouteTable),
     destination_cidr_block: []const u8,
     internet_gateway: ?Handle(network.InternetGateway) = null,
     nat_gateway: ?Handle(NatGateway) = null,
+    network_interface: ?Handle(network_interface.NetworkInterface) = null,
+    vpc_peering_connection: ?Handle(vpc_peering_connection.VpcPeeringConnection) = null,
+    transit_gateway: ?Handle(transit_gateway.TransitGateway) = null,
+    /// An endpoint of the type `GatewayLoadBalancer`. A gateway endpoint adds its routes itself.
+    vpc_endpoint: ?Handle(vpc_endpoint.VpcEndpoint) = null,
 
     pub const rules = .{
         .destination_cidr_block = Rule.custom,
@@ -73,30 +92,65 @@ pub const Route = struct {
         if (reserved_block.contains(destination)) return scope.refuse("destination_cidr_block", "{s} is inside 169.254.168.0/22, which AWS keeps for its services", .{route.destination_cidr_block});
         const vpc = scope.resources.get(scope.resources.vpc_of(route));
         if (vpc.block().contains(destination)) try route.check_subnet_destination(scope, vpc);
-        if ((route.internet_gateway == null) == (route.nat_gateway == null)) return scope.fail("the route needs exactly one of internet_gateway and nat_gateway", .{});
+        if (route.count_targets() != 1) return scope.fail("the route needs exactly one of internet_gateway, nat_gateway, network_interface, vpc_peering_connection, transit_gateway and vpc_endpoint", .{});
+        try route.check_connection(scope);
+        if (route.nat_gateway) |handle| try scope.check_same_vpc(route, "nat_gateway", handle);
+        if (route.network_interface) |handle| try route.check_network_interface(scope, handle);
+        if (route.vpc_endpoint) |handle| try route.check_vpc_endpoint(scope, handle);
+    }
+
+    fn count_targets(route: Route) usize {
+        var count: usize = 0;
+        inline for (targets) |target| count += @intFromBool(@field(route, target[0]) != null);
+        return count;
+    }
+
+    /// Checks that an earlier call connects the VPC of the route table to a gateway or to another VPC.
+    fn check_connection(route: Route, scope: Scope) Error!void {
+        const table = scope.resources.get(route.route_table);
         if (route.internet_gateway) |handle| {
-            const table = scope.resources.get(route.route_table);
             const attached = network.VpcGatewayAttachment.attached_vpc(scope, handle) orelse return scope.refuse("internet_gateway", "the route needs an earlier call of aws_vpc_gateway_attachment for this gateway", .{});
             if (attached.index != table.vpc.index) return scope.refuse("internet_gateway", "it is attached to another VPC than that of the route table {s}", .{table.name});
         }
-        if (route.nat_gateway) |handle| try scope.check_same_vpc(route, "nat_gateway", handle);
+        if (route.vpc_peering_connection) |handle| {
+            const connection = scope.resources.get(handle);
+            if (!connection.has_vpc(table.vpc)) return scope.refuse("vpc_peering_connection", "{s} does not connect the VPC of the route table {s}", .{ connection.name, table.name });
+        }
+        if (route.transit_gateway) |handle| {
+            if (transit_gateway.TransitGatewayAttachment.find(scope, handle, table.vpc) == null) return scope.refuse("transit_gateway", "the route needs an earlier call of aws_transit_gateway_attachment for this gateway and the VPC {s}", .{scope.resources.get(table.vpc).name});
+        }
     }
 
-    /// Each route table has a route for the block of its VPC. AWS allows a narrower one only for a whole subnet, and a NAT
-    /// gateway is the only target of castor that can take it.
+    fn check_network_interface(route: Route, scope: Scope, handle: Handle(network_interface.NetworkInterface)) Error!void {
+        try scope.check_same_vpc(route, "network_interface", handle);
+        const interface = scope.resources.get(handle);
+        if (interface.source_dest_check) return scope.refuse("network_interface", "{s} needs source_dest_check = False, because AWS drops the traffic of others without it", .{interface.name});
+    }
+
+    fn check_vpc_endpoint(route: Route, scope: Scope, handle: Handle(vpc_endpoint.VpcEndpoint)) Error!void {
+        try scope.check_same_vpc(route, "vpc_endpoint", handle);
+        const endpoint = scope.resources.get(handle);
+        if (endpoint.type_of() != .GatewayLoadBalancer) return scope.refuse("vpc_endpoint", "{s} has the type {t}, and a route can lead only to one of the type GatewayLoadBalancer", .{ endpoint.name, endpoint.type_of() });
+    }
+
+    /// Each route table has a route for the block of its VPC. AWS allows a narrower one only for a whole subnet, and only to
+    /// some targets.
     fn check_subnet_destination(route: Route, scope: Scope, vpc: network.Vpc) Error!void {
         if (std.mem.eql(u8, route.destination_cidr_block, vpc.cidr_block)) return scope.refuse("destination_cidr_block", "{s} is the block of the VPC, and each route table has a route for it already", .{vpc.cidr_block});
-        if (route.nat_gateway != null) {
-            const vpc_index = scope.resources.vpc_of(route).index;
-            var subnets = scope.resources.all(network.Subnet);
-            while (subnets.next()) |subnet| {
-                const is_destination = subnet.vpc.index == vpc_index and std.mem.eql(u8, subnet.cidr_block, route.destination_cidr_block);
-                if (is_destination) return;
-            }
-        }
-        return scope.refuse("destination_cidr_block", "{s} is inside {s}, the block of the VPC. The route needs a nat_gateway, and an earlier call of aws_subnet with exactly this block", .{ route.destination_cidr_block, vpc.cidr_block });
+        const has_inner_target = route.nat_gateway != null or route.network_interface != null or route.vpc_endpoint != null;
+        if (has_inner_target and has_subnet(scope, scope.resources.vpc_of(route), route.destination_cidr_block)) return;
+        return scope.refuse("destination_cidr_block", "{s} is inside {s}, the block of the VPC. The route needs a nat_gateway, a network_interface or a vpc_endpoint, and an earlier call of aws_subnet with exactly this block", .{ route.destination_cidr_block, vpc.cidr_block });
     }
 };
+
+/// Whether an earlier call makes a subnet of the VPC with exactly this block.
+fn has_subnet(scope: Scope, vpc: Handle(network.Vpc), cidr_block: []const u8) bool {
+    var subnets = scope.resources.all(network.Subnet);
+    while (subnets.next()) |subnet| {
+        if (subnet.vpc.index == vpc.index and std.mem.eql(u8, subnet.cidr_block, cidr_block)) return true;
+    }
+    return false;
+}
 
 /// AWS::EC2::SubnetRouteTableAssociation
 pub const SubnetRouteTableAssociation = struct {
@@ -110,51 +164,3 @@ pub const SubnetRouteTableAssociation = struct {
         try scope.check_same_vpc(association, "route_table", association.route_table);
     }
 };
-
-/// AWS::EC2::VPCEndpoint, of the type `Gateway`.
-pub const VpcEndpoint = struct {
-    name: []const u8,
-    vpc: Handle(network.Vpc),
-    service_name: []const u8,
-    route_tables: []const Handle(RouteTable),
-    tags: Tags = scope_module.no_tags,
-
-    pub const rules = .{
-        .name = scope_module.tag_name_rule,
-        .service_name = Rule.custom,
-        .route_tables = Rule{ .non_empty = "the endpoint needs a route table" },
-    };
-
-    pub const key: Key = .{ .fields = &.{"name"} };
-    pub const parent = "vpc";
-
-    pub fn check(endpoint: VpcEndpoint, scope: Scope) Error!void {
-        const region = scope.resources.get(scope.resources.location_of(endpoint).region.?);
-        if (!is_gateway_service(endpoint.service_name, region.name)) {
-            return scope.refuse("service_name", "\"{s}\" is not com.amazonaws.{s}.s3 or com.amazonaws.{s}.dynamodb", .{ endpoint.service_name, region.name, region.name });
-        }
-        try scope.check_list_in_vpc(endpoint, "route_tables", endpoint.route_tables);
-        for (endpoint.route_tables, 0..) |handle, index| {
-            const table = scope.resources.get(handle);
-            var endpoints = scope.resources.all(VpcEndpoint);
-            while (endpoints.next()) |other| {
-                if (other.leads_to(endpoint.service_name, handle)) return scope.at(.{ .list = "route_tables", .index = index }).fail("{s} leads to {s} already, through {s}", .{ table.name, endpoint.service_name, other.name });
-            }
-        }
-    }
-
-    fn leads_to(endpoint: VpcEndpoint, service_name: []const u8, table: Handle(RouteTable)) bool {
-        if (!std.mem.eql(u8, endpoint.service_name, service_name)) return false;
-        for (endpoint.route_tables) |known| {
-            if (known.index == table.index) return true;
-        }
-        return false;
-    }
-};
-
-fn is_gateway_service(name: []const u8, region: []const u8) bool {
-    const after_domain = std.mem.cutPrefix(u8, name, "com.amazonaws.") orelse return false;
-    const after_region = std.mem.cutPrefix(u8, after_domain, region) orelse return false;
-    const service = std.mem.cutPrefix(u8, after_region, ".") orelse return false;
-    return std.mem.eql(u8, service, "s3") or std.mem.eql(u8, service, "dynamodb");
-}

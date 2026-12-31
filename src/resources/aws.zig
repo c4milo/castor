@@ -12,6 +12,8 @@
 //! - EC2: `description` of a security group is `GroupDescription`, and `ingress` and `egress` are `SecurityGroupIngress`
 //!   and `SecurityGroupEgress`. castor adds `self`. `internet_gateway` of a route is `GatewayId`, and `eip` is
 //!   `AllocationId`. `security_groups` of a network interface is `GroupSet`. `tags` of a launch template is `TagSpecifications`.
+//!   `service` of an endpoint is `ServiceName`, for a service of the files. `name` of a prefix list is `PrefixListName`, and
+//!   its entries are `PrefixListEntry`, the name in the API of EC2.
 //! - Auto scaling: `subnets` of a group is `VPCZoneIdentifier`.
 //! - Load balancing: `target_group` of a listener is the one action in `DefaultActions`.
 //! - S3: `versioning` is `Status` in `VersioningConfiguration`. `bucket_encryption` is the one rule in it, with
@@ -37,6 +39,7 @@ const load_balancer = @import("load_balancer.zig");
 const location = @import("location.zig");
 const network = @import("network.zig");
 const network_interface = @import("network_interface.zig");
+const prefix_list = @import("prefix_list.zig");
 const resource_list = @import("resource_list.zig");
 const route = @import("route.zig");
 const route53 = @import("route53.zig");
@@ -49,7 +52,11 @@ const s3_replication = @import("s3_replication.zig");
 const scope_module = @import("scope.zig");
 const secrets_manager = @import("secrets_manager.zig");
 const security_group = @import("security_group.zig");
+const transit_gateway = @import("transit_gateway.zig");
 const volume = @import("volume.zig");
+const vpc_endpoint = @import("vpc_endpoint.zig");
+const vpc_endpoint_service = @import("vpc_endpoint_service.zig");
+const vpc_peering_connection = @import("vpc_peering_connection.zig");
 
 const Error = alondra.Error;
 const Evaluator = alondra.Evaluator;
@@ -71,7 +78,13 @@ pub const Resource = union(enum) {
     aws_route_table: route.RouteTable,
     aws_route: route.Route,
     aws_subnet_route_table_association: route.SubnetRouteTableAssociation,
-    aws_vpc_endpoint: route.VpcEndpoint,
+    aws_vpc_peering_connection: vpc_peering_connection.VpcPeeringConnection,
+    aws_transit_gateway: transit_gateway.TransitGateway,
+    aws_transit_gateway_attachment: transit_gateway.TransitGatewayAttachment,
+    aws_vpc_endpoint: vpc_endpoint.VpcEndpoint,
+    aws_vpc_endpoint_service: vpc_endpoint_service.VpcEndpointService,
+    aws_vpc_endpoint_service_permissions: vpc_endpoint_service.VpcEndpointServicePermissions,
+    aws_prefix_list: prefix_list.PrefixList,
     aws_security_group: security_group.SecurityGroup,
     aws_instance: ec2_instance.Instance,
     aws_eip: ec2_instance.Eip,
@@ -99,6 +112,9 @@ pub const Resource = union(enum) {
 
 /// The types that a file makes values of, or names in an annotation, besides the resources.
 const value_types = .{
+    vpc_endpoint.VpcEndpointType,
+    prefix_list.AddressFamily,
+    prefix_list.PrefixListEntry,
     security_group.IpProtocol,
     security_group.Ingress,
     security_group.Egress,

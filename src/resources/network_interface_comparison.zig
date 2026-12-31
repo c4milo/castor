@@ -2,7 +2,6 @@
 const aws = @import("aws");
 const comparison = @import("comparison.zig");
 const network_interface = @import("network_interface.zig");
-const security_group_comparison = @import("security_group_comparison.zig");
 
 const Differences = comparison.Differences;
 
@@ -21,7 +20,7 @@ const NetworkInterface = struct {
 
     pub fn compare(reader: anytype, differences: Differences, declared: Declared, actual: anytype) !void {
         try differences.check_id("subnet", reader.id_of(declared.subnet), actual.subnet_id, .replacement);
-        try security_group_comparison.check_security_groups(reader, differences, declared.security_groups, actual.groups);
+        try differences.check_ids(reader, "security_groups", declared.security_groups, actual.groups, .in_place);
         try differences.check_text("description", declared.description orelse "", actual.description orelse "", .in_place);
         // Without a declared address, any address is right.
         if (declared.private_ip_address) |address| try differences.check_text("private_ip_address", address, actual.private_ip_address, .replacement);

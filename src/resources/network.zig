@@ -1,4 +1,5 @@
 //! Networks: `aws_vpc`, `aws_subnet`, `aws_internet_gateway` and `aws_vpc_gateway_attachment`.
+const std = @import("std");
 const alondra = @import("alondra");
 const dique = @import("dique");
 const ipv4_block = @import("ipv4_block.zig");
@@ -127,13 +128,28 @@ fn parse_checked(text: []const u8) Ipv4Block {
 }
 
 /// Refuses an elastic IP in a local zone or a Wavelength zone. An address works only in the zones of one network border
-/// group. castor names no group, and then AWS takes the one with the usual zones of the region.
+/// group. castor names no group, and then AWS takes the one with the availability zones of the region.
 pub fn check_address_zone(scope: Scope, parameter: []const u8, handle: Handle(Subnet)) Error!void {
     const subnet = scope.resources.get(handle);
-    const region = scope.resources.get(scope.resources.location_of(subnet).region.?);
-    // A usual zone adds one letter to the name of its region.
-    if (subnet.availability_zone.len == region.name.len + 1) return;
+    if (is_in_availability_zone(scope, subnet)) return;
     return scope.refuse(parameter, "the subnet {s} is in {s}, and castor has no elastic IPs for a local zone or a Wavelength zone yet", .{ subnet.name, subnet.availability_zone });
+}
+
+/// Whether the zone of a subnet is an availability zone, and neither a local zone nor a Wavelength zone.
+pub fn is_in_availability_zone(scope: Scope, subnet: Subnet) bool {
+    // The name of an availability zone is that of its region and one letter.
+    return subnet.availability_zone.len == scope.region_name_of(subnet).len + 1;
+}
+
+/// Refuses a list with two subnets in one zone.
+pub fn check_one_subnet_per_zone(scope: Scope, list: []const u8, subnets: []const Handle(Subnet)) Error!void {
+    for (subnets, 0..) |handle, index| {
+        const subnet = scope.resources.get(handle);
+        for (subnets[0..index]) |earlier| {
+            const other = scope.resources.get(earlier);
+            if (std.mem.eql(u8, other.availability_zone, subnet.availability_zone)) return scope.at(.{ .list = list, .index = index }).fail("{s} and {s} are both in {s}, and the list can have only one subnet for each availability zone", .{ other.name, subnet.name, subnet.availability_zone });
+        }
+    }
 }
 
 /// Refuses a resource with a public address in a VPC that no earlier call attaches to an internet gateway.

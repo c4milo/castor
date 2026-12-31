@@ -4,6 +4,7 @@ const alondra = @import("alondra");
 const aws_region = @import("aws").region;
 const dique = @import("dique");
 const ipv4_block = @import("ipv4_block.zig");
+const ipv6_block = @import("ipv6_block.zig");
 const limits = @import("../limits.zig");
 const resource_list = @import("resource_list.zig");
 
@@ -87,6 +88,11 @@ pub const Scope = struct {
         return scope.evaluator.fail("{s}: for parameter {f}.{s}: " ++ format, .{ scope.function, element, name } ++ arguments);
     }
 
+    /// The name of the region of a resource. It is only for a type that has a region.
+    pub fn region_name_of(scope: Scope, declared: anytype) []const u8 {
+        return scope.resources.get(scope.resources.location_of(declared).region.?).name;
+    }
+
     pub fn check_tags(scope: Scope, tags: Tags) Error!void {
         if (tags.entries.len > limits.tags_max) return scope.refuse("tags", "{d} tags are more than {d}", .{ tags.entries.len, limits.tags_max });
         for (tags.entries) |tag| {
@@ -108,6 +114,13 @@ pub const Scope = struct {
     pub fn check_block(scope: Scope, parameter: []const u8, text: []const u8) Error!Ipv4Block {
         return Ipv4Block.parse(text) catch |err| switch (err) {
             error.InvalidBlock => scope.refuse(parameter, "\"{s}\" is not an IPv4 CIDR block such as 10.0.0.0/16", .{text}),
+            error.HostBits => scope.refuse(parameter, "{s} does not start at the first address of its block", .{text}),
+        };
+    }
+
+    pub fn check_ipv6_block(scope: Scope, parameter: []const u8, text: []const u8) Error!void {
+        _ = ipv6_block.Ipv6Block.parse(text) catch |err| return switch (err) {
+            error.InvalidBlock => scope.refuse(parameter, "\"{s}\" is not an IPv6 CIDR block such as 2001:db8::/32", .{text}),
             error.HostBits => scope.refuse(parameter, "{s} does not start at the first address of its block", .{text}),
         };
     }
@@ -155,13 +168,19 @@ pub const Scope = struct {
     /// Refuses a zone of another region, such as `us-east-1a` in `eu-west-1`, and one past the last zone in the
     /// table of regions, such as `us-east-1z`.
     pub fn check_zone(scope: Scope, declared: anytype, zone: []const u8) Error!void {
-        const region = scope.resources.get(scope.resources.location_of(declared).region.?);
-        if (std.mem.cutPrefix(u8, zone, region.name)) |rest| {
-            if (is_zone_suffix(aws_region.find(region.name).?, rest)) return;
+        const region = scope.region_name_of(declared);
+        if (std.mem.cutPrefix(u8, zone, region)) |rest| {
+            if (is_zone_suffix(aws_region.find(region).?, rest)) return;
         }
-        return scope.refuse("availability_zone", "\"{s}\" is not a zone of {s} that castor knows, such as {s}a", .{ zone, region.name, region.name });
+        return scope.refuse("availability_zone", "\"{s}\" is not a zone of {s} that castor knows, such as {s}a", .{ zone, region, region });
     }
 };
+
+/// Whether the text is an ID of EC2: a prefix such as `ami-`, and then 17 hexadecimal digits, or 8 in the older IDs.
+pub fn is_id(text: []const u8, prefix: []const u8) bool {
+    const digits = std.mem.cutPrefix(u8, text, prefix) orelse return false;
+    return (digits.len == 17 or digits.len == 8) and text_module.has_only(digits, std.ascii.isDigit, "abcdef");
+}
 
 /// Whether the text is what a zone adds to the name of its region: a letter, or for a local zone or a Wavelength zone a
 /// text such as `-bos-1a` or `-wl1-bos-wlz-1`.

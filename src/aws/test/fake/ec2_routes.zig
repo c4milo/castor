@@ -26,7 +26,7 @@ pub const Route = struct {
     target: Target,
     origin: []const u8 = "CreateRoute",
 
-    pub const Target = union(enum) { gateway: Text, nat_gateway: Text };
+    pub const Target = union(enum) { gateway: Text, nat_gateway: Text, network_interface: Text, vpc_peering_connection: Text, transit_gateway: Text };
 };
 
 pub const Association = struct {
@@ -148,6 +148,9 @@ pub fn write_table(call: Call, table: *const Resource, vpc: *const Resource) Wri
         switch (route.target) {
             .gateway => |*target| try writer.print("<gatewayId>{s}</gatewayId>", .{target.slice()}),
             .nat_gateway => |*target| try writer.print("<natGatewayId>{s}</natGatewayId>", .{target.slice()}),
+            .network_interface => |*target| try writer.print("<networkInterfaceId>{s}</networkInterfaceId>", .{target.slice()}),
+            .vpc_peering_connection => |*target| try writer.print("<vpcPeeringConnectionId>{s}</vpcPeeringConnectionId>", .{target.slice()}),
+            .transit_gateway => |*target| try writer.print("<transitGatewayId>{s}</transitGatewayId>", .{target.slice()}),
         }
         try writer.print("<state>active</state><origin>{s}</origin></item>", .{route.origin});
     }

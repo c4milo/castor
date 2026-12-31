@@ -71,6 +71,8 @@ pub const DescribeInternetGateways = types.DescribeInternetGateways;
 /// Gives what a launch template says, with its user data in base64. `DescribeLaunchTemplates` gives none of it.
 pub const DescribeLaunchTemplateVersions = types.DescribeLaunchTemplateVersions;
 pub const DescribeLaunchTemplates = types.DescribeLaunchTemplates;
+/// Lists the prefix lists of the account and those of AWS. No filter takes a tag.
+pub const DescribeManagedPrefixLists = types.DescribeManagedPrefixLists;
 pub const DescribeNatGateways = types.DescribeNatGateways;
 pub const DescribeNetworkInterfaces = types.DescribeNetworkInterfaces;
 pub const DescribeRouteTables = types.DescribeRouteTables;
@@ -78,11 +80,19 @@ pub const DescribeRouteTables = types.DescribeRouteTables;
 pub const DescribeSecurityGroupRules = types.DescribeSecurityGroupRules;
 pub const DescribeSecurityGroups = types.DescribeSecurityGroups;
 pub const DescribeSubnets = types.DescribeSubnets;
+/// No filter takes a tag.
+pub const DescribeTransitGatewayVpcAttachments = types.DescribeTransitGatewayVpcAttachments;
+pub const DescribeTransitGateways = types.DescribeTransitGateways;
 pub const DescribeVolumes = types.DescribeVolumes;
 /// Gives one attribute. `DescribeVpcs` gives none of them.
 pub const DescribeVpcAttribute = types.DescribeVpcAttribute;
+/// Lists the endpoint services that the account offers.
+pub const DescribeVpcEndpointServiceConfigurations = types.DescribeVpcEndpointServiceConfigurations;
+pub const DescribeVpcEndpointServicePermissions = types.DescribeVpcEndpointServicePermissions;
 pub const DescribeVpcEndpoints = types.DescribeVpcEndpoints;
+pub const DescribeVpcPeeringConnections = types.DescribeVpcPeeringConnections;
 pub const DescribeVpcs = types.DescribeVpcs;
+pub const GetManagedPrefixListEntries = types.GetManagedPrefixListEntries;
 pub const ModifySubnetAttribute = types.ModifySubnetAttribute;
 pub const ModifyVpcAttribute = types.ModifyVpcAttribute;
 pub const RunInstances = types.RunInstances;

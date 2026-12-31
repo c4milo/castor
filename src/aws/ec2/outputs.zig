@@ -242,6 +242,16 @@ pub const DescribeLaunchTemplatesResult = struct {
     };
 };
 
+pub const DescribeManagedPrefixListsResult = struct {
+    next_token: ?[]const u8 = null,
+    prefix_lists: []const ManagedPrefixList = &.{},
+
+    pub const xml_name_style = .camel_case;
+    pub const xml_fields: xml.Fields(@This()) = .{
+        .prefix_lists = .{ .name = "prefixListSet", .item_name = "item" },
+    };
+};
+
 pub const DescribeNatGatewaysResult = struct {
     nat_gateways: []const NatGateway = &.{},
     next_token: ?[]const u8 = null,
@@ -302,6 +312,26 @@ pub const DescribeSubnetsResult = struct {
     };
 };
 
+pub const DescribeTransitGatewayVpcAttachmentsResult = struct {
+    transit_gateway_vpc_attachments: []const TransitGatewayVpcAttachment = &.{},
+    next_token: ?[]const u8 = null,
+
+    pub const xml_name_style = .camel_case;
+    pub const xml_fields: xml.Fields(@This()) = .{
+        .transit_gateway_vpc_attachments = .{ .item_name = "item" },
+    };
+};
+
+pub const DescribeTransitGatewaysResult = struct {
+    transit_gateways: []const TransitGateway = &.{},
+    next_token: ?[]const u8 = null,
+
+    pub const xml_name_style = .camel_case;
+    pub const xml_fields: xml.Fields(@This()) = .{
+        .transit_gateways = .{ .name = "transitGatewaySet", .item_name = "item" },
+    };
+};
+
 pub const DescribeVolumesResult = struct {
     next_token: ?[]const u8 = null,
     volumes: []const Volume = &.{},
@@ -321,6 +351,26 @@ pub const DescribeVpcAttributeResult = struct {
     pub const xml_name_style = .camel_case;
 };
 
+pub const DescribeVpcEndpointServiceConfigurationsResult = struct {
+    service_configurations: []const ServiceConfiguration = &.{},
+    next_token: ?[]const u8 = null,
+
+    pub const xml_name_style = .camel_case;
+    pub const xml_fields: xml.Fields(@This()) = .{
+        .service_configurations = .{ .name = "serviceConfigurationSet", .item_name = "item" },
+    };
+};
+
+pub const DescribeVpcEndpointServicePermissionsResult = struct {
+    allowed_principals: []const AllowedPrincipal = &.{},
+    next_token: ?[]const u8 = null,
+
+    pub const xml_name_style = .camel_case;
+    pub const xml_fields: xml.Fields(@This()) = .{
+        .allowed_principals = .{ .item_name = "item" },
+    };
+};
+
 pub const DescribeVpcEndpointsResult = struct {
     vpc_endpoints: []const VpcEndpoint = &.{},
     next_token: ?[]const u8 = null,
@@ -331,6 +381,16 @@ pub const DescribeVpcEndpointsResult = struct {
     };
 };
 
+pub const DescribeVpcPeeringConnectionsResult = struct {
+    vpc_peering_connections: []const VpcPeeringConnection = &.{},
+    next_token: ?[]const u8 = null,
+
+    pub const xml_name_style = .camel_case;
+    pub const xml_fields: xml.Fields(@This()) = .{
+        .vpc_peering_connections = .{ .name = "vpcPeeringConnectionSet", .item_name = "item" },
+    };
+};
+
 pub const DescribeVpcsResult = struct {
     next_token: ?[]const u8 = null,
     vpcs: []const Vpc = &.{},
@@ -338,6 +398,16 @@ pub const DescribeVpcsResult = struct {
     pub const xml_name_style = .camel_case;
     pub const xml_fields: xml.Fields(@This()) = .{
         .vpcs = .{ .name = "vpcSet", .item_name = "item" },
+    };
+};
+
+pub const GetManagedPrefixListEntriesResult = struct {
+    entries: []const PrefixListEntry = &.{},
+    next_token: ?[]const u8 = null,
+
+    pub const xml_name_style = .camel_case;
+    pub const xml_fields: xml.Fields(@This()) = .{
+        .entries = .{ .name = "entrySet", .item_name = "item" },
     };
 };
 
@@ -505,12 +575,17 @@ pub const VpcEndpoint = struct {
     service_name: ?[]const u8 = null,
     state: []const u8,
     route_table_ids: []const []const u8 = &.{},
+    subnet_ids: []const []const u8 = &.{},
+    groups: []const SecurityGroupIdentifier = &.{},
+    private_dns_enabled: ?bool = null,
     tags: []const Tag = &.{},
     failure_reason: ?[]const u8 = null,
 
     pub const xml_name_style = .camel_case;
     pub const xml_fields: xml.Fields(@This()) = .{
         .route_table_ids = .{ .name = "routeTableIdSet", .item_name = "item" },
+        .subnet_ids = .{ .name = "subnetIdSet", .item_name = "item" },
+        .groups = .{ .name = "groupSet", .item_name = "item" },
         .tags = .{ .name = "tagSet", .item_name = "item" },
     };
 };
@@ -580,6 +655,20 @@ pub const InstanceTypeInfo = struct {
     pub const xml_name_style = .camel_case;
 };
 
+pub const ManagedPrefixList = struct {
+    prefix_list_id: []const u8,
+    address_family: ?[]const u8 = null,
+    state: []const u8,
+    prefix_list_name: ?[]const u8 = null,
+    max_entries: ?i32 = null,
+    tags: []const Tag = &.{},
+
+    pub const xml_name_style = .camel_case;
+    pub const xml_fields: xml.Fields(@This()) = .{
+        .tags = .{ .name = "tagSet", .item_name = "item" },
+    };
+};
+
 pub const SecurityGroup = struct {
     group_id: []const u8,
     tags: []const Tag = &.{},
@@ -592,6 +681,76 @@ pub const SecurityGroup = struct {
         .tags = .{ .name = "tagSet", .item_name = "item" },
         .description = .{ .name = "groupDescription" },
     };
+};
+
+pub const TransitGatewayVpcAttachment = struct {
+    transit_gateway_attachment_id: []const u8,
+    transit_gateway_id: ?[]const u8 = null,
+    vpc_id: ?[]const u8 = null,
+    state: []const u8,
+    subnet_ids: []const []const u8 = &.{},
+    tags: []const Tag = &.{},
+
+    pub const xml_name_style = .camel_case;
+    pub const xml_fields: xml.Fields(@This()) = .{
+        .subnet_ids = .{ .item_name = "item" },
+        .tags = .{ .name = "tagSet", .item_name = "item" },
+    };
+};
+
+pub const TransitGateway = struct {
+    transit_gateway_id: []const u8,
+    state: []const u8,
+    description: ?[]const u8 = null,
+    options: ?TransitGatewayOptions = null,
+    tags: []const Tag = &.{},
+
+    pub const xml_name_style = .camel_case;
+    pub const xml_fields: xml.Fields(@This()) = .{
+        .tags = .{ .name = "tagSet", .item_name = "item" },
+    };
+};
+
+pub const ServiceConfiguration = struct {
+    service_id: []const u8,
+    service_name: ?[]const u8 = null,
+    service_state: []const u8,
+    acceptance_required: ?bool = null,
+    network_load_balancer_arns: []const []const u8 = &.{},
+    tags: []const Tag = &.{},
+
+    pub const xml_name_style = .camel_case;
+    pub const xml_fields: xml.Fields(@This()) = .{
+        .network_load_balancer_arns = .{ .name = "networkLoadBalancerArnSet", .item_name = "item" },
+        .tags = .{ .name = "tagSet", .item_name = "item" },
+    };
+};
+
+pub const AllowedPrincipal = struct {
+    principal: []const u8,
+    permission_type: ?[]const u8 = null,
+
+    pub const xml_name_style = .camel_case;
+};
+
+pub const VpcPeeringConnection = struct {
+    accepter_vpc_info: ?VpcPeeringConnectionVpcInfo = null,
+    requester_vpc_info: ?VpcPeeringConnectionVpcInfo = null,
+    status: VpcPeeringConnectionStateReason,
+    tags: []const Tag = &.{},
+    vpc_peering_connection_id: []const u8,
+
+    pub const xml_name_style = .camel_case;
+    pub const xml_fields: xml.Fields(@This()) = .{
+        .tags = .{ .name = "tagSet", .item_name = "item" },
+    };
+};
+
+pub const PrefixListEntry = struct {
+    cidr: []const u8,
+    description: ?[]const u8 = null,
+
+    pub const xml_name_style = .camel_case;
 };
 
 pub const Instance = struct {
@@ -691,8 +850,17 @@ pub const Route = struct {
     destination_cidr_block: ?[]const u8 = null,
     gateway_id: ?[]const u8 = null,
     nat_gateway_id: ?[]const u8 = null,
+    transit_gateway_id: ?[]const u8 = null,
+    network_interface_id: ?[]const u8 = null,
     origin: ?[]const u8 = null,
     state: []const u8,
+    vpc_peering_connection_id: ?[]const u8 = null,
+
+    pub const xml_name_style = .camel_case;
+};
+
+pub const SecurityGroupIdentifier = struct {
+    group_id: ?[]const u8 = null,
 
     pub const xml_name_style = .camel_case;
 };
@@ -704,6 +872,24 @@ pub const ProcessorInfo = struct {
     pub const xml_fields: xml.Fields(@This()) = .{
         .supported_architectures = .{ .item_name = "item" },
     };
+};
+
+pub const TransitGatewayOptions = struct {
+    amazon_side_asn: ?i64 = null,
+
+    pub const xml_name_style = .camel_case;
+};
+
+pub const VpcPeeringConnectionVpcInfo = struct {
+    vpc_id: ?[]const u8 = null,
+
+    pub const xml_name_style = .camel_case;
+};
+
+pub const VpcPeeringConnectionStateReason = struct {
+    code: []const u8,
+
+    pub const xml_name_style = .camel_case;
 };
 
 pub const IamInstanceProfile = struct {

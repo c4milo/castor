@@ -10,3 +10,5 @@ pub const list_max: usize = 200;
 pub const instance_groups_max: usize = 16;
 /// The most resources on a page. A request can ask for fewer.
 pub const page_max: usize = 1000;
+/// The most prefix lists, or entries of one, on a page.
+pub const prefix_list_page_max: usize = 100;

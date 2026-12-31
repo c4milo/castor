@@ -22,7 +22,7 @@ const NatGateway = struct {
     pub const Describe = ec2.DescribeNatGateways;
     pub const list = "nat_gateways";
     pub const id = "nat_gateway_id";
-    pub const failed_state = "failed";
+    pub const failed_states: []const []const u8 = &.{"failed"};
 
     pub fn compare(reader: anytype, differences: Differences, declared: route.NatGateway, actual: anytype) !void {
         // A gateway for a whole region has no subnet.
@@ -56,15 +56,20 @@ const RouteTable = struct {
             if (declared.route_table.index != index) continue;
             const actual_route = try find_route(actual.routes, declared.destination_cidr_block) orelse continue;
             const differences = reader.comparison.new_differences();
-            if (declared.internet_gateway) |gateway| {
-                try differences.check_optional_id("internet_gateway", reader.id_of(gateway), actual_route.gateway_id, .in_place);
-            } else {
-                try differences.check_optional_id("nat_gateway", reader.id_of(declared.nat_gateway.?), actual_route.nat_gateway_id, .in_place);
-            }
+            try compare_target(reader, differences, declared, actual_route);
             state.* = .{ .found = .{ .id = null, .differences = differences.all() } };
         }
     }
 };
+
+fn compare_target(reader: anytype, differences: Differences, declared: route.Route, actual: anytype) !void {
+    inline for (route.targets) |target| {
+        const field, const actual_field = target;
+        if (@field(declared, field)) |handle| return differences.check_optional_id(field, reader.id_of(handle), @field(actual, actual_field), .in_place);
+    }
+    // The check of a route refuses one without a target.
+    unreachable;
+}
 
 /// The route that a request made. A virtual private gateway can add another one for the same block.
 fn find_route(routes: anytype, block: []const u8) comparison.Comparison.Error!?@typeInfo(@TypeOf(routes)).pointer.child {

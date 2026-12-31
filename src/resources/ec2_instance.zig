@@ -109,10 +109,8 @@ pub fn check_free_address(scope: Scope, parameter: []const u8, handle: Handle(Ei
     }
 }
 
-/// Whether the text is `ami-` and then 17 hexadecimal digits, or 8 in the older IDs.
 fn is_image_id(text: []const u8) bool {
-    const digits = std.mem.cutPrefix(u8, text, "ami-") orelse return false;
-    return (digits.len == 17 or digits.len == 8) and text_module.has_only(digits, std.ascii.isDigit, "abcdef");
+    return scope_module.is_id(text, "ami-");
 }
 
 /// Whether the text has the form `<family>.<size>`.

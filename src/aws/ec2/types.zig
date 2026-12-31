@@ -524,6 +524,27 @@ pub const DescribeLaunchTemplates = struct {
     pub const Output = outputs.DescribeLaunchTemplatesResult;
 };
 
+pub const DescribeManagedPrefixLists = struct {
+    dry_run: ?bool = null,
+    filters: []const Filter = &.{},
+    max_results: ?i32 = null,
+    next_token: ?[]const u8 = null,
+    prefix_list_ids: []const []const u8 = &.{},
+
+    pub const query_names = .{
+        .filters = "Filter",
+        .prefix_list_ids = "PrefixListId",
+    };
+
+    pub const constraints = .{
+        .max_results = .{ .min = 1, .max = 100 },
+    };
+
+    pub const service = service_metadata;
+    pub const action = "DescribeManagedPrefixLists";
+    pub const Output = outputs.DescribeManagedPrefixListsResult;
+};
+
 pub const DescribeNatGateways = struct {
     dry_run: ?bool = null,
     filter: []const Filter = &.{},
@@ -652,6 +673,46 @@ pub const DescribeSubnets = struct {
     pub const Output = outputs.DescribeSubnetsResult;
 };
 
+pub const DescribeTransitGatewayVpcAttachments = struct {
+    transit_gateway_attachment_ids: []const []const u8 = &.{},
+    filters: []const Filter = &.{},
+    max_results: ?i32 = null,
+    next_token: ?[]const u8 = null,
+    dry_run: ?bool = null,
+
+    pub const query_names = .{
+        .filters = "Filter",
+    };
+
+    pub const constraints = .{
+        .max_results = .{ .min = 5, .max = 1000 },
+    };
+
+    pub const service = service_metadata;
+    pub const action = "DescribeTransitGatewayVpcAttachments";
+    pub const Output = outputs.DescribeTransitGatewayVpcAttachmentsResult;
+};
+
+pub const DescribeTransitGateways = struct {
+    transit_gateway_ids: []const []const u8 = &.{},
+    filters: []const Filter = &.{},
+    max_results: ?i32 = null,
+    next_token: ?[]const u8 = null,
+    dry_run: ?bool = null,
+
+    pub const query_names = .{
+        .filters = "Filter",
+    };
+
+    pub const constraints = .{
+        .max_results = .{ .min = 5, .max = 1000 },
+    };
+
+    pub const service = service_metadata;
+    pub const action = "DescribeTransitGateways";
+    pub const Output = outputs.DescribeTransitGatewaysResult;
+};
+
 pub const DescribeVolumes = struct {
     volume_ids: []const []const u8 = &.{},
     include_managed_resources: ?bool = null,
@@ -680,6 +741,39 @@ pub const DescribeVpcAttribute = struct {
     pub const Output = outputs.DescribeVpcAttributeResult;
 };
 
+pub const DescribeVpcEndpointServiceConfigurations = struct {
+    dry_run: ?bool = null,
+    service_ids: []const []const u8 = &.{},
+    filters: []const Filter = &.{},
+    max_results: ?i32 = null,
+    next_token: ?[]const u8 = null,
+
+    pub const query_names = .{
+        .service_ids = "ServiceId",
+        .filters = "Filter",
+    };
+
+    pub const service = service_metadata;
+    pub const action = "DescribeVpcEndpointServiceConfigurations";
+    pub const Output = outputs.DescribeVpcEndpointServiceConfigurationsResult;
+};
+
+pub const DescribeVpcEndpointServicePermissions = struct {
+    dry_run: ?bool = null,
+    service_id: []const u8,
+    filters: []const Filter = &.{},
+    max_results: ?i32 = null,
+    next_token: ?[]const u8 = null,
+
+    pub const query_names = .{
+        .filters = "Filter",
+    };
+
+    pub const service = service_metadata;
+    pub const action = "DescribeVpcEndpointServicePermissions";
+    pub const Output = outputs.DescribeVpcEndpointServicePermissionsResult;
+};
+
 pub const DescribeVpcEndpoints = struct {
     dry_run: ?bool = null,
     vpc_endpoint_ids: []const []const u8 = &.{},
@@ -695,6 +789,27 @@ pub const DescribeVpcEndpoints = struct {
     pub const service = service_metadata;
     pub const action = "DescribeVpcEndpoints";
     pub const Output = outputs.DescribeVpcEndpointsResult;
+};
+
+pub const DescribeVpcPeeringConnections = struct {
+    next_token: ?[]const u8 = null,
+    max_results: ?i32 = null,
+    dry_run: ?bool = null,
+    vpc_peering_connection_ids: []const []const u8 = &.{},
+    filters: []const Filter = &.{},
+
+    pub const query_names = .{
+        .vpc_peering_connection_ids = "VpcPeeringConnectionId",
+        .filters = "Filter",
+    };
+
+    pub const constraints = .{
+        .max_results = .{ .min = 5, .max = 1000 },
+    };
+
+    pub const service = service_metadata;
+    pub const action = "DescribeVpcPeeringConnections";
+    pub const Output = outputs.DescribeVpcPeeringConnectionsResult;
 };
 
 pub const DescribeVpcs = struct {
@@ -716,6 +831,21 @@ pub const DescribeVpcs = struct {
     pub const service = service_metadata;
     pub const action = "DescribeVpcs";
     pub const Output = outputs.DescribeVpcsResult;
+};
+
+pub const GetManagedPrefixListEntries = struct {
+    dry_run: ?bool = null,
+    prefix_list_id: []const u8,
+    max_results: ?i32 = null,
+    next_token: ?[]const u8 = null,
+
+    pub const constraints = .{
+        .max_results = .{ .min = 1, .max = 100 },
+    };
+
+    pub const service = service_metadata;
+    pub const action = "GetManagedPrefixListEntries";
+    pub const Output = outputs.GetManagedPrefixListEntriesResult;
 };
 
 pub const RunInstances = struct {
