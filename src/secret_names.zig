@@ -3,14 +3,16 @@ const std = @import("std");
 
 /// The parts of a name that say that a value is secret. castor hides the strings of the whole statement.
 const statement_names = [_][]const u8{
-    "password",         "secret_string", "secret_access_key", "credentials",    "api_key",
+    "password",         "secret_string",  "secret_access_key", "credentials",    "api_key",
     // Those of cloud-init, and of the programs that it sets up.
-    "chpasswd",         "hashed_passwd", "plain_text_passwd", "ssh_keys",       "private_key",
-    "privatekey",       "presharedkey",  "private-cert",      "activation_key", "activation-key",
-    "registration_key", "consumer_key",  "consumer_secret",   "token_secret",   "token_key",
+    "chpasswd",         "hashed_passwd",  "plain_text_passwd", "ssh_keys",       "private_key",
+    "privatekey",       "presharedkey",   "private-cert",      "activation_key", "activation-key",
+    "registration_key", "consumer_key",   "consumer_secret",   "token_secret",   "token_key",
     "validation_cert",
+    // The key of the tunnels of a VPN connection.
+     "pre_shared_key",
     // A URL of a proxy can have a password.
-     "http_proxy",    "https_proxy",
+    "http_proxy",        "https_proxy",
 };
 /// The arguments with secrets whose names are also parts of other names. One with a record counts only in a statement that
 /// has the record, because other functions have an argument with the same name.

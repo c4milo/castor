@@ -351,6 +351,7 @@ test "the strings of a statement with a secret" {
         .{ "name = \"web\"", "name = \"web\"" },
         .{ "credentials = {'secret_access_key': 'a1'}", "credentials = {'*****************': '**'}" },
         .{ "f(api_key='a1')", "f(api_key='**')" },
+        .{ "VpnTunnelOptionsSpecification(pre_shared_key = 'a1')", "VpnTunnelOptionsSpecification(pre_shared_key = '**')" },
         .{ "SandboxOverrides(env = {'A': 'a1'})", "SandboxOverrides(env = {'*': '**'})" },
         .{ "SandboxPolicy(base='a1')", "SandboxPolicy(base='**')" },
         .{ "SandboxPolicy(database = 'a1')", "SandboxPolicy(database = 'a1')" },

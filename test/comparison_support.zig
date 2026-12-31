@@ -16,6 +16,9 @@ pub const vpc_source =
     \\
 ;
 
+/// A transit gateway with the defaults of castor and AWS.
+pub const transit_gateway_xml = "<state>available</state><options><amazonSideAsn>64512</amazonSideAsn><defaultRouteTableAssociation>enable</defaultRouteTableAssociation><defaultRouteTablePropagation>enable</defaultRouteTablePropagation></options>";
+
 /// Runs a file, and compares what it declares with the services.
 pub const Test = struct {
     configuration: castor.Configuration,

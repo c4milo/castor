@@ -32,14 +32,19 @@ pub const TransitGateway = struct {
     pub const key: Key = .{ .fields = &.{"name"} };
 
     pub fn check(gateway: TransitGateway, scope: Scope) Error!void {
-        const short = limits.transit_gateway_asn_16_bits;
-        const long = limits.transit_gateway_asn_32_bits;
-        for ([_]Range{ short, long }) |range| {
-            if (gateway.amazon_side_asn >= range.min and gateway.amazon_side_asn <= range.max) return;
-        }
-        return scope.refuse("amazon_side_asn", "{d} is not between {d} and {d}, or between {d} and {d}", .{ gateway.amazon_side_asn, short.min, short.max, long.min, long.max });
+        try check_amazon_side_asn(scope, gateway.amazon_side_asn);
     }
 };
+
+/// Refuses a public number for a gateway of AWS.
+pub fn check_amazon_side_asn(scope: Scope, number: u32) Error!void {
+    const short = limits.transit_gateway_asn_16_bits;
+    const long = limits.transit_gateway_asn_32_bits;
+    for ([_]Range{ short, long }) |range| {
+        if (number >= range.min and number <= range.max) return;
+    }
+    return scope.refuse("amazon_side_asn", "{d} is not between {d} and {d}, or between {d} and {d}", .{ number, short.min, short.max, long.min, long.max });
+}
 
 /// AWS::EC2::TransitGatewayAttachment, of a VPC in the account and the region of the gateway.
 pub const TransitGatewayAttachment = struct {

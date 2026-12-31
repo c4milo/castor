@@ -41,6 +41,15 @@ pub const ResourceList = struct {
             const tag = @field(std.meta.Tag(Resource), function_of(Type));
             return if (entry.resource == tag) @field(entry.resource, @tagName(tag)) else null;
         }
+
+        /// Fails because this earlier resource is the same one at AWS. `format` writes the fields that say so.
+        pub fn refuse_same(entry: *const Entry, scope: Scope, comptime format: []const u8, arguments: anytype, comptime note: ?[]const u8) alondra.Error {
+            const earlier = entry.trace.call(0).position;
+            scope.mistake.headline.print("The {s} at {s}:{d}:{d} has the same " ++ format, .{ scope.function, earlier.file, earlier.line, earlier.column } ++ arguments);
+            if (note) |text| scope.mistake.note.print("{s}", .{text});
+            const end = if (note) |text| ". " ++ text else "";
+            return scope.fail("{s}:{d}:{d} already declares one with the same " ++ format ++ end, .{ earlier.file, earlier.line, earlier.column } ++ arguments);
+        }
     };
 
     pub fn init(gpa: Allocator) Allocator.Error!ResourceList {
@@ -149,17 +158,10 @@ pub const ResourceList = struct {
             inline else => |declared, tag| for (list.entries.items) |*entry| {
                 if (entry.resource != tag) continue;
                 if (!list.has_same_key(declared, @field(entry.resource, @tagName(tag)))) continue;
-                return fail_as_duplicate(scope, declared, entry.trace.call(0).position);
+                const Type = @TypeOf(declared);
+                return entry.refuse_same(scope, "{f}", .{KeyNames(Type){ .declared = declared }}, if (Type.key.ignores_case) "AWS ignores case" else null);
             },
         }
-    }
-
-    fn fail_as_duplicate(scope: Scope, declared: anytype, earlier: alondra.Position) alondra.Error {
-        const fields: KeyNames(@TypeOf(declared)) = .{ .declared = declared };
-        const ignores_case = @TypeOf(declared).key.ignores_case;
-        scope.mistake.headline.print("The {s} at {s}:{d}:{d} has the same {f}", .{ scope.function, earlier.file, earlier.line, earlier.column, fields });
-        if (ignores_case) scope.mistake.note.print("AWS ignores case", .{});
-        return scope.fail("{s}:{d}:{d} already declares one with the same {f}{s}", .{ earlier.file, earlier.line, earlier.column, fields, if (ignores_case) ". AWS ignores case" else "" });
     }
 
     /// Whether two resources of one type are the same one for castor and at AWS.

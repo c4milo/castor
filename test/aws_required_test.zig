@@ -43,7 +43,7 @@ const requests = .{
     .aws_subnet = .{.{ ec2.CreateSubnet, .{ .vpc_id = argument("vpc"), .cidr_block = unmodeled("cidr_block") } }},
     .aws_internet_gateway = .{.{ ec2.CreateInternetGateway, .{} }},
     .aws_egress_only_internet_gateway = no_request,
-    .aws_vpc_gateway_attachment = .{.{ ec2.AttachInternetGateway, .{ .internet_gateway_id = argument("internet_gateway"), .vpc_id = argument("vpc") } }},
+    .aws_vpc_gateway_attachment = .{.{ ec2.AttachInternetGateway, .{ .internet_gateway_id = .check, .vpc_id = argument("vpc") } }},
     .aws_nat_gateway = .{.{ ec2.CreateNatGateway, .{ .allocation_id = argument("eip"), .client_token = .castor, .subnet_id = argument("subnet") } }},
     .aws_route_table = .{.{ ec2.CreateRouteTable, .{ .client_token = .castor, .vpc_id = argument("vpc") } }},
     .aws_route = .{.{ ec2.CreateRoute, .{
@@ -62,6 +62,10 @@ const requests = .{
     .aws_transit_gateway = no_request,
     .aws_transit_gateway_attachment = no_request,
     // castor has the request of a gateway endpoint only. Other endpoints have no route table, so `check` demands it.
+    .aws_customer_gateway = no_request,
+    .aws_vpn_gateway = no_request,
+    .aws_vpn_connection = no_request,
+    .aws_vpn_connection_route = no_request,
     .aws_vpc_endpoint = .{.{ ec2.CreateVpcEndpoint, .{
         .vpc_id = argument("vpc"),
         .service_name = .check,

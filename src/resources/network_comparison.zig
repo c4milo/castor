@@ -152,44 +152,66 @@ fn compare_attachments(reader: anytype) !void {
     }
 }
 
-/// Whether the VPC or the gateway has an attachment. A VPC has at most one gateway, and a gateway at most one VPC, so another
-/// attachment of either one is in the way of the declared one.
+/// A type of gateway that a VPC has at most one of: the field in the files, and the names in the request and in its answer.
+const GatewayType = struct {
+    field: []const u8,
+    Describe: type,
+    ids: []const u8,
+    list: []const u8,
+    id: []const u8,
+    attachments: []const u8,
+};
+const internet_gateway_type: GatewayType = .{ .field = "internet_gateway", .Describe = ec2.DescribeInternetGateways, .ids = "internet_gateway_ids", .list = "internet_gateways", .id = "internet_gateway_id", .attachments = "attachments" };
+const vpn_gateway_type: GatewayType = .{ .field = "vpn_gateway", .Describe = ec2.DescribeVpnGateways, .ids = "vpn_gateway_ids", .list = "vpn_gateways", .id = "vpn_gateway_id", .attachments = "vpc_attachments" };
+
 fn compare_attachment(reader: anytype, differences: Differences, declared: network.VpcGatewayAttachment) !bool {
-    const has_gateway = try compare_attached_gateway(reader, differences, declared);
+    if (declared.internet_gateway != null) return compare_gateway(reader, differences, declared, internet_gateway_type);
+    return compare_gateway(reader, differences, declared, vpn_gateway_type);
+}
+
+/// Whether the VPC or the gateway has an attachment. A VPC has at most one gateway of the type, and a gateway at most one
+/// VPC, so another attachment of either one is in the way of the declared one.
+fn compare_gateway(reader: anytype, differences: Differences, declared: network.VpcGatewayAttachment, comptime gateway_type: GatewayType) !bool {
+    const has_gateway = try compare_attached_gateway(reader, differences, declared, gateway_type);
     // The declared gateway cannot have another VPC too.
     if (has_gateway and differences.all().len == 0) return true;
-    return try compare_attached_vpc(reader, differences, declared) or has_gateway;
+    return try compare_attached_vpc(reader, differences, declared, gateway_type) or has_gateway;
 }
 
 /// Compares the gateway that the declared VPC has, and returns whether it has one.
-fn compare_attached_gateway(reader: anytype, differences: Differences, declared: network.VpcGatewayAttachment) !bool {
+fn compare_attached_gateway(reader: anytype, differences: Differences, declared: network.VpcGatewayAttachment, comptime gateway_type: GatewayType) !bool {
     const vpc_id = reader.id_of(declared.vpc) orelse return false;
-    const output = try reader.call(reader.region_of(declared), ec2.DescribeInternetGateways{
+    const output = try reader.call(reader.region_of(declared), gateway_type.Describe{
         .filters = &.{.{ .name = "attachment.vpc-id", .values = &.{vpc_id} }},
     }, reader.comparison.resource_answer);
-    for (output.internet_gateways) |gateway| {
-        if (attached_vpc_id(gateway) == null) continue;
+    for (@field(output, gateway_type.list)) |gateway| {
+        // A gateway can have an older attachment to another VPC.
+        const attached = attached_vpc_id(@field(gateway, gateway_type.attachments)) orelse continue;
+        if (!std.mem.eql(u8, attached, vpc_id)) continue;
         // CloudFormation calls this an update, but no request of EC2 changes an attachment.
-        try differences.check_id("internet_gateway", reader.id_of(declared.internet_gateway), gateway.internet_gateway_id, .replacement);
+        try differences.check_id(gateway_type.field, reader.id_of(@field(declared, gateway_type.field).?), @field(gateway, gateway_type.id), .replacement);
         return true;
     }
     return false;
 }
 
 /// Compares the VPC that the declared gateway has, and returns whether it has one.
-fn compare_attached_vpc(reader: anytype, differences: Differences, declared: network.VpcGatewayAttachment) !bool {
-    const gateway_id = reader.id_of(declared.internet_gateway) orelse return false;
-    const output = try reader.call(reader.region_of(declared), ec2.DescribeInternetGateways{ .internet_gateway_ids = &.{gateway_id} }, reader.comparison.resource_answer);
+fn compare_attached_vpc(reader: anytype, differences: Differences, declared: network.VpcGatewayAttachment, comptime gateway_type: GatewayType) !bool {
+    const gateway_id = reader.id_of(@field(declared, gateway_type.field).?) orelse return false;
+    var request: gateway_type.Describe = .{};
+    @field(request, gateway_type.ids) = &.{gateway_id};
+    const output = try reader.call(reader.region_of(declared), request, reader.comparison.resource_answer);
+    const gateways = @field(output, gateway_type.list);
     // AWS refuses an ID that it does not have.
-    if (output.internet_gateways.len == 0) return error.IncompleteAnswer;
-    const vpc_id = attached_vpc_id(output.internet_gateways[0]) orelse return false;
+    if (gateways.len == 0) return error.IncompleteAnswer;
+    const vpc_id = attached_vpc_id(@field(gateways[0], gateway_type.attachments)) orelse return false;
     try differences.check_id("vpc", reader.id_of(declared.vpc), vpc_id, .replacement);
     return true;
 }
 
 /// The VPC of a gateway, or null when it has none. AWS leaves out the state of an attachment that is not in use.
-fn attached_vpc_id(gateway: anytype) ?[]const u8 {
-    for (gateway.attachments) |attachment| {
+fn attached_vpc_id(attachments: anytype) ?[]const u8 {
+    for (attachments) |attachment| {
         const state = attachment.state orelse continue;
         if (!comparison.is_detached(state)) return attachment.vpc_id;
     }

@@ -10,12 +10,14 @@
 //! - `name` is `RoleName`, `BucketName`, `GroupName` and so on, where AWS puts the type in the name of the property. Where
 //!   AWS has no name for the resource, it becomes the tags `Name` and `castor:name`.
 //! - EC2: `description` of a security group is `GroupDescription`, and `ingress` and `egress` are `SecurityGroupIngress`
-//!   and `SecurityGroupEgress`. castor adds `self`. `internet_gateway` of a route is `GatewayId`, and `eip` is
-//!   `AllocationId`. `security_groups` of a network interface is `GroupSet`. `tags` of a launch template is `TagSpecifications`.
+//!   and `SecurityGroupEgress`. castor adds `self`. `internet_gateway` and `vpn_gateway` of a route are
+//!   `GatewayId`, and `eip` is `AllocationId`. `security_groups` of a network interface is `GroupSet`. `tags` of a launch
+//!   template is `TagSpecifications`.
 //!   `service` of an endpoint is `ServiceName`, for a service of the files. `name` of a prefix list is `PrefixListName`, and
 //!   its entries are `PrefixListEntry`, the name in the API of EC2.
 //!   `ipv6_cidr_block_index` of a subnet is castor's own, for `Ipv6CidrBlock`: AWS chooses the block of the VPC, so no
 //!   file can name a part of it.
+//!   `bgp_asn` of a customer gateway is `BgpAsn`, or `BgpAsnExtended` for a number above 2,147,483,647.
 //!   `from_port` and `to_port` of an entry in a network ACL are `PortRange`, or the type and the code in `Icmp`. `vpc`,
 //!   `subnet` and so on of a flow log are `ResourceId`, and its `log_destination` is a bucket.
 //! - Auto scaling: `subnets` of a group is `VPCZoneIdentifier`.
@@ -77,6 +79,8 @@ const vpc_cidr_block = @import("vpc_cidr_block.zig");
 const vpc_endpoint = @import("vpc_endpoint.zig");
 const vpc_endpoint_service = @import("vpc_endpoint_service.zig");
 const vpc_peering_connection = @import("vpc_peering_connection.zig");
+const vpn = @import("vpn.zig");
+const vpn_tunnel_options = @import("vpn_tunnel_options.zig");
 
 const Error = alondra.Error;
 const Evaluator = alondra.Evaluator;
@@ -109,6 +113,10 @@ pub const Resource = union(enum) {
     aws_vpc_peering_connection: vpc_peering_connection.VpcPeeringConnection,
     aws_transit_gateway: transit_gateway.TransitGateway,
     aws_transit_gateway_attachment: transit_gateway.TransitGatewayAttachment,
+    aws_customer_gateway: vpn.CustomerGateway,
+    aws_vpn_gateway: vpn.VpnGateway,
+    aws_vpn_connection: vpn.VpnConnection,
+    aws_vpn_connection_route: vpn.VpnConnectionRoute,
     aws_vpc_endpoint: vpc_endpoint.VpcEndpoint,
     aws_vpc_endpoint_service: vpc_endpoint_service.VpcEndpointService,
     aws_vpc_endpoint_service_permissions: vpc_endpoint_service.VpcEndpointServicePermissions,
@@ -145,6 +153,16 @@ pub const Resource = union(enum) {
 /// The types that a file makes values of, or names in an annotation, besides the resources.
 const value_types = .{
     vpc_endpoint.VpcEndpointType,
+    vpn.OutsideIpAddressType,
+    vpn.TunnelInsideIpVersion,
+    vpn.TunnelBandwidth,
+    vpn.PreSharedKeyStorage,
+    vpn_tunnel_options.IkeVersion,
+    vpn_tunnel_options.EncryptionAlgorithm,
+    vpn_tunnel_options.IntegrityAlgorithm,
+    vpn_tunnel_options.DpdTimeoutAction,
+    vpn_tunnel_options.StartupAction,
+    vpn_tunnel_options.VpnTunnelOptionsSpecification,
     prefix_list.AddressFamily,
     prefix_list.PrefixListEntry,
     network_acl.RuleAction,
