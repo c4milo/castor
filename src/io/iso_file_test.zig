@@ -32,6 +32,11 @@ test "a build refuses files that changed after castor read them" {
 
     try fixture.add("kernel", &boot.pe.test_program(.amd64), 0o644);
     try testing.expectError(error.KernelChanged, build.write(testing.allocator, files, folder, "other.iso"));
+    // Another kernel that castor can start.
+    var other_kernel = boot.pe.test_program(.arm64);
+    other_kernel[other_kernel.len - 1] = 1;
+    try fixture.add("kernel", &other_kernel, 0o644);
+    try testing.expectError(error.KernelChanged, build.write(testing.allocator, files, folder, "other.iso"));
     try fixture.add("kernel", &boot.pe.test_program(.arm64), 0o644);
     try fixture.add("text", "two", 0o644);
     try testing.expectError(error.FilesChanged, build.write(testing.allocator, files, folder, "other.iso"));

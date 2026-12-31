@@ -30,7 +30,7 @@ pub const LayerFiles = struct {
     refusal: FileReader.Refusal = undefined,
 
     pub fn reader(files: *LayerFiles) FileReader {
-        return .{ .context = files, .read_program = read_program, .hash_layer = hash_layer, .read_start = read_start, .hash_disk = hash_disk, .crypto = files.crypto };
+        return .{ .context = files, .read_program = read_program, .hash_layer = hash_layer, .read_start = read_start, .hash_file = hash_file, .hash_disk = hash_disk, .crypto = files.crypto };
     }
 
     fn read_program(context: ?*anyopaque, path: []const u8) FileReader.Program {
@@ -43,6 +43,27 @@ pub const LayerFiles = struct {
         const files: *const LayerFiles = @ptrCast(@alignCast(context.?));
         const start = files.read_bytes(files.sources.arena, path, bytes_max) catch |err| return .{ .refused = files.explain(path, err) };
         return .{ .file = .{ .path = files.sources.shown_path(path), .bytes = start.bytes, .size = start.size } };
+    }
+
+    fn hash_file(context: ?*anyopaque, path: []const u8) FileReader.Layer {
+        const files: *const LayerFiles = @ptrCast(@alignCast(context.?));
+        return .{ .descriptor = files.read_digest(path) catch |err| return .{ .refused = files.explain(path, err) } };
+    }
+
+    /// Hashes a file without its bytes in memory, because a kernel can have more than 100 MiB.
+    fn read_digest(files: *const LayerFiles, path: []const u8) !oci.Descriptor {
+        const io = files.sources.io;
+        const file = try files.open(path);
+        defer file.close(io);
+        var discard_buffer: [64]u8 = undefined;
+        var discarding: Io.Writer.Discarding = .init(&discard_buffer);
+        var blob_buffer: [64 << 10]u8 = undefined;
+        var blob: oci.BlobWriter = .init(files.crypto, &discarding.writer, &blob_buffer);
+        var file_buffer: [4096]u8 = undefined;
+        var file_reader = file.reader(io, &file_buffer);
+        _ = file_reader.interface.streamRemaining(&blob.hashed.writer) catch |err|
+            return if (err == error.ReadFailed) file_reader.err orelse err else err;
+        return blob.finish();
     }
 
     fn hash_layer(context: ?*anyopaque, image_files: ImageFiles) FileReader.Layer {
