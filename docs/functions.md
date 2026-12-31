@@ -1,5 +1,9 @@
 # Built-in functions
 
+castor has functions for blocks of IP addresses, and functions that [check and read names](#check-and-read-names).
+
+## Blocks of addresses
+
 A network has a block of addresses, such as `10.0.0.0/16`, and each of its subnets needs a part that no other subnet
 has. These functions compute the parts and compare blocks, so that a file does not list each block by hand.
 
@@ -15,7 +19,7 @@ space for two `/17` blocks, four `/18` blocks or 256 `/24` blocks.
 | `cidr_contains(outer, inner)` | Whether each address of the block `inner` is also in the block `outer` |
 | `cidr_overlaps(cidr_blocks)` | A list of the pairs of blocks that have an address in common |
 
-Write the names of the arguments, as for every function of castor. Blocks and addresses are strings, so a result can go
+Write the names of the arguments, as for each `aws_` function. Blocks and addresses are strings, so a result can go
 directly into an argument such as `cidr_block`.
 
 ## Compute the block of a subnet
@@ -115,14 +119,15 @@ of the second one. To look for one address, write it as a block: `10.0.1.10/32`,
 
 ## IPv4 and IPv6
 
-Every function takes both. An IPv4 block and an IPv6 block have no address in common. `cidr_subnet` and `cidr_address`
-write an IPv6 address in its shortest form, in lowercase letters, such as `2001:db8::/64`. `cidr_overlaps` returns each
-block as you wrote it. castor compares an IPv4 address that is written as IPv6, such as `::ffff:a00:1`, as IPv6.
+Each `cidr_` function takes both. An IPv4 block and an IPv6 block have no address in common. `cidr_subnet` and
+`cidr_address` write an IPv6 address in its shortest form, in lowercase letters, such as `2001:db8::/64`.
+`cidr_overlaps` returns each block as you wrote it. castor compares an IPv4 address that is written as IPv6, such as
+`::ffff:a00:1`, as IPv6.
 
 The rules of a [security group](aws.md#security-group-rules) and the entries of a [prefix list](aws.md#prefix-lists) take IPv6
 blocks. A VPC, a subnet and a route take only IPv4 blocks.
 
-## What castor refuses
+## Blocks that castor refuses
 
 Each mistake is an error with its place in the file:
 
@@ -132,3 +137,45 @@ Each mistake is an error with its place in the file:
 - A prefix length that is less than that of the block, or more than 32 for IPv4 or 128 for IPv6.
 - An `index` after the last subnet or address, a negative one, or one of 2^63 or more in an IPv6 block.
 - More than 1000 blocks in one call of `cidr_overlaps`.
+
+## Check and read names
+
+The functions of `regex` check a text with a regular expression, a pattern that describes the text, and read its parts.
+They need no `load`. This pattern is for names such as `payments-invoices-prod`:
+
+```python
+BUCKET_NAME = r"^(?P<team>payments|data-platform)-(?P<content>[a-z0-9-]+)-(?P<environment>prod|staging)$"
+
+match = regex.search(BUCKET_NAME, "data-platform-click-logs-staging")
+```
+
+In this pattern, `^` is the start of the name and `$` is its end. Without them, `search` also accepts a longer text that
+contains such a name. Parentheses make a group, a part of the match that you can read, and `?P<team>` names the group
+`team`. `payments|data-platform` matches one of the two texts, so a hyphen in the name of a team does not end the group.
+`[a-z0-9-]+` matches one or more lowercase letters, digits and hyphens.
+
+The functions take their arguments in this order, without names:
+
+| Function | Result |
+| --- | --- |
+| `regex.search(pattern, text)` | The first match, or `None` |
+| `regex.search_all(pattern, text)` | A list of all matches |
+| `regex.sub(pattern, replacement, text)` | The text with each match replaced. `\1` and `\g<name>` in the replacement stand for a group |
+| `regex.split(pattern, text)` | The parts of the text between the matches. The pattern cannot have a group: write `(?:` in place of `(` |
+
+- Write a pattern as a raw string, with an `r` before the quotes, such as `r"\d+"`. Without the `r`, `\` starts an
+  escape of the string, such as `\n` for a line feed, and `"\d+"` is an error.
+- The type of a match is `Match`. `search` returns `Match | None`, so test for `None` before you read the match.
+- `match.text` is the text of the match, `match.groups[1]` that of the first group, and `match.named["team"]` that of
+  the group `team`. The text of a group has the type `str | None`, because an optional group can have no part in the
+  match. A tag must be a string, so [examples/bucket_names.star](../examples/bucket_names.star) has `if text != None`
+  where it makes tags from the groups.
+- A pattern has the syntax of [RE2](https://github.com/google/re2/wiki/Syntax), with a few differences. It cannot have a
+  lookahead or a lookbehind, which test the text next to a match, as `(?=a)` does. It cannot have a backreference, which
+  matches the text of an earlier group again, as `\1` does in a pattern of Python.
+- A mistake in a pattern is an error with the place of the call.
+- castor stops a run with an error after 100,000,000 steps. A search takes more steps when the text or the pattern is
+  longer.
+
+[The README of alondra](https://github.com/c4milo/alondra#the-module-regex) has all the fields of a match, and the
+differences from RE2 and from `re` in Python.

@@ -54,6 +54,8 @@ pub const Configuration = struct {
     fn define(configuration: *Configuration) alondra.Error!void {
         const evaluator = &configuration.evaluator;
         try evaluator.define("struct", alondra.struct_constructor());
+        try evaluator.define("regex", try alondra.create_regex(evaluator));
+        try evaluator.define_type(alondra.RegexMatch);
         try cidr_functions.define(evaluator);
         try aws.define(evaluator, &configuration.resources);
         try configuration.images.define(evaluator);

@@ -234,6 +234,34 @@ A subnet keeps its block when you add, remove or sort the others, because each o
 check the VPCs of two accounts and the network of an office. [Built-in functions](docs/functions.md) explains both, and
 also `cidr_address` and `cidr_contains`.
 
+## Check and read names
+
+Many companies put the parts of a name in a fixed order, such as the team, the content and the environment in
+`payments-invoices-prod`. When a part can have a hyphen too, as in `data-platform-click-logs-staging`,
+`name.split("-")` cannot tell the parts apart. A regular expression that lists the teams and the environments can. The
+functions of `regex` use one to check a name and to read its parts, and need no `load`.
+[examples/bucket_names.star](examples/bucket_names.star) makes the tags of each bucket from its name:
+
+```python
+BUCKET_NAME = r"^(?P<team>payments|data-platform)-(?P<content>[a-z0-9-]+)-(?P<environment>prod|staging)$"
+
+def bucket(name: str) -> S3Bucket:
+    match = regex.search(BUCKET_NAME, name)
+    if match == None:
+        fail("%s is not a team, a content and an environment" % name)
+    return aws_s3_bucket(
+        name       = name,
+        region     = virginia,
+        versioning = "Enabled" if match.named["environment"] == "prod" else None,
+        tags       = {part: text for part, text in match.named.items() if text != None},
+    )
+
+bucket("payments-invoices-prod")
+```
+
+A name that does not match stops the run. [Built-in functions](docs/functions.md#check-and-read-names) explains the
+pattern, and how to find, replace and split with `regex`.
+
 ## Write your own functions
 
 For cloud resources, castor has functions only for the plain resources of AWS, and none for a service or an environment.
