@@ -300,13 +300,13 @@ fn compare(init: std.process.Init, configuration: *const castor.Configuration, c
     defer comparison.deinit(init.gpa);
     const resources = &configuration.resources;
     // Such resources are all of another provider than AWS, so no emulator is necessary.
-    if (resources.accounts.items.len == 0 and resources.entries.items.len > 0) {
+    if (resources.providers.aws.accounts.items.len == 0 and resources.entries.items.len > 0) {
         comparison.skip(resources);
         try reporter.show_comparison(configuration, &comparison);
         return true;
     }
     const options = aws_client.AwsClient.Options.from_environment(init.environ_map, crypto) catch |err| return reporter.refuse_comparison(aws_client.reason(err));
-    if (resources.accounts.items.len > 1) return reporter.refuse_comparison("the files name more than one account, and castor can compare only one");
+    if (resources.providers.aws.accounts.items.len > 1) return reporter.refuse_comparison("the files name more than one account, and castor can compare only one");
     var client: aws_client.AwsClient = undefined;
     try client.init(init.gpa, init.io, options);
     defer client.deinit(init.gpa);
@@ -440,4 +440,5 @@ test {
     // `-Dtest-filter` can leave out every test that uses castor, and castor names what stdx needs to link.
     _ = castor;
     _ = @import("cli/arguments_file.zig");
+    _ = @import("cli/terminal_width.zig");
 }

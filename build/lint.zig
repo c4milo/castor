@@ -52,7 +52,16 @@ const faulty_source =
     \\
 ++ "//\n" ** 500;
 
-const rule_names = [_][]const u8{ "heap", "io", "determinism", "cryptography", "classical-keys", "unbounded-loop", "file-length", "markdown", "standard-terms" };
+/// Files that break the rule `provider-imports`: two import a file of another provider, and two directly in
+/// `src/resources/` import a file and a module of a provider.
+const misplaced_imports = [_][2][]const u8{
+    .{ "coreweave/canary.zig", "const network = @import(\"../aws/network.zig\");\n" },
+    .{ "aws/canary.zig", "const host = @import(\"../new_provider/host.zig\");\n" },
+    .{ "canary.zig", "const zone = @import(\"coreweave/zone.zig\");\n" },
+    .{ "module_canary.zig", "const aws = @import(\"aws\");\n" },
+};
+
+const rule_names = [_][]const u8{ "heap", "io", "determinism", "cryptography", "classical-keys", "unbounded-loop", "file-length", "markdown", "standard-terms", "provider-imports" };
 
 pub const Tools = struct {
     step: *std.Build.Step,
@@ -100,6 +109,10 @@ fn add_rules(b: *std.Build, step: *std.Build.Step, module: *std.Build.Module) vo
     const canary = b.addRunArtifact(program);
     canary.addDirectoryArg(tree.getDirectory());
     canary.expectExitCode(1);
+    for (misplaced_imports) |file| {
+        _ = tree.add(b.fmt("src/resources/{s}", .{file[0]}), file[1]);
+        canary.addCheck(.{ .expect_stdout_match = b.fmt("src/resources/{s}:1:", .{file[0]}) });
+    }
     for (rule_names) |name| canary.addCheck(.{ .expect_stdout_match = b.fmt("[{s}]", .{name}) });
     step.dependOn(&canary.step);
 }

@@ -32,7 +32,7 @@ A resource can have 48 tags. A file cannot set the tag `Name`, or a key that sta
 An argument that names another resource takes the result of its function, and not an ID.
 
 Most names are those of the resource types of AWS CloudFormation, with underscores: `MapPublicIpOnLaunch` is
-`map_public_ip_on_launch`. [src/resources/aws.zig](../src/resources/aws.zig) lists the names that differ.
+`map_public_ip_on_launch`. [src/resources/aws/aws.zig](../src/resources/aws/aws.zig) lists the names that differ.
 
 ### Networks
 

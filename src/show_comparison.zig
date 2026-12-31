@@ -1,6 +1,6 @@
 //! Writes what a comparison found, in the notation of the files. It leaves out each resource that is the same at AWS.
 const std = @import("std");
-const comparison_module = @import("resources/comparison.zig");
+const comparison_module = @import("resources/aws/comparison.zig");
 const show = @import("show.zig");
 const uikit = @import("uikit");
 

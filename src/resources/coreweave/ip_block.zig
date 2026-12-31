@@ -6,7 +6,7 @@ const dique = @import("dique");
 const Block = cidr.Block;
 
 /// Reads a block, such as `10.0.0.0/13` or `2001:db8::/48`, from any of its addresses. Null when the text is no block.
-/// `check_network` in `checks.zig` refuses all but the first address, where CoreWeave does.
+/// `check_network` in `block_checks.zig` refuses all but the first address, where CoreWeave does.
 pub fn parse_any_address(text: []const u8) ?Block {
     return Block.parse(text) catch |err| switch (err) {
         error.InvalidBlock => null,

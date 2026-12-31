@@ -1,7 +1,7 @@
 //! Who can use a bucket of CoreWeave: `coreweave_object_storage_bucket_policy`.
 const std = @import("std");
 const alondra = @import("alondra");
-const checks = @import("checks.zig");
+const checks = @import("../checks.zig");
 const dique = @import("dique");
 const limits = @import("../../limits.zig");
 const object_storage = @import("object_storage.zig");

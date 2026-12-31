@@ -4,7 +4,7 @@
 //! No argument takes the credentials of an endpoint, because each person who can read the files could read them too.
 const std = @import("std");
 const alondra = @import("alondra");
-const checks = @import("checks.zig");
+const checks = @import("../checks.zig");
 const dique = @import("dique");
 const limits = @import("../../limits.zig");
 const rules_module = @import("rules.zig");

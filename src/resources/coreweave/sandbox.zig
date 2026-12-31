@@ -4,11 +4,12 @@
 //! the files could read them too.
 const std = @import("std");
 const alondra = @import("alondra");
-const checks = @import("checks.zig");
+const block_checks = @import("block_checks.zig");
+const checks = @import("../checks.zig");
 const cluster = @import("cluster.zig");
 const dique = @import("dique");
+const domain_name = @import("../domain_name.zig");
 const limits = @import("../../limits.zig");
-const record_value = @import("../record_value.zig");
 const rules_module = @import("rules.zig");
 const sandbox_policy = @import("sandbox_policy.zig");
 const scope_module = @import("../scope.zig");
@@ -96,7 +97,7 @@ pub const SandboxLoadBalancer = struct {
     pub const rules = .{
         .load_balancer_class = rules_module.not_empty,
         .source_ranges = Rule.custom,
-        .hostname = Rule{ .format = .{ .is_valid = record_value.is_domain_name, .description = "a domain name such as sandboxes.example.com, without a dot at its end" } },
+        .hostname = Rule{ .format = .{ .is_valid = domain_name.is_domain_name, .description = "a domain name such as sandboxes.example.com, without a dot at its end" } },
     };
 };
 
@@ -122,7 +123,7 @@ pub const SandboxDataPlane = struct {
         if (plane.custom) |custom| try checks.check_texts(scope.at(.{ .list = "custom" }), "service_annotations", custom.service_annotations);
         const balancer = plane.load_balancer orelse return;
         try checks.check_texts(scope.at(.{ .list = "load_balancer" }), "annotations", balancer.annotations);
-        try checks.check_blocks(scope.at(.{ .list = "load_balancer" }), "source_ranges", balancer.source_ranges, checks.check_block);
+        try block_checks.check_blocks(scope.at(.{ .list = "load_balancer" }), "source_ranges", balancer.source_ranges, block_checks.check_block);
     }
 };
 

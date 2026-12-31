@@ -1,6 +1,9 @@
 //! The Availability Zones of CoreWeave, from https://docs.coreweave.com/platform/regions/all-availability-zones on
 //! 2026-12-30. When CoreWeave opens a zone, add it here.
 const std = @import("std");
+const resource_list = @import("../resource_list.zig");
+
+const ResourceList = resource_list.ResourceList;
 
 pub const AvailabilityZone = enum {
     ATL2A,
@@ -99,6 +102,17 @@ const object_storage_zones: std.EnumSet(AvailabilityZone) = .initMany(&.{
     .@"US-WEST-09B",
     .@"US-WEST-10A",
 });
+
+/// The zone of a resource for which `has_zone` is true. A resource without a field for it is in the zone of its parent.
+pub fn zone_of(resources: *const ResourceList, declared: anytype) AvailabilityZone {
+    return if (@hasField(@TypeOf(declared), "zone")) declared.zone else zone_of(resources, resources.parent_of(declared));
+}
+
+/// Whether `zone_of` knows the zone of a resource. Some resources of CoreWeave belong to the whole organization.
+pub fn has_zone(comptime Type: type) bool {
+    if (@hasField(Type, "zone")) return true;
+    return @hasDecl(Type, "parent") and has_zone(resource_list.Parent(Type));
+}
 
 test "the zones with AI Object Storage" {
     try std.testing.expect(AvailabilityZone.@"US-EAST-04A".has_object_storage());

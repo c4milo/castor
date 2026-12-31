@@ -1,7 +1,8 @@
 //! What the sandboxes on a runner can do: the argument `policy` of `coreweave_sandbox_managed_runner`.
 const std = @import("std");
 const alondra = @import("alondra");
-const checks = @import("checks.zig");
+const block_checks = @import("block_checks.zig");
+const checks = @import("../checks.zig");
 const dique = @import("dique");
 const limits = @import("../../limits.zig");
 const rules_module = @import("rules.zig");
@@ -23,7 +24,7 @@ pub const SandboxSourceIpAllowlist = struct {
     fn check(allowlist: SandboxSourceIpAllowlist, scope: Scope) Error!void {
         const cidrs = allowlist.cidrs;
         try checks.check_count(scope, "cidrs", cidrs.len, limits.sandbox_source_networks_max, "networks");
-        try checks.check_blocks(scope, "cidrs", cidrs, checks.check_canonical_network);
+        try block_checks.check_blocks(scope, "cidrs", cidrs, block_checks.check_canonical_network);
         var buffer: [limits.sandbox_source_networks_max]Block = undefined;
         const blocks = buffer[0..cidrs.len];
         // `check_blocks` took each text.
