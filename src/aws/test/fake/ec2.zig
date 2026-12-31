@@ -1,10 +1,11 @@
-//! A fake EC2 for tests: the networks, security groups, instances, elastic IPs, network interfaces and volumes of one
-//! region, in memory.
+//! A fake EC2 for tests: the networks, their connections, security groups, instances, elastic IPs, network interfaces and
+//! volumes of one region, in memory.
 //!
 //! It responds in the form of EC2's API reference, and refuses some of what the real one refuses: a wrong block, an
 //! overlap, an unknown ID, tags for another type of resource. It ignores most parameters that it does not know,
 //! and checks neither the signature itself nor the name of a zone.
 const std = @import("std");
+const ec2_connections = @import("ec2_connections.zig");
 const ec2_instances = @import("ec2_instances.zig");
 const ec2_network_interfaces = @import("ec2_network_interfaces.zig");
 const ec2_routes = @import("ec2_routes.zig");
@@ -19,6 +20,9 @@ const Block = resource_module.Block;
 const ResourceType = resource_module.ResourceType;
 const Resource = resource_module.Resource;
 const Writer = std.Io.Writer;
+
+/// The name of an operation, and what does it.
+pub const Action = struct { []const u8, *const fn (Call) Writer.Error!?[]const u8 };
 
 /// The parts of a request that the service reads.
 pub const Request = struct {
@@ -40,6 +44,7 @@ pub const Ec2 = struct {
     nat_gateways: [limits.resources_max]ec2_routes.NatGateway = undefined,
     routes: ec2_routes.Routes = .{},
     rules: ec2_security_groups.Rules = .{},
+    list_members: ec2_connections.ListMembers = .{},
     /// The most resources on a page. AWS can give fewer than a request asks for.
     page_max: usize = limits.page_max,
     /// Whether the last page has an empty token. Some operations of AWS end a list so.
@@ -59,6 +64,17 @@ pub const Ec2 = struct {
             if (std.mem.eql(u8, resource.id.slice(), id)) return resource;
         }
         return null;
+    }
+
+    /// Adds a resource without tags, or gives null when there is no space.
+    pub fn add(ec2: *Ec2, resource_type: ResourceType) ?*Resource {
+        if (ec2.resources_len == ec2.resources.len) return null;
+        const resource = &ec2.resources[ec2.resources_len];
+        ec2.resources_len += 1;
+        var buffer: [32]u8 = undefined;
+        const id = std.fmt.bufPrint(&buffer, "{s}{x:0>17}", .{ resource_type.prefix(), ec2.resources_len }) catch unreachable;
+        resource.* = .{ .type = resource_type, .id = .from(id) };
+        return resource;
     }
 
     pub fn count(ec2: *const Ec2, resource_type: ResourceType) usize {
@@ -82,7 +98,6 @@ pub const Ec2 = struct {
 
     /// Gives the code of the error, or null when the response is in `writer`.
     fn run(ec2: *Ec2, form: form_module.Form, writer: *Writer) Writer.Error!?[]const u8 {
-        const Action = struct { []const u8, *const fn (Call) Writer.Error!?[]const u8 };
         const actions = [_]Action{
             .{ "CreateVpc", Call.create_vpc },
             .{ "DescribeVpcs", Call.describe_vpcs },
@@ -118,7 +133,7 @@ pub const Ec2 = struct {
             .{ "AttachVolume", ec2_volumes.attach_volume },
             .{ "DescribeVolumes", ec2_volumes.describe_volumes },
             .{ "CreateTags", Call.create_tags },
-        };
+        } ++ ec2_connections.actions;
         var buffer: form_module.Form.Buffer = undefined;
         const wanted = form.get(&buffer, "Action", .{}) orelse return "MissingAction";
         for (actions) |action| {
@@ -324,6 +339,7 @@ pub const Call = struct {
         var buffer: Buffer = undefined;
         for (1..limits.list_max + 1) |filter| {
             const name = call.form.get(&buffer, "Filter.{d}.Name", .{filter}) orelse return true;
+            if (!ec2_connections.has_tag_filter(resource_type)) return false;
             const vpc_filter = if (resource_type == .@"internet-gateway") "attachment.vpc-id" else "vpc-id";
             const is_known = std.mem.startsWith(u8, name, "tag:") or std.mem.eql(u8, name, "tag-key") or std.mem.eql(u8, name, vpc_filter);
             const is_association = resource_type == .@"route-table" and std.mem.eql(u8, name, "association.subnet-id");
@@ -342,20 +358,14 @@ pub const Call = struct {
             .@"network-interface" => try ec2_network_interfaces.write_network_interface(call, resource),
             .volume => try ec2_volumes.write_volume(call, resource),
             .@"security-group" => try ec2_security_groups.write_group(call.writer, resource, vpc.?),
-            else => try xml.write_network(call.writer, resource, vpc),
+            .vpc, .subnet, .@"internet-gateway" => try xml.write_network(call.writer, resource, vpc),
+            else => try ec2_connections.write_connection(call.writer, resource),
         }
         try xml.write_tags(call.writer, resource);
     }
 
     pub fn add(call: Call, resource_type: ResourceType) ?*Resource {
-        const ec2 = call.ec2;
-        if (ec2.resources_len == ec2.resources.len) return null;
-        const resource = &ec2.resources[ec2.resources_len];
-        ec2.resources_len += 1;
-        var buffer: [32]u8 = undefined;
-        const id = std.fmt.bufPrint(&buffer, "{s}{x:0>17}", .{ resource_type.prefix(), ec2.resources_len }) catch unreachable;
-        resource.* = .{ .type = resource_type, .id = .from(id) };
-        return resource;
+        return call.ec2.add(resource_type);
     }
 
     /// Gives a new resource its tags, and writes it.

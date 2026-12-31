@@ -2,8 +2,10 @@
 const std = @import("std");
 const alondra = @import("alondra");
 const dique = @import("dique");
+const ipv6_block = @import("ipv6_block.zig");
 const limits = @import("../limits.zig");
 const network = @import("network.zig");
+const prefix_list = @import("prefix_list.zig");
 const scope_module = @import("scope.zig");
 
 const Error = alondra.Error;
@@ -12,53 +14,75 @@ const Key = scope_module.Key;
 const Rule = dique.Rule;
 const Scope = scope_module.Scope;
 const Tags = scope_module.Tags;
+const VpcPeeringConnection = @import("vpc_peering_connection.zig").VpcPeeringConnection;
 
 /// What AWS allows in a name and in a description, besides letters and digits.
 const description_characters = "._-:/()#,@[]+=&;{}!$* ";
 
 const description_rule: Rule = .{ .text = .{ .characters_max = limits.security_group_characters_max, .other_characters = description_characters } };
-/// For `Ingress` and `Egress`.
-const traffic_rules = .{
-    // Port 0 is valid: a rule for all ports starts there.
-    .from_port = Rule.custom,
-    .to_port = Rule.custom,
-    .cidr_ip = Rule.custom,
-    .description = description_rule,
-};
+const prefix_list_id_rule: Rule = .{ .format = .{ .is_valid = is_prefix_list_id, .description = "an ID such as pl-0123456789abcdef0" } };
 
 /// `-1` is AWS's word for every protocol.
-pub const IpProtocol = enum { tcp, udp, @"-1" };
+pub const IpProtocol = enum { tcp, udp, icmp, icmpv6, @"-1" };
 
-/// Lets traffic in. Exactly one of `cidr_ip`, `source_security_group` and `self` says from where.
+/// Lets traffic in. Exactly one of the fields between `to_port` and `description` says from where.
 pub const Ingress = struct {
     /// Null means `tcp`.
     ip_protocol: ?IpProtocol = null,
-    from_port: ?u16 = null,
-    to_port: ?u16 = null,
+    /// For ICMP, the type of the message, or -1 for all types.
+    from_port: ?i32 = null,
+    /// For ICMP, the code of the message, or -1 for all codes.
+    to_port: ?i32 = null,
     cidr_ip: ?[]const u8 = null,
+    cidr_ipv6: ?[]const u8 = null,
     source_security_group: ?Handle(SecurityGroup) = null,
+    source_prefix_list: ?Handle(prefix_list.PrefixList) = null,
+    /// The ID of a list that no file declares, such as those of AWS.
+    source_prefix_list_id: ?[]const u8 = null,
     /// The instances of the group itself.
     self: bool = false,
     description: ?[]const u8 = null,
 
-    pub const rules = traffic_rules;
+    pub const rules = .{
+        .from_port = Rule.custom,
+        .to_port = Rule.custom,
+        .cidr_ip = Rule.custom,
+        .cidr_ipv6 = Rule.custom,
+        .source_prefix_list_id = prefix_list_id_rule,
+        .description = description_rule,
+    };
     pub const group_field = "source_security_group";
+    pub const list_field = "source_prefix_list";
 };
 
-/// Lets traffic out. Exactly one of `cidr_ip`, `destination_security_group` and `self` says to where.
+/// Lets traffic out. Exactly one of the fields between `to_port` and `description` says to where.
 pub const Egress = struct {
     /// Null means `tcp` when the rule has ports, and otherwise every protocol.
     ip_protocol: ?IpProtocol = null,
-    from_port: ?u16 = null,
-    to_port: ?u16 = null,
+    /// For ICMP, the type of the message, or -1 for all types.
+    from_port: ?i32 = null,
+    /// For ICMP, the code of the message, or -1 for all codes.
+    to_port: ?i32 = null,
     cidr_ip: ?[]const u8 = null,
+    cidr_ipv6: ?[]const u8 = null,
     destination_security_group: ?Handle(SecurityGroup) = null,
+    destination_prefix_list: ?Handle(prefix_list.PrefixList) = null,
+    /// The ID of a list that no file declares, such as those of AWS.
+    destination_prefix_list_id: ?[]const u8 = null,
     /// The instances of the group itself.
     self: bool = false,
     description: ?[]const u8 = null,
 
-    pub const rules = traffic_rules;
+    pub const rules = .{
+        .from_port = Rule.custom,
+        .to_port = Rule.custom,
+        .cidr_ip = Rule.custom,
+        .cidr_ipv6 = Rule.custom,
+        .destination_prefix_list_id = prefix_list_id_rule,
+        .description = description_rule,
+    };
     pub const group_field = "destination_security_group";
+    pub const list_field = "destination_prefix_list";
 };
 
 /// AWS::EC2::SecurityGroup
@@ -97,24 +121,42 @@ pub const SecurityGroup = struct {
 
     fn check_rule(group: SecurityGroup, scope: Scope, rule: anytype, earlier: []const @TypeOf(rule)) Error!void {
         const group_field = @TypeOf(rule).group_field;
+        const list_field = @TypeOf(rule).list_field;
         try check_ports(scope, rule);
-        const peer: ?Handle(SecurityGroup) = @field(rule, group_field);
-        const peers = @as(u8, @intFromBool(rule.cidr_ip != null)) + @intFromBool(peer != null) + @intFromBool(rule.self);
-        if (peers != 1) return scope.fail("the rule needs exactly one of cidr_ip, " ++ group_field ++ " and self", .{});
+        const peers = [_]bool{ rule.cidr_ip != null, rule.cidr_ipv6 != null, @field(rule, group_field) != null, @field(rule, list_field) != null, @field(rule, list_field ++ "_id") != null, rule.self };
+        if (std.mem.countScalar(bool, &peers, true) != 1) return scope.fail("the rule needs exactly one of cidr_ip, cidr_ipv6, " ++ group_field ++ ", " ++ list_field ++ ", " ++ list_field ++ "_id and self", .{});
         if (rule.cidr_ip) |text| _ = try scope.check_block("cidr_ip", text);
-        if (peer) |other| try scope.check_same_vpc(group, group_field, other);
+        if (rule.cidr_ipv6) |text| try scope.check_ipv6_block("cidr_ipv6", text);
+        if (@field(rule, group_field)) |other| try group.check_peer(scope, group_field, other);
+        if (@field(rule, list_field)) |list| try scope.check_same_location(group, list_field, list);
         for (earlier, 0..) |other, index| {
             if (allows_same(rule, other)) return scope.fail("{s}[{d}] allows the same", .{ scope.element.?.list, index });
         }
     }
+
+    /// Refuses a group of another VPC, but not when a peering connection joins the two VPCs in one region.
+    fn check_peer(group: SecurityGroup, scope: Scope, parameter: []const u8, handle: Handle(SecurityGroup)) Error!void {
+        const other = scope.resources.get(handle);
+        if (other.vpc.index == group.vpc.index) return;
+        const vpc = scope.resources.get(group.vpc);
+        const other_vpc = scope.resources.get(other.vpc);
+        if (VpcPeeringConnection.find(scope, group.vpc, other.vpc) == null) return scope.refuse(parameter, "{s} is in the VPC {s}, and the rule needs an earlier call of aws_vpc_peering_connection between {s} and {s}", .{ other.name, other_vpc.name, vpc.name, other_vpc.name });
+        const region = scope.region_name_of(group);
+        const other_region = scope.region_name_of(other);
+        if (!std.mem.eql(u8, region, other_region)) return scope.refuse(parameter, "{s} is in {s}, and a rule can name a group of a peer VPC only in {s}, the region of its own group", .{ other.name, other_region, region });
+    }
 };
 
-/// Whether AWS takes two rules for the same one. Their descriptions can differ.
+/// Whether AWS takes two rules for the same one. Their descriptions can differ. Each rule has exactly one peer.
 fn allows_same(a: anytype, b: @TypeOf(a)) bool {
     if (protocol_of(a) != protocol_of(b) or a.from_port != b.from_port or a.to_port != b.to_port or a.self != b.self) return false;
     if (a.cidr_ip) |block| return std.mem.eql(u8, block, b.cidr_ip orelse return false);
+    if (a.cidr_ipv6) |block| return ipv6_block.Ipv6Block.is_same(block, b.cidr_ipv6 orelse return false);
     const group_field = @TypeOf(a).group_field;
-    return std.meta.eql(@field(a, group_field), @field(b, group_field));
+    const list_field = @TypeOf(a).list_field;
+    const id_field = list_field ++ "_id";
+    if (@field(a, id_field)) |id| return std.mem.eql(u8, id, @field(b, id_field) orelse return false);
+    return std.meta.eql(@field(a, group_field), @field(b, group_field)) and std.meta.eql(@field(a, list_field), @field(b, list_field));
 }
 
 /// The protocol of an `Ingress` or an `Egress`, with the default when it names none.
@@ -131,5 +173,24 @@ fn check_ports(scope: Scope, rule: anytype) Error!void {
     };
     // AWS ignores the ports then, and opens all of them.
     if (is_all) return scope.fail("ip_protocol = \"-1\" takes no ports", .{});
-    if (from_port > rule.to_port.?) return scope.fail("from_port {d} is after to_port {d}", .{ from_port, rule.to_port.? });
+    const to_port = rule.to_port.?;
+    switch (protocol_of(rule)) {
+        .icmp, .icmpv6 => return check_icmp(scope, from_port, to_port),
+        .tcp, .udp, .@"-1" => {},
+    }
+    for ([_]i32{ from_port, to_port }, [_][]const u8{ "from_port", "to_port" }) |port, name| {
+        if (port < 0 or port > limits.port.max) return scope.refuse(name, "{d} is not between 0 and {d}", .{ port, limits.port.max });
+    }
+    if (from_port > to_port) return scope.fail("from_port {d} is after to_port {d}", .{ from_port, to_port });
+}
+
+/// The two ports of a rule for ICMP are the type and the code of the messages.
+fn check_icmp(scope: Scope, icmp_type: i32, icmp_code: i32) Error!void {
+    if (icmp_type < -1 or icmp_type > limits.icmp_number_max) return scope.refuse("from_port", "{d} is not an ICMP type between 0 and {d}, or -1 for all types", .{ icmp_type, limits.icmp_number_max });
+    if (icmp_code < -1 or icmp_code > limits.icmp_number_max) return scope.refuse("to_port", "{d} is not an ICMP code between 0 and {d}, or -1 for all codes", .{ icmp_code, limits.icmp_number_max });
+    if (icmp_type == -1 and icmp_code != -1) return scope.refuse("to_port", "from_port = -1 is for all ICMP types, and needs to_port = -1", .{});
+}
+
+fn is_prefix_list_id(text: []const u8) bool {
+    return scope_module.is_id(text, "pl-");
 }

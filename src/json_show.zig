@@ -263,7 +263,7 @@ fn write_declared(line: *Line, resources: *const ResourceList, declared: anytype
 
 fn write_actual(line: *Line, resources: *const ResourceList, actual: comparison_module.Value) Error!void {
     switch (actual) {
-        inline .text, .boolean, .number, .tags, .id, .ids => |value| try write_argument(line, resources, value),
+        inline .text, .boolean, .number, .tags, .id, .ids, .prefix_list_entries => |value| try write_argument(line, resources, value),
         .base64 => unreachable,
         .security_group_rules => |rules| {
             try line.json.beginArray();

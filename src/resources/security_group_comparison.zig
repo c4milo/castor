@@ -1,6 +1,5 @@
 //! Compares the security groups of security_group.zig, and their rules, with those of AWS.
 const std = @import("std");
-const alondra = @import("alondra");
 const aws = @import("aws");
 const comparison = @import("comparison.zig");
 const security_group = @import("security_group.zig");
@@ -9,7 +8,7 @@ const Actual = comparison.SecurityGroupRule;
 const Comparison = comparison.Comparison;
 const Differences = comparison.Differences;
 const ec2 = aws.ec2;
-const Groups = []const alondra.Handle(security_group.SecurityGroup);
+const Ipv6Block = @import("ipv6_block.zig").Ipv6Block;
 
 /// `reader` is the `Reader` of comparison.zig.
 pub fn compare(reader: anytype) !void {
@@ -93,52 +92,40 @@ fn is_before(_: void, a: Actual, b: Actual) bool {
     return !a.is_egress and b.is_egress;
 }
 
-/// Whether AWS has the declared rules and no others. Neither side has two rules that allow the same, so the counts and one
-/// search for each declared rule are enough.
+/// Whether AWS has the declared rules and no others. AWS has no two rules that allow the same, so the counts and one search
+/// for each of its rules are enough. Two declared rules can be for one prefix list, which one of them names by its ID.
 fn has_same_rules(reader: anytype, group_id: []const u8, declared: anytype, actual: []const Actual) bool {
     if (declared.len != actual.len) return false;
-    for (declared) |rule| {
-        const peer = peer_of(reader, group_id, rule) orelse return false;
-        for (actual) |candidate| {
+    for (actual) |candidate| {
+        for (declared) |rule| {
+            const peer = peer_of(reader, group_id, rule) orelse return false;
             if (is_same_rule(rule, peer, candidate)) break;
         } else return false;
     }
     return true;
 }
 
-/// The block or the ID of the group in a rule, or null when AWS does not have the group.
-fn peer_of(reader: anytype, group_id: []const u8, rule: anytype) ?[]const u8 {
-    if (rule.self) return group_id;
-    return rule.cidr_ip orelse reader.id_of(@field(rule, @TypeOf(rule).group_field).?);
+/// Where the traffic of a rule comes from or goes to, or null when AWS does not have the group or the list.
+fn peer_of(reader: anytype, group_id: []const u8, rule: anytype) ?Actual.Peer {
+    const list_field = @TypeOf(rule).list_field;
+    if (rule.self) return .{ .security_group_id = group_id };
+    if (rule.cidr_ip) |block| return .{ .cidr_ip = block };
+    if (rule.cidr_ipv6) |block| return .{ .cidr_ipv6 = block };
+    if (@field(rule, list_field ++ "_id")) |id| return .{ .prefix_list_id = id };
+    if (@field(rule, list_field)) |list| return .{ .prefix_list_id = reader.id_of(list) orelse return null };
+    return .{ .security_group_id = reader.id_of(@field(rule, @TypeOf(rule).group_field).?) orelse return null };
 }
 
-fn is_same_rule(rule: anytype, peer: []const u8, actual: Actual) bool {
+fn is_same_rule(rule: anytype, peer: Actual.Peer, actual: Actual) bool {
     const protocol = security_group.protocol_of(rule);
-    if (!std.mem.eql(u8, @tagName(protocol), actual.ip_protocol) or !std.mem.eql(u8, peer, actual.peer.text())) return false;
+    if (!std.mem.eql(u8, @tagName(protocol), actual.ip_protocol) or !is_same_peer(peer, actual.peer)) return false;
     if (!std.mem.eql(u8, rule.description orelse "", actual.description)) return false;
     // A rule for every protocol is for all ports.
-    return protocol == .@"-1" or (rule.from_port.? == actual.from_port and rule.to_port.? == actual.to_port);
+    return protocol == .@"-1" or (rule.from_port.? == actual.from_port orelse -1 and rule.to_port.? == actual.to_port orelse -1);
 }
 
-/// Compares the groups that a resource names, such as those of an instance.
-pub fn check_security_groups(reader: anytype, differences: Differences, declared: Groups, actual: anytype) !void {
-    if (try has_same_groups(reader, declared, actual)) return;
-    const results = differences.comparison;
-    const start = results.ids.items.len;
-    for (actual) |group| {
-        results.ids.appendBounded(try results.copy(group.group_id.?)) catch return error.TooManyResults;
-    }
-    try differences.add("security_groups", .{ .ids = results.ids.items[start..] }, .in_place);
-}
-
-/// Whether AWS has the declared groups and no others, in any order. Neither side has a group twice.
-fn has_same_groups(reader: anytype, declared: Groups, actual: anytype) !bool {
-    var known: usize = 0;
-    for (actual) |group| {
-        const group_id = group.group_id orelse return error.IncompleteAnswer;
-        for (declared) |handle| {
-            known += @intFromBool(std.mem.eql(u8, reader.id_of(handle) orelse continue, group_id));
-        }
-    }
-    return known == actual.len and known == declared.len;
+fn is_same_peer(declared: Actual.Peer, actual: Actual.Peer) bool {
+    if (std.meta.activeTag(declared) != std.meta.activeTag(actual)) return false;
+    if (declared == .cidr_ipv6) return Ipv6Block.is_same(declared.text(), actual.text());
+    return std.mem.eql(u8, declared.text(), actual.text());
 }

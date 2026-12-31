@@ -148,7 +148,7 @@ fn add_example_checks(b: *std.Build, step: *std.Build.Step, executable: *std.Bui
     // The build does not see the files in the folder.
     format_check.has_side_effects = true;
     step.dependOn(&format_check.step);
-    for ([_][]const u8{ "instance", "network_interface", "database", "bucket", "cells" }) |name| {
+    for ([_][]const u8{ "instance", "network_interface", "database", "bucket", "connected_vpcs", "private_link", "cells" }) |name| {
         const run = b.addRunArtifact(executable);
         run.addArg("show");
         run.addFileArg(b.path(b.fmt("examples/{s}.star", .{name})));

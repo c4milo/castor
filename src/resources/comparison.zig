@@ -5,23 +5,30 @@
 //! table and the block of a route.
 const std = @import("std");
 const alondra = @import("alondra");
+const connection_comparison = @import("connection_comparison.zig");
+const differences_module = @import("differences.zig");
 const ec2_instance_comparison = @import("ec2_instance_comparison.zig");
 const eip_comparison = @import("eip_comparison.zig");
 const limits = @import("../limits.zig");
 const location = @import("location.zig");
 const network_comparison = @import("network_comparison.zig");
 const network_interface_comparison = @import("network_interface_comparison.zig");
+const prefix_list = @import("prefix_list.zig");
+const prefix_list_comparison = @import("prefix_list_comparison.zig");
 const resource_list = @import("resource_list.zig");
 const route_comparison = @import("route_comparison.zig");
 const scope = @import("scope.zig");
 const security_group_comparison = @import("security_group_comparison.zig");
 const volume_comparison = @import("volume_comparison.zig");
+const vpc_endpoint_comparison = @import("vpc_endpoint_comparison.zig");
 
 const Allocator = std.mem.Allocator;
 const Handle = alondra.Handle;
 const Region = location.Region;
 const ResourceList = resource_list.ResourceList;
 const Tags = scope.Tags;
+
+pub const Differences = differences_module.Differences;
 
 /// What AWS has for one declared resource.
 pub const State = union(enum) {
@@ -62,17 +69,19 @@ pub const Difference = struct {
 pub const Value = union(enum) {
     text: []const u8,
     boolean: bool,
-    number: i32,
+    number: i64,
     /// User data, as AWS gives it. The bytes can be other than text.
     base64: []const u8,
     /// All tags but those that AWS or castor sets.
     tags: Tags,
     /// The ID of another resource, or the ARN of an instance profile.
     id: []const u8,
-    /// The IDs of all resources in a list, such as the security groups of an instance.
+    /// The IDs of all resources in a list, such as the security groups of an instance. ARNs for load balancers and principals.
     ids: []const []const u8,
     /// All rules of one direction.
     security_group_rules: []const SecurityGroupRule,
+    /// All entries of a prefix list.
+    prefix_list_entries: []const prefix_list.PrefixListEntry,
     /// AWS has no value.
     none,
 };
@@ -82,7 +91,7 @@ pub const SecurityGroupRule = struct {
     id: []const u8,
     is_egress: bool,
     ip_protocol: []const u8,
-    /// AWS gives -1, or nothing, for all ports.
+    /// AWS gives -1, or nothing, for all ports. A rule for ICMP has the type and the code of the messages here.
     from_port: ?i32,
     to_port: ?i32,
     peer: Peer,
@@ -135,6 +144,7 @@ pub const Comparison = struct {
     tags: std.ArrayList(Tags.Entry),
     ids: std.ArrayList([]const u8),
     security_group_rules: std.ArrayList(SecurityGroupRule),
+    prefix_list_entries: std.ArrayList(prefix_list.PrefixListEntry),
     texts: std.ArrayList(u8),
     /// Holds one page of a list, or another answer that can be large. It stays valid while `resource_answer` changes.
     page_answer: []u8,
@@ -178,6 +188,8 @@ pub const Comparison = struct {
         errdefer ids.deinit(gpa);
         var security_group_rules: std.ArrayList(SecurityGroupRule) = try .initCapacity(gpa, limits.different_security_group_rules_max);
         errdefer security_group_rules.deinit(gpa);
+        var prefix_list_entries: std.ArrayList(prefix_list.PrefixListEntry) = try .initCapacity(gpa, limits.different_prefix_list_entries_max);
+        errdefer prefix_list_entries.deinit(gpa);
         var texts: std.ArrayList(u8) = try .initCapacity(gpa, limits.comparison_text_bytes_max);
         errdefer texts.deinit(gpa);
         const page_answer = try gpa.alloc(u8, limits.page_answer_bytes);
@@ -189,6 +201,7 @@ pub const Comparison = struct {
             .tags = tags,
             .ids = ids,
             .security_group_rules = security_group_rules,
+            .prefix_list_entries = prefix_list_entries,
             .texts = texts,
             .page_answer = page_answer,
             .resource_answer = try gpa.alloc(u8, limits.resource_answer_bytes),
@@ -202,6 +215,7 @@ pub const Comparison = struct {
         comparison.tags.deinit(gpa);
         comparison.ids.deinit(gpa);
         comparison.security_group_rules.deinit(gpa);
+        comparison.prefix_list_entries.deinit(gpa);
         comparison.texts.deinit(gpa);
         gpa.free(comparison.page_answer);
         gpa.free(comparison.resource_answer);
@@ -219,12 +233,16 @@ pub const Comparison = struct {
         comparison.states.appendNTimesAssumeCapacity(.not_compared, resources.entries.items.len);
         const reader: Reader(@TypeOf(client)) = .{ .comparison = comparison, .resources = resources, .client = client };
         try network_comparison.compare(reader);
+        try connection_comparison.compare(reader);
+        try prefix_list_comparison.compare(reader);
         try security_group_comparison.compare(reader);
         try ec2_instance_comparison.compare(reader);
         try network_interface_comparison.compare(reader);
         try eip_comparison.compare(reader);
         try volume_comparison.compare(reader);
+        try vpc_endpoint_comparison.compare(reader);
         try route_comparison.compare(reader);
+        try vpc_endpoint_comparison.compare_route_tables(reader);
     }
 
     /// Copies a text out of an answer.
@@ -261,10 +279,12 @@ fn Reader(comptime Client: type) type {
         ///
         /// - `Declared`: the type in the files, such as `network.Vpc`.
         /// - `Describe`: the request that lists the resources, such as `ec2.DescribeVpcs`. It takes filters.
+        /// - `has_tag_filter = false`, if no filter of the request takes a tag. castor then skips each resource without its tag.
         /// - `list` and `id`: the names of the field of the output with the resources, and of their field with the ID.
         /// - `groups`, if the output has the resources in groups: the name of the field with the groups. Each group has `list`.
         /// - `tags`, if the name of the field with the tags is another one than `tags`.
-        /// - `failed_state`, if AWS has one: the state of a resource that AWS could not make, or that it lost.
+        /// - `failed_states`, if AWS has any: the states of a resource that AWS could not make, or that it lost.
+        /// - `fn state_of(actual) []const u8`, if the state is not in a field `state`.
         /// - `fn compare(reader, differences: Differences, declared, actual) !void`: compares the fields but `tags`, which the
         ///   caller compares together with the tag `Name`. It can send requests of its own, with `resource_answer`. It compares
         ///   `name` only when AWS has it outside the tags too.
@@ -349,6 +369,7 @@ fn compare_region(reader: anytype, comptime Kind: type, region: Handle(Region)) 
         }
     };
     var request: Kind.Describe = .{};
+    if (@hasDecl(Kind, "has_tag_filter")) return reader.each_page(region, request, Page{ .reader = reader, .region = region });
     // AWS names this parameter in the singular for NAT gateways.
     const parameter = comptime if (@hasField(Kind.Describe, "filters")) "filters" else "filter";
     @field(request, parameter) = &.{.{ .name = "tag-key", .values = &.{scope.castor_name_tag} }};
@@ -358,9 +379,9 @@ fn compare_region(reader: anytype, comptime Kind: type, region: Handle(Region)) 
 fn compare_one(reader: anytype, comptime Kind: type, region: Handle(Region), actual: anytype) !void {
     const comparison = reader.comparison;
     if (is_gone(Kind, actual)) return;
-    const id = try comparison.copy(@field(actual, Kind.id));
     const tags = @field(actual, if (@hasDecl(Kind, "tags")) Kind.tags else "tags");
-    const name = find_tag(tags, scope.castor_name_tag) orelse return error.IncompleteAnswer;
+    const name = differences_module.find_tag(tags, scope.castor_name_tag) orelse return if (@hasDecl(Kind, "has_tag_filter")) {} else error.IncompleteAnswer;
+    const id = try comparison.copy(@field(actual, Kind.id));
     const index = find_declared(reader, Kind.Declared, region, name) orelse {
         const function = comptime resource_list.function_of(Kind.Declared);
         return comparison.undeclared.appendBounded(.{ .function = function, .region = region, .id = id, .name = try comparison.copy(name) }) catch error.TooManyResults;
@@ -385,97 +406,28 @@ pub fn is_detached(state: []const u8) bool {
 
 /// Whether the resource failed, or AWS has deleted it, or will do so soon. AWS lists some resources for an hour after that.
 fn is_gone(comptime Kind: type, actual: anytype) bool {
-    if (!@hasField(@TypeOf(actual), "state")) return false;
-    const state = if (@TypeOf(actual.state) == []const u8) actual.state else actual.state.name;
-    if (@hasDecl(Kind, "failed_state") and std.mem.eql(u8, state, Kind.failed_state)) return true;
-    for ([_][]const u8{ "deleting", "deleted", "shutting-down", "terminated" }) |gone| {
-        if (std.mem.eql(u8, state, gone)) return true;
+    const state = state_of(Kind, actual) orelse return false;
+    const failed_states: []const []const u8 = if (@hasDecl(Kind, "failed_states")) Kind.failed_states else &.{};
+    const gone_states = [_][]const u8{ "deleting", "deleted", "shutting-down", "terminated" };
+    for ([_][]const []const u8{ failed_states, &gone_states }) |states| {
+        for (states) |gone| {
+            // The API reference has the states of an endpoint with a capital letter, and its samples have them without one.
+            if (std.ascii.eqlIgnoreCase(state, gone)) return true;
+        }
     }
     return false;
+}
+
+fn state_of(comptime Kind: type, actual: anytype) ?[]const u8 {
+    if (@hasDecl(Kind, "state_of")) return Kind.state_of(actual);
+    if (!@hasField(@TypeOf(actual), "state")) return null;
+    return if (@TypeOf(actual.state) == []const u8) actual.state else actual.state.name;
 }
 
 fn find_declared(reader: anytype, comptime Declared: type, region: Handle(Region), name: []const u8) ?usize {
     for (reader.resources.entries.items, 0..) |entry, index| {
         const declared = entry.as(Declared) orelse continue;
         if (resource_list.is_equal(declared.name, name, Declared.key.ignores_case) and reader.region_of(declared).index == region.index) return index;
-    }
-    return null;
-}
-
-/// Collects the differences of one resource. Only one can be in use at a time.
-pub const Differences = struct {
-    comparison: *Comparison,
-    /// Where the differences of this resource start in the list of all.
-    start: usize,
-
-    pub fn all(differences: Differences) []const Difference {
-        return differences.comparison.differences.items[differences.start..];
-    }
-
-    pub fn check_text(differences: Differences, field: []const u8, declared: []const u8, actual: ?[]const u8, change: Change) Comparison.Error!void {
-        const text = actual orelse return error.IncompleteAnswer;
-        if (std.mem.eql(u8, declared, text)) return;
-        try differences.add(field, .{ .text = try differences.comparison.copy(text) }, change);
-    }
-
-    pub fn check_boolean(differences: Differences, field: []const u8, declared: bool, actual: ?bool, change: Change) Comparison.Error!void {
-        const value = actual orelse return error.IncompleteAnswer;
-        if (declared != value) try differences.add(field, .{ .boolean = value }, change);
-    }
-
-    pub fn check_number(differences: Differences, field: []const u8, declared: u32, actual: ?i32, change: Change) Comparison.Error!void {
-        const value = actual orelse return differences.add(field, .none, change);
-        if (declared != value) try differences.add(field, .{ .number = value }, change);
-    }
-
-    /// Compares a reference to another resource. `declared` is null when AWS does not have that resource.
-    pub fn check_id(differences: Differences, field: []const u8, declared: ?[]const u8, actual: ?[]const u8, change: Change) Comparison.Error!void {
-        const id = actual orelse return error.IncompleteAnswer;
-        if (declared) |text| if (std.mem.eql(u8, text, id)) return;
-        try differences.add(field, .{ .id = try differences.comparison.copy(id) }, change);
-    }
-
-    /// As `check_id`, for a field that can be empty at AWS.
-    pub fn check_optional_id(differences: Differences, field: []const u8, declared: ?[]const u8, actual: ?[]const u8, change: Change) Comparison.Error!void {
-        if (actual == null) return differences.add(field, .none, change);
-        try differences.check_id(field, declared, actual, change);
-    }
-
-    fn check_tags(differences: Differences, name: []const u8, declared: Tags, actual: anytype) Comparison.Error!void {
-        // A person can change the tag `Name` in the console of AWS.
-        try differences.check_text("name", name, find_tag(actual, scope.name_tag) orelse "", .in_place);
-        if (has_same_tags(declared, actual)) return;
-        const tags = &differences.comparison.tags;
-        const start = tags.items.len;
-        for (actual) |tag| {
-            const key = tag.key orelse return error.IncompleteAnswer;
-            if (scope.is_reserved_tag(key)) continue;
-            tags.appendBounded(.{ .key = try differences.comparison.copy(key), .value = try differences.comparison.copy(tag.value orelse "") }) catch return error.TooManyResults;
-        }
-        try differences.add("tags", .{ .tags = .{ .entries = tags.items[start..] } }, .in_place);
-    }
-
-    pub fn add(differences: Differences, field: []const u8, actual: Value, change: Change) error{TooManyResults}!void {
-        differences.comparison.differences.appendBounded(.{ .field = field, .actual = actual, .change = change }) catch return error.TooManyResults;
-    }
-};
-
-/// Whether the tags at AWS are the declared ones and those that castor or AWS sets. AWS gives them in any order, and each
-/// key once.
-fn has_same_tags(declared: Tags, actual: anytype) bool {
-    var count: usize = 0;
-    for (actual) |tag| count += @intFromBool(!scope.is_reserved_tag(tag.key orelse return false));
-    if (count != declared.entries.len) return false;
-    for (declared.entries) |tag| {
-        const value = find_tag(actual, tag.key) orelse return false;
-        if (!std.mem.eql(u8, value, tag.value)) return false;
-    }
-    return true;
-}
-
-fn find_tag(tags: anytype, key: []const u8) ?[]const u8 {
-    for (tags) |tag| {
-        if (std.mem.eql(u8, tag.key orelse continue, key)) return tag.value orelse "";
     }
     return null;
 }

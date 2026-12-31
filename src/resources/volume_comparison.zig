@@ -18,7 +18,7 @@ const Volume = struct {
     pub const list = "volumes";
     pub const id = "volume_id";
     /// The hardware of the volume failed, and its data is lost.
-    pub const failed_state = "error";
+    pub const failed_states: []const []const u8 = &.{"error"};
 
     pub fn compare(_: anytype, differences: Differences, declared: volume.Volume, actual: anytype) !void {
         try differences.check_text("availability_zone", declared.availability_zone, actual.availability_zone, .replacement);

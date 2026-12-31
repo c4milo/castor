@@ -83,14 +83,16 @@ For `castor compare`, a `resource` line also has these members:
 ```
 
 `field` is the name of an argument. `declared` is the value in the file, or `null` when the file gives none. `actual` is
-the value in the emulator, or `null` when it has none. There, a reference is an ID.
+the value in the emulator, or `null` when it has none. There, a reference is an ID, with two exceptions. The `service` of
+an endpoint is the name of the service, and the `network_load_balancers` of an endpoint service are ARNs.
 
 `castor compare` never prints `user_data`, because it can hold a password. The difference has only `field` and `change`,
 and `arguments` does not have it.
 
 For `ingress` and `egress`, `declared` and `actual` have all rules of the group. A rule in `actual` has `id`,
-`ip_protocol`, `from_port` and `to_port`, which are `-1` or `null` for all ports, and one of `cidr_ip`, `cidr_ipv6`,
-`prefix_list_id` and `security_group_id`. It has a `description` only when AWS has one.
+`ip_protocol`, `from_port` and `to_port`, and one of `cidr_ip`, `cidr_ipv6`, `prefix_list_id` and `security_group_id`. The
+ports are `-1` or `null` for all ports. For ICMP, they are the type and the code of the message. A rule has a
+`description` only when AWS has one.
 
 `change` says whether AWS can change the field:
 

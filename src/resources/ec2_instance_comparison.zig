@@ -5,7 +5,6 @@ const stdx = @import("stdx");
 const comparison = @import("comparison.zig");
 const ec2_instance = @import("ec2_instance.zig");
 const limits = @import("../limits.zig");
-const security_group_comparison = @import("security_group_comparison.zig");
 
 const Differences = comparison.Differences;
 const Encoder = stdx.encoding.base64.Encoder;
@@ -27,7 +26,7 @@ const Instance = struct {
         try differences.check_id("subnet", reader.id_of(declared.subnet), actual.subnet_id, .replacement);
         try differences.check_text("image_id", declared.image_id, actual.image_id, .replacement);
         try differences.check_text("instance_type", declared.instance_type, actual.instance_type, .while_stopped);
-        try security_group_comparison.check_security_groups(reader, differences, declared.security_groups, actual.security_groups);
+        try differences.check_ids(reader, "security_groups", declared.security_groups, actual.security_groups, .in_place);
         try check_instance_profile(reader, differences, declared, actual.iam_instance_profile);
         // One answer has one attribute.
         const user_data = try describe_attribute(reader, declared, actual.instance_id, .userData);

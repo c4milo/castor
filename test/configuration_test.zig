@@ -108,14 +108,14 @@ test "routes" {
         .{ "aws_route(route_table = routes, destination_cidr_block = '169.254.169.254/32', internet_gateway = gateway)", "aws_route: for parameter destination_cidr_block: 169.254.169.254/32 is inside 169.254.168.0/22, which AWS keeps for its services" },
         .{ "aws_route(route_table = routes, destination_cidr_block = 'all', internet_gateway = gateway)", "aws_route: for parameter destination_cidr_block: \"all\" is not an IPv4 CIDR block such as 10.0.0.0/16" },
         .{ "aws_route(route_table = routes, destination_cidr_block = '10.0.0.0/16', internet_gateway = gateway)", "aws_route: for parameter destination_cidr_block: 10.0.0.0/16 is the block of the VPC, and each route table has a route for it already" },
-        .{ "aws_route(route_table = routes, destination_cidr_block = '10.0.0.0/24', internet_gateway = gateway)", "aws_route: for parameter destination_cidr_block: 10.0.0.0/24 is inside 10.0.0.0/16, the block of the VPC. The route needs a nat_gateway, and an earlier call of aws_subnet with exactly this block" },
-        .{ "aws_route(route_table = routes, destination_cidr_block = '10.0.1.0/24', internet_gateway = gateway)", "aws_route: for parameter destination_cidr_block: 10.0.1.0/24 is inside 10.0.0.0/16, the block of the VPC. The route needs a nat_gateway, and an earlier call of aws_subnet with exactly this block" },
-        .{ nat ++ "aws_route(route_table = routes, destination_cidr_block = '10.0.0.0/25', nat_gateway = nat)", "aws_route: for parameter destination_cidr_block: 10.0.0.0/25 is inside 10.0.0.0/16, the block of the VPC. The route needs a nat_gateway, and an earlier call of aws_subnet with exactly this block" },
+        .{ "aws_route(route_table = routes, destination_cidr_block = '10.0.0.0/24', internet_gateway = gateway)", "aws_route: for parameter destination_cidr_block: 10.0.0.0/24 is inside 10.0.0.0/16, the block of the VPC. The route needs a nat_gateway, a network_interface or a vpc_endpoint, and an earlier call of aws_subnet with exactly this block" },
+        .{ "aws_route(route_table = routes, destination_cidr_block = '10.0.1.0/24', internet_gateway = gateway)", "aws_route: for parameter destination_cidr_block: 10.0.1.0/24 is inside 10.0.0.0/16, the block of the VPC. The route needs a nat_gateway, a network_interface or a vpc_endpoint, and an earlier call of aws_subnet with exactly this block" },
+        .{ nat ++ "aws_route(route_table = routes, destination_cidr_block = '10.0.0.0/25', nat_gateway = nat)", "aws_route: for parameter destination_cidr_block: 10.0.0.0/25 is inside 10.0.0.0/16, the block of the VPC. The route needs a nat_gateway, a network_interface or a vpc_endpoint, and an earlier call of aws_subnet with exactly this block" },
         .{ whole_subnet ++ "aws_route(route_table = whole_routes, destination_cidr_block = '10.2.0.0/16', nat_gateway = whole_nat)", "aws_route: for parameter destination_cidr_block: 10.2.0.0/16 is the block of the VPC, and each route table has a route for it already" },
         .{ "aws_route(route_table = routes, destination_cidr_block = '0.0.0.0/0', internet_gateway = far_gateway)", "aws_route: for parameter internet_gateway: the route needs an earlier call of aws_vpc_gateway_attachment for this gateway" },
         .{ "aws_route(route_table = other_routes, destination_cidr_block = '0.0.0.0/0', internet_gateway = gateway)", "aws_route: for parameter internet_gateway: it is attached to another VPC than that of the route table b" },
-        .{ "aws_route(route_table = routes, destination_cidr_block = '0.0.0.0/0')", "aws_route: the route needs exactly one of internet_gateway and nat_gateway" },
-        .{ nat ++ "aws_route(route_table = routes, destination_cidr_block = '0.0.0.0/0', internet_gateway = gateway, nat_gateway = nat)", "aws_route: the route needs exactly one of internet_gateway and nat_gateway" },
+        .{ "aws_route(route_table = routes, destination_cidr_block = '0.0.0.0/0')", "aws_route: the route needs exactly one of internet_gateway, nat_gateway, network_interface, vpc_peering_connection, transit_gateway and vpc_endpoint" },
+        .{ nat ++ "aws_route(route_table = routes, destination_cidr_block = '0.0.0.0/0', internet_gateway = gateway, nat_gateway = nat)", "aws_route: the route needs exactly one of internet_gateway, nat_gateway, network_interface, vpc_peering_connection, transit_gateway and vpc_endpoint" },
         .{ nat ++ "aws_route(route_table = other_routes, destination_cidr_block = '0.0.0.0/0', nat_gateway = nat)", "aws_route: for parameter nat_gateway: a is in the VPC a, and not in b" },
         .{ nat ++ other_subnet ++ "aws_route(route_table = other_routes, destination_cidr_block = '10.1.0.0/24', nat_gateway = nat)", "aws_route: for parameter nat_gateway: a is in the VPC a, and not in b" },
         .{ nat ++ "aws_nat_gateway(name = 'b', subnet = subnet, eip = address)", "aws_nat_gateway: for parameter eip: a is the address of the NAT gateway a" },
@@ -123,8 +123,8 @@ test "routes" {
         .{ "aws_nat_gateway(name = 'b', subnet = subnet, eip = aws_eip(name = 'b', region = ireland))", "aws_nat_gateway: for parameter eip: b is in another account or region" },
         .{ other_subnet ++ "aws_nat_gateway(name = 'b', subnet = other_subnet, eip = aws_eip(name = 'b', region = virginia))", "aws_nat_gateway: for parameter subnet: the VPC b needs an earlier call of aws_vpc_gateway_attachment" },
         .{ "aws_subnet_route_table_association(subnet = subnet, route_table = other_routes)", "aws_subnet_route_table_association: for parameter route_table: b is in the VPC b, and not in a" },
-        .{ "aws_vpc_endpoint(name = 'x', vpc = vpc, service_name = 'com.amazonaws.eu-west-1.s3', route_tables = [routes])", "aws_vpc_endpoint: for parameter service_name: \"com.amazonaws.eu-west-1.s3\" is not com.amazonaws.us-east-1.s3 or com.amazonaws.us-east-1.dynamodb" },
-        .{ "aws_vpc_endpoint(name = 'x', vpc = vpc, service_name = 'com.amazonaws.us-east-1.ec2', route_tables = [routes])", "aws_vpc_endpoint: for parameter service_name: \"com.amazonaws.us-east-1.ec2\" is not com.amazonaws.us-east-1.s3 or com.amazonaws.us-east-1.dynamodb" },
+        .{ "aws_vpc_endpoint(name = 'x', vpc = vpc, service_name = 'com.amazonaws.eu-west-1.s3', route_tables = [routes])", "aws_vpc_endpoint: for parameter service_name: \"com.amazonaws.eu-west-1.s3\" is not com.amazonaws.us-east-1.s3, com.amazonaws.us-east-1.s3express or com.amazonaws.us-east-1.dynamodb" },
+        .{ "aws_vpc_endpoint(name = 'x', vpc = vpc, service_name = 'com.amazonaws.us-east-1.ec2', route_tables = [routes])", "aws_vpc_endpoint: for parameter service_name: \"com.amazonaws.us-east-1.ec2\" is not com.amazonaws.us-east-1.s3, com.amazonaws.us-east-1.s3express or com.amazonaws.us-east-1.dynamodb" },
         .{ "aws_vpc_endpoint(name = 'x', vpc = vpc, service_name = 'com.amazonaws.us-east-1.s3', route_tables = [routes, other_routes])", "aws_vpc_endpoint: for parameter route_tables[1]: b is in the VPC b, and not in a" },
         .{ "aws_vpc_endpoint(name = 'x', vpc = vpc, service_name = 'com.amazonaws.us-east-1.s3', route_tables = [routes, routes])", "aws_vpc_endpoint: for parameter route_tables[1]: the list has it already" },
         .{ "aws_vpc_endpoint(name = 'x', vpc = vpc, service_name = 'com.amazonaws.us-east-1.s3', route_tables = [])", "aws_vpc_endpoint: for parameter route_tables: the endpoint needs a route table" },
@@ -138,7 +138,7 @@ fn group_with(comptime rules: []const u8) []const u8 {
 
 test "security group rules" {
     const no_ports = "aws_security_group: for parameter ingress[0]: the rule needs from_port and to_port, or ip_protocol = \"-1\" for all traffic";
-    const no_source = "aws_security_group: for parameter ingress[0]: the rule needs exactly one of cidr_ip, source_security_group and self";
+    const no_source = "aws_security_group: for parameter ingress[0]: the rule needs exactly one of cidr_ip, cidr_ipv6, source_security_group, source_prefix_list, source_prefix_list_id and self";
     try expect_failures(&.{
         .{ "aws_security_group(name = 'x', vpc = vpc, description = 'x', ingress = [])", "aws_security_group: missing argument for egress" },
         .{ "aws_security_group(name = 'x', vpc = vpc, description = 'a|b', ingress = [], egress = [])", "aws_security_group: for parameter description: \"a|b\" can have only ASCII letters, digits and these characters: ._-:/()#,@[]+=&;{}!$* " },
@@ -158,10 +158,10 @@ test "security group rules" {
         .{ group_with("ingress = [Ingress(ip_protocol = '-1', from_port = 1, to_port = 1, self = True)], egress = []"), "aws_security_group: for parameter ingress[0]: ip_protocol = \"-1\" takes no ports" },
         .{ group_with("ingress = [Ingress(from_port = 1, to_port = 1)], egress = []"), no_source },
         .{ group_with("ingress = [Ingress(from_port = 1, to_port = 1, cidr_ip = '0.0.0.0/0', self = True)], egress = []"), no_source },
-        .{ group_with("ingress = [Ingress(from_port = 1, to_port = 1, source_security_group = other_group)], egress = []"), "aws_security_group: for parameter ingress[0].source_security_group: b is in the VPC b, and not in a" },
+        .{ group_with("ingress = [Ingress(from_port = 1, to_port = 1, source_security_group = other_group)], egress = []"), "aws_security_group: for parameter ingress[0].source_security_group: b is in the VPC b, and the rule needs an earlier call of aws_vpc_peering_connection between a and b" },
         .{ group_with("ingress = [Ingress(from_port = 1, to_port = 1, cidr_ip = '10.0.0.0')], egress = []"), "aws_security_group: for parameter ingress[0].cidr_ip: \"10.0.0.0\" is not an IPv4 CIDR block such as 10.0.0.0/16" },
         .{ group_with("ingress = [], egress = [Egress(self = True), Egress(ip_protocol = 'udp', self = True)]"), "aws_security_group: for parameter egress[1]: udp needs from_port and to_port" },
-        .{ group_with("ingress = [], egress = [Egress()]"), "aws_security_group: for parameter egress[0]: the rule needs exactly one of cidr_ip, destination_security_group and self" },
+        .{ group_with("ingress = [], egress = [Egress()]"), "aws_security_group: for parameter egress[0]: the rule needs exactly one of cidr_ip, cidr_ipv6, destination_security_group, destination_prefix_list, destination_prefix_list_id and self" },
         .{ group_with("ingress = [], egress = [Egress(self = True, description = 'a|b')]"), "aws_security_group: for parameter egress[0].description: \"a|b\" can have only ASCII letters, digits and these characters: ._-:/()#,@[]+=&;{}!$* " },
     });
 }
@@ -442,7 +442,10 @@ test "what is right at the edge of a rule" {
 
 test {
     _ = castor; // For the reason in comparison_test.zig.
+    _ = @import("connection_test.zig");
     _ = @import("database_test.zig");
     _ = @import("network_interface_test.zig");
+    _ = @import("private_link_test.zig");
     _ = @import("s3_bucket_test.zig");
+    _ = @import("security_group_test.zig");
 }

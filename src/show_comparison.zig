@@ -94,7 +94,7 @@ fn write_declared(printer: Printer, declared: anytype, name: []const u8) Error!v
 fn write_actual(printer: Printer, actual: comparison_module.Value) Error!void {
     const writer = printer.canvas.terminal.writer;
     switch (actual) {
-        inline .text, .boolean, .number, .tags => |value| try printer.write_value(value),
+        inline .text, .boolean, .number, .tags, .prefix_list_entries => |value| try printer.write_value(value),
         .base64 => unreachable,
         .id => |id| try writer.print("{f}", .{VisibleText{ .text = id }}),
         .ids => |ids| {
@@ -118,12 +118,14 @@ fn separator(index: usize) []const u8 {
     return if (index == 0) "" else ", ";
 }
 
-/// Writes a rule such as `tcp 443-443 10.0.0.0/16 "web"`, or `-1 10.0.0.0/16` for all protocols and ports.
+/// Writes a rule such as `tcp 443-443 10.0.0.0/16 "web"` or `icmp type 8 code 0 10.0.0.0/16`, or `-1 10.0.0.0/16` for all
+/// protocols and ports.
 fn write_rule(printer: Printer, rule: SecurityGroupRule) Error!void {
     const writer = printer.canvas.terminal.writer;
     try writer.print("{f}", .{VisibleText{ .text = rule.ip_protocol }});
     const has_ports = rule.from_port != null and rule.to_port != null and rule.from_port.? != -1;
-    if (has_ports) try writer.print(" {d}-{d}", .{ rule.from_port.?, rule.to_port.? });
+    const format = if (std.mem.startsWith(u8, rule.ip_protocol, "icmp")) .{ " type ", " code " } else .{ " ", "-" };
+    if (has_ports) try writer.print("{s}{d}{s}{d}", .{ format[0], rule.from_port.?, format[1], rule.to_port.? });
     try writer.print(" {f}", .{VisibleText{ .text = rule.peer.text() }});
     if (rule.description.len == 0) return;
     try writer.writeByte(' ');

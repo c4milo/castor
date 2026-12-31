@@ -128,3 +128,42 @@ test "two resources at AWS with the name of one" {
     try castor.show_same_name(&self.configuration, self.comparison.same_name.?, &output.writer);
     try testing.expectEqualStrings("aws_vpc \"web\" is two resources at AWS, vpc-00000000000000001 and vpc-00000000000000002. Remove the tag castor:name from one of them", output.written());
 }
+
+test "prefix list entries and rules for ICMP" {
+    const self = try Test.start(support.vpc_source ++
+        \\aws_prefix_list(name = "offices", region = region, address_family = "IPv4", max_entries = 2, entries = [PrefixListEntry(cidr = "192.0.2.0/24", description = "Lisbon")])
+        \\aws_security_group(name = "server", vpc = web, description = "Test", ingress = [Ingress(ip_protocol = "icmp", from_port = -1, to_port = -1, cidr_ip = "10.0.0.0/8")], egress = [])
+    );
+    defer self.end();
+    const session = self.client.virginia;
+    const vpc_id = try support.make_vpc(session, "10.0.0.0/16");
+    const list_id = try support.make_connection(session, .@"prefix-list", "offices", "<addressFamily>IPv4</addressFamily><state>create-complete</state><prefixListName>offices</prefixListName><maxEntries>2</maxEntries>", .{});
+    session.service.list_members.add(place_of(session, list_id), "<cidr>192.0.2.0/24</cidr><description>Porto</description>");
+    session.service.list_members.add(place_of(session, list_id), "<cidr>198.51.100.0/24</cidr>");
+    const group = place_of(session, try support.make_group(session, vpc_id, "server", "Test", &support.named("server")));
+    session.service.rules.remove_egress(group);
+    try testing.expect(session.service.rules.add(.{ .group = group, .is_egress = false, .protocol = .from("icmp"), .from_port = 8, .to_port = 0, .peer = .{ .block = .from("10.0.0.0/8") } }));
+    try testing.expect(session.service.rules.add(.{ .group = group, .is_egress = false, .protocol = .from("icmpv6"), .from_port = -1, .to_port = -1, .peer = .{ .block_ipv6 = .from("::/0") }, .description = .from("All") }));
+    try expect_output(self,
+        \\aws_prefix_list "offices"  # a.star:4
+        \\    ID pl-00000000000000002
+        \\    entries: AWS can change it
+        \\        file: [PrefixListEntry(cidr = "192.0.2.0/24", description = "Lisbon")]
+        \\        AWS:  [PrefixListEntry(cidr = "192.0.2.0/24", description = "Porto"), PrefixListEntry(cidr = "198.51.100.0/24")]
+        \\
+        \\aws_security_group "server"  # a.star:5
+        \\    ID sg-00000000000000003
+        \\    ingress: AWS can change it
+        \\        file: [Ingress(ip_protocol = "icmp", from_port = -1, to_port = -1, cidr_ip = "10.0.0.0/8")]
+        \\        AWS:  [icmp type 8 code 0 10.0.0.0/8, icmpv6 ::/0 "All"]
+        \\
+        \\1 the same, 2 different, 0 missing, 0 not compared, 0 not declared
+        \\
+    );
+    try expect_lines(self,
+        \\{"type":"resource","function":"aws_prefix_list","name":"offices","file":"a.star","line":4,"column":16,"account":"111122223333","region":"us-east-1","status":"different","arguments":{"region":{"ref":"aws_region","name":"us-east-1","account":"111122223333"},"address_family":"IPv4","max_entries":2,"entries":[{"cidr":"192.0.2.0/24","description":"Lisbon"}]},"id":"pl-00000000000000002","differences":[{"field":"entries","declared":[{"cidr":"192.0.2.0/24","description":"Lisbon"}],"actual":[{"cidr":"192.0.2.0/24","description":"Porto"},{"cidr":"198.51.100.0/24"}],"change":"in_place"}]}
+        \\{"type":"resource","function":"aws_security_group","name":"server","file":"a.star","line":5,"column":19,"account":"111122223333","region":"us-east-1","status":"different","arguments":{"vpc":{"ref":"aws_vpc","name":"web","account":"111122223333","region":"us-east-1"},"description":"Test","ingress":[{"ip_protocol":"icmp","from_port":-1,"to_port":-1,"cidr_ip":"10.0.0.0/8","self":false}],"egress":[]},"id":"sg-00000000000000003","differences":[{"field":"ingress","declared":[{"ip_protocol":"icmp","from_port":-1,"to_port":-1,"cidr_ip":"10.0.0.0/8","self":false}],"actual":[{"id":"sgr-00000000000000001","ip_protocol":"icmp","from_port":8,"to_port":0,"cidr_ip":"10.0.0.0/8"},{"id":"sgr-00000000000000002","ip_protocol":"icmpv6","from_port":-1,"to_port":-1,"cidr_ipv6":"::/0","description":"All"}],"change":"in_place"}]}
+        \\{"type":"summary","same":1,"different":2,"missing":0,"not_compared":0,"undeclared":0}
+        \\
+    );
+}
