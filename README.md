@@ -19,6 +19,10 @@ These are the main differences from Terraform:
 > declare, and builds [container images](docs/images.md) in the OCI format, without Docker. It can also compare a file
 > with an emulator of AWS on your computer. It does not call AWS yet, so it cannot create or change a resource.
 
+This 43-second video shows the [JSON](docs/json.md) that castor prints for files with mistakes and for a correct file:
+
+https://github.com/user-attachments/assets/ee492700-14b9-48a3-a162-0f8b2c9f4dc1
+
 This file, `web.star`, has a mistake. The subnet is outside its VPC:
 
 ```python
