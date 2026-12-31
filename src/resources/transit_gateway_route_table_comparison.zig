@@ -120,12 +120,11 @@ fn compare_routes(reader: anytype) !void {
     }
 }
 
-/// A route whose attachment is gone has the state `blackhole` too, so only a route without an attachment drops the traffic
-/// on purpose.
+/// A route whose attachment is gone has the state `blackhole` too, and it still names the attachment.
 fn compare_route(reader: anytype, declared: route_table.TransitGatewayRoute, actual: anytype, state: *State) !void {
     const differences = reader.comparison.new_differences();
     const attachments = actual.transit_gateway_attachments;
-    try differences.check_boolean("blackhole", declared.blackhole, attachments.len == 0, .in_place);
+    try differences.check_boolean("blackhole", declared.blackhole, attachments.len == 0 and is_active(actual.state, &.{"blackhole"}), .in_place);
     const attachment_id = if (attachments.len > 0) attachments[0].transit_gateway_attachment_id else null;
     const resource_id = if (attachments.len > 0) attachments[0].resource_id else null;
     if (declared.transit_gateway_attachment) |handle| try differences.check_optional_id("transit_gateway_attachment", reader.id_of(handle), attachment_id, .in_place);

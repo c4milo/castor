@@ -58,7 +58,7 @@ const VpnConnection = struct {
     pub const id = "vpn_connection_id";
 
     pub fn compare(reader: anytype, differences: Differences, declared: Declared, actual: anytype) !void {
-        const options = actual.options orelse return error.IncompleteAnswer;
+        const options: @typeInfo(@TypeOf(actual.options)).optional.child = actual.options orelse .{};
         // ModifyVpnConnection changes the gateway at each end.
         try differences.check_optional_id("customer_gateway", reader.id_of(declared.customer_gateway), actual.customer_gateway_id, .in_place);
         if (declared.vpn_gateway) |handle| try differences.check_optional_id("vpn_gateway", reader.id_of(handle), actual.vpn_gateway_id, .in_place);
@@ -116,7 +116,7 @@ fn compare_network(differences: Differences, field: []const u8, declared: ?[]con
 /// the declared ones can be in either order.
 fn compare_tunnels(differences: Differences, declared: []const VpnTunnelOptionsSpecification, actual: anytype) !void {
     if (declared.len == 0) return;
-    if (actual.len < declared.len) return error.IncompleteAnswer;
+    if (actual.len < declared.len) return differences.add("vpn_tunnel_options_specifications", .none, .in_place);
     if (has_tunnels(declared, actual, 0) or has_tunnels(declared, actual, 1)) return;
     const results = differences.comparison;
     const start = results.ids.items.len;

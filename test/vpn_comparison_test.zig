@@ -188,6 +188,20 @@ test "a connection that has only the defaults" {
     try expect_text("pre_shared_key_storage", "Standard", .replacement, differences[6]);
 }
 
+test "a connection without options has the defaults" {
+    const self = try Test.start(source);
+    defer self.end();
+    const session = self.client.virginia;
+    const ids = try make_all(session);
+    try change_xml(session, ids.hub_link, "<state>available</state><customerGatewayId>{s}</customerGatewayId><transitGatewayId>{s}</transitGatewayId>", .{ ids.far, ids.hub });
+    try self.compare();
+    const differences = self.differences(hub_link_index);
+    try testing.expectEqual(6, differences.len);
+    try expect_text("outside_ip_address_type", "PublicIpv4", .replacement, differences[0]);
+    try testing.expectEqualStrings("vpn_tunnel_options_specifications", differences[5].field);
+    try testing.expectEqual(.none, std.meta.activeTag(differences[5].actual));
+}
+
 test "a connection that AWS removes" {
     const self = try Test.start(source);
     defer self.end();

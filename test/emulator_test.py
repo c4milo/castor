@@ -129,6 +129,26 @@ writer = aws_iam_role(name = "writer", account = production, assume_role_policy 
 aws_flow_log(name = "web", vpc = web, traffic_type = "ALL", log_group_name = "web", deliver_logs_permission = writer)
 """
 
+# A VPN to each type of gateway of AWS, and the route tables of the transit gateway. It is in a fifth region.
+VPN = """
+production = aws_account(name = "production", id = "123456789012")
+region = aws_region(account = production, name = "us-east-2")
+web = aws_vpc(name = "web", region = region, cidr_block = "10.0.0.0/16")
+subnet = aws_subnet(name = "web-a", vpc = web, cidr_block = "10.0.0.0/24", availability_zone = "us-east-2a")
+office = aws_customer_gateway(name = "office", region = region, ip_address = "192.0.2.1", bgp_asn = 65010)
+side = aws_vpn_gateway(name = "web", region = region)
+aws_vpc_gateway_attachment(vpc = web, vpn_gateway = side)
+aws_vpn_connection(name = "side", customer_gateway = office, vpn_gateway = side)
+hub = aws_transit_gateway(name = "hub", region = region, default_route_table_association = "disable", default_route_table_propagation = "disable")
+attachment = aws_transit_gateway_attachment(name = "web", transit_gateway = hub, vpc = web, subnets = [subnet])
+link = aws_vpn_connection(name = "hub", customer_gateway = office, transit_gateway = hub)
+table = aws_transit_gateway_route_table(name = "main", transit_gateway = hub)
+aws_transit_gateway_route_table_association(transit_gateway_route_table = table, transit_gateway_attachment = attachment)
+aws_transit_gateway_route_table_propagation(transit_gateway_route_table = table, transit_gateway_attachment = attachment)
+aws_transit_gateway_route(transit_gateway_route_table = table, destination_cidr_block = "10.8.0.0/16", transit_gateway_attachment = attachment)
+aws_transit_gateway_route(transit_gateway_route_table = table, destination_cidr_block = "10.9.0.0/16", blackhole = True)
+"""
+
 
 class Emulator:
     def __init__(self):
@@ -326,6 +346,44 @@ def make_controls(ec2):
     return ids
 
 
+def make_vpn(ec2):
+    """Makes what VPN declares."""
+    ids = {}
+    ids["vpc"] = ec2.create_vpc(CidrBlock="10.0.0.0/16", TagSpecifications=tags("vpc", "web"))["Vpc"]["VpcId"]
+    ec2.modify_vpc_attribute(VpcId=ids["vpc"], EnableDnsHostnames={"Value": False})
+    ids["subnet"] = ec2.create_subnet(
+        VpcId=ids["vpc"], CidrBlock="10.0.0.0/24", AvailabilityZone="us-east-2a", TagSpecifications=tags("subnet", "web-a")
+    )["Subnet"]["SubnetId"]
+    ids["office"] = ec2.create_customer_gateway(
+        Type="ipsec.1", IpAddress="192.0.2.1", BgpAsn=65010, TagSpecifications=tags("customer-gateway", "office")
+    )["CustomerGateway"]["CustomerGatewayId"]
+    ids["side"] = ec2.create_vpn_gateway(
+        Type="ipsec.1", AmazonSideAsn=64512, TagSpecifications=tags("vpn-gateway", "web")
+    )["VpnGateway"]["VpnGatewayId"]
+    ec2.attach_vpn_gateway(VpcId=ids["vpc"], VpnGatewayId=ids["side"])
+    ids["hub"] = ec2.create_transit_gateway(
+        Options={"AmazonSideAsn": 64512, "DefaultRouteTableAssociation": "disable", "DefaultRouteTablePropagation": "disable"},
+        TagSpecifications=tags("transit-gateway", "hub"),
+    )["TransitGateway"]["TransitGatewayId"]
+    for name, gateway in (("side", {"VpnGatewayId": ids["side"]}), ("hub", {"TransitGatewayId": ids["hub"]})):
+        ids[f"{name}-link"] = ec2.create_vpn_connection(
+            Type="ipsec.1", CustomerGatewayId=ids["office"], **gateway, TagSpecifications=tags("vpn-connection", name)
+        )["VpnConnection"]["VpnConnectionId"]
+    attachment = ec2.create_transit_gateway_vpc_attachment(TransitGatewayId=ids["hub"], VpcId=ids["vpc"], SubnetIds=[ids["subnet"]])
+    ids["attachment"] = attachment["TransitGatewayVpcAttachment"]["TransitGatewayAttachmentId"]
+    # moto ignores the tags in the request.
+    ec2.create_tags(Resources=[ids["attachment"]], Tags=tags("", "web")[0]["Tags"])
+    ids["table"] = ec2.create_transit_gateway_route_table(
+        TransitGatewayId=ids["hub"], TagSpecifications=tags("transit-gateway-route-table", "main")
+    )["TransitGatewayRouteTable"]["TransitGatewayRouteTableId"]
+    place = {"TransitGatewayRouteTableId": ids["table"]}
+    ec2.associate_transit_gateway_route_table(**place, TransitGatewayAttachmentId=ids["attachment"])
+    ec2.enable_transit_gateway_route_table_propagation(**place, TransitGatewayAttachmentId=ids["attachment"])
+    ec2.create_transit_gateway_route(**place, DestinationCidrBlock="10.8.0.0/16", TransitGatewayAttachmentId=ids["attachment"])
+    ec2.create_transit_gateway_route(**place, DestinationCidrBlock="10.9.0.0/16", Blackhole=True)
+    return ids
+
+
 class Castor:
     def __init__(self, program, folder, url):
         self.program = str(pathlib.Path(program).resolve())
@@ -411,6 +469,7 @@ def run(program, folder):
         compare_connections(castor, *clients)
         compare_ipv6(castor, emulator.client("ec2", credentials, "us-west-2"))
         compare_controls(castor, emulator.client("ec2", credentials, "ap-southeast-2"))
+        compare_vpn(castor, emulator.client("ec2", credentials, "us-east-2"))
     finally:
         emulator.server.stop()
 
@@ -460,6 +519,23 @@ def compare_ipv6(castor, ec2):
         'aws_egress_only_internet_gateway "web"',
         "0 not compared, 0 not declared",
     )
+
+
+def compare_vpn(castor, ec2):
+    """Compares VPN with what an empty region has, then with the same resources, and then with changed ones."""
+    (castor.folder / "web.star").write_text(VPN)
+    castor.expect(0, "0 the same, 0 different, 14 missing, 0 not compared, 0 not declared")
+    ids = make_vpn(ec2)
+    # moto says that each attachment follows the default route table, and it leaves out the attachment of a route.
+    castor.expect(
+        0,
+        "transit_gateway_route_table: only a new resource can have the value of the file",
+        "transit_gateway_attachment: AWS can change it\n        file: aws_transit_gateway_attachment \"web\"\n        AWS:  None",
+        "12 the same, 2 different, 0 missing, 0 not compared, 0 not declared",
+    )
+    ec2.delete_transit_gateway_route(TransitGatewayRouteTableId=ids["table"], DestinationCidrBlock="10.9.0.0/16")
+    ec2.delete_vpn_connection(VpnConnectionId=ids["side-link"])
+    castor.expect(0, 'aws_vpn_connection "side"', "10 the same, 2 different, 2 missing, 0 not compared, 0 not declared")
 
 
 def compare_controls(castor, ec2):
