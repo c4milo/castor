@@ -8,6 +8,8 @@ pub const Range = @import("dique").Range;
 pub const source_bytes_max: usize = 1 << 20;
 /// The `.star` files in one folder and its subfolders that one run of `castor fmt` formats.
 pub const folder_files_max: usize = 10_000;
+/// How deep a value in the JSON file of `--arguments` can nest.
+pub const arguments_depth_max: usize = 64;
 /// The memory for the values and the compiled code of all the files of a run.
 pub const heap_bytes: usize = 256 << 20;
 /// The steps of all the files of a run, or of one file that `castor fmt` formats. In a run, a step is a small part of the

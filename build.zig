@@ -157,16 +157,28 @@ fn add_example_checks(b: *std.Build, step: *std.Build.Step, executable: *std.Bui
     format_check.has_side_effects = true;
     step.dependOn(&format_check.step);
     for ([_][]const u8{ "instance", "network_interface", "database", "bucket", "bucket_names", "subnets", "networks", "connected_vpcs", "ipv6_network", "private_link", "web_application", "network_controls", "github_deploy", "saml_login", "cells", "coreweave", "coreweave_inference", "coreweave_sandbox", "environments/production", "environments/staging" }) |name| {
-        const run = b.addRunArtifact(executable);
-        run.addArg("show");
-        run.addFileArg(b.path(b.fmt("examples/{s}.star", .{name})));
-        // The build does not see the files that the example loads.
-        run.has_side_effects = true;
-        const output = run.captureStdOut(.{});
-        const compare = b.addSystemCommand(&.{ "diff", "-u" });
-        compare.addFileArg(b.path(b.fmt("examples/{s}.txt", .{name})));
-        compare.addFileArg(output);
-        compare.expectExitCode(0);
-        step.dependOn(&compare.step);
+        add_example_check(b, step, executable, name, name, null);
     }
+    // The values from JSON give the same resources as those from staging.star.
+    add_example_check(b, step, executable, "environments/network", "environments/staging", "environments/staging");
+}
+
+/// Compares what the program prints for one example with the file `output_name`. The JSON file
+/// `values_name` has the arguments of `main`.
+fn add_example_check(b: *std.Build, step: *std.Build.Step, executable: *std.Build.Step.Compile, name: []const u8, output_name: []const u8, values_name: ?[]const u8) void {
+    const run = b.addRunArtifact(executable);
+    run.addArg("show");
+    run.addFileArg(b.path(b.fmt("examples/{s}.star", .{name})));
+    if (values_name) |values| {
+        run.addArg("--arguments");
+        run.addFileArg(b.path(b.fmt("examples/{s}.json", .{values})));
+    }
+    // The build does not see the files that the example loads.
+    run.has_side_effects = true;
+    const output = run.captureStdOut(.{});
+    const compare = b.addSystemCommand(&.{ "diff", "-u" });
+    compare.addFileArg(b.path(b.fmt("examples/{s}.txt", .{output_name})));
+    compare.addFileArg(output);
+    compare.expectExitCode(0);
+    step.dependOn(&compare.step);
 }

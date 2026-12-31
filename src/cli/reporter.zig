@@ -47,9 +47,10 @@ pub const Reporter = struct {
         return false;
     }
 
-    pub fn refuse_file(reporter: Reporter, path: []const u8, err: anyerror) !bool {
-        const reason = io_module.source_files.reason(err);
-        if (reporter.json) |json| try json.show_refusal("read", reason, path) else std.debug.print("castor: cannot read {f}: {s}\n", .{ VisibleText{ .text = path }, reason });
+    /// Reports a file that castor cannot use. The path `-` is the standard input.
+    pub fn refuse_file(reporter: Reporter, path: []const u8, reason: []const u8) !bool {
+        const name = if (std.mem.eql(u8, path, "-")) "the standard input" else path;
+        if (reporter.json) |json| try json.show_refusal("read", reason, path) else std.debug.print("castor: cannot read {f}: {s}\n", .{ VisibleText{ .text = name }, reason });
         return false;
     }
 

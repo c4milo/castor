@@ -3,6 +3,8 @@ const std = @import("std");
 const aws_client = @import("io").aws_client;
 const alondra = @import("alondra");
 const castor = @import("castor");
+const ArgumentsFile = @import("cli/arguments_file.zig").ArgumentsFile;
+const standard_input = @import("cli/arguments_file.zig").standard_input;
 const format_files = @import("cli/format_files.zig");
 const image_layout = @import("io").image_layout;
 const source_files = @import("io").source_files;
@@ -22,6 +24,9 @@ const usage =
     \\  castor compare [--json] <file> Print what differs between the file and an AWS emulator
     \\  castor fmt [--check] <path>... Format each file, or each .star file in a folder. With --check, only list them
     \\  castor help                    Print this text
+    \\
+    \\show, build and compare also take --arguments <values.json>. castor then calls the function main of the file,
+    \\with the members of the JSON object in values.json as its arguments. For the standard input, write - as the path.
     \\
     \\With --json, show and compare print JSON Lines: one JSON object on each line, for a program to read.
     \\
@@ -49,9 +54,9 @@ fn run(init: std.process.Init, output: *Io.Writer) !u8 {
         return 0;
     }
     const is_done = if (arguments.len > 1 and std.mem.eql(u8, arguments[1], "fmt")) blk: {
-        const paths = parse_format(arguments[2..]) orelse return show_usage();
+        const paths = parse_format(arguments[2..]) catch return show_usage();
         break :blk try format(init, paths, output);
-    } else try run_file(init, parse_command(arguments[1..]) orelse return show_usage(), output);
+    } else try run_file(init, parse_command(arguments[1..]) catch return show_usage(), output);
     try output.flush();
     return if (is_done) 0 else 1;
 }
@@ -63,21 +68,17 @@ fn show_usage() u8 {
 
 const check_option = "--check";
 const json_option = "--json";
+const arguments_option = "--arguments";
 
-/// The arguments of `castor fmt`, or null after it has printed what is wrong with them.
-fn parse_format(arguments: []const [:0]const u8) ?[]const [:0]const u8 {
+/// The arguments of `castor fmt`, or an error after it has printed what is wrong with them.
+fn parse_format(arguments: []const [:0]const u8) error{Usage}![]const [:0]const u8 {
     var paths_len: usize = 0;
     for (arguments) |argument| {
         if (std.mem.eql(u8, argument, check_option)) continue;
-        if (std.mem.startsWith(u8, argument, "-")) return refuse_format("Unknown option: ", argument);
+        if (std.mem.startsWith(u8, argument, "-")) return refuse_usage("Unknown option: ", argument);
         paths_len += 1;
     }
-    return if (paths_len > 0) arguments else refuse_format("fmt needs a file or a folder", "");
-}
-
-fn refuse_format(first: []const u8, second: []const u8) ?[]const [:0]const u8 {
-    _ = refuse_usage(first, second);
-    return null;
+    return if (paths_len > 0) arguments else refuse_usage("fmt needs a file or a folder", "");
 }
 
 /// Formats each path, and returns whether each file is right.
@@ -113,6 +114,8 @@ const Command = struct {
     /// The Starlark file.
     path: []const u8,
     action: Action,
+    /// The JSON file with the arguments of `main`, or null to call no function.
+    arguments_path: ?[]const u8,
     /// Whether to print JSON Lines and not text.
     is_json: bool,
 
@@ -124,37 +127,61 @@ const Command = struct {
     };
 };
 
-fn parse_command(arguments: []const []const u8) ?Command {
+/// The options and the paths of `show`, `build` and `compare`, in any order.
+const CommandLine = struct {
+    action: std.meta.Tag(Command.Action),
+    paths: [2][]const u8 = undefined,
+    paths_len: usize = 0,
+    arguments_path: ?[]const u8 = null,
+    is_json: bool = false,
+
+    fn paths_max(line: *const CommandLine) usize {
+        return if (line.action == .build) 2 else 1;
+    }
+
+    /// Takes the first argument, and also its value when it is an option with one. Returns how many it took, or an error
+    /// after it has printed what is wrong.
+    fn take(line: *CommandLine, arguments: []const []const u8) error{Usage}!usize {
+        const argument = arguments[0];
+        if (std.mem.eql(u8, argument, arguments_option)) return line.take_arguments_path(arguments[1..]);
+        if (line.action != .build and std.mem.eql(u8, argument, json_option)) {
+            line.is_json = true;
+            return 1;
+        }
+        if (std.mem.startsWith(u8, argument, "-")) return refuse_usage("Unknown option: ", argument);
+        if (line.paths_len == line.paths_max()) return refuse_usage("Unexpected argument: ", argument);
+        line.paths[line.paths_len] = argument;
+        line.paths_len += 1;
+        return 1;
+    }
+
+    fn take_arguments_path(line: *CommandLine, rest: []const []const u8) error{Usage}!usize {
+        if (line.arguments_path != null) return refuse_usage("Give --arguments only once", "");
+        const is_path = rest.len > 0 and (!std.mem.startsWith(u8, rest[0], "-") or std.mem.eql(u8, rest[0], standard_input));
+        if (!is_path) return refuse_usage("--arguments needs a JSON file, or - for the standard input", "");
+        line.arguments_path = rest[0];
+        return 2;
+    }
+};
+
+fn parse_command(arguments: []const []const u8) error{Usage}!Command {
     if (arguments.len == 0) return refuse_usage("No command", "");
     const action = std.meta.stringToEnum(std.meta.Tag(Command.Action), arguments[0]) orelse return refuse_usage("Unknown command: ", arguments[0]);
-    const paths_max: usize = if (action == .build) 2 else 1;
-    var paths: [2][]const u8 = undefined;
-    var paths_len: usize = 0;
-    var is_json = false;
-    for (arguments[1..]) |argument| {
-        if (action != .build and std.mem.eql(u8, argument, json_option)) {
-            is_json = true;
-        } else if (std.mem.startsWith(u8, argument, "-")) {
-            return refuse_usage("Unknown option: ", argument);
-        } else if (paths_len == paths_max) {
-            return refuse_usage("Unexpected argument: ", argument);
-        } else {
-            paths[paths_len] = argument;
-            paths_len += 1;
-        }
-    }
-    if (paths_len == 0) return refuse_usage(arguments[0], " needs a file");
-    if (paths_len < paths_max) return refuse_usage("build needs a folder to write the images into", "");
-    return .{ .path = paths[0], .is_json = is_json, .action = switch (action) {
+    var line: CommandLine = .{ .action = action };
+    var index: usize = 1;
+    while (index < arguments.len) index += try line.take(arguments[index..]);
+    if (line.paths_len == 0) return refuse_usage(arguments[0], " needs a file");
+    if (line.paths_len < line.paths_max()) return refuse_usage("build needs a folder to write the images into", "");
+    return .{ .path = line.paths[0], .is_json = line.is_json, .arguments_path = line.arguments_path, .action = switch (action) {
         .show => .show,
         .compare => .compare,
-        .build => .{ .build = paths[1] },
+        .build => .{ .build = line.paths[1] },
     } };
 }
 
-fn refuse_usage(first: []const u8, second: []const u8) ?Command {
+fn refuse_usage(first: []const u8, second: []const u8) error{Usage} {
     std.debug.print("castor: {s}{f}\n", .{ first, castor.VisibleText{ .text = second } });
-    return null;
+    return error.Usage;
 }
 
 /// Reports that the output is not complete. A reader such as `head` ends early on purpose, and gets no message.
@@ -183,18 +210,18 @@ fn run_file(init: std.process.Init, command: Command, output: *Io.Writer) !bool 
         .stderr_mode = try find_mode(init, .stderr()),
         .json = if (command.is_json) .{ .writer = output, .folder_path = folder_path } else null,
     };
-    var folder = Io.Dir.cwd().openDir(init.io, folder_path, .{}) catch |err| return reporter.refuse_file(command.path, err);
+    var folder = Io.Dir.cwd().openDir(init.io, folder_path, .{}) catch |err| return reporter.refuse_file(command.path, source_files.reason(err));
     defer folder.close(init.io);
     const arena = init.arena.allocator();
     var files: source_files.SourceFiles = .{ .io = init.io, .arena = arena, .folder = folder, .folder_path = folder_path };
-    const source = files.read_source(file_name) catch |err| return reporter.refuse_file(command.path, err);
+    const source = files.read_source(file_name) catch |err| return reporter.refuse_file(command.path, source_files.reason(err));
     const random: std.Random.IoSource = .{ .io = init.io };
     var layers: LayerFiles = .{ .sources = &files, .crypto = stdx.crypto.init(.detect(), random.interface()) };
 
     var configuration: castor.Configuration = undefined;
     try configuration.init(init.gpa, .{ .loader = files.loader(), .file_reader = layers.reader(), .printer = .{ .write = print } });
     defer configuration.deinit(init.gpa);
-    configuration.run(file_name, source) catch return reporter.refuse_configuration(&configuration, &files);
+    if (!try run_source(init, command, source, &configuration, &files, reporter)) return false;
     switch (command.action) {
         .show => try reporter.show(&configuration),
         .compare => return compare(init, &configuration, layers.crypto, reporter),
@@ -205,6 +232,22 @@ fn run_file(init: std.process.Init, command: Command, output: *Io.Writer) !bool 
             return false;
         },
     }
+    return true;
+}
+
+/// Runs the source of the file, and calls `main` when the command has arguments for it. Returns whether all of it was right.
+fn run_source(init: std.process.Init, command: Command, source: []const u8, configuration: *castor.Configuration, files: *source_files.SourceFiles, reporter: Reporter) !bool {
+    const file_name = std.fs.path.basename(command.path);
+    const path = command.arguments_path orelse {
+        configuration.run(file_name, source) catch return reporter.refuse_configuration(configuration, files);
+        return true;
+    };
+    var file: ArgumentsFile = .{ .arena = files.arena, .evaluator = &configuration.evaluator };
+    const arguments = file.read(init.io, path) catch |err| switch (err) {
+        error.Refused => return reporter.refuse_file(path, file.reason),
+        error.OutOfMemory => return err,
+    };
+    configuration.call(file_name, source, "main", arguments) catch return reporter.refuse_configuration(configuration, files);
     return true;
 }
 
@@ -282,4 +325,5 @@ fn print(_: ?*anyopaque, line: []const u8) void {
 test {
     // `-Dtest-filter` can leave out every test that uses castor, and castor names what stdx needs to link.
     _ = castor;
+    _ = @import("cli/arguments_file.zig");
 }

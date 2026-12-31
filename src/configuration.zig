@@ -61,9 +61,9 @@ pub const Configuration = struct {
         _ = try configuration.evaluator.evaluate(file_name, source);
     }
 
-    /// Runs the files as `run` does, and then calls a function of the first one. The fields of the struct `arguments` are the
-    /// arguments of the function. When one is missing, unknown or of the wrong type, no code runs, and the kind of the
-    /// failure is `arguments`.
+    /// Runs the files as `run` does, and then calls a function of the first one. The fields of the struct `arguments`, or
+    /// the entries of an `alondra.Dict([]const u8, alondra.Value)`, are the arguments of the function. When one is missing,
+    /// unknown or of the wrong type, no code runs, and the kind of the failure is `arguments`.
     pub fn call(configuration: *Configuration, file_name: []const u8, source: []const u8, function: []const u8, arguments: anytype) error{Failed}!void {
         try configuration.start();
         _ = try configuration.evaluator.evaluate_and_call(file_name, source, function, arguments);

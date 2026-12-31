@@ -116,7 +116,7 @@ resources by `status`, with the number that are the same and the number that are
 ## Errors
 
 With `--json`, castor prints the errors to the standard output, and not to the standard error, so a program reads only
-one stream. Each type error has its own line. castor stops at the first mistake of any other kind:
+one stream. Each error of the kinds `type` and `arguments` has its own line. castor stops at the first mistake of any other kind:
 
 ```json
 {"type":"error","kind":"type","message":"aws_vpc: for parameter cidr_block: got int, want str","file":"web.star","line":3,"column":61}
@@ -127,9 +127,10 @@ one stream. Each type error has its own line. castor stops at the first mistake 
 | --- | --- |
 | `syntax` | The file is not correct Starlark, or it uses a name that it does not define |
 | `type` | An argument has the wrong type, is missing, or is one that the function does not have |
-| `evaluation` | The run of the file failed, for example because castor refuses a value or cannot load a file |
+| `arguments` | A value of `--arguments` is missing, unknown, or of the wrong type for `main` |
+| `evaluation` | The run of the file failed, for example because castor refuses a value, cannot load a file, or finds no `main` for `--arguments` |
 | `heap_full`, `step_limit` | The run needs more memory or more steps than castor allows |
-| `read` | castor cannot read the file that you gave to it |
+| `read` | castor cannot read the file that you gave to it, or the JSON of `--arguments` |
 | `compare` | castor cannot compare, for example because the emulator does not answer |
 
 `message` says what is wrong, for a person to read. Its text can change between versions, so a script must decide by
@@ -137,7 +138,7 @@ one stream. Each type error has its own line. castor stops at the first mistake 
 
 | Member | Value |
 | --- | --- |
-| `file`, `line`, `column` | The place in the files. An error of the kind `read` has only `file`, and one of the kind `compare` has none of them |
+| `file`, `line`, `column` | The place in the files. An error of the kind `read` has only `file`, which is `-` for the standard input, and one of the kind `compare` has none of them |
 | `reason` | Only when `load` cannot read a file: the reason |
 | `calls` | Only for a mistake in the run of a file: the calls that led to it, the innermost one first. Each has `function`, `file`, `line` and `column`. The function `<toplevel>` is the code outside all functions |
 
