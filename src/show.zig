@@ -1,17 +1,18 @@
 //! Writes the declared images, the ISO images and then the resources, each in the order of the calls, in the notation of the files.
 const std = @import("std");
 const alondra = @import("alondra");
-const aws = @import("resources/aws.zig");
+const aws = @import("resources/aws/aws.zig");
 const iso_image = @import("iso_image.zig");
 const mask = @import("builtin/mask.zig");
 const oci_image = @import("oci_image.zig");
+const resource = @import("resources/resource.zig");
 const resource_list = @import("resources/resource_list.zig");
 const uikit = @import("uikit");
 
 const Canvas = uikit.Canvas;
 const Configuration = @import("configuration.zig").Configuration;
 const Error = uikit.Error;
-const ResourceList = aws.ResourceList;
+const ResourceList = resource_list.ResourceList;
 
 /// The columns of a line. In a longer one, a list, a dict or a record takes more lines, as `castor fmt` writes it. A string
 /// and a reference stay on one line.
@@ -286,12 +287,12 @@ pub const Printer = struct {
             try printer.canvas.write(.quiet, " in ");
             return printer.write_reference(target.account);
         }
-        const function = comptime aws.function_of(@TypeOf(target));
+        const function = comptime resource_list.function_of(@TypeOf(target));
         if (comptime resource_list.name_field(@TypeOf(target)) == null) return printer.write_key_reference(function, target);
         try printer.write_reference_title(function, target);
-        const has_location = comptime resource_list.has_account(@TypeOf(target)) or resource_list.has_zone(@TypeOf(target));
-        if (!has_location or printer.has_unique_name(target)) return;
-        try printer.write_location(target);
+        const place = resource.place_of(printer.resources, target) orelse return;
+        if (printer.has_unique_name(target)) return;
+        try printer.write_place(place);
         if (@hasDecl(@TypeOf(target), "reference_list")) try printer.write_reference_list(@TypeOf(target).reference_list, @field(target, @TypeOf(target).reference_list));
     }
 
@@ -301,11 +302,12 @@ pub const Printer = struct {
         try printer.write_value(items);
     }
 
-    fn write_location(printer: Printer, target: anytype) Error!void {
+    fn write_place(printer: Printer, place: resource.Place) Error!void {
         try printer.canvas.write(.quiet, " in ");
-        if (comptime resource_list.has_zone(@TypeOf(target))) return printer.write_value(printer.resources.zone_of(target));
-        const location = printer.resources.location_of(target);
-        if (location.region) |region| try printer.write_reference(region) else try printer.write_reference(location.account);
+        switch (place) {
+            .aws => |location| if (location.region) |region| try printer.write_reference(region) else try printer.write_reference(location.account),
+            .coreweave => |zone| try printer.write_value(zone),
+        }
     }
 
     /// Writes what identifies a resource without a name: `aws_listener(load_balancer = aws_load_balancer "web", port = 443)`.

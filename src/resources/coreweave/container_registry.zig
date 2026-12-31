@@ -2,7 +2,8 @@
 //! `coreweave_container_registry_access_configuration` and `coreweave_container_registry_lifecycle_policy`.
 const std = @import("std");
 const alondra = @import("alondra");
-const checks = @import("checks.zig");
+const block_checks = @import("block_checks.zig");
+const checks = @import("../checks.zig");
 const dique = @import("dique");
 const limits = @import("../../limits.zig");
 const rules_module = @import("rules.zig");
@@ -44,8 +45,8 @@ pub const ContainerRegistryRequestIpAcl = struct {
         const count = acl.allow_cidrs.len + acl.deny_cidrs.len;
         if (count == 0) return scope.fail("it needs allow_cidrs or deny_cidrs", .{});
         if (count > limits.registry_networks_max) return scope.fail("{d} networks are more than {d}", .{ count, limits.registry_networks_max });
-        try checks.check_blocks(scope, "allow_cidrs", acl.allow_cidrs, checks.check_canonical_network);
-        try checks.check_blocks(scope, "deny_cidrs", acl.deny_cidrs, checks.check_canonical_network);
+        try block_checks.check_blocks(scope, "allow_cidrs", acl.allow_cidrs, block_checks.check_canonical_network);
+        try block_checks.check_blocks(scope, "deny_cidrs", acl.deny_cidrs, block_checks.check_canonical_network);
     }
 };
 

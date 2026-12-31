@@ -1,10 +1,11 @@
 //! The network rules in the policy of a sandbox runner.
 const std = @import("std");
 const alondra = @import("alondra");
-const checks = @import("checks.zig");
+const block_checks = @import("block_checks.zig");
+const checks = @import("../checks.zig");
 const dique = @import("dique");
+const domain_name = @import("../domain_name.zig");
 const limits = @import("../../limits.zig");
-const record_value = @import("../record_value.zig");
 const scope_module = @import("../scope.zig");
 
 const Error = alondra.Error;
@@ -32,10 +33,10 @@ pub const SandboxCidr = struct {
     pub const rules = .{ .cidr = Rule.custom, .cidr_except = Rule.custom };
 
     fn check(peer: SandboxCidr, scope: Scope) Error!void {
-        const block = try checks.check_canonical_network(scope, "cidr", peer.cidr);
-        try checks.check_blocks(scope, "cidr_except", peer.cidr_except, checks.check_block);
+        const block = try block_checks.check_canonical_network(scope, "cidr", peer.cidr);
+        try block_checks.check_blocks(scope, "cidr_except", peer.cidr_except, block_checks.check_block);
         for (peer.cidr_except) |text| {
-            const inner = try checks.check_block(scope, "cidr_except", text);
+            const inner = try block_checks.check_block(scope, "cidr_except", text);
             if (!block.contains(inner)) return scope.refuse("cidr_except", "{s} is not in {s}", .{ text, peer.cidr });
         }
     }
@@ -133,7 +134,7 @@ fn check_peer(scope: Scope, rule: anytype) Error!void {
 /// Whether the text is `*`, or a domain name whose first label can be `*`.
 fn is_hostname(text: []const u8) bool {
     if (std.mem.eql(u8, text, "*")) return true;
-    return record_value.is_domain_name(std.mem.cutPrefix(u8, text, "*.") orelse text);
+    return domain_name.is_domain_name(std.mem.cutPrefix(u8, text, "*.") orelse text);
 }
 
 test "the host names of a rule" {

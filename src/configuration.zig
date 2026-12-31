@@ -1,7 +1,7 @@
 //! Runs the files of a configuration, and keeps what they declare. docs/library.md shows how a program uses it.
 const std = @import("std");
 const alondra = @import("alondra");
-const aws = @import("resources/aws.zig");
+const aws = @import("resources/aws/aws.zig");
 const cidr_functions = @import("builtin/cidr_functions.zig");
 const cloud_config = @import("builtin/cloud_init/cloud_config.zig");
 const coreweave = @import("resources/coreweave/coreweave.zig");
@@ -11,11 +11,12 @@ const Mistake = @import("mistake.zig").Mistake;
 const oci_image = @import("oci_image.zig");
 
 const Allocator = std.mem.Allocator;
+const ResourceList = @import("resources/resource_list.zig").ResourceList;
 
 pub const Configuration = struct {
     /// Owns the strings and the slices of `resources`, `images` and `isos`. After an error, its `failure` tells what is wrong.
     evaluator: alondra.Evaluator,
-    resources: aws.ResourceList,
+    resources: ResourceList,
     images: oci_image.ImageList,
     /// What `cloud_config` knows about a wrong argument.
     cloud_config_mistake: Mistake,
@@ -98,7 +99,7 @@ pub const Configuration = struct {
 
     fn start(configuration: *Configuration) error{Failed}!void {
         std.debug.assert(configuration.resources.entries.items.len == 0);
-        std.debug.assert(configuration.resources.accounts.items.len == 0);
+        std.debug.assert(configuration.resources.providers.aws.accounts.items.len == 0);
         std.debug.assert(configuration.images.entries.items.len == 0);
         std.debug.assert(configuration.isos.entries.items.len == 0);
         configuration.define() catch |err| return configuration.evaluator.explain(err);

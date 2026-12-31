@@ -2,10 +2,11 @@
 //! `coreweave_inference_gateway`.
 const std = @import("std");
 const alondra = @import("alondra");
-const checks = @import("checks.zig");
+const block_checks = @import("block_checks.zig");
+const checks = @import("../checks.zig");
 const dique = @import("dique");
+const domain_name = @import("../domain_name.zig");
 const limits = @import("../../limits.zig");
-const record_value = @import("../record_value.zig");
 const rules_module = @import("rules.zig");
 const scope_module = @import("../scope.zig");
 const AvailabilityZone = @import("zone.zig").AvailabilityZone;
@@ -95,14 +96,14 @@ pub const InferenceEndpointConfiguration = struct {
     edge_proxy_mode: ?InferenceEdgeProxyMode = null,
 
     pub const rules = .{
-        .additional_dns = Rule{ .format = .{ .is_valid = record_value.is_domain_name, .description = "a domain name such as models.example.com, without a dot at its end" } },
+        .additional_dns = Rule{ .format = .{ .is_valid = domain_name.is_domain_name, .description = "a domain name such as models.example.com, without a dot at its end" } },
         .allowed_source_ip_ranges = Rule.custom,
     };
 
     fn check(endpoint: InferenceEndpointConfiguration, scope: Scope) Error!void {
         try checks.refuse_repeated(scope, "additional_dns", endpoint.additional_dns);
         try checks.check_count(scope, "allowed_source_ip_ranges", endpoint.allowed_source_ip_ranges.len, limits.inference_networks_max, "networks");
-        try checks.check_blocks(scope, "allowed_source_ip_ranges", endpoint.allowed_source_ip_ranges, checks.check_block);
+        try block_checks.check_blocks(scope, "allowed_source_ip_ranges", endpoint.allowed_source_ip_ranges, block_checks.check_block);
     }
 };
 

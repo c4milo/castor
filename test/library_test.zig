@@ -35,7 +35,7 @@ fn expect_refusal(source: []const u8, arguments: anytype, kind: @FieldType(casto
     try expect_string(message, configuration.evaluator.failure.message());
     try expect_equal(kind, configuration.evaluator.failure.kind);
     // The code outside `main` declares an account, so none means that no code ran.
-    if (kind == .arguments) try expect_equal(0, configuration.resources.accounts.items.len);
+    if (kind == .arguments) try expect_equal(0, configuration.resources.providers.aws.accounts.items.len);
 }
 
 test "a program gives values to a file and reads the resources" {
@@ -78,8 +78,8 @@ test "a value can have a type of the program" {
     for (0..2) |_| {
         try configuration.define_type(Zone);
         try configuration.call("zones.star", source, "main", .{ .zones = @as([]const Zone, &zones) });
-        try expect_equal(2, configuration.resources.accounts.items.len);
-        try expect_string("333333333333", configuration.resources.accounts.items[0].id);
+        try expect_equal(2, configuration.resources.providers.aws.accounts.items.len);
+        try expect_string("333333333333", configuration.resources.providers.aws.accounts.items[0].id);
         configuration.reset();
     }
 }
@@ -93,8 +93,8 @@ test "reset forgets the last run" {
         configuration.reset();
         try configuration.call("network.star", network, "main", .{ .region = "us-east-1", .cidr_block = cidr_block });
         try expect_equal(1, configuration.resources.entries.items.len);
-        try expect_equal(1, configuration.resources.accounts.items.len);
-        try expect_equal(1, configuration.resources.regions.items.len);
+        try expect_equal(1, configuration.resources.providers.aws.accounts.items.len);
+        try expect_equal(1, configuration.resources.providers.aws.regions.items.len);
         try expect_string(cidr_block, configuration.resources.entries.items[0].resource.aws_vpc.cidr_block);
     }
 }

@@ -2,6 +2,7 @@
 //! configuration. `zig build lint` runs them.
 const std = @import("std");
 const pepegrillo = @import("pepegrillo");
+const provider_imports = @import("provider_imports.zig");
 const lint = pepegrillo.lint;
 const rules = lint.rules;
 
@@ -114,5 +115,5 @@ const markdown = rules.markdown.Rule(.{
 const standard_terms = rules.standard_terms.Rule(.{ .scope = .{ .extensions = &.{".zig"} } });
 
 pub fn main(init: std.process.Init) !void {
-    return lint.Linter(.{ heap, io, determinism, cryptography, classical_keys, unbounded_loop, file_length, markdown, standard_terms }).main(init);
+    return lint.Linter(.{ heap, io, determinism, cryptography, classical_keys, unbounded_loop, file_length, markdown, standard_terms, provider_imports }).main(init);
 }

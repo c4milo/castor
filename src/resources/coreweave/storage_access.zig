@@ -2,7 +2,7 @@
 //! `coreweave_object_storage_organization_access_policy`.
 const std = @import("std");
 const alondra = @import("alondra");
-const checks = @import("checks.zig");
+const checks = @import("../checks.zig");
 const dique = @import("dique");
 const limits = @import("../../limits.zig");
 const rules_module = @import("rules.zig");

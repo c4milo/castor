@@ -1,33 +1,22 @@
-//! What the files declared: the resources in their order, and the accounts and regions that hold them.
+//! What the files declared: the resources in their order, and what each provider keeps besides them.
 const std = @import("std");
 const alondra = @import("alondra");
-const aws_region = @import("aws").region;
 const limits = @import("../limits.zig");
 const MaskedTexts = @import("../builtin/mask.zig").MaskedTexts;
 const Mistake = @import("../mistake.zig").Mistake;
-const location = @import("location.zig");
-const network = @import("network.zig");
+const resource_module = @import("resource.zig");
 const scope_module = @import("scope.zig");
 
 const Allocator = std.mem.Allocator;
-const Account = location.Account;
-const Region = location.Region;
 const Handle = alondra.Handle;
-const Resource = @import("resource.zig").Resource;
+const Providers = resource_module.Providers;
+const Resource = resource_module.Resource;
 const Scope = scope_module.Scope;
-const Zone = @import("coreweave/zone.zig").AvailabilityZone;
-
-/// The account and the region of a resource of AWS. The resources of IAM and Route 53 have no region.
-pub const Location = struct {
-    account: Handle(Account),
-    region: ?Handle(Region) = null,
-};
 
 /// The index of a handle is a position in one of these lists. The strings and slices of the entries belong to the
 /// evaluator, and stay valid until its `reset` or `deinit`.
 pub const ResourceList = struct {
-    accounts: std.ArrayList(Account),
-    regions: std.ArrayList(Region),
+    providers: Providers,
     entries: std.ArrayList(Entry),
     /// What the files gave to `mask`.
     masked_texts: MaskedTexts,
@@ -45,7 +34,7 @@ pub const ResourceList = struct {
             return if (entry.resource == tag) @field(entry.resource, @tagName(tag)) else null;
         }
 
-        /// Fails because this earlier resource is the same one at AWS. `format` writes the fields that say so.
+        /// Fails because this earlier resource is the same one at the provider. `format` writes the fields that say so.
         pub fn refuse_same(entry: *const Entry, scope: Scope, comptime format: []const u8, arguments: anytype, comptime note: ?[]const u8) alondra.Error {
             const earlier = entry.trace.call(0).position;
             scope.mistake.headline.print("The {s} at {s}:{d}:{d} has the same " ++ format, .{ scope.function, earlier.file, earlier.line, earlier.column } ++ arguments);
@@ -56,18 +45,15 @@ pub const ResourceList = struct {
     };
 
     pub fn init(gpa: Allocator) Allocator.Error!ResourceList {
-        var accounts: std.ArrayList(Account) = try .initCapacity(gpa, limits.accounts_max);
-        errdefer accounts.deinit(gpa);
-        var regions: std.ArrayList(Region) = try .initCapacity(gpa, limits.regions_max);
-        errdefer regions.deinit(gpa);
+        var providers: Providers = try .init(gpa);
+        errdefer providers.deinit(gpa);
         var masked_texts: MaskedTexts = try .init(gpa);
         errdefer masked_texts.deinit(gpa);
-        return .{ .accounts = accounts, .regions = regions, .entries = try .initCapacity(gpa, limits.resources_max), .masked_texts = masked_texts };
+        return .{ .providers = providers, .entries = try .initCapacity(gpa, limits.resources_max), .masked_texts = masked_texts };
     }
 
     pub fn deinit(list: *ResourceList, gpa: Allocator) void {
-        list.accounts.deinit(gpa);
-        list.regions.deinit(gpa);
+        list.providers.deinit(gpa);
         list.entries.deinit(gpa);
         list.masked_texts.deinit(gpa);
         list.* = undefined;
@@ -75,8 +61,7 @@ pub const ResourceList = struct {
 
     /// Forgets what the files declared, and keeps the memory.
     pub fn clear(list: *ResourceList) void {
-        list.accounts.clearRetainingCapacity();
-        list.regions.clearRetainingCapacity();
+        list.providers.clear();
         list.entries.clearRetainingCapacity();
         list.masked_texts.texts.clearRetainingCapacity();
         list.mistake = .{};
@@ -90,11 +75,10 @@ pub const ResourceList = struct {
         return @intCast(list.entries.items.len - 1);
     }
 
-    /// What a handle of a file stands for: a resource, an account or a region.
+    /// What a handle of a file stands for: a resource, or what a provider keeps besides them, such as an account of AWS.
     pub fn get(list: *const ResourceList, handle: anytype) Target(@TypeOf(handle)) {
         const Type = Target(@TypeOf(handle));
-        if (Type == Account) return list.accounts.items[handle.index];
-        if (Type == Region) return list.regions.items[handle.index];
+        if (comptime !resource_module.is_resource(Type)) return list.providers.get(Type, handle.index);
         return @field(list.entries.items[handle.index].resource, function_of(Type));
     }
 
@@ -119,87 +103,35 @@ pub const ResourceList = struct {
         };
     }
 
-    /// The Availability Zone of a resource of CoreWeave for which `has_zone` is true. A resource without a field for it is
-    /// in the zone of its parent.
-    pub fn zone_of(list: *const ResourceList, declared: anytype) Zone {
-        return if (@hasField(@TypeOf(declared), "zone")) declared.zone else list.zone_of(list.parent_of(declared));
-    }
-
-    pub fn location_of(list: *const ResourceList, declared: anytype) Location {
-        const Type = @TypeOf(declared);
-        if (comptime has_region(Type)) return .{ .account = list.get(declared.region).account, .region = declared.region };
-        if (@hasField(Type, "account")) return .{ .account = declared.account };
-        if (@hasDecl(Type, "parents")) {
-            inline for (Type.parents) |name| {
-                if (@field(declared, name)) |handle| return list.location_of(list.get(handle));
-            }
-            // The check of the type refuses a resource without a parent.
-            unreachable;
-        }
-        return list.location_of(list.parent_of(declared));
-    }
-
-    /// The partition of AWS that has the account, as its regions say. castor takes `aws` for an account without a region.
-    pub fn partition_of(list: *const ResourceList, account: Handle(Account)) aws_region.Partition {
-        for (list.regions.items) |region| {
-            if (region.account.index == account.index) return aws_region.find(region.name).?.partition;
-        }
-        return .aws;
-    }
-
-    pub fn vpc_of(list: *const ResourceList, declared: anytype) Handle(network.Vpc) {
-        if (@hasField(@TypeOf(declared), "vpc")) return declared.vpc;
-        return list.vpc_of(list.parent_of(declared));
-    }
-
-    /// What the field `parent` of the type names. All the elements of a list are in one VPC, so the first is enough.
-    fn parent_of(list: *const ResourceList, declared: anytype) Parent(@TypeOf(declared)) {
+    /// What the field `parent` of the type names. The first element of a list is enough: all of them have the same
+    /// account and region, and the same VPC when a check needs it.
+    pub fn parent_of(list: *const ResourceList, declared: anytype) Parent(@TypeOf(declared)) {
         const value = @field(declared, @TypeOf(declared).parent);
         const parent = if (@typeInfo(@TypeOf(value)) == .pointer) value[0] else value;
         return if (@hasDecl(@TypeOf(parent), "is_handle")) list.get(parent) else parent;
     }
 
-    /// castor could not tell two such resources apart at AWS.
+    /// castor could not tell two such resources apart at the provider.
     fn refuse_duplicate(list: *const ResourceList, scope: Scope, resource: Resource) alondra.Error!void {
         switch (resource) {
             inline else => |declared, tag| for (list.entries.items) |*entry| {
                 if (entry.resource != tag) continue;
                 if (!list.has_same_key(declared, @field(entry.resource, @tagName(tag)))) continue;
                 const Type = @TypeOf(declared);
-                return entry.refuse_same(scope, "{f}", .{KeyNames(Type){ .declared = declared }}, if (Type.key.ignores_case) "AWS ignores case" else null);
+                return entry.refuse_same(scope, "{f}", .{KeyNames(Type){ .declared = declared }}, if (Type.key.ignores_case) comptime resource_module.provider_of(Type).title() ++ " ignores case" else null);
             },
         }
     }
 
-    /// Whether two resources of one type are the same one for castor and at AWS.
+    /// Whether two resources of one type are the same one for castor and at the provider.
     pub fn has_same_key(list: *const ResourceList, a: anytype, b: @TypeOf(a)) bool {
         const key = @TypeOf(a).key;
         inline for (key.fields) |name| {
             if (!is_equal(@field(a, name), @field(b, name), key.ignores_case)) return false;
         }
-        // Only the key tells two resources without an account apart.
-        if (comptime !has_account(@TypeOf(a))) return true;
-        return key.is_global or std.meta.eql(list.location_of(a), list.location_of(b));
+        return key.is_global or resource_module.has_same_place(list, a, b);
     }
 };
-
-/// Whether `location_of` knows the account of a resource. The functions of CoreWeave take no account.
-pub fn has_account(comptime Type: type) bool {
-    // Each type with `parents` is of AWS.
-    if (has_region(Type) or @hasField(Type, "account") or @hasDecl(Type, "parents")) return true;
-    return @hasDecl(Type, "parent") and has_account(Parent(Type));
-}
-
-/// Whether the field `region` of the type is a region of AWS. The one of an S3 endpoint at CoreWeave is a text.
-fn has_region(comptime Type: type) bool {
-    return @hasField(Type, "region") and @FieldType(Type, "region") == Handle(Region);
-}
-
-/// Whether `zone_of` knows the zone of a resource. Some resources of CoreWeave belong to the whole organization.
-pub fn has_zone(comptime Type: type) bool {
-    if (@hasField(Type, "zone")) return true;
-    return @hasDecl(Type, "parent") and has_zone(Parent(Type));
-}
 
 /// The field that has the name of a resource, or null for a resource without one, such as a route.
 pub fn name_field(comptime Type: type) ?[]const u8 {
@@ -249,7 +181,7 @@ fn KeyNames(comptime Type: type) type {
 }
 
 /// The type of what the field `parent` of a type names: a resource, or a record that names one.
-fn Parent(comptime Type: type) type {
+pub fn Parent(comptime Type: type) type {
     const Field = @FieldType(Type, Type.parent);
     const Element = if (@typeInfo(Field) == .pointer) std.meta.Child(Field) else Field;
     return if (@hasDecl(Element, "is_handle")) Target(Element) else Element;
@@ -257,8 +189,9 @@ fn Parent(comptime Type: type) type {
 
 /// The type that an `alondra.Handle` stands for.
 fn Target(comptime HandleType: type) type {
-    if (HandleType == Handle(Account)) return Account;
-    if (HandleType == Handle(Region)) return Region;
+    for (Providers.types) |Type| {
+        if (HandleType == Handle(Type)) return Type;
+    }
     for (@typeInfo(Resource).@"union".fields) |field| {
         if (HandleType == Handle(field.type)) return field.type;
     }

@@ -8,8 +8,8 @@ const oci_image = @import("oci_image.zig");
 /// The interpreter of the files. A program needs it to name a type, such as `alondra.Failure`.
 pub const alondra = @import("alondra");
 /// The resources of AWS. Each field has the name of the function that declares it.
-pub const AwsResource = @import("resources/aws.zig").Resource;
-pub const comparison = @import("resources/comparison.zig");
+pub const AwsResource = @import("resources/aws/aws.zig").Resource;
+pub const comparison = @import("resources/aws/comparison.zig");
 pub const Comparison = comparison.Comparison;
 pub const Configuration = @import("configuration.zig").Configuration;
 pub const FileReader = oci_image.FileReader;
@@ -52,8 +52,17 @@ test {
     _ = @import("long_quotes.zig");
     _ = @import("masked_calls.zig");
     _ = @import("masked_messages.zig");
+    _ = @import("message_parts.zig");
     _ = @import("secret_names.zig");
     _ = @import("source_tokens.zig");
     _ = @import("value_finder.zig");
-    _ = @import("resources/policy_document.zig");
+    _ = @import("resources/aws/checks.zig");
+    _ = @import("resources/aws/database_window.zig");
+    _ = @import("resources/aws/kms_key.zig");
+    _ = @import("resources/aws/policy_document.zig");
+    _ = @import("resources/aws/server_certificate.zig");
+    _ = @import("resources/aws/trust_policy.zig");
+    _ = @import("resources/aws/vpc_endpoint_comparison.zig");
+    _ = @import("resources/checks.zig");
+    _ = @import("resources/coreweave/ip_block.zig");
 }

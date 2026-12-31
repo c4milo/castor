@@ -10,8 +10,7 @@ pub const Ipv4Block = struct {
     /// How many bits, from the left, are the same in every address of the block.
     prefix_length: u6,
 
-    /// `HostBits` says that the address is not the first one of its block, as in `10.0.0.1/16`. AWS would store
-    /// `10.0.0.0/16`, and the file would then always differ from AWS.
+    /// `HostBits` says that the address is not the first one of its block, as in `10.0.0.1/16`.
     pub const Error = error{ InvalidBlock, HostBits };
 
     pub fn parse(text: []const u8) Error!Ipv4Block {

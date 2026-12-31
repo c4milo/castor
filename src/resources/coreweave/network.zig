@@ -1,12 +1,13 @@
 //! The network of CoreWeave: `coreweave_networking_vpc`.
 const std = @import("std");
 const alondra = @import("alondra");
-const checks = @import("checks.zig");
+const block_checks = @import("block_checks.zig");
+const checks = @import("../checks.zig");
 const cidr = @import("../../builtin/cidr.zig");
 const dique = @import("dique");
+const domain_name = @import("../domain_name.zig");
 const ip_block = @import("ip_block.zig");
 const limits = @import("../../limits.zig");
-const record_value = @import("../record_value.zig");
 const rules_module = @import("rules.zig");
 const scope_module = @import("../scope.zig");
 const AvailabilityZone = @import("zone.zig").AvailabilityZone;
@@ -44,9 +45,9 @@ pub const HostPrefix = struct {
 
     fn check(prefix: HostPrefix, scope: Scope) Error!void {
         if (prefix.prefixes.len == 0) return scope.refuse("prefixes", "the host prefix needs a block", .{});
-        const first = try checks.check_block(scope, "prefixes", prefix.prefixes[0]);
+        const first = try block_checks.check_block(scope, "prefixes", prefix.prefixes[0]);
         for (prefix.prefixes) |text| {
-            const block = try checks.check_block(scope, "prefixes", text);
+            const block = try block_checks.check_block(scope, "prefixes", text);
             if (block.first_address.family == .ipv6 and block.prefix_length > limits.host_prefix_length_ipv6_max) return scope.refuse("prefixes", "{s} is smaller than /{d}, the smallest IPv6 block of a host prefix", .{ text, limits.host_prefix_length_ipv6_max });
             if (prefix.type != .PRIMARY and block.first_address.family != first.first_address.family) return scope.refuse("prefixes", "a host prefix of the type {t} cannot have both IPv4 and IPv6", .{prefix.type});
         }
@@ -137,7 +138,7 @@ pub const NetworkingVpc = struct {
     fn check_vpc_prefixes(vpc: NetworkingVpc, scope: Scope) Error!void {
         for (vpc.vpc_prefixes, 0..) |prefix, index| {
             const element = scope.at(.{ .list = "vpc_prefixes", .index = index });
-            const block = try checks.check_block(element, "value", prefix.value);
+            const block = try block_checks.check_block(element, "value", prefix.value);
             if (block.overlaps(ip_block.parse_any_address(refused_block).?)) return element.refuse("value", "{s} has addresses of {s}, which CoreWeave does not allow", .{ prefix.value, refused_block });
         }
         try checks.refuse_repeated_field(scope, "vpc_prefixes", vpc.vpc_prefixes, "name");
@@ -158,5 +159,5 @@ fn is_address(text: []const u8) bool {
 
 /// Whether the text is a DNS name of RFC 1123, which has no underscore.
 fn is_search_domain(text: []const u8) bool {
-    return record_value.is_domain_name(text) and std.mem.findScalar(u8, text, '_') == null;
+    return domain_name.is_domain_name(text) and std.mem.findScalar(u8, text, '_') == null;
 }

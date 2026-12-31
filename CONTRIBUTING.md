@@ -57,9 +57,9 @@ Such a change, a new stdx or a new release of Zig can change the digest of the I
 
 ## Add a resource
 
-1. Write a struct in `src/resources/` with the arguments of the function. For AWS, their names are those of the
-   properties in the CloudFormation resource type. For CoreWeave, use `src/resources/coreweave/` and the names in its
-   Terraform provider.
+1. Write a struct with the arguments of the function. For AWS, put it in `src/resources/aws/`, and use the names of the
+   properties in the CloudFormation resource type. For CoreWeave, put it in `src/resources/coreweave/`, and use the
+   names in its Terraform provider.
 2. Give it `key`, the fields that tell two of them apart, and `rules`, what the value of each field must be. A text or
    a number without a rule does not compile. [src/dique/dique.zig](src/dique/dique.zig) has the kinds of rules.
 3. Give it `check` when the provider would refuse a combination of values, or of resources. When the rule of one field needs
@@ -67,7 +67,7 @@ Such a change, a new stdx or a new release of Zig can change the digest of the I
    to its account, region and VPC, when it has neither `region` nor `account`, or when a check needs its VPC. A type of
    CoreWeave needs it when it belongs to a resource that has a `zone`. When an ID or a slug is the name of the resource, give
    the type `name_field`. When it has an argument with the name `rules`, call the rules `field_rules`.
-4. Add a field to `Resource` in [src/resources/aws.zig](src/resources/aws.zig) or
+4. Add a field to `Resource` in [src/resources/aws/aws.zig](src/resources/aws/aws.zig) or
    [src/resources/coreweave/coreweave.zig](src/resources/coreweave/coreweave.zig). The name of the field is the name of the
    function. Add each new record or enum that a file uses to `value_types` there.
 5. Add each new limit to [src/limits.zig](src/limits.zig), and each mistake to
@@ -75,6 +75,10 @@ Such a change, a new stdx or a new release of Zig can change the digest of the I
    README, and its arguments to [docs/aws.md](docs/aws.md) or [docs/coreweave.md](docs/coreweave.md).
 6. Show how a person uses the resource. Add a file to [examples/](examples) for a real purpose, or add the resource to a
    file there. Put the main lines in the description of the pull request. Do this for a changed resource too.
+
+For a new provider, make a folder in `src/resources/`. Add the provider to `Provider` in
+[src/resources/resource.zig](src/resources/resource.zig). The compiler then names each `switch` that needs it. Call the
+`define` of the provider in [src/configuration.zig](src/configuration.zig).
 
 ## Add a request to AWS
 
@@ -106,7 +110,7 @@ The script also compares the regions with those of the AWS SDK for Go, and print
 regions that AWS publishes has it. A [job on GitHub](.github/workflows/aws_models.yml) runs the script each Monday, and
 opens an issue when it prints something.
 
-The models miss many rules, so castor's own ones stay in `src/resources/`.
+The models miss many rules, so castor's own ones stay in `src/resources/aws/`.
 [test/aws_limits_test.zig](test/aws_limits_test.zig) compares castor's limits with those of the models. Add each new
 type that has limits to this test. The module `aws_limits` in [build.zig](build.zig) names the services whose types the
 test can use, so add the service there when it is not in the list. The test does not compile when a type that it names
@@ -153,7 +157,7 @@ explains how to take a newer schema, and how to refuse a key.
 | [src/show_comparison.zig](src/show_comparison.zig) | The output of `castor compare` |
 | [src/json_show.zig](src/json_show.zig) and [src/json_lines.zig](src/json_lines.zig) | The output of both with `--json`. After a change, also change [docs/json.md](docs/json.md) |
 | [src/cli/reporter.zig](src/cli/reporter.zig) | The choice between text and JSON |
-| [src/resources/](src/resources) | The resources of AWS and CoreWeave, their checks, and the comparison with what AWS has |
+| [src/resources/](src/resources) | The resources and their checks, with a folder for each provider. [aws/](src/resources/aws) also has the comparison with what AWS has. The files outside the folders serve all providers |
 | [src/aws/](src/aws) | The library that writes and signs requests to AWS, reads the answers and a credentials file, and makes login tokens for RDS. Its tests have a fake EC2 |
 | [src/oci/](src/oci) | The library that writes the documents of an OCI image. It knows nothing about castor, and does no I/O |
 | [src/boot/](src/boot) | The library that makes an ISO image: the initramfs, the EFI programs and their signatures. It does no I/O |

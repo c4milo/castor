@@ -1,7 +1,8 @@
 //! CoreWeave Kubernetes Service: `coreweave_cks_cluster`.
 const std = @import("std");
 const alondra = @import("alondra");
-const checks = @import("checks.zig");
+const block_checks = @import("block_checks.zig");
+const checks = @import("../checks.zig");
 const dique = @import("dique");
 const ip_block = @import("ip_block.zig");
 const limits = @import("../../limits.zig");
@@ -82,8 +83,8 @@ pub const KubeApiPublicAccess = struct {
     pub const rules = .{ .allow_cidrs = Rule.custom, .deny_cidrs = Rule.custom };
 
     fn check(access: KubeApiPublicAccess, scope: Scope) Error!void {
-        try checks.check_blocks(scope, "allow_cidrs", access.allow_cidrs, checks.check_network);
-        try checks.check_blocks(scope, "deny_cidrs", access.deny_cidrs, checks.check_network);
+        try block_checks.check_blocks(scope, "allow_cidrs", access.allow_cidrs, block_checks.check_network);
+        try block_checks.check_blocks(scope, "deny_cidrs", access.deny_cidrs, block_checks.check_network);
     }
 };
 

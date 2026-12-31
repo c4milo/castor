@@ -2,13 +2,14 @@
 //! lines and their members.
 const std = @import("std");
 const alondra = @import("alondra");
-const aws = @import("resources/aws.zig");
-const comparison_module = @import("resources/comparison.zig");
+const aws = @import("resources/aws/aws.zig");
+const comparison_module = @import("resources/aws/comparison.zig");
 const FailureReport = @import("failure_report.zig").FailureReport;
 const iso_image = @import("iso_image.zig");
 const json_lines = @import("json_lines.zig");
 const mask = @import("builtin/mask.zig");
 const oci_image = @import("oci_image.zig");
+const resource = @import("resources/resource.zig");
 const resource_list = @import("resources/resource_list.zig");
 const show = @import("show.zig");
 const uikit = @import("uikit");
@@ -18,7 +19,7 @@ const Configuration = @import("configuration.zig").Configuration;
 const Difference = comparison_module.Difference;
 const Error = json_lines.Error;
 const Line = json_lines.Line;
-const ResourceList = aws.ResourceList;
+const ResourceList = resource_list.ResourceList;
 const Writer = std.Io.Writer;
 
 pub const JsonShow = struct {
@@ -47,7 +48,7 @@ pub const JsonShow = struct {
             switch (entry.resource) {
                 inline else => |declared, tag| {
                     try json.heading(&line, @tagName(tag), declared, &entry.trace);
-                    try write_location(&line, resources, declared);
+                    try write_place(&line, resources, declared);
                     try write_arguments(&line, resources, declared, .show);
                 },
             }
@@ -69,7 +70,7 @@ pub const JsonShow = struct {
             switch (entry.resource) {
                 inline else => |declared, tag| {
                     try json.heading(&line, @tagName(tag), declared, &entry.trace);
-                    try write_location(&line, resources, declared);
+                    try write_place(&line, resources, declared);
                     try line.member("status", outcome);
                     try write_arguments(&line, resources, declared, .compare);
                     if (state == .found) try write_found(&line, resources, declared, state.found);
@@ -164,13 +165,14 @@ pub const JsonShow = struct {
 
 /// Writes the ID of the account, and the region of a resource that has one. A resource of CoreWeave has a zone instead, or
 /// nothing when it belongs to the whole organization.
-fn write_location(line: *Line, resources: *const ResourceList, declared: anytype) Error!void {
-    const Type = @TypeOf(declared);
-    if (comptime resource_list.has_zone(Type)) return line.member("zone", resources.zone_of(declared));
-    if (comptime !resource_list.has_account(Type)) return;
-    const place = resources.location_of(declared);
-    try line.member("account", resources.get(place.account).id);
-    if (place.region) |region| try line.member("region", resources.get(region).name);
+fn write_place(line: *Line, resources: *const ResourceList, declared: anytype) Error!void {
+    switch (resource.place_of(resources, declared) orelse return) {
+        .aws => |location| {
+            try line.member("account", resources.get(location.account).id);
+            if (location.region) |region| try line.member("region", resources.get(region).name);
+        },
+        .coreweave => |zone| try line.member("zone", zone),
+    }
 }
 
 /// Writes the arguments that have a value. The text of `castor compare` leaves out the user data, and so does its JSON.
@@ -255,14 +257,14 @@ fn write_reference(line: *Line, resources: *const ResourceList, handle: anytype)
     try line.member("ref", switch (Target) {
         aws.Account => "aws_account",
         aws.Region => "aws_region",
-        else => comptime aws.function_of(Target),
+        else => comptime resource_list.function_of(Target),
     });
     try line.member("name", show.name_of(target));
     switch (Target) {
         aws.Account => try line.member("id", target.id),
         aws.Region => try line.member("account", resources.get(target.account).id),
         else => {
-            try write_location(line, resources, target);
+            try write_place(line, resources, target);
             if (comptime resource_list.name_field(Target) == null) try write_key(line, resources, target);
             if (@hasDecl(Target, "reference_list")) try write_reference_list(line, resources, Target.reference_list, @field(target, Target.reference_list));
         },

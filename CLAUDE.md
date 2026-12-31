@@ -9,7 +9,7 @@ general tool: it names no organization that uses it.
 - `REVIEW.md`, before you review a pull request or ask for a review: who reviews what, and what stops
   a merge.
 - `README.md`, `docs/aws.md`, `docs/coreweave.md`, `docs/images.md` and `docs/iso_images.md`: what a file can declare.
-- `src/resources/aws.zig` and `src/resources/coreweave/coreweave.zig`: how the functions of each provider get their names.
+- `src/resources/aws/aws.zig` and `src/resources/coreweave/coreweave.zig`: how the functions of each provider get their names.
 
 ## Non-negotiables
 
@@ -40,6 +40,9 @@ general tool: it names no organization that uses it.
 ## Conventions
 
 - A resource and an argument have the provider's own names, in lower case with underscores.
+- The files of each provider are in their own folder: `src/resources/aws/` and `src/resources/coreweave/`. They import
+  nothing of another provider. A file directly in `src/resources/` holds no rule of one provider, and only
+  `resource.zig` imports from the folders. The lint rule `provider-imports` checks the imports.
 - A failure has the form of alondra's: `aws_vpc: for parameter cidr_block: ...`.
 - A function and a `test` block have a cognitive complexity of 15 or less. Split it, and never raise the limit.
 - A hand-written file has 500 lines or fewer.

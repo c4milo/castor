@@ -1,7 +1,8 @@
 //! A model that CoreWeave Inference serves: `coreweave_inference_deployment` and `coreweave_inference_hot_load`.
 const std = @import("std");
 const alondra = @import("alondra");
-const checks = @import("checks.zig");
+const block_checks = @import("block_checks.zig");
+const checks = @import("../checks.zig");
 const dique = @import("dique");
 const inference = @import("inference.zig");
 const limits = @import("../../limits.zig");
@@ -142,7 +143,7 @@ pub const InferenceEgress = struct {
         if (egress.mode == .MODE_ALLOW_LIST and ranges.len == 0) return scope.refuse("allowed_destination_ip_ranges", "MODE_ALLOW_LIST needs a network", .{});
         if (egress.mode != .MODE_ALLOW_LIST and ranges.len > 0) return scope.refuse("allowed_destination_ip_ranges", "only MODE_ALLOW_LIST takes networks", .{});
         try checks.check_count(scope, "allowed_destination_ip_ranges", ranges.len, limits.inference_networks_max, "networks");
-        try checks.check_blocks(scope, "allowed_destination_ip_ranges", ranges, checks.check_block);
+        try block_checks.check_blocks(scope, "allowed_destination_ip_ranges", ranges, block_checks.check_block);
     }
 };
 
