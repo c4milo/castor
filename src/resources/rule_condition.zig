@@ -1,9 +1,8 @@
 //! The conditions of `aws_listener_rule`: what a request must have before the rule applies.
+const cidr = @import("../builtin/cidr.zig");
 const std = @import("std");
 const alondra = @import("alondra");
 const dique = @import("dique");
-const ipv4_block = @import("ipv4_block.zig");
-const ipv6_block = @import("ipv6_block.zig");
 const limits = @import("../limits.zig");
 const Scope = @import("scope.zig").Scope;
 
@@ -111,8 +110,7 @@ fn is_method(text: []const u8) bool {
 fn is_source_block(text: []const u8) bool {
     // AWS refuses the broadcast address.
     if (std.mem.eql(u8, text, "255.255.255.255/32")) return false;
-    if (ipv4_block.Ipv4Block.parse(text)) |_| return true else |_| {}
-    if (ipv6_block.Ipv6Block.parse(text)) |_| return true else |_| return false;
+    if (cidr.Block.parse(text)) |_| return true else |_| return false;
 }
 
 test "a host, a path, a header, a method and a source" {

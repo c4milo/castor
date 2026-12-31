@@ -58,6 +58,13 @@ pub const Block = struct {
         return block;
     }
 
+    /// As `parse`, but an IPv4 block is an `InvalidBlock`, also one with `HostBits`.
+    pub fn parse_ipv6(text: []const u8) Error!Block {
+        // Each IPv6 address has a colon, and no IPv4 address has one.
+        if (std.mem.findScalar(u8, text, ':') == null) return error.InvalidBlock;
+        return parse(text);
+    }
+
     pub fn format(block: Block, writer: *std.Io.Writer) std.Io.Writer.Error!void {
         try writer.print("{f}/{d}", .{ block.first_address, block.prefix_length });
     }
@@ -98,6 +105,11 @@ pub const Block = struct {
         return .{ .first_address = .{ .family = family, .number = number }, .prefix_length = prefix_length };
     }
 };
+
+/// Whether two texts are the same IPv6 block. One block has many spellings, such as `2001:DB8::/32` and `2001:db8:0::/32`.
+pub fn is_same_ipv6(a: []const u8, b: []const u8) bool {
+    return std.meta.eql(Block.parse_ipv6(a) catch return false, Block.parse_ipv6(b) catch return false);
+}
 
 /// The number of an address such as `2001:db8::1` (RFC 4291, section 2.2), without an IPv4 address in it. Null when the
 /// text is no such address.
@@ -247,4 +259,33 @@ test "the subnets of the largest blocks" {
         try expect_text(second_half, block.subnet_at(1, 1));
         try std.testing.expectEqual(0, block.last_subnet_index(0));
     }
+}
+
+test "an IPv6 block has an address and a prefix" {
+    for ([_]struct { []const u8, u128, u8 }{
+        .{ "::/0", 0, 0 },
+        .{ "::1/128", 1, 128 },
+        .{ "2001:db8::/32", 0x20010db8 << 96, 32 },
+        .{ "2001:db8:0:1::/64", 0x20010db800000001 << 64, 64 },
+        .{ "1:2:3:4:5:6:7:8/128", 0x00010002000300040005000600070008, 128 },
+        .{ "1:2:3:4:5:6:7::/112", 0x00010002000300040005000600070000, 112 },
+        .{ "::2:3:4:5:6:7:8/128", 0x00000002000300040005000600070008, 128 },
+    }) |case| try std.testing.expectEqual(Block{ .first_address = .{ .family = .ipv6, .number = case[1] }, .prefix_length = case[2] }, try Block.parse_ipv6(case[0]));
+}
+
+test "other texts are no IPv6 block" {
+    const wrong = [_][]const u8{ "", "/", "::", "::/", "::/129", "::/064", ":/0", ":::/0", "1::2::3/128", "1:2:3:4:5:6:7/128", "1:2:3:4:5:6:7:8:9/128", "1:2:3:4:5:6:7:8::/128", "12345::/16", "g::/16", "1:/16", ":1/16", " ::/0", "::/0 ", "+1::/16", "1_0::/16", "10.0.0.0/8", "10.0.0.1/8", "::ffff:192.0.2.1/128", "fe80::1%en0/128" };
+    for (wrong) |text| try std.testing.expectError(error.InvalidBlock, Block.parse_ipv6(text));
+    for ([_][]const u8{ "2001:db8::1/32", "::1/0", "::1/127" }) |text| try std.testing.expectError(error.HostBits, Block.parse_ipv6(text));
+}
+
+test "an IPv6 block contains itself and its parts" {
+    const outer = try Block.parse_ipv6("2001:db8::/32");
+    for ([_][]const u8{ "2001:db8::/32", "2001:db8:1::/48", "2001:db8::1/128" }) |text| try std.testing.expect(outer.contains(try .parse_ipv6(text)));
+    for ([_][]const u8{ "2001:db9::/32", "2001::/16", "::/0" }) |text| try std.testing.expect(!outer.contains(try .parse_ipv6(text)));
+}
+
+test "one IPv6 block has many spellings" {
+    for ([_][]const u8{ "2001:DB8::/32", "2001:0db8::/32", "2001:db8:0:0:0:0:0:0/32", "2001:db8:0::/32" }) |text| try std.testing.expect(is_same_ipv6("2001:db8::/32", text));
+    for ([_][]const u8{ "2001:db8::/33", "2001:db9::/32", "10.0.0.0/8" }) |text| try std.testing.expect(!is_same_ipv6("2001:db8::/32", text));
 }

@@ -1,10 +1,10 @@
 //! Compares the network ACLs, with their entries and associations, with those of AWS.
 //!
 //! castor does not list an entry or an association that no file declares, because AWS gives them no tags.
+const cidr = @import("../builtin/cidr.zig");
 const std = @import("std");
 const aws = @import("aws");
 const comparison = @import("comparison.zig");
-const ipv6_block = @import("ipv6_block.zig");
 const network_acl = @import("network_acl.zig");
 const IpProtocol = @import("security_group.zig").IpProtocol;
 
@@ -49,7 +49,7 @@ fn compare_entry(differences: Differences, declared: network_acl.NetworkAclEntry
     try differences.check_text("rule_action", @tagName(declared.rule_action), actual.rule_action, .in_place);
     try differences.check_optional_text("cidr_block", declared.cidr_block, actual.cidr_block, .in_place);
     // AWS writes an IPv6 block in its own way.
-    const has_same_block = ipv6_block.Ipv6Block.is_same(declared.ipv6_cidr_block orelse "", actual.ipv6_cidr_block orelse "");
+    const has_same_block = cidr.is_same_ipv6(declared.ipv6_cidr_block orelse "", actual.ipv6_cidr_block orelse "");
     if (!has_same_block) try differences.check_optional_text("ipv6_cidr_block", declared.ipv6_cidr_block, actual.ipv6_cidr_block, .in_place);
     const from_port, const to_port = ports_of(actual);
     try check_port(differences, "from_port", declared.from_port, from_port);

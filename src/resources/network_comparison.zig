@@ -1,9 +1,9 @@
 //! Compares the resources of network.zig with those of AWS.
+const cidr = @import("../builtin/cidr.zig");
 const std = @import("std");
 const aws = @import("aws");
 const comparison = @import("comparison.zig");
 const dhcp_options = @import("dhcp_options.zig");
-const ipv6_block = @import("ipv6_block.zig");
 const network = @import("network.zig");
 const vpc_cidr_block = @import("vpc_cidr_block.zig");
 
@@ -101,11 +101,11 @@ const Subnet = struct {
             if (declared.ipv6_cidr_block_index != null) try differences.add(field, .none, .in_place);
             return;
         };
-        const block = ipv6_block.Ipv6Block.parse(text) catch return error.IncompleteAnswer;
+        const block = cidr.Block.parse_ipv6(text) catch return error.IncompleteAnswer;
         // A block of another size has no index. castor cannot declare it.
         if (block.prefix_length != 64) return differences.add(field, .{ .text = try differences.comparison.copy(text) }, .in_place);
         // The VPC has a /56 block, and the next 8 bits number its parts.
-        const index: u8 = @truncate(block.address >> 64);
+        const index: u8 = @truncate(block.first_address.number >> 64);
         if (declared.ipv6_cidr_block_index != index) try differences.add(field, .{ .number = index }, .in_place);
     }
 

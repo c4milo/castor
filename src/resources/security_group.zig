@@ -1,8 +1,8 @@
 //! Security groups: `aws_security_group`, and its rules `Ingress` and `Egress`.
+const cidr = @import("../builtin/cidr.zig");
 const std = @import("std");
 const alondra = @import("alondra");
 const dique = @import("dique");
-const ipv6_block = @import("ipv6_block.zig");
 const limits = @import("../limits.zig");
 const network = @import("network.zig");
 const prefix_list = @import("prefix_list.zig");
@@ -150,7 +150,7 @@ pub const SecurityGroup = struct {
 fn allows_same(a: anytype, b: @TypeOf(a)) bool {
     if (protocol_of(a) != protocol_of(b) or a.from_port != b.from_port or a.to_port != b.to_port or a.self != b.self) return false;
     if (a.cidr_ip) |block| return std.mem.eql(u8, block, b.cidr_ip orelse return false);
-    if (a.cidr_ipv6) |block| return ipv6_block.Ipv6Block.is_same(block, b.cidr_ipv6 orelse return false);
+    if (a.cidr_ipv6) |block| return cidr.is_same_ipv6(block, b.cidr_ipv6 orelse return false);
     const group_field = @TypeOf(a).group_field;
     const list_field = @TypeOf(a).list_field;
     const id_field = list_field ++ "_id";

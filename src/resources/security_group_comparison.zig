@@ -1,4 +1,5 @@
 //! Compares the security groups of security_group.zig, and their rules, with those of AWS.
+const cidr = @import("../builtin/cidr.zig");
 const std = @import("std");
 const aws = @import("aws");
 const comparison = @import("comparison.zig");
@@ -8,7 +9,6 @@ const Actual = comparison.SecurityGroupRule;
 const Comparison = comparison.Comparison;
 const Differences = comparison.Differences;
 const ec2 = aws.ec2;
-const Ipv6Block = @import("ipv6_block.zig").Ipv6Block;
 
 /// `reader` is the `Reader` of comparison.zig.
 pub fn compare(reader: anytype) !void {
@@ -126,6 +126,6 @@ fn is_same_rule(rule: anytype, peer: Actual.Peer, actual: Actual) bool {
 
 fn is_same_peer(declared: Actual.Peer, actual: Actual.Peer) bool {
     if (std.meta.activeTag(declared) != std.meta.activeTag(actual)) return false;
-    if (declared == .cidr_ipv6) return Ipv6Block.is_same(declared.text(), actual.text());
+    if (declared == .cidr_ipv6) return cidr.is_same_ipv6(declared.text(), actual.text());
     return std.mem.eql(u8, declared.text(), actual.text());
 }

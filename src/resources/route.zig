@@ -1,11 +1,11 @@
 //! The ways out of a network: `aws_nat_gateway`, `aws_route_table`, `aws_route` and
 //! `aws_subnet_route_table_association`.
+const cidr = @import("../builtin/cidr.zig");
 const std = @import("std");
 const alondra = @import("alondra");
 const dique = @import("dique");
 const ec2_instance = @import("ec2_instance.zig");
 const ipv4_block = @import("ipv4_block.zig");
-const ipv6_block = @import("ipv6_block.zig");
 const network = @import("network.zig");
 const network_interface = @import("network_interface.zig");
 const prefix_list = @import("prefix_list.zig");
@@ -25,9 +25,9 @@ const Tags = scope_module.Tags;
 /// `169.254.168.0/22`, where an instance finds services of AWS such as its metadata.
 const reserved_block = ipv4_block.Ipv4Block.parse("169.254.168.0/22") catch unreachable;
 /// The same for IPv6.
-const reserved_ipv6_block = ipv6_block.Ipv6Block.parse("fd00:ec2::/32") catch unreachable;
+const reserved_ipv6_block = cidr.Block.parse_ipv6("fd00:ec2::/32") catch unreachable;
 /// The addresses that stand for those of IPv4 (RFC 6052). A NAT gateway takes no other IPv6 traffic.
-const nat64_block = ipv6_block.Ipv6Block.parse("64:ff9b::/96") catch unreachable;
+const nat64_block = cidr.Block.parse_ipv6("64:ff9b::/96") catch unreachable;
 
 /// AWS::EC2::NatGateway, with a public address in one zone.
 pub const NatGateway = struct {
@@ -146,7 +146,7 @@ pub const Route = struct {
             const other_text = other.destination_ipv6_cidr_block orelse continue;
             // `refuse_duplicate` finds the same text.
             if (other.route_table.index != route.route_table.index or std.mem.eql(u8, other_text, text)) continue;
-            if (ipv6_block.Ipv6Block.is_same(other_text, text)) return scope.refuse(parameter, "{s} is the same block as {s}, for which the table has a route already", .{ text, other_text });
+            if (cidr.is_same_ipv6(other_text, text)) return scope.refuse(parameter, "{s} is the same block as {s}, for which the table has a route already", .{ text, other_text });
         }
     }
 

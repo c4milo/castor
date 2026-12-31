@@ -1,8 +1,8 @@
 //! Customer-managed prefix lists: `aws_prefix_list`, a named list of blocks that routes and the rules of security groups can use.
+const cidr = @import("../builtin/cidr.zig");
 const std = @import("std");
 const alondra = @import("alondra");
 const dique = @import("dique");
-const ipv6_block = @import("ipv6_block.zig");
 const limits = @import("../limits.zig");
 const location = @import("location.zig");
 const scope_module = @import("scope.zig");
@@ -65,7 +65,7 @@ pub const PrefixList = struct {
     pub fn is_same_block(list: PrefixList, a: []const u8, b: []const u8) bool {
         return switch (list.address_family) {
             .IPv4 => std.mem.eql(u8, a, b),
-            .IPv6 => ipv6_block.Ipv6Block.is_same(a, b),
+            .IPv6 => cidr.is_same_ipv6(a, b),
         };
     }
 };

@@ -1,10 +1,10 @@
 //! Compares the NAT gateways and the route tables of route.zig, with their routes and associations, with those of AWS.
 //!
 //! castor does not list a route or an association that no file declares, because AWS gives them no tags.
+const cidr = @import("../builtin/cidr.zig");
 const std = @import("std");
 const aws = @import("aws");
 const comparison = @import("comparison.zig");
-const ipv6_block = @import("ipv6_block.zig");
 const route = @import("route.zig");
 
 const Differences = comparison.Differences;
@@ -84,7 +84,7 @@ fn find_route(reader: anytype, routes: anytype, declared: route.Route) compariso
 fn has_destination(reader: anytype, actual: anytype, declared: route.Route) bool {
     if (declared.destination_cidr_block) |block| return std.mem.eql(u8, actual.destination_cidr_block orelse return false, block);
     // AWS writes an IPv6 block in its own way.
-    if (declared.destination_ipv6_cidr_block) |block| return ipv6_block.Ipv6Block.is_same(actual.destination_ipv6_cidr_block orelse return false, block);
+    if (declared.destination_ipv6_cidr_block) |block| return cidr.is_same_ipv6(actual.destination_ipv6_cidr_block orelse return false, block);
     // Null when AWS does not have the declared list.
     const list_id = if (declared.destination_prefix_list) |handle| reader.id_of(handle) else declared.destination_prefix_list_id;
     return std.mem.eql(u8, actual.destination_prefix_list_id orelse return false, list_id orelse return false);
