@@ -88,6 +88,14 @@ pub const Reporter = struct {
         return reporter.refuse_comparison(reason.written());
     }
 
+    /// Prints which adoption of the files castor cannot do.
+    pub fn refuse_adoption(reporter: Reporter, configuration: *const Configuration, refused: @typeInfo(@FieldType(castor.Comparison, "refused_adoption")).optional.child) !bool {
+        var reason: Io.Writer.Allocating = .init(reporter.gpa);
+        defer reason.deinit();
+        try castor.show_refused_adoption(configuration, refused, &reason.writer);
+        return reporter.refuse_comparison(reason.written());
+    }
+
     /// Prints the error that the emulator answered with.
     pub fn refuse_answer(reporter: Reporter, answer: @FieldType(aws_client.AwsClient, "service_error")) !bool {
         var reason: Io.Writer.Allocating = .init(reporter.gpa);

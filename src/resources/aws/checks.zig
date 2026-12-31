@@ -147,6 +147,16 @@ const Subject = struct {
     }
 };
 
+/// The rule for an ID of EC2 that starts with `prefix`.
+pub fn id_rule(comptime prefix: []const u8) dique.Rule {
+    const Prefixed = struct {
+        fn is_valid(text: []const u8) bool {
+            return is_id(text, prefix);
+        }
+    };
+    return .{ .format = .{ .is_valid = Prefixed.is_valid, .description = "an ID such as " ++ prefix ++ "0123456789abcdef0" } };
+}
+
 /// Whether the text is an ID of EC2: a prefix such as `ami-`, and then 17 hexadecimal digits, or 8 in the older IDs.
 pub fn is_id(text: []const u8, prefix: []const u8) bool {
     const digits = std.mem.cutPrefix(u8, text, prefix) orelse return false;

@@ -127,7 +127,7 @@ pub const port: Range = .{ .min = 1, .max = 65_535 };
 
 pub const tag_key_characters_max: usize = 128;
 pub const tag_value_characters_max: usize = 256;
-/// AWS allows 50 tags. castor keeps one of them for `castor:name`, and does not use one more.
+/// AWS allows 50 tags. castor keeps one for `castor:name`, and one more for a later use of its own.
 pub const tags_max: usize = 48;
 /// For the name of a security group, and for the description of a group or of a rule.
 pub const security_group_characters_max: usize = 255;

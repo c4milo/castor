@@ -1,6 +1,7 @@
 //! Writes what the files declare, what differs from AWS, and what is wrong, for a program to read. docs/json.md lists the
 //! lines and their members.
 const std = @import("std");
+const adoption = @import("resources/adoption.zig");
 const alondra = @import("alondra");
 const aws = @import("resources/aws/aws.zig");
 const data_source = @import("resources/aws/data_source.zig");
@@ -56,6 +57,7 @@ pub const JsonShow = struct {
                     if (@TypeOf(declared) == ec2_image.Image) try line.member("ami_name", declared.ami_name(resources).slice());
                 },
             }
+            if (resources.adopted_id(index)) |id| try line.member(adoption.function, id);
             try show_data_source.write_json_unchecked(&line, resources, index);
             try line.end();
         }

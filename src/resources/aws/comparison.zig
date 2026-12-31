@@ -4,6 +4,7 @@
 //! which holds its name in the files. It finds a resource without tags by what identifies it at AWS, such as the route
 //! table and the block of a route.
 const std = @import("std");
+const adoption_comparison = @import("adoption_comparison.zig");
 const alondra = @import("alondra");
 const checks = @import("checks.zig");
 const connection_comparison = @import("connection_comparison.zig");
@@ -154,6 +155,8 @@ pub const Comparison = struct {
     undeclared: std.ArrayList(Undeclared),
     /// The resource whose name AWS has twice, after `error.SameNameTwice`.
     same_name: ?SameName = null,
+    /// The adoption that castor cannot do, after `error.AdoptionRefused`.
+    refused_adoption: ?adoption_comparison.RefusedAdoption = null,
     /// The memory of the results. `init` gives each list its full capacity, so that no list moves.
     differences: std.ArrayList(Difference),
     tags: std.ArrayList(Tags.Entry),
@@ -182,6 +185,8 @@ pub const Comparison = struct {
     pub const Error = error{
         /// One region has two resources of the same type with the name of a declared one, and castor cannot tell which one is meant.
         SameNameTwice,
+        /// AWS does not have the resource that a file adopts, or it is another resource for castor.
+        AdoptionRefused,
         /// A list takes more pages than `limits.answer_pages_max`.
         TooManyPages,
         /// The files use data sources, and this is their first run. `castor.DataSourceReader.read` reads them.
@@ -327,6 +332,7 @@ fn Reader(comptime Client: type) type {
         pub fn compare_tagged(reader: Self, comptime Kind: type) !void {
             reader.set_missing(Kind.Declared);
             for (0..reader.resources.providers.aws.regions.items.len) |index| try compare_region(reader, Kind, .{ .index = @intCast(index) });
+            try adoption_comparison.compare(reader, Kind);
         }
 
         /// Marks the resources of a type as missing, until an answer has them.
@@ -408,23 +414,29 @@ fn compare_region(reader: anytype, comptime Kind: type, region: Handle(Region)) 
 fn compare_one(reader: anytype, comptime Kind: type, region: Handle(Region), actual: anytype) !void {
     const comparison = reader.comparison;
     if (is_gone(Kind, actual)) return;
-    const tags = resource_reader.tags_of(Kind, actual);
-    const name = resource_reader.find_tag(tags, checks.castor_name_tag) orelse return if (@hasDecl(Kind, "has_tag_filter")) {} else error.IncompleteAnswer;
-    const id = try comparison.copy(@field(actual, Kind.id));
+    const name = resource_reader.find_tag(resource_reader.tags_of(Kind, actual), checks.castor_name_tag) orelse return if (@hasDecl(Kind, "has_tag_filter")) {} else error.IncompleteAnswer;
     const index = find_declared(reader, Kind.Declared, region, name) orelse {
         const function = comptime resource_list.function_of(Kind.Declared);
+        const id = try comparison.copy(@field(actual, Kind.id));
         return comparison.undeclared.appendBounded(.{ .function = function, .region = region, .id = id, .name = try comparison.copy(name) }) catch error.TooManyResults;
     };
-    const state = &comparison.states.items[index];
-    if (state.* == .found) {
-        comparison.same_name = .{ .index = index, .ids = .{ state.found.id.?, id } };
+    const state = comparison.states.items[index];
+    if (state == .found) {
+        comparison.same_name = .{ .index = index, .ids = .{ state.found.id.?, try comparison.copy(@field(actual, Kind.id)) } };
         return error.SameNameTwice;
     }
+    try compare_found(reader, Kind, index, actual);
+}
+
+/// Compares the resource at `index` of the `ResourceList` with the one that AWS has for it.
+pub fn compare_found(reader: anytype, comptime Kind: type, index: usize, actual: anytype) !void {
+    const comparison = reader.comparison;
+    const id = try comparison.copy(@field(actual, Kind.id));
     const declared = reader.resources.entries.items[index].as(Kind.Declared).?;
     const differences = comparison.new_differences();
     try Kind.compare(reader, differences, declared, actual);
-    try differences.check_tags(declared.name, declared.tags, tags);
-    state.* = .{ .found = .{ .id = id, .differences = differences.all() } };
+    try differences.check_tags(declared.name, declared.tags, resource_reader.tags_of(Kind, actual));
+    comparison.states.items[index] = .{ .found = .{ .id = id, .differences = differences.all() } };
     if (@hasDecl(Kind, "compare_parts")) try Kind.compare_parts(reader, index, actual);
 }
 
@@ -441,7 +453,7 @@ pub fn is_in_use(association_state: anytype) bool {
 }
 
 /// Whether the resource failed, or AWS has deleted it, or will do so soon. AWS lists some resources for an hour after that.
-fn is_gone(comptime Kind: type, actual: anytype) bool {
+pub fn is_gone(comptime Kind: type, actual: anytype) bool {
     const state = state_of(Kind, actual) orelse return false;
     const failed_states: []const []const u8 = if (@hasDecl(Kind, "failed_states")) Kind.failed_states else &.{};
     const gone_states = [_][]const u8{ "deleting", "deleted", "shutting-down", "terminated" };

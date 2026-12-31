@@ -9,6 +9,7 @@ const Mistake = @import("../mistake.zig").Mistake;
 const resource_module = @import("resource.zig");
 const scope_module = @import("scope.zig");
 
+const Adoption = @import("adoption.zig").Adoption;
 const Allocator = std.mem.Allocator;
 const Handle = alondra.Handle;
 const Providers = resource_module.Providers;
@@ -49,6 +50,8 @@ pub const ResourceList = struct {
     masked_texts: MaskedTexts,
     /// The disk images that the resources can name.
     disks: *DiskList,
+    /// The resources that exist already and get their tag with the next apply.
+    adoptions: std.ArrayList(Adoption),
     /// What the check that failed knows about the mistake.
     mistake: Mistake = .{},
 
@@ -84,7 +87,9 @@ pub const ResourceList = struct {
         errdefer dependencies.deinit(gpa);
         var unchecked: std.ArrayList(Unchecked) = try .initCapacity(gpa, limits.unchecked_max);
         errdefer unchecked.deinit(gpa);
-        return .{ .providers = providers, .entries = try .initCapacity(gpa, limits.resources_max), .dependencies = dependencies, .unchecked = unchecked, .masked_texts = masked_texts, .disks = disks };
+        var entries: std.ArrayList(Entry) = try .initCapacity(gpa, limits.resources_max);
+        errdefer entries.deinit(gpa);
+        return .{ .providers = providers, .entries = entries, .dependencies = dependencies, .unchecked = unchecked, .masked_texts = masked_texts, .disks = disks, .adoptions = try .initCapacity(gpa, limits.resources_max) };
     }
 
     pub fn deinit(list: *ResourceList, gpa: Allocator) void {
@@ -93,6 +98,7 @@ pub const ResourceList = struct {
         list.dependencies.deinit(gpa);
         list.unchecked.deinit(gpa);
         list.masked_texts.deinit(gpa);
+        list.adoptions.deinit(gpa);
         list.* = undefined;
     }
 
@@ -103,6 +109,7 @@ pub const ResourceList = struct {
         list.dependencies.clear();
         list.unchecked.clearRetainingCapacity();
         list.masked_texts.texts.clearRetainingCapacity();
+        list.adoptions.clearRetainingCapacity();
         list.mistake = .{};
     }
 
@@ -140,6 +147,14 @@ pub const ResourceList = struct {
     /// The resource of a handle that is no data source.
     pub fn declared(list: *const ResourceList, handle: anytype) Target(@TypeOf(handle)) {
         return @field(list.entries.items[handle.index].resource, function_of(Target(@TypeOf(handle))));
+    }
+
+    /// The ID that a file gives the resource at this position with `adopt`, or null.
+    pub fn adopted_id(list: *const ResourceList, index: usize) ?[]const u8 {
+        for (list.adoptions.items) |adoption| {
+            if (adoption.index == index) return adoption.id;
+        }
+        return null;
     }
 
     /// The resources of one type, in the order of the calls. The check of a resource sees only those before it.

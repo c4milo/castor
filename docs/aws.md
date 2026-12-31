@@ -332,6 +332,28 @@ resource without tags, such as a route, by what identifies it at AWS. Two resour
 
 For security groups, RDS, and the roles, managed policies and instance profiles of IAM, `Web` and `web` are the same name.
 
+## Adopt a resource that exists
+
+`adopt` says which resource of AWS a declared one is:
+
+```python
+web = aws_vpc(name = "web", region = virginia, cidr_block = "10.0.0.0/16")
+adopt(resource = web, id = "vpc-0a1b2c3d4e5f60718")
+```
+
+`castor compare` then finds the VPC by this ID, and reports that the tag `castor:name` is missing. When the resource has the
+tag, the call does nothing, and you can delete it.
+
+`resource` is one of these: `aws_vpc`, `aws_subnet`, `aws_internet_gateway`, `aws_egress_only_internet_gateway`, `aws_eip`,
+`aws_nat_gateway`, `aws_route_table` and `aws_security_group`. The ID of an `aws_eip` is its allocation ID, such as
+`eipalloc-0a1b2c3d4e5f60718`. A resource without tags, such as a route, needs no `adopt`.
+
+castor stops with an error in these cases:
+
+- The region has no resource of this type with the ID.
+- The resource has a tag `castor:name` with another name, so another configuration can manage it.
+- Another resource of the type has the tag `castor:name` with this name.
+
 ## Order of the calls
 
 Six things need an earlier call of `aws_vpc_gateway_attachment` with an `internet_gateway` for their VPC, because AWS

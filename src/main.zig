@@ -316,6 +316,7 @@ fn compare(init: std.process.Init, file_run: *FileRun, crypto: stdx.crypto.Conte
     if (resources.providers.aws.data_sources.items.len > 0 and !try read_data_sources(file_run, &reader, &client)) return false;
     comparison.run(resources, &client) catch |err| {
         if (comparison.same_name) |same_name| return reporter.refuse_same_name(configuration, same_name);
+        if (comparison.refused_adoption) |refused| return reporter.refuse_adoption(configuration, refused);
         if (err != error.ServiceError) return reporter.refuse_comparison(aws_client.reason(err));
         return reporter.refuse_answer(client.service_error);
     };

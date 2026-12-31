@@ -53,6 +53,7 @@ $ castor show --json examples/instance.star | jq 'select(.function == "aws_subne
 | `region` | Its region. An image has none, and neither has a resource that belongs to no region, such as an IAM role |
 | `zone` | Only for a resource of CoreWeave that is in an Availability Zone |
 | `arguments` | The arguments, with castor's defaults. An argument that has no value is left out |
+| `adopt` | Only when the file gives the ID of a resource that exists with `adopt`: this ID. `compare` does not have the member |
 | `digest` | Only for an OCI image: its digest. `castor build` prints that of an ISO image or a disk image |
 | `ami_name` | Only from `castor show`, and only for an `aws_image`: [the name of the AMI](disk_images.md#the-name-of-the-ami) at AWS |
 
@@ -133,7 +134,7 @@ When `action` is `replace`, castor does not show yet which resources inside this
 {"field":"instance_type","declared":"m7a.xlarge","actual":"m7a.large","change":"while_stopped"}
 ```
 
-`field` is the name of an argument, or `ami_name` for an `aws_image`. `declared` is the value in the file, or `null` when the file gives none. `actual` is
+`field` is the name of an argument, `ami_name` for an `aws_image`, or `castor:name` for the tag that an adopted resource does not have yet. `declared` is the value in the file, or `null` when the file gives none. `actual` is
 the value in the emulator, or `null` when it has none. There, a reference is an ID, with two exceptions. The `service` of
 an endpoint is the name of the service, and the `network_load_balancers` of an endpoint service are ARNs.
 

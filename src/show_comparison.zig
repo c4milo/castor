@@ -13,6 +13,7 @@ const Configuration = @import("configuration.zig").Configuration;
 const Difference = comparison_module.Difference;
 const Error = uikit.Error;
 const Printer = show.Printer;
+const RefusedAdoption = @import("resources/aws/adoption_comparison.zig").RefusedAdoption;
 const SecurityGroupRule = comparison_module.SecurityGroupRule;
 const State = comparison_module.State;
 const VisibleText = uikit.VisibleText;
@@ -91,6 +92,23 @@ fn count_waiting(printer: Printer, dependencies: []const u32, states: []const St
         count += @intFromBool(plan.must_wait_for(states[other]) and printer.has_same_reference(index, other));
     }
     return count;
+}
+
+/// Writes why castor cannot adopt a resource, after `error.AdoptionRefused`.
+pub fn show_refused_adoption(configuration: *const Configuration, refused: RefusedAdoption, writer: *Writer) Error!void {
+    const resources = &configuration.resources;
+    const adoption = resources.adoptions.items[refused.index];
+    const position = adoption.trace.call(0).position;
+    const id: VisibleText = .{ .text = adoption.id };
+    try writer.print("{f}:{d}:{d} adopts {f} as ", .{ VisibleText{ .text = position.file }, position.line, position.column, id });
+    switch (resources.entries.items[adoption.index].resource) {
+        inline else => |declared, tag| try show.title_of(@tagName(tag), declared).write(.plain(writer)),
+    }
+    switch (refused.reason) {
+        .no_resource => try writer.writeAll(", but the region has no such resource with this ID"),
+        .other_name => |name| try writer.print(", but its tag castor:name is \"{f}\". Another configuration can manage it", .{VisibleText{ .text = name }}),
+        .other_id => |other| try writer.print(", but {f} has the tag castor:name with this name already", .{VisibleText{ .text = other }}),
+    }
 }
 
 fn write_state(printer: Printer, declared: anytype, state: State) Error!void {
