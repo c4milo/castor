@@ -3,6 +3,8 @@ const std = @import("std");
 const alondra = @import("alondra");
 const hidden_strings = @import("hidden_strings.zig");
 const limits = @import("limits.zig");
+const masked_calls = @import("masked_calls.zig");
+const masked_messages = @import("masked_messages.zig");
 const Mistake = @import("mistake.zig").Mistake;
 const message_parts = @import("message_parts.zig");
 const MessageParts = message_parts.MessageParts;
@@ -47,12 +49,26 @@ pub const FailureReport = struct {
         // From here on, only the search for a place reads the real files.
         const files: Files = .{ .sources = report.sources, .hidden = try hidden_strings.hide_in_sources(arena, report.sources) };
         const mistakes = try arena.alloc(Found, @max(failure.type_errors.len, 1));
-        for (failure.type_errors, 0..) |found, index| mistakes[index] = try report.explain(arena, files, found.position, found.message);
+        for (failure.type_errors, 0..) |found, index| {
+            // Only the message of a wrong enum value has a text of the file, in quotes.
+            const is_hidden = std.mem.findScalar(u8, found.message, '"') != null and files.is_in_masked_call(found.position);
+            mistakes[index] = try report.explain(arena, files, found.position, if (is_hidden) masked_messages.hidden_message else found.message);
+        }
         if (failure.type_errors.len == 0) {
-            mistakes[0] = try report.explain(arena, files, failure.position, failure.message());
+            mistakes[0] = if (files.has_masked_text(failure))
+                try report.without_mistake().explain(arena, files, failure.position, masked_messages.hidden_message)
+            else
+                try report.explain(arena, files, failure.position, failure.message());
             mistakes[0].shown.calls = try calls_of(arena, failure.calls());
         }
         return mistakes;
+    }
+
+    /// The report without what a check kept, because that can have a part of the message too.
+    fn without_mistake(report: FailureReport) FailureReport {
+        var other = report;
+        other.mistake = null;
+        return other;
     }
 
     fn explain(report: FailureReport, arena: Allocator, files: Files, position: alondra.Position, text: []const u8) Allocator.Error!Found {
@@ -107,6 +123,30 @@ const Files = struct {
         return for (files.sources, 0..) |source, index| {
             if (hidden_strings.offset_in(source, position.source_line) != null) break index;
         } else null;
+    }
+
+    /// Whether the message can have a part of the text that a call of `mask` hides. The mistake is in the call, or in a
+    /// function that the call runs.
+    fn has_masked_text(files: Files, failure: *const alondra.Failure) bool {
+        if (failure.kind != .evaluation or !masked_messages.can_have_text(failure.message())) return false;
+        if (files.is_in_masked_call(failure.position)) return true;
+        // alondra keeps a limited number of calls, and the one of `mask` can be missing.
+        if (failure.calls().len == failure.calls_storage.len and files.have_mask()) return true;
+        return for (failure.calls()) |call| {
+            if (files.is_in_masked_call(call.position)) break true;
+        } else false;
+    }
+
+    /// Whether a file has the name `mask`, which each file that masks a text needs.
+    fn have_mask(files: Files) bool {
+        return for (files.sources) |source| {
+            if (std.mem.find(u8, source, "mask") != null) break true;
+        } else false;
+    }
+
+    fn is_in_masked_call(files: Files, position: alondra.Position) bool {
+        const source = files.sources[files.index_of(position) orelse return false];
+        return masked_calls.is_in_call(source, hidden_strings.offset_in(source, position.source_line).? + position.column - 1);
     }
 };
 

@@ -31,7 +31,7 @@ const Instance = struct {
         try check_instance_profile(reader, differences, declared, actual.iam_instance_profile);
         // One answer has one attribute.
         const user_data = try describe_attribute(reader, declared, actual.instance_id, .userData);
-        try check_user_data(differences, declared.user_data orelse "", user_data.user_data);
+        try check_user_data(differences, user_data_of(reader, declared), user_data.user_data);
         const termination = try describe_attribute(reader, declared, actual.instance_id, .disableApiTermination);
         const is_protected = (termination.disable_api_termination orelse return error.IncompleteAnswer).value;
         try differences.check_boolean("disable_api_termination", declared.disable_api_termination, is_protected, .in_place);
@@ -41,6 +41,11 @@ const Instance = struct {
         return reader.call(reader.region_of(declared), ec2.DescribeInstanceAttribute{ .instance_id = instance_id, .attribute = attribute }, reader.comparison.resource_answer);
     }
 };
+
+/// The real text, also when the file masks it.
+fn user_data_of(reader: anytype, declared: ec2_instance.Instance) []const u8 {
+    return reader.resources.masked_texts.text_of(declared.user_data orelse return "");
+}
 
 /// Compares the names of the profiles, because AWS gives the instance's profile by its ARN. An account has each name once.
 fn check_instance_profile(reader: anytype, differences: Differences, declared: ec2_instance.Instance, actual: anytype) !void {

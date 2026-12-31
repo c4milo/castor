@@ -21,6 +21,10 @@ then one line of JSON, which cloud-init reads because each JSON text is also YAM
 
 [examples/web_servers.star](../examples/web_servers.star) sets up two web servers with one function.
 
+`castor show` prints this text in full. `user_data = mask(cloud_config(...))`
+[keeps it out of the output](functions.md#keep-a-value-out-of-the-output). An argument of `cloud_config` cannot be a masked
+value.
+
 You can still write `user_data` by hand, as in [examples/network_interface.star](../examples/network_interface.star).
 castor then checks only its size and its first line.
 

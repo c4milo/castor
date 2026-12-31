@@ -119,6 +119,7 @@ pub const Configuration = struct {
         try evaluator.define_type(alondra.RegexMatch);
         try cidr_functions.define(evaluator);
         try cloud_config.define(evaluator, &configuration.cloud_config_mistake);
+        try configuration.resources.masked_texts.define(evaluator);
         try aws.define(evaluator, &configuration.resources);
         try coreweave.define(evaluator, &configuration.resources);
         try configuration.images.define(evaluator);

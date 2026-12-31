@@ -3,6 +3,7 @@ const std = @import("std");
 const alondra = @import("alondra");
 const aws_region = @import("aws").region;
 const limits = @import("../limits.zig");
+const MaskedTexts = @import("../builtin/mask.zig").MaskedTexts;
 const Mistake = @import("../mistake.zig").Mistake;
 const location = @import("location.zig");
 const network = @import("network.zig");
@@ -28,6 +29,8 @@ pub const ResourceList = struct {
     accounts: std.ArrayList(Account),
     regions: std.ArrayList(Region),
     entries: std.ArrayList(Entry),
+    /// What the files gave to `mask`.
+    masked_texts: MaskedTexts,
     /// What the check that failed knows about the mistake.
     mistake: Mistake = .{},
 
@@ -57,13 +60,16 @@ pub const ResourceList = struct {
         errdefer accounts.deinit(gpa);
         var regions: std.ArrayList(Region) = try .initCapacity(gpa, limits.regions_max);
         errdefer regions.deinit(gpa);
-        return .{ .accounts = accounts, .regions = regions, .entries = try .initCapacity(gpa, limits.resources_max) };
+        var masked_texts: MaskedTexts = try .init(gpa);
+        errdefer masked_texts.deinit(gpa);
+        return .{ .accounts = accounts, .regions = regions, .entries = try .initCapacity(gpa, limits.resources_max), .masked_texts = masked_texts };
     }
 
     pub fn deinit(list: *ResourceList, gpa: Allocator) void {
         list.accounts.deinit(gpa);
         list.regions.deinit(gpa);
         list.entries.deinit(gpa);
+        list.masked_texts.deinit(gpa);
         list.* = undefined;
     }
 
@@ -72,6 +78,7 @@ pub const ResourceList = struct {
         list.accounts.clearRetainingCapacity();
         list.regions.clearRetainingCapacity();
         list.entries.clearRetainingCapacity();
+        list.masked_texts.texts.clearRetainingCapacity();
         list.mistake = .{};
     }
 

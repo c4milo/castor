@@ -106,6 +106,7 @@ try configuration.call("network.star", @embedFile("network.star"), "main", reque
 
 > [!CAUTION]
 > Give no secret to a file. A message can have a value in it, and `castor show` prints the arguments of each resource.
+> [`mask()`](functions.md#keep-a-value-out-of-the-output) hides a value only after the file calls it.
 
 ## Read the resources
 
@@ -122,6 +123,13 @@ while (subnets.next()) |subnet| {
 ```text
 acme-a 10.16.0.0/20 in acme
 acme-b 10.16.16.0/20 in acme
+```
+
+A file can [mask](functions.md#keep-a-value-out-of-the-output) the `user_data` of an instance or a launch template, and the
+values of `engine_env`. `text_of` gives the real text of such a field, masked or not:
+
+```zig
+const user_data = configuration.resources.masked_texts.text_of(instance.user_data.?);
 ```
 
 `castor.show` writes all the resources as `castor show` does, and `castor.JsonShow` writes them as [JSON](json.md).

@@ -28,6 +28,9 @@ pub const cloud_config_depth_max: usize = 32;
 /// the quotes.
 pub const cloud_config_key_characters_max: usize = 1022;
 
+/// The calls of `mask`.
+pub const masked_texts_max: usize = 16 * resources_max;
+
 /// For the OCI images, and for the ISO images.
 pub const images_max: usize = 64;
 /// The distribution specification of OCI advises 255 characters for the name of the registry and the image together.

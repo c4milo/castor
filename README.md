@@ -230,6 +230,10 @@ castor has no function for an IAM user, a group or an access key, because an acc
 A program outside AWS can assume a role instead. [examples/github_deploy.star](examples/github_deploy.star) declares one
 that GitHub Actions uses to deploy a website.
 
+For the `user_data` of an instance and the values of `engine_env`, a file can write `mask(text)`. `castor show` then prints
+`(masked)`, for example in the log of a CI job. This hides the text only from castor's output: it is still in the file and
+in git. [Keep a value out of the output](docs/functions.md#keep-a-value-out-of-the-output) has the details.
+
 [AWS resources](docs/aws.md) has the arguments, the defaults and the rules of each `aws_` function, and
 [CoreWeave resources](docs/coreweave.md) has those of each `coreweave_` function.
 [examples/bucket.star](examples/bucket.star) declares a bucket with encryption, lifecycle rules and a copy in another region.
@@ -382,6 +386,7 @@ castor show --arguments examples/environments/staging.json examples/environments
 - For a value of the wrong type, the message shows the parameter of `main`, and not the line of the JSON.
 - Without the option, castor does not call `main`. When the file then declares nothing, castor prints a warning.
 - Put no secret in the JSON. `castor show` prints the arguments of each resource, and a message can have a value in it.
+  [`mask`](docs/functions.md#keep-a-value-out-of-the-output) hides a value only after `main` gives it to `mask`.
 
 A Zig program can call the same function with its own values. [Use castor from a Zig program](docs/library.md) explains how.
 

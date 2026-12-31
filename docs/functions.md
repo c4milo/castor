@@ -1,6 +1,7 @@
 # Built-in functions
 
-castor has functions for blocks of IP addresses, and functions that [check and read names](#check-and-read-names).
+castor has functions for blocks of IP addresses, functions that [check and read names](#check-and-read-names), and a
+function that [keeps a value out of the output](#keep-a-value-out-of-the-output).
 [`cloud_config`](cloud_config.md) writes the user data of an instance, and has its own page.
 
 ## Blocks of addresses
@@ -185,3 +186,54 @@ The functions take their arguments in this order, without names:
 
 [The README of alondra](https://github.com/c4milo/alondra#the-module-regex) has all the fields of a match, and the
 differences from RE2 and from `re` in Python.
+
+## Keep a value out of the output
+
+More people can often read what castor prints than the files, for example in the log of a CI job. `mask` takes a text and
+keeps it out of the output:
+
+```python
+user_data = mask("""#cloud-config
+runcmd:
+  - [/opt/agent/enroll, --server, 10.20.30.40]
+""")
+```
+
+`castor show` then prints `user_data = (masked)`. With `--json`, the value is the object
+[`{"masked": true}`](json.md#masked-values). castor uses the real text to check the value and to compare it.
+
+> [!CAUTION]
+> `mask` hides the text only from castor's output. The text is still in the file and in git, or in the JSON that you give
+> with `--arguments`, and the provider can show it. For example, each person who may call
+> `ec2:DescribeInstanceAttribute` or `ec2:DescribeLaunchTemplateVersions` can read `user_data`. So `mask` does not make a
+> file a safe place for a password.
+
+Two arguments take a masked value: `user_data` of `aws_instance` and `aws_launch_template`, and each value in the
+`engine_env` of an `InferenceRuntime`. They also take a plain string. All other arguments refuse a masked value.
+
+- Mask the whole text. `"TOKEN=" + mask(token)` is an error, also with `%`, `format` and `join`. Write
+  `mask("TOKEN=" + token)`.
+- [`cloud_config`](cloud_config.md) refuses a masked value, because its result is a plain text. Mask the result, as in
+  `user_data = mask(cloud_config(...))`.
+- A value from [`--arguments`](../README.md#give-each-environment-its-own-values) is plain until the file masks it. The
+  type of the parameter of `main` is `str`, and `main` calls `mask`.
+- `print`, `str`, `repr` and `fail` write `<Masked>`. castor refuses a `user_data` or a value of `engine_env` that has
+  `<Masked>` in it, because the real text is lost there.
+- `Masked` is the type of the result. A function of yours that takes a plain or a masked text has the annotation
+  `str | Masked`, as in `def make_server(user_data: str | Masked) -> None:`.
+- The results of two calls are never equal, also when their texts are the same. Compare the texts before you mask them.
+- The files can call `mask` 65,536 times.
+
+castor also prints lines of a file, beside a mistake in them. There it shows asterisks for each string and comment
+between the parentheses of `mask(...)`. The message of a mistake between them, such as a wrong name for `format`, can have
+a part of the text. castor then says only that the text has a mistake.
+
+castor cannot hide the text in these cases, so write it as a string directly between the parentheses:
+
+- The string is in another place. With `proxy = "http://10.0.0.5:3128"` and then `mask(proxy)`, a mistake on the first
+  line shows it. castor hides the lines of some names, such as `token`, and
+  [Storage and access](aws.md#storage-and-access) has the list.
+- The call has another name, as in `m = mask` and then `m("...")`, or a wrong one, as in `maks("...")`.
+- The text has no quotes, or you give it to `print`, `fail` or another function before you mask it.
+
+[examples/masked_values.star](../examples/masked_values.star) keeps the address of a log server out of the output.

@@ -6,6 +6,7 @@ const iam = @import("iam.zig");
 const limits = @import("../limits.zig");
 const load_balancer = @import("load_balancer.zig");
 const location = @import("location.zig");
+const MaskableText = @import("../builtin/mask.zig").MaskableText;
 const network = @import("network.zig");
 const scope_module = @import("scope.zig");
 const security_group = @import("security_group.zig");
@@ -31,8 +32,8 @@ pub const LaunchTemplate = struct {
     instance_type: []const u8,
     security_groups: []const Handle(security_group.SecurityGroup),
     iam_instance_profile: ?Handle(iam.IamInstanceProfile) = null,
-    /// Anybody who may read the template can read it, so it must hold no secret.
-    user_data: ?[]const u8 = null,
+    /// Anybody who may read the template can read it, also when the file masks it, so it must hold no secret.
+    user_data: ?MaskableText = null,
     tags: Tags = scope_module.no_tags,
 
     pub const rules = .{
@@ -40,7 +41,7 @@ pub const LaunchTemplate = struct {
         .image_id = ec2_instance.image_id_rule,
         .instance_type = ec2_instance.instance_type_rule,
         .security_groups = ec2_instance.security_groups_rule,
-        .user_data = ec2_instance.user_data_rule,
+        .user_data = Rule.custom,
     };
 
     pub const key: Key = .{ .fields = &.{"name"} };

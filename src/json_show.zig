@@ -7,6 +7,7 @@ const comparison_module = @import("resources/comparison.zig");
 const FailureReport = @import("failure_report.zig").FailureReport;
 const iso_image = @import("iso_image.zig");
 const json_lines = @import("json_lines.zig");
+const mask = @import("builtin/mask.zig");
 const oci_image = @import("oci_image.zig");
 const resource_list = @import("resources/resource_list.zig");
 const show = @import("show.zig");
@@ -191,6 +192,7 @@ fn write_argument(line: *Line, resources: *const ResourceList, value: anytype) E
     const Type = @TypeOf(value);
     if (Type == []const u8) return line.exact(value);
     if (Type == oci_image.OciImage) return write_image_reference(line, value);
+    if (Type == mask.MaskableText) return write_maskable(line, value);
     switch (@typeInfo(Type)) {
         .optional => if (value) |inner| try write_argument(line, resources, inner) else try line.json.write(null),
         .pointer => {
@@ -212,6 +214,14 @@ fn write_image_reference(line: *Line, image: oci_image.OciImage) Error!void {
     try line.json.beginObject();
     try line.member("ref", oci_image.function);
     try line.member("name", image.name);
+    try line.json.endObject();
+}
+
+/// Writes an object for a masked text, because a string could be the text of the file.
+fn write_maskable(line: *Line, value: mask.MaskableText) Error!void {
+    if (value == .plain) return line.exact(value.plain);
+    try line.json.beginObject();
+    try line.member("masked", true);
     try line.json.endObject();
 }
 
