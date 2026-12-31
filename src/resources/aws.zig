@@ -14,7 +14,12 @@
 //!   `AllocationId`. `security_groups` of a network interface is `GroupSet`. `tags` of a launch template is `TagSpecifications`.
 //! - Auto scaling: `subnets` of a group is `VPCZoneIdentifier`.
 //! - Load balancing: `target_group` of a listener is the one action in `DefaultActions`.
-//! - S3: `versioning` is `Status` in `VersioningConfiguration`.
+//! - S3: `versioning` is `Status` in `VersioningConfiguration`. `bucket_encryption` is the one rule in it, with
+//!   `ServerSideEncryptionByDefault`. `object_ownership` is that of the one rule in `OwnershipControls`. `lifecycle_rules`,
+//!   `cors_rules` and `replication_rules` are the `Rules` or `CorsRules` in `LifecycleConfiguration`, `CorsConfiguration` and
+//!   `ReplicationConfiguration`, and `replication_role` is the `Role` in the last one. `tag_filters` is a dict.
+//!   `default_retention` is in the `Rule` of `ObjectLockConfiguration`. `delete_marker_replication` is its `Status`.
+//!   `replica_kms_key_id` is in `EncryptionConfiguration`, and also enables `SseKmsEncryptedObjects`.
 //! - IAM: `statements` is `PolicyDocument`, and `assume_role_policy` is `AssumeRolePolicyDocument`. `policies` is a dict
 //!   from `PolicyName` to `PolicyDocument`. `managed_policies` holds policies of the files, whose ARNs are a part of
 //!   `ManagedPolicyArns`. `role` of an instance profile is the one role in `Roles`. In a statement, `actions` is `Action`,
@@ -36,6 +41,11 @@ const resource_list = @import("resource_list.zig");
 const route = @import("route.zig");
 const route53 = @import("route53.zig");
 const s3_bucket = @import("s3_bucket.zig");
+const s3_cors = @import("s3_cors.zig");
+const s3_encryption = @import("s3_encryption.zig");
+const s3_lifecycle = @import("s3_lifecycle.zig");
+const s3_object_filter = @import("s3_object_filter.zig");
+const s3_replication = @import("s3_replication.zig");
 const scope_module = @import("scope.zig");
 const secrets_manager = @import("secrets_manager.zig");
 const security_group = @import("security_group.zig");
@@ -102,6 +112,26 @@ const value_types = .{
     database.Engine,
     database.StorageType,
     s3_bucket.Versioning,
+    s3_bucket.ObjectOwnership,
+    s3_bucket.PublicAccessBlockConfiguration,
+    s3_bucket.LoggingConfiguration,
+    s3_bucket.RetentionMode,
+    s3_bucket.DefaultRetention,
+    s3_bucket.ObjectLockConfiguration,
+    s3_encryption.SseAlgorithm,
+    s3_encryption.BucketEncryption,
+    s3_object_filter.RuleStatus,
+    s3_lifecycle.TransitionStorageClass,
+    s3_lifecycle.Transition,
+    s3_lifecycle.NoncurrentVersionTransition,
+    s3_lifecycle.NoncurrentVersionExpiration,
+    s3_lifecycle.AbortIncompleteMultipartUpload,
+    s3_lifecycle.LifecycleRule,
+    s3_cors.CorsMethod,
+    s3_cors.CorsRule,
+    s3_replication.StorageClass,
+    s3_replication.ReplicationDestination,
+    s3_replication.ReplicationRule,
     iam.Effect,
     iam.Statement,
     route53.RecordType,

@@ -1,0 +1,127 @@
+aws_s3_bucket "example-photos-logs"  # bucket.star:13
+    region          = aws_region "us-east-1" in aws_account "production" (222222222222)
+    lifecycle_rules = [LifecycleRule(
+        id                 = "delete-old-logs",
+        status             = "Enabled",
+        expiration_in_days = 90,
+    )]
+
+aws_s3_bucket "example-photos-copy"  # bucket.star:26
+    region            = aws_region "us-east-2" in aws_account "production" (222222222222)
+    versioning        = "Enabled"
+    bucket_encryption = BucketEncryption(
+        sse_algorithm      = "aws:kms",
+        kms_master_key_id  = "arn:aws:kms:us-east-2:222222222222:key/0987dcba-09fe-87dc-65ba-ab0987654321",
+        bucket_key_enabled = True,
+    )
+    lifecycle_rules   = [LifecycleRule(
+        id                                = "delete-unfinished-uploads",
+        status                            = "Enabled",
+        abort_incomplete_multipart_upload = AbortIncompleteMultipartUpload(
+            days_after_initiation = 7,
+        ),
+    )]
+
+aws_iam_role "replicate-photos"  # bucket.star:40
+    account            = aws_account "production" (222222222222)
+    assume_role_policy = [Statement(
+        effect            = "Allow",
+        actions           = ["sts:AssumeRole"],
+        principal_service = "s3.amazonaws.com",
+    )]
+    policies           = {
+        "replicate": [
+            Statement(
+                effect    = "Allow",
+                actions   = ["s3:GetReplicationConfiguration", "s3:ListBucket"],
+                resources = ["arn:aws:s3:::example-photos"],
+            ),
+            Statement(
+                effect    = "Allow",
+                actions   = [
+                    "s3:GetObjectVersionForReplication",
+                    "s3:GetObjectVersionAcl",
+                    "s3:GetObjectVersionTagging",
+                    "s3:GetObjectVersionAnnotationForReplication",
+                ],
+                resources = ["arn:aws:s3:::example-photos/*"],
+            ),
+            Statement(
+                effect    = "Allow",
+                actions   = ["s3:ReplicateObject", "s3:ReplicateDelete", "s3:ReplicateTags"],
+                resources = ["arn:aws:s3:::example-photos-copy/*"],
+            ),
+            Statement(
+                effect    = "Allow",
+                actions   = ["kms:Decrypt"],
+                resources = ["arn:aws:kms:us-east-1:222222222222:key/1234abcd-12ab-34cd-56ef-1234567890ab"],
+            ),
+            Statement(
+                effect    = "Allow",
+                actions   = ["kms:Encrypt", "kms:Decrypt"],
+                resources = ["arn:aws:kms:us-east-2:222222222222:key/0987dcba-09fe-87dc-65ba-ab0987654321"],
+            ),
+        ],
+    }
+
+aws_s3_bucket "example-photos"  # bucket.star:73
+    region                = aws_region "us-east-1" in aws_account "production" (222222222222)
+    versioning            = "Enabled"
+    bucket_encryption     = BucketEncryption(
+        sse_algorithm      = "aws:kms",
+        kms_master_key_id  = "arn:aws:kms:us-east-1:222222222222:key/1234abcd-12ab-34cd-56ef-1234567890ab",
+        bucket_key_enabled = True,
+    )
+    logging_configuration = LoggingConfiguration(
+        destination_bucket = aws_s3_bucket "example-photos-logs",
+        log_file_prefix    = "photos/",
+    )
+    lifecycle_rules       = [
+        LifecycleRule(
+            id                                = "delete-unfinished-uploads",
+            status                            = "Enabled",
+            abort_incomplete_multipart_upload = AbortIncompleteMultipartUpload(
+                days_after_initiation = 7,
+            ),
+        ),
+        LifecycleRule(
+            id          = "archive-originals",
+            status      = "Enabled",
+            prefix      = "originals/",
+            transitions = [
+                Transition(storage_class = "STANDARD_IA", transition_in_days = 30),
+                Transition(storage_class = "GLACIER_IR", transition_in_days = 90),
+            ],
+        ),
+        LifecycleRule(
+            id                 = "delete-thumbnails",
+            status             = "Enabled",
+            prefix             = "thumbnails/",
+            expiration_in_days = 30,
+        ),
+        LifecycleRule(
+            id                            = "delete-old-versions",
+            status                        = "Enabled",
+            noncurrent_version_expiration = NoncurrentVersionExpiration(noncurrent_days = 30),
+        ),
+    ]
+    cors_rules            = [CorsRule(
+        allowed_methods = ["PUT"],
+        allowed_origins = ["https://photos.example.com"],
+        allowed_headers = ["Content-Type"],
+        max_age         = 3600,
+    )]
+    replication_role      = aws_iam_role "replicate-photos"
+    replication_rules     = [ReplicationRule(
+        status                    = "Enabled",
+        priority                  = 1,
+        prefix                    = "originals/",
+        delete_marker_replication = "Disabled",
+        destination               = ReplicationDestination(
+            bucket             = aws_s3_bucket "example-photos-copy",
+            storage_class      = "GLACIER_IR",
+            replica_kms_key_id = "arn:aws:kms:us-east-2:222222222222:key/0987dcba-09fe-87dc-65ba-ab0987654321",
+        ),
+    )]
+
+4 resources

@@ -444,4 +444,5 @@ test {
     _ = castor; // For the reason in comparison_test.zig.
     _ = @import("database_test.zig");
     _ = @import("network_interface_test.zig");
+    _ = @import("s3_bucket_test.zig");
 }

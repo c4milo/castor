@@ -41,7 +41,7 @@ pub const Scope = struct {
     resources: *const resource_list.ResourceList,
     /// The function that the file called.
     function: []const u8,
-    /// The element of a list that the check looks at, if any.
+    /// The element of a list, or the record of one parameter, that the check looks at, if any.
     element: ?Element = null,
 
     // The declarations that dique needs.
@@ -49,22 +49,28 @@ pub const Scope = struct {
     pub const list_elements_max = limits.list_elements_max;
 
     pub const Element = struct {
+        /// The element that has this one inside, if any. `at` sets it.
+        parent: ?*const Element = null,
+        /// The parameter that has the list, or the one record.
         list: []const u8,
         /// The key of the list, when a parameter is a dict of lists.
         key: ?[]const u8 = null,
-        index: usize,
+        /// Null for the one record of a parameter.
+        index: ?usize = null,
 
         pub fn format(element: Element, writer: *std.Io.Writer) std.Io.Writer.Error!void {
+            if (element.parent) |parent| try writer.print("{f}.", .{parent.*});
             try writer.writeAll(element.list);
             if (element.key) |key| try writer.print(".{s}", .{key});
-            try writer.print("[{d}]", .{element.index});
+            if (element.index) |index| try writer.print("[{d}]", .{index});
         }
     };
 
-    /// The scope for the check of one element.
-    pub fn at(scope: Scope, element: Element) Scope {
-        var inner = scope;
+    /// The scope for the check of one element. It points to `scope`, which must stay valid as long.
+    pub fn at(scope: *const Scope, element: Element) Scope {
+        var inner = scope.*;
         inner.element = element;
+        inner.element.?.parent = if (scope.element) |*outer| outer else null;
         return inner;
     }
 
@@ -84,14 +90,19 @@ pub const Scope = struct {
     pub fn check_tags(scope: Scope, tags: Tags) Error!void {
         if (tags.entries.len > limits.tags_max) return scope.refuse("tags", "{d} tags are more than {d}", .{ tags.entries.len, limits.tags_max });
         for (tags.entries) |tag| {
-            try dique.check_text(scope, "tags", tag.key, limits.tag_key_characters_max);
-            const characters = text_module.count_characters(tag.value) orelse return scope.refuse("tags", "the value of {s} has a control character, or is not UTF-8", .{tag.key});
-            if (characters > limits.tag_value_characters_max) return scope.refuse("tags", "the value of {s} has {d} characters, and the limit is {d}", .{ tag.key, characters, limits.tag_value_characters_max });
+            try scope.check_tag_text("tags", tag);
             for ([_][]const u8{ tag.key, tag.value }) |text| {
                 if (!has_tag_characters(text)) return scope.refuse("tags", "\"{s}\" can have only letters, digits, spaces and these characters: {s}", .{ text, tag_characters });
             }
             if (is_reserved_tag(tag.key)) return scope.refuse("tags", "castor or AWS sets the tag {s}", .{tag.key});
         }
+    }
+
+    /// Checks the length of the key and of the value, and refuses control characters.
+    pub fn check_tag_text(scope: Scope, parameter: []const u8, tag: anytype) Error!void {
+        try dique.check_text(scope, parameter, tag.key, limits.tag_key_characters_max);
+        const characters = text_module.count_characters(tag.value) orelse return scope.refuse(parameter, "the value of {s} has a control character, or is not UTF-8", .{tag.key});
+        if (characters > limits.tag_value_characters_max) return scope.refuse(parameter, "the value of {s} has {d} characters, and the limit is {d}", .{ tag.key, characters, limits.tag_value_characters_max });
     }
 
     pub fn check_block(scope: Scope, parameter: []const u8, text: []const u8) Error!Ipv4Block {
