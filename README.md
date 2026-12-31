@@ -219,7 +219,8 @@ that GitHub Actions uses to deploy a website.
 
 ## Compute the blocks of subnets
 
-`cidr_subnets` divides a block of IP addresses, so that you do not write the block of each subnet by hand:
+`cidr_subnets` divides a block of IP addresses, so that you do not write the block of each subnet by hand. Each prefix
+length is the number after the slash in the block of one subnet, and a larger number means a smaller subnet:
 
 ```python
 private_block, public_block, database_block = cidr_subnets(
@@ -228,16 +229,16 @@ private_block, public_block, database_block = cidr_subnets(
 )
 ```
 
-You can add a subnet at the end of the list, and the others keep their blocks.
-[examples/subnets.star](examples/subnets.star) uses the function for a VPC in three zones.
+The results are `10.0.0.0/18`, `10.0.64.0/20` and `10.0.80.0/20`. You can add a subnet at the end of the list, and the
+others keep their blocks. [examples/subnets.star](examples/subnets.star) uses the function for a VPC in three zones.
 [Built-in functions](docs/functions.md) explains it, and also `cidr_address`, `cidr_contains`, `cidr_overlaps` and
 `cidr_details`.
 
 ## Write your own functions
 
-castor has functions only for the plain resources of AWS, and none for a service or an environment. You write those in
-Starlark, and `load` them from other files. [examples/cells.star](examples/cells.star) declares 114 resources in two
-regions, with one call for each region:
+For cloud resources, castor has functions only for the plain resources of AWS, and none for a service or an environment.
+You write those in Starlark, and `load` them from other files. [examples/cells.star](examples/cells.star) declares 114
+resources in two regions, with one call for each region:
 
 ```python
 load("cells/cell.star", "cell")

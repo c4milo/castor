@@ -49,8 +49,8 @@ test "cidr_address" {
         .{ "'192.0.2.0/31', index = 1", "'192.0.2.1'" },
         .{ "'192.0.2.1/32', index = 0", "'192.0.2.1'" },
         .{ "'2001:db8::/64', index = 10", "'2001:db8::a'" },
+        .{ "'2001:db8::/64', index = (1 << 63) - 1", "'2001:db8::7fff:ffff:ffff:ffff'" },
     };
-    try expect_value("cidr_address(cidr_block = '2001:db8::/64', index = (1 << 63) - 1)", "'2001:db8::7fff:ffff:ffff:ffff'");
     inline for (values) |value| try expect_value("cidr_address(cidr_block = " ++ value[0] ++ ")", value[1]);
     try expect_failures(&.{
         .{ "cidr_address(cidr_block = 'x', index = 0)", "cidr_address: for parameter cidr_block: \"x\" is not a CIDR block such as 10.0.0.0/16 or 2001:db8::/32" },

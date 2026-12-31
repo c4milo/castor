@@ -1,8 +1,7 @@
 //! A block of IP addresses, written as `10.0.0.0/16` (RFC 4632, section 3.1) or `2001:db8::/32` (RFC 4291, section 2.3).
-//! It knows nothing about a provider.
 const std = @import("std");
 const dique = @import("dique");
-const ipv4_block = @import("resources/ipv4_block.zig");
+const ipv4_block = @import("../resources/ipv4_block.zig");
 
 const text_module = dique.text;
 const ipv6_groups = 8;
@@ -50,9 +49,9 @@ pub const Block = struct {
     pub const Error = error{ InvalidBlock, HostBits };
 
     pub fn parse(text: []const u8) Error!Block {
-        const slash = std.mem.findScalar(u8, text, '/') orelse return error.InvalidBlock;
-        const address = Address.parse(text[0..slash]) orelse return error.InvalidBlock;
-        const prefix_length = text_module.parse_number(text[slash + 1 ..], 128) orelse return error.InvalidBlock;
+        const address_text, const length_text = std.mem.cutScalar(u8, text, '/') orelse return error.InvalidBlock;
+        const address = Address.parse(address_text) orelse return error.InvalidBlock;
+        const prefix_length = text_module.parse_number(length_text, 128) orelse return error.InvalidBlock;
         if (prefix_length > address.family.address_bits()) return error.InvalidBlock;
         const block: Block = .{ .first_address = address, .prefix_length = @intCast(prefix_length) };
         if (address.number & block.last_index() != 0) return error.HostBits;
@@ -74,11 +73,15 @@ pub const Block = struct {
         return block.contains(other) or other.contains(block);
     }
 
+    /// How many bits, from the right, differ between the addresses of the block.
+    pub fn host_bits(block: Block) u8 {
+        return block.first_address.family.address_bits() - block.prefix_length;
+    }
+
     /// The index of the last address. The first one has the index 0.
     pub fn last_index(block: Block) u128 {
-        const host_bits = block.first_address.family.address_bits() - block.prefix_length;
         // A shift by all 128 bits gives 0, and then the subtraction gives the largest number.
-        return std.math.shl(u128, 1, host_bits) -% 1;
+        return std.math.shl(u128, 1, block.host_bits()) -% 1;
     }
 
     /// The address with this index, which must not be more than `last_index`.
@@ -126,37 +129,30 @@ pub const FreeSpace = struct {
 /// The number of an address such as `2001:db8::1` (RFC 4291, section 2.2), without an IPv4 address in it. Null when the
 /// text is no such address.
 pub fn parse_ipv6(text: []const u8) ?u128 {
-    var groups: [ipv6_groups]u16 = @splat(0);
-    const gap = std.mem.find(u8, text, "::") orelse {
-        const count = read_groups(text, &groups) orelse return null;
-        return if (count == ipv6_groups) number_of(groups) else null;
+    const before, const after = std.mem.cut(u8, text, "::") orelse {
+        const groups = parse_groups(text) orelse return null;
+        return if (groups.count == ipv6_groups) groups.number else null;
     };
-    const before = read_groups(text[0..gap], &groups) orelse return null;
-    var last: [ipv6_groups]u16 = undefined;
-    const after = read_groups(text[gap + 2 ..], &last) orelse return null;
-    if (before + after >= ipv6_groups) return null;
-    @memcpy(groups[ipv6_groups - after ..], last[0..after]);
-    return number_of(groups);
+    const start = parse_groups(before) orelse return null;
+    const end = parse_groups(after) orelse return null;
+    if (start.count + end.count >= ipv6_groups) return null;
+    return std.math.shl(u128, start.number, 16 * (ipv6_groups - start.count)) | end.number;
 }
 
-/// Reads groups of one to four hexadecimal digits, and returns their count. Null when one of them is something else, or when
-/// there are too many.
-fn read_groups(text: []const u8, groups: *[ipv6_groups]u16) ?usize {
-    if (text.len == 0) return 0;
+const Groups = struct { number: u128 = 0, count: usize = 0 };
+
+/// Reads groups of one to four hexadecimal digits as one number. Null when one of them is something else, or when there
+/// are too many.
+fn parse_groups(text: []const u8) ?Groups {
+    var groups: Groups = .{};
+    if (text.len == 0) return groups;
     var parts = std.mem.splitScalar(u8, text, ':');
-    var count: usize = 0;
-    while (parts.next()) |part| : (count += 1) {
-        if (count == ipv6_groups or part.len == 0 or part.len > 4) return null;
+    while (parts.next()) |part| : (groups.count += 1) {
+        if (groups.count == ipv6_groups or part.len == 0 or part.len > 4) return null;
         if (!text_module.has_only(part, std.ascii.isHex, "")) return null;
-        groups[count] = std.fmt.parseInt(u16, part, 16) catch return null;
+        groups.number = groups.number << 16 | (std.fmt.parseInt(u16, part, 16) catch return null);
     }
-    return count;
-}
-
-fn number_of(groups: [ipv6_groups]u16) u128 {
-    var number: u128 = 0;
-    for (groups) |group| number = number << 16 | group;
-    return number;
+    return groups;
 }
 
 fn write_ipv6(number: u128, writer: *std.Io.Writer) std.Io.Writer.Error!void {

@@ -3,7 +3,7 @@
 const std = @import("std");
 const alondra = @import("alondra");
 const cidr = @import("cidr.zig");
-const limits = @import("limits.zig");
+const limits = @import("../limits.zig");
 
 const Error = alondra.Error;
 const Evaluator = alondra.Evaluator;
@@ -19,7 +19,6 @@ pub const CidrDetails = struct {
     address_count: alondra.Value,
 };
 
-/// Gives the files every function of this module.
 pub fn define(evaluator: *Evaluator) Error!void {
     try evaluator.define_type(CidrDetails);
     // The functions need nothing but their arguments, and alondra asks for a context.
@@ -77,14 +76,8 @@ fn cidr_details(_: *Evaluator, evaluator: *Evaluator, arguments: DetailsArgument
         .prefix_length = block.prefix_length,
         .first_address = try text_of(evaluator, block.first_address),
         .last_address = try text_of(evaluator, block.address_at(block.last_index())),
-        .address_count = try count_addresses(evaluator, block),
+        .address_count = try alondra.integer.shift_left(evaluator, .from_small(1), .from_small(block.host_bits())),
     };
-}
-
-fn count_addresses(evaluator: *Evaluator, block: cidr.Block) Error!alondra.Value {
-    const count = @as(u129, block.last_index()) + 1;
-    var limbs: [std.math.big.int.calcTwosCompLimbCount(129)]std.math.big.Limb = undefined;
-    return alondra.integer.from_const(evaluator, std.math.big.int.Mutable.init(&limbs, count).toConst());
 }
 
 fn parse_block(evaluator: *Evaluator, comptime function: []const u8, comptime parameter: []const u8, text: []const u8) Error!cidr.Block {

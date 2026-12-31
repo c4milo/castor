@@ -32,7 +32,7 @@ comptime {
 test {
     std.testing.refAllDecls(@This());
     // No declaration here leads to the tests of these files.
-    _ = @import("cidr.zig");
+    _ = @import("builtin/cidr.zig");
     _ = @import("json_lines.zig");
     _ = @import("resources/policy_document.zig");
 }

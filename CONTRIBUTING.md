@@ -107,7 +107,7 @@ has a limit that the test does not mention.
 | [src/io/layer_files.zig](src/io/layer_files.zig) and [src/io/image_layout.zig](src/io/image_layout.zig) | The part that reads the files of an image, and writes the image |
 | [src/io/aws_client.zig](src/io/aws_client.zig) | The part that sends signed requests to an emulator of AWS |
 | [src/configuration.zig](src/configuration.zig) | The run of the files |
-| [src/cidr_functions.zig](src/cidr_functions.zig) and [src/cidr.zig](src/cidr.zig) | The [built-in functions](docs/functions.md) for blocks of IP addresses, and the computation under them |
+| [src/builtin/](src/builtin) | The [built-in functions](docs/functions.md) that belong to no cloud provider, and the computation under them |
 | [src/limits.zig](src/limits.zig) | The limits |
 | [src/show.zig](src/show.zig) | The output of `castor show` |
 | [src/show_comparison.zig](src/show_comparison.zig) | The output of `castor compare` |

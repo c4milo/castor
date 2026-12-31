@@ -1,6 +1,6 @@
 //! The values of a DNS record, in the notation of a zone file (RFC 1035, section 5).
 const std = @import("std");
-const cidr = @import("../cidr.zig");
+const cidr = @import("../builtin/cidr.zig");
 const dique = @import("dique");
 const ipv4_block = @import("ipv4_block.zig");
 const limits = @import("../limits.zig");

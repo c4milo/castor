@@ -2,7 +2,7 @@
 const std = @import("std");
 const alondra = @import("alondra");
 const aws = @import("resources/aws.zig");
-const cidr_functions = @import("cidr_functions.zig");
+const cidr_functions = @import("builtin/cidr_functions.zig");
 const limits = @import("limits.zig");
 const oci_image = @import("oci_image.zig");
 

@@ -33,7 +33,7 @@ private = make_subnets("private", private_block, 20)
 public = make_subnets("public", public_block, 24)
 database = make_subnets("database", database_block, 24)
 
-# The way to the internet, for the public subnets alone.
+# The route to the internet. Only the public subnets use it.
 gateway = aws_internet_gateway(name = "shop", region = virginia)
 aws_vpc_gateway_attachment(vpc = vpc, internet_gateway = gateway)
 routes = aws_route_table(name = "public", vpc = vpc)
