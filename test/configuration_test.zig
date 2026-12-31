@@ -219,7 +219,7 @@ test "buckets, roles and profiles" {
         .{ "aws_iam_role(name = 'a b', account = production, assume_role_policy = trust)", "aws_iam_role: for parameter name: \"a b\" can have only ASCII letters, digits and these characters: _+=,.@-" },
         .{ "aws_iam_role(name = 'a' * 65, account = production, assume_role_policy = trust)", "aws_iam_role: for parameter name: the text has 65 characters, and the limit is 64" },
         .{ "aws_iam_role(name = 'x', account = production, assume_role_policy = [])", "aws_iam_role: for parameter assume_role_policy: the role needs a statement that says who can assume it" },
-        .{ "aws_iam_role(name = 'x', account = production, assume_role_policy = [Statement(actions = ['sts:AssumeRole'])])", "aws_iam_role: for parameter assume_role_policy[0]: the statement needs principal_service" },
+        .{ "aws_iam_role(name = 'x', account = production, assume_role_policy = [Statement(actions = ['sts:AssumeRole'])])", "aws_iam_role: for parameter assume_role_policy[0]: the statement needs principals or principal_service" },
         .{ "aws_iam_role(name = 'x', account = production, assume_role_policy = [Statement(actions = ['sts:AssumeRole'], principal_service = 'ec2.amazonaws.com', resources = ['*'])])", "aws_iam_role: for parameter assume_role_policy[0]: the statement takes no resources" },
         .{ "aws_iam_role(name = 'x', account = production, assume_role_policy = trust, policies = {'files': trust})", "aws_iam_role: for parameter policies.files[0]: the statement takes no principal_service" },
         .{ "aws_iam_role(name = 'x', account = production, assume_role_policy = trust, policies = {'files': []})", "aws_iam_role: for parameter policies: the policy files needs a statement" },
@@ -232,9 +232,9 @@ test "buckets, roles and profiles" {
         .{ "aws_iam_role(name = 'x', account = production, assume_role_policy = [Statement(actions = ['s3:GetObject'], principal_service = 'ec2.amazonaws.com')])", "aws_iam_role: for parameter assume_role_policy[0].actions: \"s3:GetObject\" does not start with sts:, as in sts:AssumeRole" },
         .{ "aws_iam_role(name = 'x', account = production, assume_role_policy = trust, tags = {'Team': 'a', 'team': 'b'})", "aws_iam_role: for parameter tags: Team and team are one key for a role" },
         .{ "aws_iam_role(name = 'x', account = production, assume_role_policy = trust, tags = {'team': 'aws:x'})", "aws_iam_role: for parameter tags: the value of team starts with aws:, which AWS keeps for itself" },
-        .{ "aws_iam_role(name = 'x', account = production, assume_role_policy = trust, policies = {'files': [Statement(actions = ['s3:GetObject'])]})", "aws_iam_role: for parameter policies.files[0]: the statement needs resources" },
+        .{ "aws_iam_role(name = 'x', account = production, assume_role_policy = trust, policies = {'files': [Statement(actions = ['s3:GetObject'])]})", "aws_iam_role: for parameter policies.files[0]: the statement needs resources or not_resources" },
         .{ "aws_iam_role(name = 'x', account = production, assume_role_policy = trust, policies = {'files': [Statement(actions = ['s3:Get Object'], resources = ['*'])]})", "aws_iam_role: for parameter policies.files[0].actions: \"s3:Get Object\" is not an action such as s3:GetObject" },
-        .{ "aws_iam_role(name = 'x', account = production, assume_role_policy = trust, policies = {'files': [Statement(actions = [], resources = ['*'])]})", "aws_iam_role: for parameter policies.files[0]: the statement needs actions" },
+        .{ "aws_iam_role(name = 'x', account = production, assume_role_policy = trust, policies = {'files': [Statement(actions = [], resources = ['*'])]})", "aws_iam_role: for parameter policies.files[0]: the statement needs actions or not_actions" },
         .{ "aws_iam_instance_profile(name = 'a/b', role = role)", "aws_iam_instance_profile: for parameter name: \"a/b\" can have only ASCII letters, digits and these characters: _+=,.@-" },
     });
 }
@@ -444,6 +444,7 @@ test {
     _ = castor; // For the reason in comparison_test.zig.
     _ = @import("connection_test.zig");
     _ = @import("database_test.zig");
+    _ = @import("iam_test.zig");
     _ = @import("network_interface_test.zig");
     _ = @import("private_link_test.zig");
     _ = @import("s3_bucket_test.zig");

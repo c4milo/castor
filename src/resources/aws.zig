@@ -21,11 +21,14 @@
 //!   `cors_rules` and `replication_rules` are the `Rules` or `CorsRules` in `LifecycleConfiguration`, `CorsConfiguration` and
 //!   `ReplicationConfiguration`, and `replication_role` is the `Role` in the last one. `tag_filters` is a dict.
 //!   `default_retention` is in the `Rule` of `ObjectLockConfiguration`. `delete_marker_replication` is its `Status`.
-//!   `replica_kms_key_id` is in `EncryptionConfiguration`, and also enables `SseKmsEncryptedObjects`.
+//!   `replica_kms_key_id` is in `EncryptionConfiguration`, and also enables `SseKmsEncryptedObjects`. `statements` of a bucket policy is `PolicyDocument`.
 //! - IAM: `statements` is `PolicyDocument`, and `assume_role_policy` is `AssumeRolePolicyDocument`. `policies` is a dict
 //!   from `PolicyName` to `PolicyDocument`. `managed_policies` holds policies of the files, whose ARNs are a part of
-//!   `ManagedPolicyArns`. `role` of an instance profile is the one role in `Roles`. In a statement, `actions` is `Action`,
-//!   `resources` is `Resource`, and `principal_service` is `Service` in `Principal`.
+//!   `ManagedPolicyArns`. `permissions_boundary` holds a policy of the files, and `permissions_boundary_arn` the ARN of
+//!   another one. `role` of an instance profile is the one role in `Roles`. In a statement, `actions` is `Action`,
+//!   `not_actions` is `NotAction`, `resources` is `Resource`, `not_resources` is `NotResource`, `conditions` is `Condition`,
+//!   and `principals` is `Principal`. `principal_service` is `Service` in `Principal`. In a principal, `account`, `role` and
+//!   `aws` are `AWS`, and `oidc_provider`, `saml_provider` and `federated` are `Federated`.
 //! - Route 53: `load_balancer` of an alias target is its `DNSName` and its `HostedZoneId`. `tags` of a hosted zone is
 //!   `HostedZoneTags`.
 //! - RDS: `name` of a database is `DBInstanceIdentifier`, and `description` of a subnet group is `DBSubnetGroupDescription`. castor always sets `ManageMasterUserPassword`.
@@ -35,6 +38,7 @@ const database = @import("database.zig");
 const dique = @import("dique");
 const ec2_instance = @import("ec2_instance.zig");
 const iam = @import("iam.zig");
+const iam_provider = @import("iam_provider.zig");
 const load_balancer = @import("load_balancer.zig");
 const location = @import("location.zig");
 const network = @import("network.zig");
@@ -44,6 +48,7 @@ const resource_list = @import("resource_list.zig");
 const route = @import("route.zig");
 const route53 = @import("route53.zig");
 const s3_bucket = @import("s3_bucket.zig");
+const s3_bucket_policy = @import("s3_bucket_policy.zig");
 const s3_cors = @import("s3_cors.zig");
 const s3_encryption = @import("s3_encryption.zig");
 const s3_lifecycle = @import("s3_lifecycle.zig");
@@ -52,6 +57,7 @@ const s3_replication = @import("s3_replication.zig");
 const scope_module = @import("scope.zig");
 const secrets_manager = @import("secrets_manager.zig");
 const security_group = @import("security_group.zig");
+const statement = @import("statement.zig");
 const transit_gateway = @import("transit_gateway.zig");
 const volume = @import("volume.zig");
 const vpc_endpoint = @import("vpc_endpoint.zig");
@@ -102,10 +108,13 @@ pub const Resource = union(enum) {
     aws_db_parameter_group: database.DbParameterGroup,
     aws_db_instance: database.DbInstance,
     aws_s3_bucket: s3_bucket.S3Bucket,
+    aws_s3_bucket_policy: s3_bucket_policy.S3BucketPolicy,
     aws_secrets_manager_secret: secrets_manager.SecretsManagerSecret,
     aws_iam_managed_policy: iam.IamManagedPolicy,
     aws_iam_role: iam.IamRole,
     aws_iam_instance_profile: iam.IamInstanceProfile,
+    aws_iam_oidc_provider: iam_provider.IamOidcProvider,
+    aws_iam_saml_provider: iam_provider.IamSamlProvider,
     aws_route53_hosted_zone: route53.Route53HostedZone,
     aws_route53_record_set: route53.Route53RecordSet,
 };
@@ -148,8 +157,9 @@ const value_types = .{
     s3_replication.StorageClass,
     s3_replication.ReplicationDestination,
     s3_replication.ReplicationRule,
-    iam.Effect,
-    iam.Statement,
+    statement.Effect,
+    statement.Principal,
+    statement.Statement,
     route53.RecordType,
     route53.AliasTarget,
 };

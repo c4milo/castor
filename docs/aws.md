@@ -126,10 +126,16 @@ you replace it. These rules apply:
 | Function | Arguments |
 | --- | --- |
 | `aws_s3_bucket` * | `name`, `region`, `versioning?`, and the [settings of the bucket](#buckets) |
+| `aws_s3_bucket_policy` | `bucket`, `statements` |
 | `aws_secrets_manager_secret` * | `name`, `region`, `description?`, `kms_key_id?` |
-| `aws_iam_role` * | `name`, `account`, `assume_role_policy`, `policies?`, `managed_policies?`, `managed_policy_arns?` |
-| `aws_iam_managed_policy` | `name`, `account`, `statements` |
-| `aws_iam_instance_profile` | `name`, `role` |
+| `aws_iam_role` * | `name`, `account`, `assume_role_policy`, `policies?`, `managed_policies?`, `managed_policy_arns?`, `path?`, `description?`, `max_session_duration?`, `permissions_boundary?`, `permissions_boundary_arn?` |
+| `aws_iam_managed_policy` | `name`, `account`, `statements`, `path?`, `description?` |
+| `aws_iam_instance_profile` | `name`, `role`, `path?` |
+| `aws_iam_oidc_provider` * | `name`, `account`, `url`, `client_id_list?`, `thumbprint_list?` |
+| `aws_iam_saml_provider` * | `name`, `account`, `saml_metadata_document` |
+
+castor has no function for an IAM user, a group or an access key. An access key works until somebody deletes it. Give a
+program or a person a role instead, whose credentials end after 12 hours at most.
 
 `aws_secrets_manager_secret` declares a secret without its value. A file cannot hold the value, because each person who
 can read the file could read the secret too. Set the value with the AWS CLI or the console. `kms_key_id` is the ID, the
@@ -166,12 +172,13 @@ castor keeps two defaults of AWS that are weak for production: `aws_db_instance`
 tags, such as a route, by what identifies it at AWS. Two resources of one function cannot have the same `name` in one
 region, with these exceptions:
 
-- The name of an IAM resource or a hosted zone must be unique in the account, because it has no region.
+- The name of an IAM resource or a hosted zone must be unique in the account, because it has no region. This includes
+  the `name` of an OIDC provider, which is only a tag at AWS. AWS identifies that provider by its URL.
 - The name of a bucket must be unique in all regions and accounts.
 - In one hosted zone, two record sets can have the same name when their types differ and neither is a `CNAME`. Record
   sets in different zones can also have the same name.
 
-For security groups, RDS and IAM, `Web` and `web` are the same name.
+For security groups, RDS, and the roles, managed policies and instance profiles of IAM, `Web` and `web` are the same name.
 
 ## Order of the calls
 
@@ -392,13 +399,148 @@ role = aws_iam_role(
 )
 ```
 
-- A statement of `assume_role_policy` needs `principal_service`, the AWS service that can assume the role, and takes
-  no `resources`. Its `actions` start with `sts:`. Every other statement needs `resources`, and takes no
-  `principal_service`. Each resource is `"*"` or an ARN with all six fields. The region and the account in it can be
-  empty.
-- `effect` is `"Allow"` unless the statement says `"Deny"`.
+These arguments of `aws_iam_role` are optional:
+
 - `managed_policy_arns` is for policies that no file declares: those that AWS offers, and others in the account of the
   role.
+- `max_session_duration` is from 3600 to 43200 seconds. Without it, a session can last one hour.
+- `permissions_boundary` is a managed policy that limits what the other policies can allow. For a policy that no file
+  declares, use `permissions_boundary_arn`.
+- `path` starts and ends with `/`, such as `/teams/storage/`. AWS cannot change the path of a role, a policy or an
+  instance profile later, and also not the `description` of a managed policy.
+
+### Statements
+
+| Argument | Value |
+| --- | --- |
+| `effect?` | `"Allow"`, the default, or `"Deny"` |
+| `actions` or `not_actions` | The actions, such as `s3:GetObject`, or every action except these |
+| `resources` or `not_resources` | The resources, or every resource except these. Each one is `"*"` or an ARN with all six fields. The region and the account in it can be empty |
+| `principals` or `principal_service` | Who the statement is for |
+| `conditions?` | When the statement applies |
+| `sid?` | An ID of letters and digits, which no other statement of the policy has |
+
+The kind of policy decides which arguments a statement takes:
+
+| Policy | Principals | Actions | Resources |
+| --- | --- | --- | --- |
+| `assume_role_policy` of a role | Needs them | Start with `sts:`. It takes no `not_actions` | Takes none |
+| `policies` of a role, and `aws_iam_managed_policy` | Takes none | Any | Needs them |
+| `aws_s3_bucket_policy` | Needs them, but takes no identity provider | Start with `s3:`, or are `*` | The bucket, or its objects |
+
+A statement with `effect = "Allow"` and `not_actions` or `not_resources` also allows what AWS adds later. In most cases,
+these two are for `"Deny"`.
+
+### Principals
+
+`principals` is a list of `Principal`, and each one names exactly one of these:
+
+| Argument | Who |
+| --- | --- |
+| `service` | A service of AWS, such as `"ec2.amazonaws.com"` |
+| `account` | An `aws_account`. The policies of that account then decide which of its users and roles get the access |
+| `role` | An `aws_iam_role` |
+| `oidc_provider` | An `aws_iam_oidc_provider` |
+| `saml_provider` | An `aws_iam_saml_provider` |
+| `aws` | A principal that no file declares: the ID of an account, the ARN of an account, a role, a user or a session, or `"*"` for everybody |
+| `federated` | A provider that no file declares: its ARN, or `"accounts.google.com"`, `"cognito-identity.amazonaws.com"`, `"graph.facebook.com"` or `"www.amazon.com"` |
+
+- `principal_service = "ec2.amazonaws.com"` is short for `principals = [Principal(service = "ec2.amazonaws.com")]`.
+- A statement that allows `"*"` something needs `conditions`. castor does not check whether they keep anybody out.
+
+### Conditions
+
+`conditions` has the form of `Condition` in the JSON of IAM: a dict from an operator to a dict from a key to a list of
+values. All operators and all keys must match. For one key, one of the values is enough. An operator with `Not` in its
+name, such as `StringNotEquals`, matches only when the request has none of the values:
+
+```python
+Statement(
+    actions    = ["s3:GetObject"],
+    resources  = ["arn:aws:s3:::example-files/*"],
+    conditions = {
+        "StringLike": {"aws:PrincipalTag/team": ["storage", "web-*"]},
+        "IpAddress": {"aws:SourceIp": ["203.0.113.0/24"]},
+    },
+)
+```
+
+- castor takes [each operator of IAM](https://docs.aws.amazon.com/IAM/latest/UserGuide/reference_policies_elements_condition_operators.html).
+  An operator can have `ForAnyValue:` or `ForAllValues:` before it, and `IfExists` after it. `Null` takes neither.
+- Every value is a string: `"true"`, `"10"`, `"2026-12-30T00:00:00Z"`. castor checks that it fits the operator.
+- castor does not know the keys of AWS, so it cannot find a spelling mistake in one.
+
+## Identity providers
+
+A program or a person outside AWS can assume a role with a token from an identity provider that the account trusts.
+[examples/github_deploy.star](../examples/github_deploy.star) uses GitHub as the provider, to deploy a website from GitHub
+Actions:
+
+```python
+github = aws_iam_oidc_provider(
+    name           = "github",
+    account        = production,
+    url            = "https://token.actions.githubusercontent.com",
+    client_id_list = ["sts.amazonaws.com"],
+)
+deploy = aws_iam_role(
+    name               = "website",
+    account            = production,
+    assume_role_policy = [Statement(
+        actions    = ["sts:AssumeRoleWithWebIdentity"],
+        principals = [Principal(oidc_provider = github)],
+        conditions = {"StringEquals": {
+            "token.actions.githubusercontent.com:aud": ["sts.amazonaws.com"],
+            "token.actions.githubusercontent.com:sub": ["repo:octo-org@123456/octo-repo@456789:ref:refs/heads/main"],
+        }},
+    )],
+)
+```
+
+- The provider must be in the account of the role. An account can have one OIDC provider for each `url`.
+- `client_id_list` has the audiences that AWS accepts, 100 at most. `thumbprint_list` has five SHA-1 hashes at most.
+  Without `thumbprint_list`, AWS gets a hash from the provider.
+- The action for an OIDC provider is `sts:AssumeRoleWithWebIdentity`, and for a SAML provider
+  `sts:AssumeRoleWithSAML`.
+- `saml_metadata_document` is the XML that the SAML provider gives, of 1000 characters or more.
+  [examples/saml_login.star](../examples/saml_login.star) has one. castor has no argument for the private key of a SAML
+  provider, because it is a secret.
+
+### Shared OIDC providers
+
+A shared OIDC provider has one URL for all its customers. GitHub signs tokens for every repository, and the claim `sub` says which one. Without a condition on it, any repository on
+GitHub could assume the role. castor refuses these trust policies:
+
+- The statement has no condition on `token.actions.githubusercontent.com:sub` with `StringEquals`,
+  `StringEqualsIgnoreCase` or `StringLike`. A condition with `IfExists` or `ForAllValues:` does not count, because it also
+  matches a token without the claim.
+- A value has a wildcard or a variable before the end of the owner's name, such as `*`, `repo:*` or `repo:octo*`. The last
+  one also matches the owner `octopus`.
+- A value starts with a claim that names no owner and no repository, such as `environment:production`. castor accepts
+  `repo:`, `repository:`, `repository_id:`, `repository_owner:` and `repository_owner_id:`. A repository can choose the
+  claims in its `sub`, so the repository of a stranger can have the same value.
+
+The form of `sub` depends on the repository. A repository that somebody created, renamed or transferred after July 15, 2026
+has the IDs of its owner and of itself in `sub`, as in the example. An older one has
+`repo:octo-org/octo-repo:ref:refs/heads/main`, unless its owner opts in to the IDs. GitHub
+[describes both](https://docs.github.com/en/actions/reference/security/oidc). AWS also accepts a condition on
+`job_workflow_ref` alone. castor does not, because any repository can call a public workflow.
+
+castor also needs a condition for these providers, with the same operators:
+
+| Provider | Key | Value |
+| --- | --- | --- |
+| GitLab | `gitlab.com:sub` | Starts with `project_path:` and the complete name of your group, or with `project_id:` and the ID |
+| HCP Terraform | `app.terraform.io:sub` | Starts with `organization:` and the complete name of your organization |
+| Buildkite | `agent.buildkite.com:sub` | Starts with `organization:` and the complete name of your organization, or is an ID alone |
+| Codefresh | `oidc.codefresh.io:sub` | Starts with `account:` and the complete ID of your account |
+| Scalr | `scalr.io:sub` | Starts with `account:` and the complete name of your account |
+| Google | `accounts.google.com:aud` or `accounts.google.com:sub` | Is complete |
+| Facebook | `graph.facebook.com:app_id` or `graph.facebook.com:id` | Is complete |
+| Amazon | `www.amazon.com:app_id` or `www.amazon.com:user_id` | Is complete |
+| The others in [the list of AWS](https://docs.aws.amazon.com/IAM/latest/UserGuide/id_roles_providers_oidc_secure-by-default.html) | The key in the list | Is complete |
+
+A complete value has no wildcard and no variable such as `${aws:username}`.
 
 ## Buckets
 
@@ -458,7 +600,7 @@ public_access_block_configuration = PublicAccessBlockConfiguration(
 - `restrict_public_buckets` lets only AWS services and users of the account use a bucket whose policy is public.
 
 The block only refuses access that something else gives. Turning a part off does not make an object public: that also
-needs a bucket policy, which castor cannot declare yet, or an access control list.
+needs a [bucket policy](#bucket-policies) or an access control list.
 
 `object_ownership` says who owns an object, and whether access control lists have an effect:
 
@@ -466,6 +608,25 @@ needs a bucket policy, which castor cannot declare yet, or an access control lis
 - With `"BucketOwnerPreferred"`, the account of the bucket owns an object only when the upload has the access control list
   `bucket-owner-full-control`.
 - With `"ObjectWriter"`, the account that uploads an object owns it.
+
+### Bucket policies
+
+`aws_s3_bucket_policy` says who can use a bucket, also from another account. A bucket has one policy at most, of 20 KB:
+
+```python
+aws_s3_bucket_policy(
+    bucket     = files,
+    statements = [Statement(
+        principals = [Principal(account = partner)],
+        actions    = ["s3:GetObject"],
+        resources  = ["arn:aws:s3:::example-files/*"],
+    )],
+)
+```
+
+Each resource is the ARN of the bucket, `arn:aws:s3:::example-files`, or that ARN with `/` and the key of an object, which
+can have wildcards. castor refuses `"*"` and the ARN of another bucket. `s3:ListBucket` needs the first form, and
+`s3:GetObject` the second.
 
 ### Object lock
 
@@ -486,8 +647,8 @@ even the root user of the account.
 - The bucket for the logs cannot have `object_lock_configuration`. Leave out its `bucket_encryption`, or set
   `sse_algorithm = "AES256"` in it.
 - `log_file_prefix` is the start of the key of each log file, such as `"photos/"`.
-- The bucket for the logs needs a policy that lets `logging.s3.amazonaws.com` write to it. castor cannot declare that
-  policy yet, and S3 writes no logs without it.
+- The bucket for the logs needs a policy that lets `logging.s3.amazonaws.com` write to it. S3 writes no logs
+  without it. Declare it with [`aws_s3_bucket_policy`](#bucket-policies).
 
 ### Lifecycle rules
 
@@ -615,10 +776,10 @@ aws_s3_bucket(
 
 ### What castor does not offer for buckets
 
-- **Static websites.** The website endpoint of S3 serves only public objects, and castor cannot declare the bucket policy
-  that makes them public.
+- **Static websites.** The website endpoint of S3 serves only public objects, and castor refuses a bucket policy that
+  lets everybody in without a condition.
 - **Event notifications.** S3 sends them to Lambda, SQS, SNS or EventBridge, and castor can declare none of those targets.
-- **Bucket policies**, replication to another account, replication with multi-Region keys of KMS, and lifecycle rules with a
+- Replication to another account, replication with multi-Region keys of KMS, and lifecycle rules with a
   date.
 - **`castor compare`.** It does not read buckets yet.
 

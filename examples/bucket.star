@@ -8,8 +8,8 @@ ohio = aws_region(account = production, name = "us-east-2")
 photos_key = "arn:aws:kms:us-east-1:222222222222:key/1234abcd-12ab-34cd-56ef-1234567890ab"
 copy_key = "arn:aws:kms:us-east-2:222222222222:key/0987dcba-09fe-87dc-65ba-ab0987654321"
 
-# The access logs. Nobody reads them after three months. S3 can write them only when the bucket has a policy for that, and
-# castor cannot declare that policy yet.
+# The access logs. Nobody reads them after three months. S3 can write them only when the bucket has a policy for that, an
+# aws_s3_bucket_policy. This file does not declare it.
 logs = aws_s3_bucket(
     name            = "example-photos-logs",
     region          = virginia,

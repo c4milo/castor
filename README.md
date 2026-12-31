@@ -206,8 +206,12 @@ The last line of a complete output is always a summary. [JSON output](docs/json.
 | Instances and volumes | `aws_instance`, `aws_eip`, `aws_eip_association`, `aws_network_interface`, `aws_network_interface_attachment`, `aws_volume`, `aws_volume_attachment`, `aws_launch_template`, `aws_auto_scaling_group` |
 | Load balancers and DNS | `aws_load_balancer`, `aws_target_group`, `aws_listener`, `aws_route53_hosted_zone`, `aws_route53_record_set` |
 | Databases | `aws_db_instance`, `aws_db_subnet_group`, `aws_db_parameter_group` |
-| Storage and access | `aws_s3_bucket`, `aws_secrets_manager_secret`, `aws_iam_role`, `aws_iam_managed_policy`, `aws_iam_instance_profile` |
+| Storage and access | `aws_s3_bucket`, `aws_s3_bucket_policy`, `aws_secrets_manager_secret`, `aws_iam_role`, `aws_iam_managed_policy`, `aws_iam_instance_profile`, `aws_iam_oidc_provider`, `aws_iam_saml_provider` |
 | Container images | `oci_image` |
+
+castor has no function for an IAM user, a group or an access key, because an access key works until somebody deletes it.
+A program outside AWS can assume a role instead. [examples/github_deploy.star](examples/github_deploy.star) declares one
+that GitHub Actions uses to deploy a website.
 
 [AWS resources](docs/aws.md) has the arguments, the defaults and the rules of each `aws_` function.
 [examples/bucket.star](examples/bucket.star) declares a bucket with encryption, lifecycle rules and a copy in another region.

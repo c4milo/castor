@@ -29,20 +29,20 @@ const tag = .{ .key = limits.tag_key_characters_max, .value = limits.tag_value_c
 
 test "IAM" {
     try expect_within(iam.CreateRole, .{
-        .path = unused,
+        .path = limits.iam_path_characters_max,
         .role_name = limits.role_name_characters_max,
         .assume_role_policy_document = limits.assume_role_policy_characters_max,
-        .description = unused,
-        .max_session_duration = unused,
+        .description = limits.iam_description_characters_max,
+        .max_session_duration = limits.role_session_duration_seconds,
         .max_signin_session_duration = unused,
         .permissions_boundary = unused,
         .tags = limits.tags_max,
     });
     try expect_within(iam.CreatePolicy, .{
         .policy_name = limits.iam_name_characters_max,
-        .path = unused,
+        .path = limits.iam_path_characters_max,
         .policy_document = limits.managed_policy_characters_max,
-        .description = unused,
+        .description = limits.iam_description_characters_max,
         .tags = unused,
     });
     try expect_within(iam.PutRolePolicy, .{
@@ -50,7 +50,7 @@ test "IAM" {
         .policy_name = limits.iam_name_characters_max,
         .policy_document = limits.role_policies_characters_max,
     });
-    try expect_within(iam.CreateInstanceProfile, .{ .instance_profile_name = limits.iam_name_characters_max, .path = unused, .tags = unused });
+    try expect_within(iam.CreateInstanceProfile, .{ .instance_profile_name = limits.iam_name_characters_max, .path = limits.iam_path_characters_max, .tags = unused });
     try expect_within(iam.Tag, tag);
 }
 

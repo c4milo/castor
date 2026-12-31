@@ -1,0 +1,66 @@
+aws_s3_bucket "example-website"  # github_deploy.star:6
+    region     = aws_region "us-east-1" in aws_account "production" (222222222222)
+    versioning = "Enabled"
+
+aws_iam_oidc_provider "github"  # github_deploy.star:9
+    account        = aws_account "production" (222222222222)
+    url            = "https://token.actions.githubusercontent.com"
+    client_id_list = ["sts.amazonaws.com"]
+
+aws_iam_role "website"  # github_deploy.star:18
+    account              = aws_account "production" (222222222222)
+    assume_role_policy   = [Statement(
+        effect     = "Allow",
+        actions    = ["sts:AssumeRoleWithWebIdentity"],
+        principals = [Principal(oidc_provider = aws_iam_oidc_provider "github")],
+        conditions = {
+            "StringEquals": {
+                "token.actions.githubusercontent.com:aud": ["sts.amazonaws.com"],
+                "token.actions.githubusercontent.com:sub": ["repo:octo-org@123456/octo-repo@456789:ref:refs/heads/main"],
+            },
+        },
+    )]
+    policies             = {
+        "write-website": [
+            Statement(
+                effect    = "Allow",
+                actions   = ["s3:ListBucket"],
+                resources = ["arn:aws:s3:::example-website"],
+            ),
+            Statement(
+                effect    = "Allow",
+                actions   = ["s3:GetObject", "s3:PutObject", "s3:DeleteObject"],
+                resources = ["arn:aws:s3:::example-website/*"],
+            ),
+        ],
+    }
+    path                 = "/deploy/"
+    description          = "GitHub Actions deploys the website with this role"
+    max_session_duration = 3600
+
+aws_s3_bucket_policy  # github_deploy.star:49
+    bucket     = aws_s3_bucket "example-website"
+    statements = [
+        Statement(
+            sid        = "OnlyDeployWrites",
+            effect     = "Deny",
+            actions    = ["s3:PutObject", "s3:DeleteObject"],
+            resources  = ["arn:aws:s3:::example-website/*"],
+            principals = [Principal(aws = "*")],
+            conditions = {
+                "ArnNotEquals": {
+                    "aws:PrincipalArn": ["arn:aws:iam::222222222222:role/deploy/website"],
+                },
+            },
+        ),
+        Statement(
+            sid        = "OnlyTls",
+            effect     = "Deny",
+            actions    = ["s3:*"],
+            resources  = ["arn:aws:s3:::example-website", "arn:aws:s3:::example-website/*"],
+            principals = [Principal(aws = "*")],
+            conditions = {"Bool": {"aws:SecureTransport": ["false"]}},
+        ),
+    ]
+
+4 resources

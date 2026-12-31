@@ -2,6 +2,7 @@
 const std = @import("std");
 const alondra = @import("alondra");
 const aws = @import("aws.zig");
+const aws_region = @import("aws").region;
 const limits = @import("../limits.zig");
 const location = @import("location.zig");
 const network = @import("network.zig");
@@ -96,6 +97,14 @@ pub const ResourceList = struct {
         if (@hasField(Type, "region")) return .{ .account = list.get(declared.region).account, .region = declared.region };
         if (@hasField(Type, "account")) return .{ .account = declared.account };
         return list.location_of(list.parent_of(declared));
+    }
+
+    /// The partition of AWS that has the account, as its regions say. castor takes `aws` for an account without a region.
+    pub fn partition_of(list: *const ResourceList, account: Handle(Account)) aws_region.Partition {
+        for (list.regions.items) |region| {
+            if (region.account.index == account.index) return aws_region.find(region.name).?.partition;
+        }
+        return .aws;
     }
 
     pub fn vpc_of(list: *const ResourceList, declared: anytype) Handle(network.Vpc) {

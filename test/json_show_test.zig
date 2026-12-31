@@ -45,6 +45,21 @@ test "a resource without a region, and one without a name" {
     );
 }
 
+test "the principals and the conditions of a statement" {
+    try expect_lines(
+        \\production = aws_account(name = "production", id = "222222222222")
+        \\github = aws_iam_oidc_provider(name = "github", account = production, url = "https://token.actions.githubusercontent.com")
+        \\files = aws_s3_bucket(name = "files", region = aws_region(account = production, name = "eu-west-1"))
+        \\aws_s3_bucket_policy(bucket = files, statements = [Statement(principals = [Principal(account = production), Principal(aws = "*")], actions = ["s3:*"], resources = ["arn:aws:s3:::files"], conditions = {"Bool": {"aws:SecureTransport": ["true"]}})])
+    ,
+        \\{"type":"resource","function":"aws_iam_oidc_provider","name":"github","file":"infra/a.star","line":2,"column":31,"account":"222222222222","arguments":{"account":{"ref":"aws_account","name":"production","id":"222222222222"},"url":"https://token.actions.githubusercontent.com"}}
+        \\{"type":"resource","function":"aws_s3_bucket","name":"files","file":"infra/a.star","line":3,"column":22,"account":"222222222222","region":"eu-west-1","arguments":{"region":{"ref":"aws_region","name":"eu-west-1","account":"222222222222"}}}
+        \\{"type":"resource","function":"aws_s3_bucket_policy","name":null,"file":"infra/a.star","line":4,"column":21,"account":"222222222222","region":"eu-west-1","arguments":{"bucket":{"ref":"aws_s3_bucket","name":"files","account":"222222222222","region":"eu-west-1"},"statements":[{"effect":"Allow","actions":["s3:*"],"resources":["arn:aws:s3:::files"],"principals":[{"account":{"ref":"aws_account","name":"production","id":"222222222222"}},{"aws":"*"}],"conditions":{"Bool":{"aws:SecureTransport":["true"]}}}]}}
+        \\{"type":"summary","resources":3,"images":0}
+        \\
+    );
+}
+
 test "each type error has a line, and no summary follows" {
     try expect_lines("a = aws_vpc(name = 1)",
         \\{"type":"error","kind":"type","message":"aws_vpc: missing argument for region","file":"infra/a.star","line":1,"column":12}
