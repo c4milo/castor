@@ -14,7 +14,7 @@ pub const accounts_max: usize = 64;
 /// The same region in two accounts counts twice.
 pub const regions_max: usize = 512;
 pub const resources_max: usize = 4096;
-/// The elements of one list or dict of a resource, the files of one image, or the blocks of one `cidr_subnets`. AWS
+/// The elements of one list or dict of a resource, the files of one image, or the blocks of one `cidr_overlaps`. AWS
 /// applies up to 1000 rules of security groups to a network interface.
 pub const list_elements_max: usize = 1000;
 

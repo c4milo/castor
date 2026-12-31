@@ -219,20 +219,19 @@ that GitHub Actions uses to deploy a website.
 
 ## Compute the blocks of subnets
 
-`cidr_subnets` divides a block of IP addresses, so that you do not write the block of each subnet by hand. Each prefix
-length is the number after the slash in the block of one subnet, and a larger number means a smaller subnet:
+`cidr_subnet` gives one part of a block of IP addresses, so that you do not write the block of each subnet by hand. The
+prefix length is the size of the part, as in `/20`, and `index` is its position, from 0:
 
 ```python
-private_block, public_block, database_block = cidr_subnets(
-    cidr_block     = "10.0.0.0/16",
-    prefix_lengths = [18, 20, 20],
-)
+cidr_subnet(cidr_block = "10.0.0.0/16", prefix_length = 20, index = 4)  # "10.0.64.0/20"
 ```
 
-The results are `10.0.0.0/18`, `10.0.64.0/20` and `10.0.80.0/20`. You can add a subnet at the end of the list, and the
-others keep their blocks. [examples/subnets.star](examples/subnets.star) uses the function for a VPC in three zones.
-[Built-in functions](docs/functions.md) explains it, and also `cidr_address`, `cidr_contains`, `cidr_overlaps` and
-`cidr_details`.
+A subnet keeps its block when you add, remove or sort the others, because each one states its position.
+[examples/subnets.star](examples/subnets.star) uses the function for a VPC in three zones.
+
+`cidr_overlaps` finds the blocks that overlap in a list. [examples/networks.star](examples/networks.star) uses it to check
+the VPCs of two accounts and the network of an office. [Built-in functions](docs/functions.md) explains both, and also
+`cidr_address` and `cidr_contains`.
 
 ## Write your own functions
 

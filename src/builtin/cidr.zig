@@ -73,56 +73,29 @@ pub const Block = struct {
         return block.contains(other) or other.contains(block);
     }
 
-    /// How many bits, from the right, differ between the addresses of the block.
-    pub fn host_bits(block: Block) u8 {
-        return block.first_address.family.address_bits() - block.prefix_length;
-    }
-
     /// The index of the last address. The first one has the index 0.
     pub fn last_index(block: Block) u128 {
-        // A shift by all 128 bits gives 0, and then the subtraction gives the largest number.
-        return std.math.shl(u128, 1, block.host_bits()) -% 1;
+        return block.last_subnet_index(block.first_address.family.address_bits());
     }
 
     /// The address with this index, which must not be more than `last_index`.
     pub fn address_at(block: Block, index: u128) Address {
-        std.debug.assert(index <= block.last_index());
-        return .{ .family = block.first_address.family, .number = block.first_address.number | index };
-    }
-};
-
-/// The addresses of a block that no subnet has yet.
-///
-/// Each subnet gets the lowest place that is free and long enough. So the subnets before it never change, and a small
-/// subnet fills a gap that a larger one left. The free blocks always have different sizes, and a larger one has higher
-/// addresses. So `take` fails only when fewer addresses are free than the subnet needs.
-pub const FreeSpace = struct {
-    family: Family,
-    /// The first address of the free block with each prefix length.
-    free: [128 + 1]?u128 = @splat(null),
-
-    pub fn init(block: Block) FreeSpace {
-        var space: FreeSpace = .{ .family = block.first_address.family };
-        space.free[block.prefix_length] = block.first_address.number;
-        return space;
+        return block.subnet_at(block.first_address.family.address_bits(), index).first_address;
     }
 
-    /// The next subnet, or null when the block has no space for it. The prefix length must be one of the family.
-    pub fn take(space: *FreeSpace, prefix_length: u8) ?Block {
-        const address_bits = space.family.address_bits();
-        std.debug.assert(prefix_length <= address_bits);
-        var length = prefix_length;
-        while (space.free[length] == null) : (length -= 1) {
-            if (length == 0) return null;
-        }
-        const first = space.free[length].?;
-        space.free[length] = null;
-        // The subnet gets the start of the free block. Half of what is left becomes free at each step.
-        while (length < prefix_length) {
-            length += 1;
-            space.free[length] = first | std.math.shl(u128, 1, address_bits - length);
-        }
-        return .{ .first_address = .{ .family = space.family, .number = first }, .prefix_length = prefix_length };
+    /// The index of the last part of this block that has this prefix length. The first one has the index 0.
+    pub fn last_subnet_index(block: Block, prefix_length: u8) u128 {
+        std.debug.assert(prefix_length >= block.prefix_length and prefix_length <= block.first_address.family.address_bits());
+        // A shift by all 128 bits gives 0, and then the subtraction gives the largest number.
+        return std.math.shl(u128, 1, prefix_length - block.prefix_length) -% 1;
+    }
+
+    /// The part of this block with this prefix length and this index, which must not be more than `last_subnet_index`.
+    pub fn subnet_at(block: Block, prefix_length: u8, index: u128) Block {
+        std.debug.assert(index <= block.last_subnet_index(prefix_length));
+        const family = block.first_address.family;
+        const number = block.first_address.number | std.math.shl(u128, index, family.address_bits() - prefix_length);
+        return .{ .first_address = .{ .family = family, .number = number }, .prefix_length = prefix_length };
     }
 };
 
@@ -248,57 +221,28 @@ test "the last address of a block" {
     }
 }
 
-/// The lowest free place for a subnet, in a map with one element for each address of the block. Null when there is none.
-fn find_place(taken: []const bool, size: usize) ?usize {
-    var start: usize = 0;
-    while (start < taken.len) : (start += size) {
-        if (std.mem.findScalar(bool, taken[start..][0..size], true) == null) return start;
-    }
-    return null;
-}
-
-/// Takes the subnets, and compares each one with a search of all the places.
-fn expect_lowest_places(block: Block, prefix_lengths: []const u8) !void {
-    var space: FreeSpace = .init(block);
-    var taken: [16]bool = @splat(false);
-    for (prefix_lengths) |prefix_length| {
-        const size = @as(usize, 1) << @intCast(32 - prefix_length);
-        const free = std.mem.count(bool, &taken, &.{false});
-        const subnet = space.take(prefix_length) orelse {
-            try std.testing.expect(free < size);
-            continue;
-        };
-        const start: usize = @intCast(subnet.first_address.number - block.first_address.number);
-        try std.testing.expectEqual(find_place(&taken, size), start);
-        @memset(taken[start..][0..size], true);
-    }
-}
-
-test "each subnet gets the lowest free place, until too few addresses are free" {
-    const lengths = [_]u8{ 28, 29, 30, 31, 32 };
-    const block: Block = try .parse("192.0.2.16/28");
-    // Every list of six prefix lengths.
-    for (0..std.math.pow(usize, lengths.len, 6)) |number| {
-        var rest = number;
-        var chosen: [6]u8 = undefined;
-        for (&chosen) |*length| {
-            length.* = lengths[rest % lengths.len];
-            rest /= lengths.len;
+test "the subnets of one size follow each other and fill the block" {
+    for ([_][]const u8{ "192.0.2.16/28", "2001:db8::10/124" }) |text| {
+        const block: Block = try .parse(text);
+        for (block.prefix_length..block.first_address.family.address_bits() + 1) |length| {
+            const prefix_length: u8 = @intCast(length);
+            var next = block.first_address.number;
+            for (0..@intCast(block.last_subnet_index(prefix_length) + 1)) |index| {
+                const subnet = block.subnet_at(prefix_length, index);
+                try std.testing.expectEqual(next, subnet.first_address.number);
+                try std.testing.expect(block.contains(subnet));
+                next += subnet.last_index() + 1;
+            }
+            try std.testing.expectEqual(block.first_address.number + block.last_index() + 1, next);
         }
-        errdefer std.debug.print("prefix lengths: {any}\n", .{chosen});
-        try expect_lowest_places(block, &chosen);
     }
 }
 
 test "the subnets of the largest blocks" {
     for ([_][]const u8{ "::/0", "0.0.0.0/0" }, [_][]const u8{ "8000::/1", "128.0.0.0/1" }) |text, second_half| {
         const block: Block = try .parse(text);
-        var whole: FreeSpace = .init(block);
-        try expect_text(text, whole.take(0).?);
-        try std.testing.expectEqual(null, whole.take(block.first_address.family.address_bits()));
-        var halves: FreeSpace = .init(block);
-        _ = halves.take(1).?;
-        try expect_text(second_half, halves.take(1).?);
-        try std.testing.expectEqual(null, halves.take(1));
+        try expect_text(text, block.subnet_at(0, 0));
+        try expect_text(second_half, block.subnet_at(1, 1));
+        try std.testing.expectEqual(0, block.last_subnet_index(0));
     }
 }

@@ -1,32 +1,33 @@
 # A VPC with a private, a public and a database subnet in each of three zones. castor computes their blocks.
 
 VPC_BLOCK = "10.0.0.0/16"
-ZONES = ["us-east-1a", "us-east-1b", "us-east-1c"]
+
+# The number of each zone. A new zone gets a new number. Never change a number, because the subnets of the zone would
+# move to other addresses.
+ZONES = {"us-east-1a": 0, "us-east-1b": 1, "us-east-1c": 2}
 
 production = aws_account(name = "production", id = "222222222222")
 virginia = aws_region(account = production, name = "us-east-1")
 vpc = aws_vpc(name = "shop", region = virginia, cidr_block = VPC_BLOCK)
 
-# One block for each kind of subnet. A new kind goes at the end of the list, and then the other blocks stay the same.
-private_block, public_block, database_block = cidr_subnets(
-    cidr_block     = VPC_BLOCK,
-    prefix_lengths = [18, 20, 20],
-)
+# One block for each kind of subnet. The /18 has the addresses of the first four /20, so the next /20 has the index 4.
+private_block = cidr_subnet(cidr_block = VPC_BLOCK, prefix_length = 18, index = 0)
+public_block = cidr_subnet(cidr_block = VPC_BLOCK, prefix_length = 20, index = 4)
+database_block = cidr_subnet(cidr_block = VPC_BLOCK, prefix_length = 20, index = 5)
 
-# Each block has space for a fourth zone at the end of ZONES. The subnets of the other zones then stay the same too.
 def make_subnets(kind: str, cidr_block: str, prefix_length: int) -> list[Subnet]:
-    subnet_blocks = cidr_subnets(
-        cidr_block     = cidr_block,
-        prefix_lengths = [prefix_length] * len(ZONES),
-    )
     return [
         aws_subnet(
             name              = "%s-%s" % (kind, zone),
             vpc               = vpc,
-            cidr_block        = subnet_block,
+            cidr_block        = cidr_subnet(
+                cidr_block    = cidr_block,
+                prefix_length = prefix_length,
+                index         = index,
+            ),
             availability_zone = zone,
         )
-        for zone, subnet_block in zip(ZONES, subnet_blocks)
+        for zone, index in ZONES.items()
     ]
 
 private = make_subnets("private", private_block, 20)

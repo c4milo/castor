@@ -11,45 +11,33 @@ const Evaluator = alondra.Evaluator;
 /// The longest text of a block: 39 characters of an IPv6 address, a slash and 128.
 const block_characters_max = 43;
 
-pub const CidrDetails = struct {
-    prefix_length: u8,
-    first_address: []const u8,
-    last_address: []const u8,
-    /// An integer. It can need 129 bits, and the types of the host have 64 at most.
-    address_count: alondra.Value,
-};
+/// Two blocks that have an address in common, as the file wrote them. The first one is earlier in the list.
+const Pair = []const []const u8;
 
 pub fn define(evaluator: *Evaluator) Error!void {
-    try evaluator.define_type(CidrDetails);
     // The functions need nothing but their arguments, and alondra asks for a context.
-    try evaluator.define_function("cidr_subnets", evaluator, cidr_subnets);
+    try evaluator.define_function("cidr_subnet", evaluator, cidr_subnet);
     try evaluator.define_function("cidr_address", evaluator, cidr_address);
     try evaluator.define_function("cidr_contains", evaluator, cidr_contains);
     try evaluator.define_function("cidr_overlaps", evaluator, cidr_overlaps);
-    try evaluator.define_function("cidr_details", evaluator, cidr_details);
 }
 
-const SubnetsArguments = struct { cidr_block: []const u8, prefix_lengths: []const i64 };
+const SubnetArguments = struct { cidr_block: []const u8, prefix_length: i64, index: i64 };
 
-fn cidr_subnets(_: *Evaluator, evaluator: *Evaluator, arguments: SubnetsArguments) Error![]const []const u8 {
-    const block = try parse_block(evaluator, "cidr_subnets", "cidr_block", arguments.cidr_block);
-    const lengths = arguments.prefix_lengths;
-    if (lengths.len > limits.list_elements_max) return evaluator.fail("cidr_subnets: for parameter prefix_lengths: {d} prefix lengths are more than {d}", .{ lengths.len, limits.list_elements_max });
+fn cidr_subnet(_: *Evaluator, evaluator: *Evaluator, arguments: SubnetArguments) Error![]const u8 {
+    const block = try parse_block(evaluator, "cidr_subnet: for parameter cidr_block", .{}, arguments.cidr_block);
     const address_bits = block.first_address.family.address_bits();
-    const subnets = try evaluator.heap.allocate_array([]const u8, lengths.len);
-    var space: cidr.FreeSpace = .init(block);
-    for (subnets, lengths, 0..) |*subnet, length, index| {
-        if (length < block.prefix_length or length > address_bits) return evaluator.fail("cidr_subnets: for parameter prefix_lengths[{d}]: {d} is not between {d}, the prefix length of {f}, and {d}", .{ index, length, block.prefix_length, block, address_bits });
-        const taken = space.take(@intCast(length)) orelse return evaluator.fail("cidr_subnets: for parameter prefix_lengths[{d}]: {f} has no space left for a /{d}", .{ index, block, length });
-        subnet.* = try text_of(evaluator, taken);
-    }
-    return subnets;
+    if (arguments.prefix_length < block.prefix_length or arguments.prefix_length > address_bits) return evaluator.fail("cidr_subnet: for parameter prefix_length: {d} is not between {d}, the prefix length of {f}, and {d}", .{ arguments.prefix_length, block.prefix_length, block, address_bits });
+    const prefix_length: u8 = @intCast(arguments.prefix_length);
+    const last_index = block.last_subnet_index(prefix_length);
+    if (arguments.index < 0 or arguments.index > last_index) return evaluator.fail("cidr_subnet: for parameter index: {d} is not between 0 and {d}, the index of the last /{d} of {f}", .{ arguments.index, last_index, prefix_length, block });
+    return text_of(evaluator, block.subnet_at(prefix_length, @intCast(arguments.index)));
 }
 
 const AddressArguments = struct { cidr_block: []const u8, index: i64 };
 
 fn cidr_address(_: *Evaluator, evaluator: *Evaluator, arguments: AddressArguments) Error![]const u8 {
-    const block = try parse_block(evaluator, "cidr_address", "cidr_block", arguments.cidr_block);
+    const block = try parse_block(evaluator, "cidr_address: for parameter cidr_block", .{}, arguments.cidr_block);
     if (arguments.index < 0 or arguments.index > block.last_index()) return evaluator.fail("cidr_address: for parameter index: {d} is not between 0 and {d}, the index of the last address of {f}", .{ arguments.index, block.last_index(), block });
     return text_of(evaluator, block.address_at(@intCast(arguments.index)));
 }
@@ -57,34 +45,46 @@ fn cidr_address(_: *Evaluator, evaluator: *Evaluator, arguments: AddressArgument
 const ContainsArguments = struct { outer: []const u8, inner: []const u8 };
 
 fn cidr_contains(_: *Evaluator, evaluator: *Evaluator, arguments: ContainsArguments) Error!bool {
-    const outer = try parse_block(evaluator, "cidr_contains", "outer", arguments.outer);
-    return outer.contains(try parse_block(evaluator, "cidr_contains", "inner", arguments.inner));
+    const outer = try parse_block(evaluator, "cidr_contains: for parameter outer", .{}, arguments.outer);
+    return outer.contains(try parse_block(evaluator, "cidr_contains: for parameter inner", .{}, arguments.inner));
 }
 
-const OverlapsArguments = struct { first: []const u8, second: []const u8 };
+const OverlapsArguments = struct { cidr_blocks: []const []const u8 };
 
-fn cidr_overlaps(_: *Evaluator, evaluator: *Evaluator, arguments: OverlapsArguments) Error!bool {
-    const first = try parse_block(evaluator, "cidr_overlaps", "first", arguments.first);
-    return first.overlaps(try parse_block(evaluator, "cidr_overlaps", "second", arguments.second));
+fn cidr_overlaps(_: *Evaluator, evaluator: *Evaluator, arguments: OverlapsArguments) Error![]const Pair {
+    const texts = arguments.cidr_blocks;
+    if (texts.len > limits.list_elements_max) return evaluator.fail("cidr_overlaps: for parameter cidr_blocks: {d} blocks are more than {d}", .{ texts.len, limits.list_elements_max });
+    var memory: [limits.list_elements_max]cidr.Block = undefined;
+    const blocks = memory[0..texts.len];
+    for (blocks, texts, 0..) |*block, text, index| block.* = try parse_block(evaluator, "cidr_overlaps: for parameter cidr_blocks[{d}]", .{index}, text);
+    const pairs = try evaluator.heap.allocate_array(Pair, count_overlaps(blocks));
+    var next: usize = 0;
+    for (blocks, 0..) |second, index| {
+        for (blocks[0..index], 0..) |first, first_index| {
+            if (!first.overlaps(second)) continue;
+            const pair = try evaluator.heap.allocate_array([]const u8, 2);
+            pair[0] = texts[first_index];
+            pair[1] = texts[index];
+            pairs[next] = pair;
+            next += 1;
+        }
+    }
+    return pairs;
 }
 
-const DetailsArguments = struct { cidr_block: []const u8 };
-
-fn cidr_details(_: *Evaluator, evaluator: *Evaluator, arguments: DetailsArguments) Error!CidrDetails {
-    const block = try parse_block(evaluator, "cidr_details", "cidr_block", arguments.cidr_block);
-    return .{
-        .prefix_length = block.prefix_length,
-        .first_address = try text_of(evaluator, block.first_address),
-        .last_address = try text_of(evaluator, block.address_at(block.last_index())),
-        .address_count = try alondra.integer.shift_left(evaluator, .from_small(1), .from_small(block.host_bits())),
-    };
+fn count_overlaps(blocks: []const cidr.Block) usize {
+    var count: usize = 0;
+    for (blocks, 0..) |second, index| {
+        for (blocks[0..index]) |first| count += @intFromBool(first.overlaps(second));
+    }
+    return count;
 }
 
-fn parse_block(evaluator: *Evaluator, comptime function: []const u8, comptime parameter: []const u8, text: []const u8) Error!cidr.Block {
-    const place = function ++ ": for parameter " ++ parameter ++ ": ";
+/// Reads a block, or fails with the function and the parameter that `place` names.
+fn parse_block(evaluator: *Evaluator, comptime place: []const u8, place_arguments: anytype, text: []const u8) Error!cidr.Block {
     return cidr.Block.parse(text) catch |err| switch (err) {
-        error.InvalidBlock => evaluator.fail(place ++ "\"{s}\" is not a CIDR block such as 10.0.0.0/16 or 2001:db8::/32", .{text}),
-        error.HostBits => evaluator.fail(place ++ "{s} does not start at the first address of its block", .{text}),
+        error.InvalidBlock => evaluator.fail(place ++ ": \"{s}\" is not a CIDR block such as 10.0.0.0/16 or 2001:db8::/32", place_arguments ++ .{text}),
+        error.HostBits => evaluator.fail(place ++ ": {s} does not start at the first address of its block", place_arguments ++ .{text}),
     };
 }
 

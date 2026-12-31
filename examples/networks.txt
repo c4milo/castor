@@ -1,0 +1,19 @@
+aws_vpc "production-us"  # networks.star:28
+    region               = aws_region "us-east-1" in aws_account "production" (222222222222)
+    cidr_block           = "10.0.0.0/16"
+    enable_dns_support   = True
+    enable_dns_hostnames = False
+
+aws_vpc "production-eu"  # networks.star:28
+    region               = aws_region "eu-west-1" in aws_account "production" (222222222222)
+    cidr_block           = "10.1.0.0/16"
+    enable_dns_support   = True
+    enable_dns_hostnames = False
+
+aws_vpc "test-us"  # networks.star:28
+    region               = aws_region "us-east-1" in aws_account "test" (333333333333)
+    cidr_block           = "10.2.0.0/16"
+    enable_dns_support   = True
+    enable_dns_hostnames = False
+
+3 resources
