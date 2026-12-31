@@ -105,7 +105,7 @@ test "a rule that the file does not declare" {
     try self.compare();
     const rules = try different_rules(self, server_index, "ingress");
     try testing.expectEqual(2, rules.len);
-    try testing.expectEqualStrings("0.0.0.0/0", rules[1].peer);
+    try testing.expectEqualStrings("0.0.0.0/0", rules[1].peer.cidr_ip);
     try testing.expectEqualStrings("SSH", rules[1].description);
     try testing.expectEqual(22, rules[1].from_port.?);
     try testing.expectEqual(0, self.differences(proxy_index).len);
@@ -159,7 +159,7 @@ test "a rule for a group that AWS does not have" {
     try self.compare();
     try testing.expectEqual(.missing, std.meta.activeTag(self.states()[proxy_index]));
     try testing.expectEqual(2, self.differences(server_index).len);
-    for (self.differences(server_index)) |difference| try testing.expectEqualStrings(ids.proxy, difference.actual.security_group_rules[0].peer);
+    for (self.differences(server_index)) |difference| try testing.expectEqualStrings(ids.proxy, difference.actual.security_group_rules[0].peer.security_group_id);
 }
 
 test "rules and tags that differ" {

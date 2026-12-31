@@ -1,0 +1,281 @@
+//! Writes what the files declare, what differs from AWS, and what is wrong, for a program to read. docs/json.md lists the
+//! lines and their members.
+const std = @import("std");
+const alondra = @import("alondra");
+const aws = @import("resources/aws.zig");
+const comparison_module = @import("resources/comparison.zig");
+const json_lines = @import("json_lines.zig");
+const oci_image = @import("oci_image.zig");
+const show = @import("show.zig");
+const uikit = @import("uikit");
+
+const Comparison = comparison_module.Comparison;
+const Configuration = @import("configuration.zig").Configuration;
+const Difference = comparison_module.Difference;
+const Error = json_lines.Error;
+const Line = json_lines.Line;
+const ResourceList = aws.ResourceList;
+const Writer = std.Io.Writer;
+
+pub const JsonShow = struct {
+    writer: *Writer,
+    /// The path of the folder that has the first file. The paths of the lines start with it.
+    folder_path: []const u8,
+
+    /// Writes a line for each image and each resource, and then the summary.
+    pub fn show_all(json: JsonShow, configuration: *const Configuration) Error!void {
+        const resources = &configuration.resources;
+        for (configuration.images.entries.items) |*image| {
+            var line: Line = try .start(json.writer, "image");
+            try json.heading(&line, oci_image.function, image.declaration, &image.trace);
+            try write_arguments(&line, resources, image.declaration, .show);
+            try line.member("digest", &image.digest.text());
+            try line.end();
+        }
+        for (resources.entries.items) |entry| {
+            var line: Line = try .start(json.writer, "resource");
+            switch (entry.resource) {
+                inline else => |declared, tag| {
+                    try json.heading(&line, @tagName(tag), declared, &entry.trace);
+                    try write_location(&line, resources, declared);
+                    try write_arguments(&line, resources, declared, .show);
+                },
+            }
+            try line.end();
+        }
+        var line: Line = try .start(json.writer, "summary");
+        try line.member("resources", resources.entries.items.len);
+        try line.member("images", configuration.images.entries.items.len);
+        try line.end();
+    }
+
+    /// Writes a line for each resource that is not the same at AWS, and then the summary.
+    pub fn show_comparison(json: JsonShow, configuration: *const Configuration, comparison: *const Comparison) Error!void {
+        const resources = &configuration.resources;
+        for (resources.entries.items, comparison.states.items) |entry, state| {
+            const outcome = state.outcome();
+            if (outcome == .same) continue;
+            var line: Line = try .start(json.writer, "resource");
+            switch (entry.resource) {
+                inline else => |declared, tag| {
+                    try json.heading(&line, @tagName(tag), declared, &entry.trace);
+                    try write_location(&line, resources, declared);
+                    try line.member("status", outcome);
+                    try write_arguments(&line, resources, declared, .compare);
+                    if (state == .found) try write_found(&line, resources, declared, state.found);
+                },
+            }
+            try line.end();
+        }
+        for (comparison.undeclared.items) |undeclared| {
+            const region = resources.get(undeclared.region);
+            var line: Line = try .start(json.writer, "undeclared");
+            try line.member("function", undeclared.function);
+            try line.member("name", undeclared.name);
+            try line.member("account", resources.get(region.account).id);
+            try line.member("region", region.name);
+            try line.member("id", undeclared.id);
+            try line.end();
+        }
+        var line: Line = try .start(json.writer, "summary");
+        const counts = comparison.count_outcomes();
+        inline for (std.meta.fields(comparison_module.Outcome)) |outcome| try line.member(outcome.name, counts.get(@enumFromInt(outcome.value)));
+        try line.member("undeclared", comparison.undeclared.items.len);
+        try line.end();
+    }
+
+    /// Writes a line for each mistake in the files. `reason` says why castor could not load a file, when that is the mistake.
+    pub fn show_failure(json: JsonShow, failure: *const alondra.Failure, reason: ?[]const u8) Error!void {
+        for (failure.type_errors) |found| {
+            var line = try json.start_mistake(failure, found.message, found.position);
+            try line.end();
+        }
+        if (failure.type_errors.len == 0) {
+            var line = try json.start_mistake(failure, failure.message(), failure.position);
+            if (reason) |text| try line.member("reason", text);
+            try json.write_calls(&line, failure.calls());
+            try line.end();
+        }
+        if (failure.type_errors_omitted == 0) return;
+        var line: Line = try .start(json.writer, "omitted");
+        try line.member("errors", failure.type_errors_omitted);
+        try line.end();
+    }
+
+    /// Writes why castor cannot do what the person asked, when no line of a file is wrong.
+    pub fn show_refusal(json: JsonShow, kind: []const u8, message: []const u8, path: ?[]const u8) Error!void {
+        var line: Line = try .start(json.writer, "error");
+        try line.member("kind", kind);
+        try line.member("message", message);
+        if (path) |file| try line.member("file", file);
+        try line.end();
+    }
+
+    fn start_mistake(json: JsonShow, failure: *const alondra.Failure, message: []const u8, position: alondra.Position) Error!Line {
+        var line: Line = try .start(json.writer, "error");
+        try line.member("kind", failure.kind);
+        try line.member("message", message);
+        try json.write_position(&line, position);
+        return line;
+    }
+
+    fn write_calls(json: JsonShow, line: *Line, calls: []const alondra.Call) Error!void {
+        if (calls.len == 0) return;
+        try line.name("calls");
+        try line.json.beginArray();
+        for (calls) |call| {
+            try line.json.beginObject();
+            try line.member("function", call.function);
+            try json.write_position(line, call.position);
+            try line.json.endObject();
+        }
+        try line.json.endArray();
+    }
+
+    /// Writes the function, the name, and where the files declare the resource.
+    fn heading(json: JsonShow, line: *Line, function: []const u8, declared: anytype, trace: *const alondra.StackTrace) Error!void {
+        try line.member("function", function);
+        try line.member("name", show.name_of(declared));
+        try json.write_position(line, trace.call(0).position);
+    }
+
+    /// Writes where a file has something. The path starts at the current folder, so that a program can open it.
+    fn write_position(json: JsonShow, line: *Line, position: alondra.Position) Error!void {
+        if (position.file.len == 0) return;
+        const folder_path = std.mem.trimEnd(u8, json.folder_path, "/");
+        if (std.mem.eql(u8, folder_path, ".")) try line.member("file", position.file) else try line.joined("file", &.{ folder_path, "/", position.file });
+        if (position.line == 0) return;
+        try line.member("line", position.line);
+        try line.member("column", position.column);
+    }
+};
+
+/// Writes the ID of the account, and the region of a resource that has one.
+fn write_location(line: *Line, resources: *const ResourceList, declared: anytype) Error!void {
+    const place = resources.location_of(declared);
+    try line.member("account", resources.get(place.account).id);
+    if (place.region) |region| try line.member("region", resources.get(region).name);
+}
+
+/// Writes the arguments that have a value. The text of `castor compare` leaves out the user data, and so does its JSON.
+fn write_arguments(line: *Line, resources: *const ResourceList, declared: anytype, comptime command: enum { show, compare }) Error!void {
+    try line.name("arguments");
+    try line.json.beginObject();
+    inline for (@typeInfo(@TypeOf(declared)).@"struct".fields) |field| {
+        if (command == .compare and comptime std.mem.eql(u8, field.name, "user_data")) continue;
+        if (show.is_shown(field, declared)) {
+            try line.name(field.name);
+            try write_argument(line, resources, @field(declared, field.name));
+        }
+    }
+    try line.json.endObject();
+}
+
+/// Writes the value of an argument.
+fn write_argument(line: *Line, resources: *const ResourceList, value: anytype) Error!void {
+    const Type = @TypeOf(value);
+    if (Type == []const u8) return line.exact(value);
+    switch (@typeInfo(Type)) {
+        .optional => if (value) |inner| try write_argument(line, resources, inner) else try line.json.write(null),
+        .pointer => {
+            try line.json.beginArray();
+            for (value) |item| try write_argument(line, resources, item);
+            try line.json.endArray();
+        },
+        .@"struct" => if (@hasDecl(Type, "is_handle"))
+            try write_reference(line, resources, value)
+        else if (@hasDecl(Type, "is_dict"))
+            try write_dict(line, resources, value)
+        else
+            try write_record(line, resources, value),
+        else => try line.json.write(value),
+    }
+}
+
+fn write_dict(line: *Line, resources: *const ResourceList, dict: anytype) Error!void {
+    try line.json.beginObject();
+    for (dict.entries) |entry| {
+        try line.name(entry.key);
+        try write_argument(line, resources, entry.value);
+    }
+    try line.json.endObject();
+}
+
+/// Writes the fields that have a value. A boolean is always there, also with its default.
+fn write_record(line: *Line, resources: *const ResourceList, record: anytype) Error!void {
+    try line.json.beginObject();
+    inline for (@typeInfo(@TypeOf(record)).@"struct".fields) |field| {
+        if (show.has_value(field, @field(record, field.name))) {
+            try line.name(field.name);
+            try write_argument(line, resources, @field(record, field.name));
+        }
+    }
+    try line.json.endObject();
+}
+
+/// Writes what a handle stands for. The account and the region are always there, because two of them can have a resource
+/// with the same name.
+fn write_reference(line: *Line, resources: *const ResourceList, handle: anytype) Error!void {
+    const target = resources.get(handle);
+    const Target = @TypeOf(target);
+    try line.json.beginObject();
+    try line.member("ref", switch (Target) {
+        aws.Account => "aws_account",
+        aws.Region => "aws_region",
+        else => comptime aws.function_of(Target),
+    });
+    try line.member("name", show.name_of(target));
+    switch (Target) {
+        aws.Account => try line.member("id", target.id),
+        aws.Region => try line.member("account", resources.get(target.account).id),
+        else => try write_location(line, resources, target),
+    }
+    try line.json.endObject();
+}
+
+fn write_found(line: *Line, resources: *const ResourceList, declared: anytype, found: comparison_module.State.Found) Error!void {
+    try line.member("id", found.id);
+    try line.name("differences");
+    try line.json.beginArray();
+    for (found.differences) |difference| {
+        try line.json.beginObject();
+        try line.member("field", difference.field);
+        // The text of `castor compare` leaves out these values too.
+        if (difference.actual != .base64) {
+            try write_declared(line, resources, declared, difference.field);
+            try line.name("actual");
+            try write_actual(line, resources, difference.actual);
+        }
+        try line.member("change", difference.change);
+        try line.json.endObject();
+    }
+    try line.json.endArray();
+}
+
+fn write_declared(line: *Line, resources: *const ResourceList, declared: anytype, name: []const u8) Error!void {
+    try line.name("declared");
+    inline for (@typeInfo(@TypeOf(declared)).@"struct".fields) |field| {
+        if (std.mem.eql(u8, field.name, name)) return write_argument(line, resources, @field(declared, field.name));
+    }
+    // Each difference has the name of a parameter.
+    unreachable;
+}
+
+fn write_actual(line: *Line, resources: *const ResourceList, actual: comparison_module.Value) Error!void {
+    switch (actual) {
+        inline .text, .boolean, .number, .tags, .id, .ids => |value| try write_argument(line, resources, value),
+        .base64 => unreachable,
+        .security_group_rules => |rules| {
+            try line.json.beginArray();
+            for (rules) |rule| {
+                try line.json.beginObject();
+                inline for (.{ "id", "ip_protocol", "from_port", "to_port" }) |name| try line.member(name, @field(rule, name));
+                try line.member(@tagName(rule.peer), rule.peer.text());
+                if (rule.description.len > 0) try line.member("description", rule.description);
+                try line.json.endObject();
+            }
+            try line.json.endArray();
+        },
+        .none => try line.json.write(null),
+    }
+}

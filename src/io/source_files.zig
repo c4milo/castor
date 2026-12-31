@@ -13,7 +13,11 @@ pub const SourceFiles = struct {
     folder: Io.Dir,
     /// The path of `folder` on the command line, for messages.
     folder_path: []const u8,
+    /// Why the last `load` failed, or null.
+    refusal: ?Refusal = null,
 
+    /// alondra says only that there is no such module, so castor adds this.
+    pub const Refusal = struct { path: []const u8, reason: []const u8 };
     pub const ReadError = Io.Dir.ReadFileAllocError;
 
     pub fn read(files: *const SourceFiles, path: []const u8) ReadError![]const u8 {
@@ -24,16 +28,15 @@ pub const SourceFiles = struct {
         return .{ .context = files, .find = find };
     }
 
-    /// Returns null when castor cannot load the file. alondra then says only that there is no such module, so this prints
-    /// the reason.
+    /// Returns null when castor cannot load the file, and keeps the reason.
     fn find(context: ?*anyopaque, path: []const u8) ?[]const u8 {
-        const files: *const SourceFiles = @ptrCast(@alignCast(context.?));
+        const files: *SourceFiles = @ptrCast(@alignCast(context.?));
         files.check_path(path) catch |err| return files.refuse(path, err);
         return files.read(path) catch |err| files.refuse(path, err);
     }
 
-    fn refuse(files: *const SourceFiles, path: []const u8, err: anyerror) ?[]const u8 {
-        std.debug.print("castor: cannot load {f}: {s}\n", .{ castor.VisibleText{ .text = files.shown_path(path) }, reason(err) });
+    fn refuse(files: *SourceFiles, path: []const u8, err: anyerror) ?[]const u8 {
+        files.refusal = .{ .path = files.shown_path(path), .reason = reason(err) };
         return null;
     }
 

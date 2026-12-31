@@ -44,7 +44,12 @@ pub fn write_heading(canvas: Canvas, function: []const u8, declared: anytype, tr
 
 /// The function, and the name of a resource that has one: `aws_vpc "web"`.
 pub fn title_of(function: []const u8, declared: anytype) uikit.Title {
-    return .{ .kind = function, .name = if (@hasField(@TypeOf(declared), "name")) declared.name else null };
+    return .{ .kind = function, .name = name_of(declared) };
+}
+
+/// Null for a resource that has no name, such as a route.
+pub fn name_of(declared: anytype) ?[]const u8 {
+    return if (@hasField(@TypeOf(declared), "name")) declared.name else null;
 }
 
 /// Writes the values of the resources. A reference needs the list, to name what it stands for.
@@ -287,7 +292,7 @@ pub const Printer = struct {
 };
 
 /// Whether a resource has a line for the field. Its title has the name.
-fn is_shown(comptime field: std.builtin.Type.StructField, declared: anytype) bool {
+pub fn is_shown(comptime field: std.builtin.Type.StructField, declared: anytype) bool {
     if (comptime std.mem.eql(u8, field.name, "name")) return false;
     return has_value(field, @field(declared, field.name));
 }
@@ -307,7 +312,7 @@ fn name_of_record(comptime Record: type) []const u8 {
 
 /// Whether a value says something. An empty list does when the file must give the list: `egress = []` lets
 /// no traffic out.
-fn has_value(comptime field: std.builtin.Type.StructField, value: field.type) bool {
+pub fn has_value(comptime field: std.builtin.Type.StructField, value: field.type) bool {
     return switch (@typeInfo(field.type)) {
         .optional => value != null,
         .pointer => value.len > 0 or field.default_value_ptr == null or field.type == []const u8,

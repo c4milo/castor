@@ -61,9 +61,9 @@ The program is `zig-out/bin/castor`. The other examples call it `castor`, as if 
 
 | Command | What it does |
 | --- | --- |
-| `castor show <file>` | Checks the file, and prints each image and then each resource that it declares |
+| `castor show [--json] <file>` | Checks the file, and prints each image and then each resource that it declares |
 | `castor build <file> <folder>` | Checks the file, and writes each image that it declares into the folder |
-| `castor compare <file>` | Checks the file, and prints what differs between it and an emulator of AWS |
+| `castor compare [--json] <file>` | Checks the file, and prints what differs between it and an emulator of AWS |
 | `castor fmt <path>...` | Formats each file, and each `.star` file in a folder |
 | `castor help` | Prints the commands |
 
@@ -171,6 +171,26 @@ that has the tag `castor:name` but is not in the files. The last line has the to
 castor compares the functions of the rows "Networks" and "Instances and volumes" [below](#what-a-file-can-declare), except
 `aws_vpc_endpoint`, `aws_launch_template` and `aws_auto_scaling_group`. It can compare only files that name one account. A
 difference does not change the exit status.
+
+### Read the output with a program
+
+With `--json`, `castor show` and `castor compare` print one JSON object on each line, for a script or an AI agent to
+read. Each resource has its place in the files, its account and region, and its arguments. For `compare`, it also has what
+differs. This prints the ingress rules of the example:
+
+```console
+$ castor show --json examples/instance.star |
+    jq -c 'select(.function == "aws_security_group") | {name, line, ingress: .arguments.ingress}'
+{"name":"web","line":21,"ingress":[{"from_port":443,"to_port":443,"cidr_ip":"0.0.0.0/0","self":false}]}
+```
+
+A mistake is a line too, with its place:
+
+```json
+{"type":"error","kind":"type","message":"aws_subnet: for parameter vpc: got InternetGateway, want Vpc","file":"web.star","line":7,"column":25}
+```
+
+The last line of a complete output is always a summary. [JSON output](docs/json.md) lists the lines and their members.
 
 ## What a file can declare
 

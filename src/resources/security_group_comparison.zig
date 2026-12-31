@@ -68,20 +68,26 @@ const RulePage = struct {
     pub fn take(page: RulePage, output: ec2.DescribeSecurityGroupRules.Output) !void {
         const results = page.comparison;
         for (output.security_group_rules) |rule| {
-            const group_id = if (rule.referenced_group_info) |group| group.group_id else null;
-            const peer = rule.cidr_ipv4 orelse rule.cidr_ipv6 orelse rule.prefix_list_id orelse group_id orelse return error.IncompleteAnswer;
             results.security_group_rules.appendBounded(.{
                 .id = try results.copy(rule.security_group_rule_id),
                 .is_egress = rule.is_egress,
                 .ip_protocol = try results.copy(rule.ip_protocol),
                 .from_port = rule.from_port,
                 .to_port = rule.to_port,
-                .peer = try results.copy(peer),
+                .peer = try copy_peer(results, rule),
                 .description = try results.copy(rule.description orelse ""),
             }) catch return error.TooManyResults;
         }
     }
 };
+
+fn copy_peer(results: *Comparison, rule: anytype) !Actual.Peer {
+    if (rule.cidr_ipv4) |block| return .{ .cidr_ip = try results.copy(block) };
+    if (rule.cidr_ipv6) |block| return .{ .cidr_ipv6 = try results.copy(block) };
+    if (rule.prefix_list_id) |id| return .{ .prefix_list_id = try results.copy(id) };
+    const group = rule.referenced_group_info orelse return error.IncompleteAnswer;
+    return .{ .security_group_id = try results.copy(group.group_id orelse return error.IncompleteAnswer) };
+}
 
 fn is_before(_: void, a: Actual, b: Actual) bool {
     return !a.is_egress and b.is_egress;
@@ -108,7 +114,7 @@ fn peer_of(reader: anytype, group_id: []const u8, rule: anytype) ?[]const u8 {
 
 fn is_same_rule(rule: anytype, peer: []const u8, actual: Actual) bool {
     const protocol = security_group.protocol_of(rule);
-    if (!std.mem.eql(u8, @tagName(protocol), actual.ip_protocol) or !std.mem.eql(u8, peer, actual.peer)) return false;
+    if (!std.mem.eql(u8, @tagName(protocol), actual.ip_protocol) or !std.mem.eql(u8, peer, actual.peer.text())) return false;
     if (!std.mem.eql(u8, rule.description orelse "", actual.description)) return false;
     // A rule for every protocol is for all ports.
     return protocol == .@"-1" or (rule.from_port.? == actual.from_port and rule.to_port.? == actual.to_port);
