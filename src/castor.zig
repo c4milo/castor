@@ -13,8 +13,8 @@ pub const comparison = @import("resources/comparison.zig");
 pub const Comparison = comparison.Comparison;
 pub const Configuration = @import("configuration.zig").Configuration;
 pub const FileReader = oci_image.FileReader;
-/// Hides the strings of a source line that could have a secret.
-pub const hide_in_failure = @import("hidden_strings.zig").hide_in_failure;
+/// Writes what is wrong in the files, for a person to read.
+pub const FailureReport = @import("failure_report.zig").FailureReport;
 pub const Image = oci_image.Image;
 pub const ImageFiles = oci_image.ImageFiles;
 /// Writes the declared resources, a comparison or a failure as JSON Lines.
@@ -44,6 +44,11 @@ test {
     // No declaration here leads to the tests of these files.
     _ = @import("builtin/cidr.zig");
     _ = @import("builtin/cloud_init/cloud_config.zig");
+    _ = @import("hidden_strings.zig");
     _ = @import("json_lines.zig");
+    _ = @import("long_quotes.zig");
+    _ = @import("secret_names.zig");
+    _ = @import("source_tokens.zig");
+    _ = @import("value_finder.zig");
     _ = @import("resources/policy_document.zig");
 }

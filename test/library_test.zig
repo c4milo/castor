@@ -112,6 +112,20 @@ test "a run after a failure" {
     try expect_equal(0, configuration.resources.entries.items.len);
 }
 
+test "reset forgets what a check knows about the last mistake" {
+    var fixture: Fixture = .{};
+    const configuration = try fixture.init(.{});
+    defer fixture.deinit();
+    for ([_][]const u8{ "aws_account(name = \"a\", id = \"1\")", "oci_image(name = 'web', files = {'web': 'web'}, architecture = 'amd64', entrypoint = ['/web'])", "cloud_config(runcmd = [])" }) |source| {
+        configuration.reset();
+        try std.testing.expectError(error.Failed, configuration.run("a.star", source));
+        try std.testing.expect(configuration.mistake() != null);
+        configuration.reset();
+        try std.testing.expectError(error.Failed, configuration.run("a.star", "x = 5 +"));
+        try expect_equal(null, configuration.mistake());
+    }
+}
+
 test "a program sets the limits of a run and can stop it" {
     const loop = "def main() -> None:\n    for i in range(100000):\n        pass\n";
     var fixture: Fixture = .{};

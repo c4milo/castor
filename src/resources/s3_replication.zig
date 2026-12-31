@@ -70,12 +70,18 @@ fn check_destination(scope: Scope, bucket: S3Bucket, destination: ReplicationDes
     const parameter = "bucket";
     const other = scope.resources.get(destination.bucket);
     // The other account would have to allow it in the policy of its bucket.
-    if (scope.resources.location_of(other).account.index != scope.resources.location_of(bucket).account.index) return scope.refuse(parameter, "{s} is in another account. castor cannot declare that yet", .{other.name});
+    if (scope.resources.location_of(other).account.index != scope.resources.location_of(bucket).account.index) {
+        scope.mistake.note.print("castor cannot declare that yet", .{});
+        return scope.refuse(parameter, "{s} is in another account. castor cannot declare that yet", .{other.name});
+    }
     if (other.versioning != .Enabled) return scope.refuse(parameter, "{s} needs versioning = \"Enabled\"", .{other.name});
     if (bucket.object_lock_configuration != null and other.object_lock_configuration == null) return scope.refuse(parameter, "{s} needs object_lock_configuration, because {s} has it", .{ other.name, bucket.name });
     if (destination.replica_kms_key_id) |key| return check_replica_key(scope, other, key);
     const encryption = bucket.bucket_encryption orelse return;
-    if (encryption.sse_algorithm != .AES256) return scope.fail("it needs replica_kms_key_id, because {s} has the encryption {t}. Without a key for the copies, S3 does not copy the objects", .{ bucket.name, encryption.sse_algorithm });
+    if (encryption.sse_algorithm == .AES256) return;
+    scope.mistake.note.print("without a key for the copies, S3 does not copy the objects", .{});
+    scope.mistake.help.print("Set replica_kms_key_id to the ARN of a key in the region of {s}", .{other.name});
+    return scope.fail("it needs replica_kms_key_id, because {s} has the encryption {t}. Without a key for the copies, S3 does not copy the objects", .{ bucket.name, encryption.sse_algorithm });
 }
 
 /// S3 takes only an ARN here. `other` is the bucket for the copies.

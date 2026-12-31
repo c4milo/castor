@@ -48,6 +48,13 @@ pub const transit_gateway_description_characters_max: usize = 255;
 /// AWS documents no limit for it.
 pub const vpc_endpoint_service_name_characters_max: usize = 255;
 
+/// The text of one part of a mistake, such as how to repair it.
+pub const mistake_text_bytes: usize = 512;
+/// The way from a call to a wrong value: each argument, key and index counts as one.
+pub const mistake_steps_max: usize = 16;
+/// The lines of a file that castor shows before a wrong value.
+pub const source_lines_before_mistake: usize = 3;
+
 /// The fields of all resources with another value at AWS than in the files.
 pub const differences_max: usize = 8 * resources_max;
 /// The tags at AWS of the resources whose tags differ.

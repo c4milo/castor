@@ -15,6 +15,7 @@ pub const Iops = struct {
 pub fn check(scope: Scope, storage_type: anytype, size: u32, iops: ?u32, allowed: ?Iops) alondra.Error!void {
     const of_type = allowed orelse {
         if (iops == null) return;
+        scope.mistake.headline.print("The type {t} takes no iops", .{storage_type});
         return scope.refuse("iops", "the type {t} does not take it", .{storage_type});
     };
     const present = iops orelse {

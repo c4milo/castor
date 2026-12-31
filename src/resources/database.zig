@@ -63,6 +63,7 @@ pub const DbSubnetGroup = struct {
         for (group.subnets[1..]) |subnet| {
             if (!std.mem.eql(u8, scope.resources.get(subnet).availability_zone, zone)) return;
         }
+        scope.mistake.headline.print("The subnets are all in {s}, and AWS needs two availability zones", .{zone});
         return scope.refuse("subnets", "all of them are in {s}, and AWS needs two availability zones", .{zone});
     }
 

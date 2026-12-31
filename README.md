@@ -22,7 +22,8 @@ These are the main differences from Terraform:
 > with an emulator of AWS on your computer. It does not call AWS or CoreWeave yet, so it cannot create or change a
 > resource.
 
-This 43-second video shows the [JSON](docs/json.md) that castor prints for files with mistakes and for a correct file:
+This 43-second video shows the [JSON](docs/json.md) that castor prints for files with mistakes and for a correct file.
+Since the video, an error has more members, such as `headline` and `help`:
 
 https://github.com/user-attachments/assets/ee492700-14b9-48a3-a162-0f8b2c9f4dc1
 
@@ -44,11 +45,17 @@ subnet = aws_subnet(
 `castor show web.star` refuses the file, and shows the place:
 
 ```text
-  ✗ aws_subnet: for parameter cidr_block: 10.1.0.0/24 is outside 10.0.0.0/16, the block of the VPC web
-    web.star:5:20
+  ✗ 10.1.0.0/24 is outside 10.0.0.0/16, the block of the VPC web
+
+    web.star:8:25  aws_subnet "web-a"
 
     5 │ subnet = aws_subnet(
-      │                    ^
+    6 │     name              = "web-a",
+    7 │     vpc               = vpc,
+    8 │     cidr_block        = "10.1.0.0/24",
+      │                         ^^^^^^^^^^^^^
+
+    in    cidr_block
 ```
 
 ## Try it
@@ -197,7 +204,7 @@ $ castor show --json examples/instance.star |
 A mistake is a line too, with its place:
 
 ```json
-{"type":"error","kind":"type","message":"aws_subnet: for parameter vpc: got InternetGateway, want Vpc","file":"web.star","line":7,"column":25}
+{"type":"error","kind":"type","message":"aws_subnet: for parameter vpc: got InternetGateway, want Vpc","file":"web.star","line":7,"column":25,"headline":"vpc has the wrong type","function":"aws_subnet","parameter":"vpc","note":"got InternetGateway, want Vpc"}
 ```
 
 The last line of a complete output is always a summary. [JSON output](docs/json.md) lists the lines and their members.

@@ -6,6 +6,7 @@ const aws_region = @import("aws").region;
 const dique = @import("dique");
 const ipv4_block = @import("ipv4_block.zig");
 const limits = @import("../limits.zig");
+const Mistake = @import("../mistake.zig").Mistake;
 const resource_list = @import("resource_list.zig");
 
 const Ipv4Block = ipv4_block.Ipv4Block;
@@ -47,6 +48,8 @@ pub fn count_given(declared: anytype, comptime fields: anytype) usize {
 pub const Scope = struct {
     evaluator: *alondra.Evaluator,
     resources: *const resource_list.ResourceList,
+    /// Keeps the parts of a mistake. A check can give it a headline, a note and a help before it fails.
+    mistake: *Mistake,
     /// The function that the file called.
     function: []const u8,
     /// The element of a list or a dict, or the record in a parameter, that the check looks at, if any.
@@ -72,6 +75,14 @@ pub const Scope = struct {
             if (element.key) |key| try writer.print(".{s}", .{key});
             if (element.index) |index| try writer.print("[{d}]", .{index});
         }
+
+        /// Adds the way to this element, from the outermost one.
+        pub fn add_steps(element: Element, mistake: *Mistake) void {
+            if (element.parent) |parent| parent.add_steps(mistake);
+            mistake.add_step(.{ .argument = element.list });
+            if (element.key) |key| mistake.add_step(.{ .key = key });
+            if (element.index) |index| mistake.add_step(.{ .index = index });
+        }
     };
 
     /// The scope for the check of one element. It points to `scope`, which must stay valid as long.
@@ -84,6 +95,7 @@ pub const Scope = struct {
 
     /// Fails because of the whole call, or of the whole element.
     pub fn fail(scope: Scope, comptime format: []const u8, arguments: anytype) Error {
+        scope.keep_mistake(null, format, arguments);
         const element = scope.element orelse return scope.evaluator.fail("{s}: " ++ format, .{scope.function} ++ arguments);
         return scope.evaluator.fail("{s}: for parameter {f}: " ++ format, .{ scope.function, element } ++ arguments);
     }
@@ -91,6 +103,7 @@ pub const Scope = struct {
     /// Fails because of one parameter, or of one field of the element. Null means the element itself.
     pub fn refuse(scope: Scope, parameter: ?[]const u8, comptime format: []const u8, arguments: anytype) Error {
         const name = parameter orelse return scope.fail(format, arguments);
+        scope.keep_mistake(name, format, arguments);
         const element = scope.element orelse return scope.evaluator.fail("{s}: for parameter {s}: " ++ format, .{ scope.function, name } ++ arguments);
         return scope.evaluator.fail("{s}: for parameter {f}.{s}: " ++ format, .{ scope.function, element, name } ++ arguments);
     }
@@ -98,6 +111,39 @@ pub const Scope = struct {
     /// The name of the region of a resource. It is only for a type that has a region.
     pub fn region_name_of(scope: Scope, declared: anytype) []const u8 {
         return scope.resources.get(scope.resources.location_of(declared).region.?).name;
+    }
+
+    /// Fails as `refuse` does. The headline says it in one sentence that names the parameter.
+    pub fn refuse_with_headline(scope: Scope, parameter: []const u8, headline: []const u8, comptime format: []const u8, arguments: anytype) Error {
+        scope.mistake.headline.print("{s}", .{headline});
+        return scope.refuse(parameter, format, arguments);
+    }
+
+    /// Fails as `fail` does. The help says how to repair the mistake.
+    pub fn fail_with_help(scope: Scope, help: []const u8, comptime format: []const u8, arguments: anytype) Error {
+        scope.mistake.help.print("{s}", .{help});
+        return scope.fail(format, arguments);
+    }
+
+    /// Fails because an earlier element of the list is equal to this one.
+    pub fn fail_as_repeated(scope: Scope) Error {
+        scope.mistake.headline.print("The list has this value twice", .{});
+        return scope.fail("the list has it already", .{});
+    }
+
+    fn keep_mistake(scope: Scope, parameter: ?[]const u8, comptime format: []const u8, arguments: anytype) void {
+        var path_len: usize = 0;
+        if (scope.element) |element| {
+            element.add_steps(scope.mistake);
+            path_len = std.fmt.count("{f}", .{element});
+        }
+        if (parameter) |name| {
+            // A check can name a field of a record too, as in `redirect_config.port`.
+            var fields = std.mem.splitScalar(u8, name, '.');
+            while (fields.next()) |field| scope.mistake.add_step(.{ .argument = field });
+            path_len += @intFromBool(path_len > 0) + name.len;
+        }
+        scope.mistake.keep_reason(scope.function, path_len, format, arguments);
     }
 
     pub fn check_tags(scope: Scope, tags: Tags) Error!void {
@@ -151,6 +197,8 @@ pub const Scope = struct {
         const resource = scope.resources.get(other);
         const location = scope.resources.location_of(declared);
         if (std.meta.eql(location, scope.resources.location_of(resource))) return;
+        const subject: Subject = .{ .scope = scope, .parameter = parameter };
+        scope.mistake.headline.print("{f} is in another account{s}", .{ subject, if (location.region == null) "" else " or region" });
         if (location.region == null) return scope.refuse(parameter, "{s} is in another account", .{resource.name});
         return scope.refuse(parameter, "{s} is in another account or region", .{resource.name});
     }
@@ -161,6 +209,12 @@ pub const Scope = struct {
         const vpc = scope.resources.vpc_of(declared);
         const other_vpc = scope.resources.vpc_of(other);
         if (other_vpc.index == vpc.index) return;
+        const subject: Subject = .{ .scope = scope, .parameter = parameter };
+        const name = scope.resources.get(vpc).name;
+        const other_name = scope.resources.get(other_vpc).name;
+        if (std.mem.eql(u8, name, other_name)) {
+            scope.mistake.headline.print("{f} is in another VPC with the name {s}", .{ subject, name });
+        } else scope.mistake.headline.print("{f} is in the VPC {s}, and not in {s}", .{ subject, other_name, name });
         return scope.refuse(parameter, "{s} is in the VPC {s}, and not in {s}", .{ other.name, scope.resources.get(other_vpc).name, scope.resources.get(vpc).name });
     }
 
@@ -174,7 +228,7 @@ pub const Scope = struct {
     pub fn check_unique(scope: Scope, list: []const u8, items: anytype) Error!void {
         for (items, 0..) |item, index| {
             for (items[0..index]) |earlier| {
-                if (resource_list.is_equal(item, earlier, false)) return scope.at(.{ .list = list, .index = index }).fail("the list has it already", .{});
+                if (resource_list.is_equal(item, earlier, false)) return scope.at(.{ .list = list, .index = index }).fail_as_repeated();
             }
         }
     }
@@ -187,6 +241,20 @@ pub const Scope = struct {
             if (is_zone_suffix(aws_region.find(region).?, rest)) return;
         }
         return scope.refuse("availability_zone", "\"{s}\" is not a zone of {s} that castor knows, such as {s}a", .{ zone, region, region });
+    }
+};
+
+/// The parameter or the element that a headline is about. The name of its resource says less, because two resources of
+/// different types can have the same name.
+const Subject = struct {
+    scope: Scope,
+    parameter: ?[]const u8,
+
+    pub fn format(subject: Subject, writer: *std.Io.Writer) std.Io.Writer.Error!void {
+        if (subject.parameter) |name| return writer.writeAll(name);
+        var element = subject.scope.element orelse return writer.writeAll(subject.scope.function);
+        element.parent = null;
+        try element.format(writer);
     }
 };
 

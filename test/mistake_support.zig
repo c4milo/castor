@@ -51,6 +51,26 @@ pub fn expect_failure(source: []const u8, expected: []const u8) !void {
     try std.testing.expectEqualStrings(expected, message);
 }
 
+pub const Parts = struct { headline: []const u8, note: ?[]const u8 = null, help: ?[]const u8 = null };
+
+/// Compares what castor shows of the mistake with the expected parts.
+pub fn expect_parts(source: []const u8, expected: Parts) !void {
+    const gpa = std.testing.allocator;
+    var configuration: castor.Configuration = undefined;
+    try configuration.init(gpa, .{});
+    defer configuration.deinit(gpa);
+    const whole = try std.mem.concat(gpa, u8, &.{ preamble, source });
+    defer gpa.free(whole);
+    try std.testing.expectError(error.Failed, configuration.run("a.star", whole));
+    var arena: std.heap.ArenaAllocator = .init(gpa);
+    defer arena.deinit();
+    const report: castor.FailureReport = .{ .failure = &configuration.evaluator.failure, .sources = &.{whole}, .mistake = configuration.mistake() };
+    const parts = (try report.find_mistakes(arena.allocator()))[0].parts;
+    // A text is easier to read than the bytes that expectEqualDeep prints.
+    try std.testing.expectEqualStrings(expected.headline, parts.headline);
+    try std.testing.expectEqualDeep(expected, Parts{ .headline = parts.headline, .note = parts.note, .help = parts.help });
+}
+
 pub fn expect_success(source: []const u8) !void {
     const message = try failure_of(source) orelse return;
     defer std.testing.allocator.free(message);

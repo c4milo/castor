@@ -144,7 +144,7 @@ fn check_dict(scope: anytype, name: []const u8, dict: anytype) @TypeOf(scope).Er
 fn check_list(scope: anytype, name: []const u8, key: ?[]const u8, comptime rule: ?Rule, list: anytype) @TypeOf(scope).Error!void {
     try check_count(scope, name, list.len, @TypeOf(scope).list_elements_max);
     if (rule != null and rule.? == .non_empty) {
-        return if (list.len == 0) scope.refuse(name, "{s}", .{rule.?.non_empty}) else check_elements(scope, name, key, list);
+        return if (list.len == 0) scope.refuse(name, rule.?.non_empty, .{}) else check_elements(scope, name, key, list);
     }
     if (@TypeOf(list) != []const []const u8) {
         if (rule != null and rule.? != .custom and rule.? != .any) @compileError("the rule is for a text or a number, and the field is a list of structs");
@@ -182,7 +182,7 @@ fn check_text_rule(scope: anytype, name: ?[]const u8, comptime rule: Rule, value
             // The checks above refused each text whose characters cannot be counted.
             if (text.count_characters(value).? < wanted.characters_min) return scope.refuse(name, "the text needs {d} characters or more", .{wanted.characters_min});
         },
-        .format => |format| if (!format.is_valid(value)) return scope.refuse(name, "\"{s}\" is not {s}", .{ value, format.description }),
+        .format => |format| if (!format.is_valid(value)) return scope.refuse(name, "\"{s}\" is not " ++ format.description, .{value}),
         .bytes_max => |bytes_max| if (value.len > bytes_max) return scope.refuse(name, "{d} bytes are more than {d}", .{ value.len, bytes_max }),
         .custom, .any => {},
         .range, .non_empty => @compileError("the rule is for a number or a list, and the field is a text"),

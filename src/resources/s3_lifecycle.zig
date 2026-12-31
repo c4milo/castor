@@ -106,7 +106,7 @@ pub const LifecycleRule = struct {
     fn check(rule: LifecycleRule, scope: Scope, has_versioning: bool) Error!void {
         if (!rule.has_action()) return scope.fail("the rule needs an action, such as transitions or expiration_in_days", .{});
         try rule.check_filters(scope);
-        if (rule.expired_object_delete_marker and rule.expiration_in_days != null) return scope.refuse("expired_object_delete_marker", "S3 does not take it together with expiration_in_days", .{});
+        if (rule.expired_object_delete_marker and rule.expiration_in_days != null) return scope.refuse_with_headline("expired_object_delete_marker", "S3 does not take expired_object_delete_marker together with expiration_in_days", "S3 does not take it together with expiration_in_days", .{});
         if (!has_versioning) try rule.check_no_versions(scope);
         try check_transitions(scope, "transitions", rule.transitions);
         try check_expiration(scope, "expiration_in_days", rule.expiration_in_days, rule.transitions);
@@ -134,6 +134,7 @@ pub const LifecycleRule = struct {
     fn check_prefix_only(rule: LifecycleRule, scope: Scope) Error!void {
         const action = if (rule.abort_incomplete_multipart_upload != null) "abort_incomplete_multipart_upload" else if (rule.expired_object_delete_marker) "expired_object_delete_marker" else return;
         const filter = if (rule.tag_filters.entries.len > 0) "tag_filters" else if (rule.object_size_greater_than != null) "object_size_greater_than" else if (rule.object_size_less_than != null) "object_size_less_than" else return;
+        scope.mistake.headline.print("S3 does not take {s} together with {s}", .{ filter, action });
         return scope.refuse(filter, "S3 does not take it together with {s}", .{action});
     }
 
@@ -183,6 +184,8 @@ fn check_pair(scope: Scope, first: anytype, second: @TypeOf(first)) Error!void {
     // S3 does one action for an object on one day.
     const days_min = first.transition_in_days + @max(class.storage_days_min(), 1);
     if (second.transition_in_days >= days_min) return;
+    scope.mistake.note.print("the rule moves the objects to {t} after {d} days", .{ class, first.transition_in_days });
+    scope.mistake.help.print("Move them to {t} after {d} days or more", .{ next, days_min });
     return scope.refuse("transition_in_days", "{d} is too early. The rule moves the objects to {t} after {d} days, and to {t} after {d} days or more", .{ second.transition_in_days, class, first.transition_in_days, next, days_min });
 }
 

@@ -7,6 +7,7 @@ const content = @import("content.zig");
 const forms = @import("forms.zig");
 const json = @import("json.zig");
 const limits = @import("../../limits.zig");
+const Mistake = @import("../../mistake.zig").Mistake;
 
 const Constraint = constraint_module.Constraint;
 const Error = alondra.Error;
@@ -17,10 +18,21 @@ pub const Path = struct {
     parent: ?*const Path = null,
     step: Step = .start,
 
-    const Step = union(enum) { start, name: []const u8, index: usize };
+    const Step = union(enum) {
+        start,
+        /// A field of a record.
+        name: []const u8,
+        /// A key of a dict.
+        key: []const u8,
+        index: usize,
+    };
 
     pub fn at_name(path: *const Path, name: []const u8) Path {
         return .{ .parent = path, .step = .{ .name = name } };
+    }
+
+    pub fn at_key(path: *const Path, key: []const u8) Path {
+        return .{ .parent = path, .step = .{ .key = key } };
     }
 
     pub fn at_index(path: *const Path, index: usize) Path {
@@ -32,17 +44,41 @@ pub const Path = struct {
         try writer.print("{f}", .{parent.*});
         switch (path.step) {
             .start => {},
-            .name => |name| try writer.print("{s}{s}", .{ if (parent.parent == null) "" else ".", name }),
+            .name, .key => |name| try writer.print("{s}{s}", .{ if (parent.parent == null) "" else ".", name }),
             .index => |index| try writer.print("[{d}]", .{index}),
+        }
+    }
+
+    fn add_steps(path: Path, mistake: *Mistake) void {
+        const parent = path.parent orelse return;
+        parent.add_steps(mistake);
+        switch (path.step) {
+            .start => {},
+            .name => |name| mistake.add_step(.{ .argument = name }),
+            .key => |key| mistake.add_step(.{ .key = key }),
+            .index => |index| mistake.add_step(.{ .index = index }),
         }
     }
 };
 
 pub const Checker = struct {
     evaluator: *alondra.Evaluator,
+    /// Keeps what the check that fails knows.
+    mistake: *Mistake,
+
+    const function = "cloud_config";
 
     pub fn refuse(checker: Checker, path: Path, comptime format: []const u8, arguments: anytype) Error {
-        return checker.evaluator.fail("cloud_config: for parameter {f}: " ++ format, .{path} ++ arguments);
+        path.add_steps(checker.mistake);
+        checker.mistake.keep_reason(function, std.fmt.count("{f}", .{path}), format, arguments);
+        return checker.evaluator.fail(function ++ ": for parameter {f}: " ++ format, .{path} ++ arguments);
+    }
+
+    /// Fails with a text from the tables, which has no value of the file.
+    fn refuse_with_text(checker: Checker, path: Path, text: []const u8) Error {
+        path.add_steps(checker.mistake);
+        checker.mistake.keep_text(function, std.fmt.count("{f}", .{path}), text);
+        return checker.evaluator.fail(function ++ ": for parameter {f}: {s}", .{ path, text });
     }
 
     pub fn check_record(checker: Checker, path: *const Path, record: anytype) Error!void {
@@ -52,7 +88,7 @@ pub const Checker = struct {
             const inner = path.at_name(field.name);
             const value = @field(record, field.name);
             if (comptime has(Record, "refusals", field.name)) {
-                if (is_given(value)) return checker.refuse(inner, "{s}", .{@field(Record.refusals, field.name)});
+                if (is_given(value)) return checker.refuse_with_text(inner, @field(Record.refusals, field.name));
                 continue;
             }
             given += @intFromBool(is_given(value));
@@ -160,7 +196,7 @@ pub const Checker = struct {
         try checker.check_entries_count(path, dict.entries.len, constraint);
         for (dict.entries) |entry| {
             try checker.check_key(path, entry.key, constraint);
-            const inner = path.at_name(entry.key);
+            const inner = path.at_key(entry.key);
             const setting = find_setting(constraint, entry.key) orelse {
                 try checker.check_value(&inner, entry.value, constraint.entry orelse &.{});
                 continue;
@@ -185,7 +221,7 @@ pub const Checker = struct {
     }
 
     fn check_setting(checker: Checker, path: *const Path, kind: FreeKind, setting: *const Constraint.Setting) Error!void {
-        if (setting.refusal) |refusal| return checker.refuse(path.*, "{s}", .{refusal});
+        if (setting.refusal) |refusal| return checker.refuse_with_text(path.*, refusal);
         const kinds = setting.kinds;
         if (std.meta.eql(kinds, Constraint.Kinds{})) return;
         const is_taken = switch (kind) {
@@ -237,7 +273,7 @@ pub const Checker = struct {
         for (entries) |entry| {
             const key = entry.key.text() orelse return checker.refuse(path.*, "a key has the type {s}, and it can be only a str", .{entry.key.type_name()});
             try checker.check_key(path, key, &.{});
-            try checker.check_free_value(&path.at_name(key), entry.value, &.{}, depth + 1);
+            try checker.check_free_value(&path.at_key(key), entry.value, &.{}, depth + 1);
         }
     }
 };

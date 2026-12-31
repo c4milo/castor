@@ -6,6 +6,7 @@ const cidr_functions = @import("builtin/cidr_functions.zig");
 const cloud_config = @import("builtin/cloud_init/cloud_config.zig");
 const coreweave = @import("resources/coreweave/coreweave.zig");
 const limits = @import("limits.zig");
+const Mistake = @import("mistake.zig").Mistake;
 const oci_image = @import("oci_image.zig");
 
 const Allocator = std.mem.Allocator;
@@ -15,6 +16,8 @@ pub const Configuration = struct {
     evaluator: alondra.Evaluator,
     resources: aws.ResourceList,
     images: oci_image.ImageList,
+    /// What `cloud_config` knows about a wrong argument.
+    cloud_config_mistake: Mistake,
     /// Whether the file of the last `run` defines a function `main`, which `run` does not call.
     defines_main: bool,
 
@@ -44,6 +47,7 @@ pub const Configuration = struct {
             .printer = options.printer,
         });
         configuration.defines_main = false;
+        configuration.cloud_config_mistake = .{};
     }
 
     pub fn deinit(configuration: *Configuration, gpa: Allocator) void {
@@ -81,6 +85,7 @@ pub const Configuration = struct {
     pub fn reset(configuration: *Configuration) void {
         configuration.evaluator.reset();
         configuration.defines_main = false;
+        configuration.cloud_config_mistake = .{};
         configuration.resources.clear();
         configuration.images.clear();
     }
@@ -92,13 +97,21 @@ pub const Configuration = struct {
         configuration.define() catch |err| return configuration.evaluator.explain(err);
     }
 
+    /// What the check of castor that refused the files knows about the mistake. Null when the failure comes from alondra.
+    pub fn mistake(configuration: *const Configuration) ?*const Mistake {
+        for ([_]*const Mistake{ &configuration.resources.mistake, &configuration.images.mistake, &configuration.cloud_config_mistake }) |kept| {
+            if (kept.function.len > 0) return kept;
+        }
+        return null;
+    }
+
     fn define(configuration: *Configuration) alondra.Error!void {
         const evaluator = &configuration.evaluator;
         try evaluator.define("struct", alondra.struct_constructor());
         try evaluator.define("regex", try alondra.create_regex(evaluator));
         try evaluator.define_type(alondra.RegexMatch);
         try cidr_functions.define(evaluator);
-        try cloud_config.define(evaluator);
+        try cloud_config.define(evaluator, &configuration.cloud_config_mistake);
         try aws.define(evaluator, &configuration.resources);
         try coreweave.define(evaluator, &configuration.resources);
         try configuration.images.define(evaluator);

@@ -88,7 +88,9 @@ pub const NetworkInterfaceAttachment = struct {
         var attachments = scope.resources.all(NetworkInterfaceAttachment);
         while (attachments.next()) |other| {
             if (other.instance.index != attachment.instance.index or other.device_index != attachment.device_index) continue;
-            return scope.refuse("device_index", "{d} of {s} is the network interface {s} already", .{ other.device_index, instance.name, scope.resources.get(other.network_interface).name });
+            const name = scope.resources.get(other.network_interface).name;
+            scope.mistake.headline.print("The instance {s} has the network interface {s} at device_index {d} already", .{ instance.name, name, other.device_index });
+            return scope.refuse("device_index", "{d} of {s} is the network interface {s} already", .{ other.device_index, instance.name, name });
         }
     }
 };

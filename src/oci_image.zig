@@ -6,6 +6,8 @@ const dique = @import("dique");
 const limits = @import("limits.zig");
 const oci = @import("oci");
 const Element = @import("resources/scope.zig").Scope.Element;
+const Mistake = @import("mistake.zig").Mistake;
+const split_help = @import("message_parts.zig").split_help;
 const path_module = @import("path.zig");
 const stdx = @import("stdx");
 
@@ -94,6 +96,8 @@ pub const Image = struct {
 pub const ImageList = struct {
     entries: std.ArrayList(Image),
     reader: ?FileReader,
+    /// What the check that failed knows about the mistake.
+    mistake: Mistake = .{},
 
     pub fn init(gpa: Allocator, reader: ?FileReader) Allocator.Error!ImageList {
         return .{ .entries = try .initCapacity(gpa, limits.images_max), .reader = reader };
@@ -107,6 +111,7 @@ pub const ImageList = struct {
     /// Forgets the images, and keeps the memory.
     pub fn clear(images: *ImageList) void {
         images.entries.clearRetainingCapacity();
+        images.mistake = .{};
     }
 
     /// Gives the files the function and its types. `images` must not move.
@@ -117,7 +122,7 @@ pub const ImageList = struct {
     }
 
     fn declare(images: *ImageList, evaluator: *alondra.Evaluator, declaration: Declaration) Error!OciImage {
-        const scope: Scope = .{ .evaluator = evaluator };
+        const scope: Scope = .{ .evaluator = evaluator, .mistake = &images.mistake };
         try dique.check(scope, declaration);
         try declaration.check(scope);
         try images.refuse_duplicate(scope, declaration.name);
@@ -126,7 +131,7 @@ pub const ImageList = struct {
         try check_program(scope, reader, declaration);
         const layer = switch (reader.hash_layer(reader.context, declaration.files)) {
             .descriptor => |descriptor| descriptor,
-            .refused => |refusal| return refuse_file(scope, refusal),
+            .refused => |refusal| return refuse_file(scope, declaration.files, refusal),
         };
         var image: Image = .{ .declaration = declaration, .layer = layer, .digest = undefined, .trace = try evaluator.capture_trace() };
         var memory: [limits.image_documents_bytes]u8 = undefined;
@@ -140,6 +145,7 @@ pub const ImageList = struct {
         for (images.entries.items) |image| {
             if (!std.mem.eql(u8, image.declaration.name, name)) continue;
             const position = image.trace.call(0).position;
+            scope.mistake.headline.print("The oci_image at {s}:{d}:{d} has the same name", .{ position.file, position.line, position.column });
             return scope.fail("{s}:{d}:{d} already declares one with the same name", .{ position.file, position.line, position.column });
         }
     }
@@ -174,10 +180,11 @@ fn is_in_folder(path: []const u8, folder: []const u8) bool {
 /// Refuses a program that cannot run in the image. This reads the start of one file, so it comes before the hash of all of them.
 fn check_program(scope: Scope, reader: FileReader, declaration: Declaration) Error!void {
     const program = declaration.entrypoint[0];
+    scope.mistake.value = program;
     const source = source_of(declaration.files, program) orelse return scope.refuse("entrypoint", "the image has no file \"{s}\"", .{program});
     const file = switch (reader.read_program(reader.context, source)) {
         .file => |file| file,
-        .refused => |refusal| return refuse_file(scope, refusal),
+        .refused => |refusal| return refuse_file(scope, declaration.files, refusal),
     };
     const problem = oci.executable.check(file.header, declaration.architecture) orelse return;
     switch (problem) {
@@ -187,7 +194,30 @@ fn check_program(scope: Scope, reader: FileReader, declaration: Declaration) Err
     }
 }
 
-fn refuse_file(scope: Scope, refusal: FileReader.Refusal) Error {
+/// The path that the file gives to a refused file, or null when it could be more than one. The path of a refusal can start with
+/// the folder of the file.
+fn find_source(files: ImageFiles, refused: []const u8) ?[]const u8 {
+    var found: ?[]const u8 = null;
+    for (files.entries) |file| {
+        const folder = std.mem.cutSuffix(u8, refused, file.value) orelse continue;
+        if (folder.len > 0 and !std.mem.endsWith(u8, folder, "/")) continue;
+        if (found != null) return null;
+        found = file.value;
+    }
+    return found;
+}
+
+fn refuse_file(scope: Scope, files: ImageFiles, refusal: FileReader.Refusal) Error {
+    scope.mistake.value = find_source(files, refusal.path);
+    const problem, const next = split_help(refusal.reason);
+    if (std.mem.startsWith(u8, problem, "write ")) {
+        // This reason says only how to repair the mistake.
+        scope.mistake.headline.print("castor cannot use the path {s}", .{refusal.path});
+        scope.mistake.help.print("W{s}", .{problem[1..]});
+    } else {
+        scope.mistake.headline.print("{s}: {s}", .{ refusal.path, problem });
+        if (next) |help| scope.mistake.help.print("{s}", .{help});
+    }
     return scope.refuse("files", "{s}: {s}", .{ refusal.path, refusal.reason });
 }
 
@@ -202,22 +232,26 @@ fn source_of(files: ImageFiles, path: []const u8) ?[]const u8 {
 /// Where a check fails, for dique.
 const Scope = struct {
     evaluator: *alondra.Evaluator,
+    mistake: *Mistake,
     element: ?Element = null,
 
     pub const Error = alondra.Error;
     pub const list_elements_max = limits.list_elements_max;
 
     pub fn at(scope: Scope, element: Element) Scope {
-        return .{ .evaluator = scope.evaluator, .element = element };
+        return .{ .evaluator = scope.evaluator, .mistake = scope.mistake, .element = element };
     }
 
     fn fail(scope: Scope, comptime format: []const u8, arguments: anytype) Scope.Error {
+        scope.mistake.keep_reason(function, 0, format, arguments);
         return scope.evaluator.fail(function ++ ": " ++ format, arguments);
     }
 
     /// A null name means the element itself.
     pub fn refuse(scope: Scope, name: ?[]const u8, comptime format: []const u8, arguments: anytype) Scope.Error {
-        if (scope.element) |element| return scope.fail("for parameter {f}: " ++ format, .{element} ++ arguments);
-        return scope.fail("for parameter {s}: " ++ format, .{name.?} ++ arguments);
+        const element: Element = scope.element orelse .{ .list = name.? };
+        element.add_steps(scope.mistake);
+        scope.mistake.keep_reason(function, std.fmt.count("{f}", .{element}), format, arguments);
+        return scope.evaluator.fail(function ++ ": for parameter {f}: " ++ format, .{element} ++ arguments);
     }
 };

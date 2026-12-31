@@ -328,5 +328,7 @@ test "a reference to a resource without a name has what identifies it" {
 test {
     // `-Dtest-filter` can leave out every test that uses castor, and castor names what stdx needs to link.
     _ = castor;
+    _ = @import("failure_report_test.zig");
+    _ = @import("headline_test.zig");
     _ = @import("json_show_test.zig");
 }

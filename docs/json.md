@@ -119,8 +119,8 @@ With `--json`, castor prints the errors to the standard output, and not to the s
 one stream. Each error of the kinds `type` and `arguments` has its own line. castor stops at the first mistake of any other kind:
 
 ```json
-{"type":"error","kind":"type","message":"aws_vpc: for parameter cidr_block: got int, want str","file":"web.star","line":3,"column":61}
-{"type":"error","kind":"type","message":"aws_subnet: for parameter vpc: got InternetGateway, want Vpc","file":"web.star","line":7,"column":25}
+{"type":"error","kind":"type","message":"aws_vpc: for parameter cidr_block: got int, want str","file":"web.star","line":3,"column":61,"headline":"cidr_block has the wrong type","function":"aws_vpc","parameter":"cidr_block","note":"got int, want str"}
+{"type":"error","kind":"type","message":"aws_subnet: for parameter vpc: got InternetGateway, want Vpc","file":"web.star","line":7,"column":25,"headline":"vpc has the wrong type","function":"aws_subnet","parameter":"vpc","note":"got InternetGateway, want Vpc"}
 ```
 
 | `kind` | Meaning |
@@ -134,13 +134,18 @@ one stream. Each error of the kinds `type` and `arguments` has its own line. cas
 | `compare` | castor cannot compare, for example because the emulator does not answer |
 
 `message` says what is wrong, for a person to read. Its text can change between versions, so a script must decide by
-`kind`. An error also has these members:
+`kind`. An error also has these members. castor leaves out a member that has no value:
 
 | Member | Value |
 | --- | --- |
-| `file`, `line`, `column` | The place in the files. An error of the kind `read` has only `file`, which is `-` for the standard input. The error for a file without `main` also has only `file`. An error of the kind `compare` has none of them |
+| `file`, `line`, `column` | The place of the wrong value, or of the call when castor cannot find the value. An error of the kind `read` has only `file`, which is `-` for the standard input. The error for a file without `main` also has only `file`. An error of the kind `compare` has none of them |
+| `headline` | What is wrong, as one short sentence. It can name the parameter, and its words can differ from those of `message`. An error of the kind `read` or `compare` has none |
+| `function` | The function that refused the call, such as `aws_vpc` |
+| `parameter` | The path to the wrong value, such as `ingress[0].cidr_ip` |
+| `note` | More about the wrong value, such as `got int, want str` or `AWS ignores case` |
+| `help` | How to repair the mistake |
 | `reason` | Only when `load` cannot read a file: the reason |
-| `calls` | Only for a mistake in the run of a file: the calls that led to it, the innermost one first. Each has `function`, `file`, `line` and `column`. The function `<toplevel>` is the code outside all functions |
+| `calls` | Only for a mistake in the run of a file: the calls that led to it, the innermost one first. The first one has the place of the call, also when `line` and `column` have that of a value. Each has `function`, `file`, `line` and `column`. The function `<toplevel>` is the code outside all functions |
 
 Three texts still go to the standard error: what `print` in a file writes, what is wrong with the command line, and a
 warning when the file declares nothing and has a `main`, but castor has no `--arguments` for it.

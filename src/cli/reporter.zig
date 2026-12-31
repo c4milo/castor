@@ -17,6 +17,8 @@ pub const Reporter = struct {
     output: Terminal,
     /// What the standard error can show.
     stderr_mode: Terminal.Mode,
+    /// The width of the standard error.
+    stderr_columns: usize,
     /// Null for text.
     json: ?castor.JsonShow,
 
@@ -31,18 +33,21 @@ pub const Reporter = struct {
 
     /// Prints the mistakes of a file that cannot run.
     pub fn refuse_configuration(reporter: Reporter, configuration: *const Configuration, files: *const SourceFiles) !bool {
-        const failure = &configuration.evaluator.failure;
+        var arena: std.heap.ArenaAllocator = .init(reporter.gpa);
+        defer arena.deinit();
+        const report: castor.FailureReport = .{
+            .failure = &configuration.evaluator.failure,
+            .sources = files.sources.items,
+            .mistake = configuration.mistake(),
+            .refused_load = if (files.refusal) |refused| .{ .path = refused.path, .reason = refused.reason } else null,
+        };
         if (reporter.json) |json| {
-            try json.show_failure(failure, if (files.refusal) |refused| refused.reason else null);
+            try json.show_failure(report, arena.allocator());
             return false;
         }
         var buffer: [4096]u8 = undefined;
         var stderr = Io.File.stderr().writerStreaming(reporter.io, &buffer);
-        if (files.refusal) |refused| try stderr.interface.print("castor: cannot load {f}: {s}\n", .{ VisibleText{ .text = refused.path }, refused.reason });
-        var arena: std.heap.ArenaAllocator = .init(reporter.gpa);
-        defer arena.deinit();
-        const hidden = try castor.hide_in_failure(arena.allocator(), failure, files.sources.items);
-        try hidden.render(.{ .writer = &stderr.interface, .mode = reporter.stderr_mode });
+        try report.write(arena.allocator(), .{ .terminal = .{ .writer = &stderr.interface, .mode = reporter.stderr_mode } }, reporter.stderr_columns);
         try stderr.interface.flush();
         return false;
     }

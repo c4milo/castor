@@ -424,6 +424,7 @@ test "DNS" {
         .{ record_with("name = 'www.example.com', type = 'TXT', ttl = 60, resource_records = ['\"a\"'])\naws_route53_record_set(hosted_zone = zone, name = 'www.example.com', type = 'CNAME', ttl = 60, resource_records = ['example.org']"), "aws_route53_record_set: for parameter type: www.example.com has a record of the type TXT already, and a CNAME allows no other" },
         .{ record_with("name = 'www.example.com', type = 'MX', ttl = 60, resource_records = ['']"), "aws_route53_record_set: for parameter resource_records[0]: the text is empty" },
     });
+    try support.expect_parts(record_with("name = 'www.example.com', type = 'A', ttl = 60, " ++ alias), .{ .headline = "A record with alias_target takes no ttl" });
 }
 
 /// The statements of a policy whose JSON has this many characters.

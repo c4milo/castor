@@ -73,7 +73,7 @@ pub const Storage = struct {
 
     fn check_throughput(storage: Storage, scope: Scope) Error!void {
         const throughput = storage.throughput orelse return;
-        if (storage.type != .gp3) return scope.refuse("storage_throughput", "only the type gp3 takes it", .{});
+        if (storage.type != .gp3) return scope.refuse_with_headline("storage_throughput", "Only the type gp3 takes storage_throughput", "only the type gp3 takes it", .{});
         try storage.check_striped(scope, "storage_throughput");
         try dique.check_range(scope, "storage_throughput", throughput, throughput_range);
         const iops = storage.iops orelse allowed.get(.gp3).iops.?.range.min;
@@ -83,6 +83,7 @@ pub const Storage = struct {
 
     fn check_striped(storage: Storage, scope: Scope, parameter: []const u8) Error!void {
         if (storage.type != .gp3 or storage.size >= gp3_striped_size_min) return;
+        scope.mistake.headline.print("gp3 takes {s} only from {d} GiB, and the database has {d} GiB", .{ parameter, gp3_striped_size_min, storage.size });
         return scope.refuse(parameter, "gp3 takes it only from {d} GiB, and the database has {d}", .{ gp3_striped_size_min, storage.size });
     }
 };

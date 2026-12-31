@@ -14,6 +14,8 @@ const Io = std.Io;
 const LayerFiles = @import("io").LayerFiles;
 const Reporter = @import("cli/reporter.zig").Reporter;
 
+const terminal_width = @import("cli/terminal_width.zig");
+
 const usage =
     \\castor formats Starlark files, shows the resources of AWS and CoreWeave that a file declares,
     \\builds its OCI images, and compares the resources of AWS with those of an emulator.
@@ -99,6 +101,7 @@ fn format(init: std.process.Init, arguments: []const [:0]const u8, output: *Io.W
         .evaluator = &evaluator,
         .output = output,
         .stderr = .{ .writer = &stderr.interface, .mode = try find_mode(init, .stderr()) },
+        .stderr_columns = terminal_width.find(init.io, .stderr()),
         .is_check = is_check,
         .formatted = formatted,
     };
@@ -208,6 +211,7 @@ fn run_file(init: std.process.Init, command: Command, output: *Io.Writer) !bool 
         .gpa = init.gpa,
         .output = .{ .writer = output, .mode = try find_mode(init, .stdout()) },
         .stderr_mode = try find_mode(init, .stderr()),
+        .stderr_columns = terminal_width.find(init.io, .stderr()),
         .json = if (command.is_json) .{ .writer = output, .folder_path = folder_path } else null,
     };
     var folder = Io.Dir.cwd().openDir(init.io, folder_path, .{}) catch |err| return reporter.refuse_file(command.path, source_files.reason(err));

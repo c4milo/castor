@@ -69,7 +69,7 @@ pub const Route53RecordSet = struct {
         try record.check_beside_others(scope);
         if ((record.resource_records.len > 0) == (record.alias_target != null)) return scope.fail("the record needs exactly one of resource_records and alias_target", .{});
         if (record.alias_target != null) {
-            if (record.ttl != null) return scope.refuse("ttl", "a record with alias_target takes none", .{});
+            if (record.ttl != null) return scope.refuse_with_headline("ttl", "A record with alias_target takes no ttl", "a record with alias_target takes none", .{});
             if (record.type != .A) return scope.refuse("type", "a record with alias_target has the type A", .{});
             return;
         }
@@ -107,7 +107,7 @@ pub const Route53RecordSet = struct {
         const example = record_value.example(record.type);
         if (!record_value.is_valid(record.type, value)) return element.fail("'{s}' is not a value of {t}, such as '{s}'", .{ value, record.type, example });
         for (record.resource_records[0..index]) |earlier| {
-            if (record_value.is_equivalent(record.type, earlier, value)) return element.fail("the list has it already", .{});
+            if (record_value.is_equivalent(record.type, earlier, value)) return element.fail_as_repeated();
         }
     }
 };
