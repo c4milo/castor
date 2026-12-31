@@ -11,6 +11,7 @@ const network_interface = @import("network_interface.zig");
 const route = @import("route.zig");
 const scope_module = @import("scope.zig");
 const security_group = @import("security_group.zig");
+const user_data_module = @import("../builtin/user_data.zig");
 
 const Error = alondra.Error;
 const Handle = alondra.Handle;
@@ -53,6 +54,7 @@ pub const Instance = struct {
 
     pub fn check(instance: Instance, scope: Scope) Error!void {
         try check_instance_profile(scope, instance);
+        try check_user_data(scope, instance.user_data);
         try scope.check_list_in_vpc(instance, "security_groups", instance.security_groups);
     }
 };
@@ -62,6 +64,12 @@ pub fn check_instance_profile(scope: Scope, declared: anytype) Error!void {
     const profile = scope.resources.get(declared.iam_instance_profile orelse return);
     const account = scope.resources.location_of(declared).account;
     if (scope.resources.location_of(profile).account.index != account.index) return scope.refuse("iam_instance_profile", "{s} is in another account", .{profile.name});
+}
+
+/// Refuses a first line that cloud-init ignores, or that Linux cannot run.
+pub fn check_user_data(scope: Scope, user_data: ?[]const u8) Error!void {
+    const mistake = user_data_module.first_line_mistake(user_data orelse return) orelse return;
+    return scope.refuse("user_data", "{s}", .{mistake});
 }
 
 /// AWS::EC2::EIP
