@@ -21,6 +21,9 @@ pub const ResourceType = enum {
     @"prefix-list",
     @"vpc-endpoint",
     @"vpc-endpoint-service",
+    @"network-acl",
+    @"dhcp-options",
+    @"vpc-flow-log",
 
     /// What each ID starts with.
     pub fn prefix(resource_type: ResourceType) []const u8 {
@@ -42,6 +45,9 @@ pub const ResourceType = enum {
             .@"prefix-list" => "pl-",
             .@"vpc-endpoint" => "vpce-",
             .@"vpc-endpoint-service" => "vpce-svc-",
+            .@"network-acl" => "acl-",
+            .@"dhcp-options" => "dopt-",
+            .@"vpc-flow-log" => "fl-",
         };
     }
 
@@ -65,6 +71,9 @@ pub const ResourceType = enum {
             .@"prefix-list" => "InvalidPrefixListID.NotFound",
             .@"vpc-endpoint" => "InvalidVpcEndpointId.NotFound",
             .@"vpc-endpoint-service" => "InvalidVpcEndpointServiceId.NotFound",
+            .@"network-acl" => "InvalidNetworkAclID.NotFound",
+            .@"dhcp-options" => "InvalidDhcpOptionID.NotFound",
+            .@"vpc-flow-log" => "InvalidFlowLogId.NotFound",
         };
     }
 };
@@ -108,6 +117,8 @@ pub const Resource = struct {
     /// The XML of the items of `cidrBlockAssociationSet` after the first one, and of `ipv6CidrBlockAssociationSet`.
     ipv4_associations: Text = .{},
     ipv6_associations: Text = .{},
+    /// The DHCP options of a VPC. A new one has those of the region.
+    dhcp_options_id: []const u8 = "dopt-19edf471",
     /// The name of a security group.
     group_name: Text = .{},
     /// The description of a security group or of a network interface.

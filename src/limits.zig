@@ -80,6 +80,13 @@ pub const tag_value_characters_max: usize = 256;
 pub const tags_max: usize = 48;
 /// For the name of a security group, and for the description of a group or of a rule.
 pub const security_group_characters_max: usize = 255;
+pub const network_acl_rule_number: Range = .{ .min = 1, .max = 32_766 };
+/// In one direction. It is the most that AWS allows on request, and an account starts with 20.
+pub const network_acl_entries_max: usize = 40;
+/// For the DNS, NTP and NetBIOS servers of DHCP options, each.
+pub const dhcp_servers_max: usize = 4;
+pub const dhcp_ipv6_lease_seconds: Range = .{ .min = 140, .max = (1 << 31) - 1 };
+pub const log_group_name_characters_max: usize = 512;
 /// For the ICMP type and the ICMP code of a rule. Each one is a byte in the packet, and -1 means all of them.
 pub const icmp_number_max: u32 = 255;
 /// For the name of a prefix list, and for the description of an entry.

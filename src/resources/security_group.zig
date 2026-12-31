@@ -172,8 +172,12 @@ fn check_ports(scope: Scope, rule: anytype) Error!void {
     };
     // AWS ignores the ports then, and opens all of them.
     if (is_all) return scope.fail("ip_protocol = \"-1\" takes no ports", .{});
-    const to_port = rule.to_port.?;
-    switch (protocol_of(rule)) {
+    try check_port_range(scope, protocol_of(rule), from_port, rule.to_port.?);
+}
+
+/// Checks the ports of TCP and UDP, or the type and the code of ICMP. The caller refuses ports for all protocols.
+pub fn check_port_range(scope: Scope, protocol: IpProtocol, from_port: i32, to_port: i32) Error!void {
+    switch (protocol) {
         .icmp, .icmpv6 => return check_icmp(scope, from_port, to_port),
         .tcp, .udp, .@"-1" => {},
     }

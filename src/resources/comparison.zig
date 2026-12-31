@@ -6,11 +6,14 @@
 const std = @import("std");
 const alondra = @import("alondra");
 const connection_comparison = @import("connection_comparison.zig");
+const dhcp_options_comparison = @import("dhcp_options_comparison.zig");
 const differences_module = @import("differences.zig");
+const flow_log_comparison = @import("flow_log_comparison.zig");
 const ec2_instance_comparison = @import("ec2_instance_comparison.zig");
 const eip_comparison = @import("eip_comparison.zig");
 const limits = @import("../limits.zig");
 const location = @import("location.zig");
+const network_acl_comparison = @import("network_acl_comparison.zig");
 const network_comparison = @import("network_comparison.zig");
 const network_interface_comparison = @import("network_interface_comparison.zig");
 const prefix_list = @import("prefix_list.zig");
@@ -76,7 +79,8 @@ pub const Value = union(enum) {
     tags: Tags,
     /// The ID of another resource, or the ARN of an instance profile.
     id: []const u8,
-    /// The IDs of all resources in a list, such as the security groups of an instance. ARNs for load balancers and principals.
+    /// The IDs of all resources in a list, such as the security groups of an instance. ARNs for load balancers and principals, and the
+    /// addresses of the servers in DHCP options.
     ids: []const []const u8,
     /// All rules of one direction.
     security_group_rules: []const SecurityGroupRule,
@@ -237,7 +241,10 @@ pub const Comparison = struct {
     pub fn run(comparison: *Comparison, resources: *const ResourceList, client: anytype) !void {
         comparison.skip(resources);
         const reader: Reader(@TypeOf(client)) = .{ .comparison = comparison, .resources = resources, .client = client };
+        // The answer about a VPC has the ID of its DHCP options.
+        try dhcp_options_comparison.compare(reader);
         try network_comparison.compare(reader);
+        try network_acl_comparison.compare(reader);
         try connection_comparison.compare(reader);
         try prefix_list_comparison.compare(reader);
         try security_group_comparison.compare(reader);
@@ -246,6 +253,7 @@ pub const Comparison = struct {
         try eip_comparison.compare(reader);
         try volume_comparison.compare(reader);
         try vpc_endpoint_comparison.compare(reader);
+        try flow_log_comparison.compare(reader);
         try route_comparison.compare(reader);
         try vpc_endpoint_comparison.compare_route_tables(reader);
     }

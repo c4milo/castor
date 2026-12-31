@@ -2,6 +2,7 @@
 const std = @import("std");
 const aws = @import("aws");
 const comparison = @import("comparison.zig");
+const dhcp_options = @import("dhcp_options.zig");
 const ipv6_block = @import("ipv6_block.zig");
 const network = @import("network.zig");
 const vpc_cidr_block = @import("vpc_cidr_block.zig");
@@ -12,6 +13,7 @@ const ec2 = aws.ec2;
 /// `reader` is the `Reader` of comparison.zig.
 pub fn compare(reader: anytype) !void {
     reader.set_missing(vpc_cidr_block.VpcCidrBlock);
+    reader.set_missing(dhcp_options.VpcDhcpOptionsAssociation);
     try reader.compare_tagged(Vpc);
     try reader.compare_tagged(Subnet);
     try reader.compare_tagged(InternetGateway);
@@ -34,9 +36,18 @@ const Vpc = struct {
         try differences.check_boolean("enable_dns_hostnames", declared.enable_dns_hostnames, value_of(hostnames.enable_dns_hostnames), .in_place);
     }
 
-    /// Compares the other blocks that the files declare for the VPC. AWS gives a block no tags, so castor does not list one
-    /// that no file declares.
+    /// Compares the DHCP options and the other blocks that the files declare for the VPC.
     pub fn compare_parts(reader: anytype, index: usize, actual: anytype) !void {
+        try compare_blocks(reader, index, actual);
+        const association = reader.part_of(dhcp_options.VpcDhcpOptionsAssociation, index) orelse return;
+        const differences = reader.comparison.new_differences();
+        // A VPC always has this value: a set of a person, the one of the region, or `default` for none.
+        try differences.check_id("dhcp_options", reader.id_of(association.declared.dhcp_options), actual.dhcp_options_id, .in_place);
+        association.state.* = .{ .found = .{ .id = null, .differences = differences.all() } };
+    }
+
+    /// AWS gives a block no tags, so castor does not list one that no file declares.
+    fn compare_blocks(reader: anytype, index: usize, actual: anytype) !void {
         for (reader.resources.entries.items, reader.comparison.states.items) |entry, *state| {
             const declared = entry.as(vpc_cidr_block.VpcCidrBlock) orelse continue;
             if (declared.vpc.index != index) continue;

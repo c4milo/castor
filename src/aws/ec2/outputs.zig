@@ -165,6 +165,16 @@ pub const DescribeAvailabilityZonesResult = struct {
     };
 };
 
+pub const DescribeDhcpOptionsResult = struct {
+    next_token: ?[]const u8 = null,
+    dhcp_options: []const DhcpOptions = &.{},
+
+    pub const xml_name_style = .camel_case;
+    pub const xml_fields: xml.Fields(@This()) = .{
+        .dhcp_options = .{ .name = "dhcpOptionsSet", .item_name = "item" },
+    };
+};
+
 pub const DescribeEgressOnlyInternetGatewaysResult = struct {
     egress_only_internet_gateways: []const EgressOnlyInternetGateway = &.{},
     next_token: ?[]const u8 = null,
@@ -172,6 +182,16 @@ pub const DescribeEgressOnlyInternetGatewaysResult = struct {
     pub const xml_name_style = .camel_case;
     pub const xml_fields: xml.Fields(@This()) = .{
         .egress_only_internet_gateways = .{ .name = "egressOnlyInternetGatewaySet", .item_name = "item" },
+    };
+};
+
+pub const DescribeFlowLogsResult = struct {
+    flow_logs: []const FlowLog = &.{},
+    next_token: ?[]const u8 = null,
+
+    pub const xml_name_style = .camel_case;
+    pub const xml_fields: xml.Fields(@This()) = .{
+        .flow_logs = .{ .name = "flowLogSet", .item_name = "item" },
     };
 };
 
@@ -269,6 +289,16 @@ pub const DescribeNatGatewaysResult = struct {
     pub const xml_name_style = .camel_case;
     pub const xml_fields: xml.Fields(@This()) = .{
         .nat_gateways = .{ .name = "natGatewaySet", .item_name = "item" },
+    };
+};
+
+pub const DescribeNetworkAclsResult = struct {
+    network_acls: []const NetworkAcl = &.{},
+    next_token: ?[]const u8 = null,
+
+    pub const xml_name_style = .camel_case;
+    pub const xml_fields: xml.Fields(@This()) = .{
+        .network_acls = .{ .name = "networkAclSet", .item_name = "item" },
     };
 };
 
@@ -576,6 +606,7 @@ pub const Vpc = struct {
     vpc_id: []const u8,
     state: []const u8,
     cidr_block: ?[]const u8 = null,
+    dhcp_options_id: ?[]const u8 = null,
 
     pub const xml_name_style = .camel_case;
     pub const xml_fields: xml.Fields(@This()) = .{
@@ -634,6 +665,18 @@ pub const AvailabilityZone = struct {
     };
 };
 
+pub const DhcpOptions = struct {
+    tags: []const Tag = &.{},
+    dhcp_options_id: []const u8,
+    dhcp_configurations: []const DhcpConfiguration = &.{},
+
+    pub const xml_name_style = .camel_case;
+    pub const xml_fields: xml.Fields(@This()) = .{
+        .tags = .{ .name = "tagSet", .item_name = "item" },
+        .dhcp_configurations = .{ .name = "dhcpConfigurationSet", .item_name = "item" },
+    };
+};
+
 pub const EgressOnlyInternetGateway = struct {
     attachments: []const InternetGatewayAttachment = &.{},
     egress_only_internet_gateway_id: []const u8,
@@ -642,6 +685,23 @@ pub const EgressOnlyInternetGateway = struct {
     pub const xml_name_style = .camel_case;
     pub const xml_fields: xml.Fields(@This()) = .{
         .attachments = .{ .name = "attachmentSet", .item_name = "item" },
+        .tags = .{ .name = "tagSet", .item_name = "item" },
+    };
+};
+
+pub const FlowLog = struct {
+    deliver_logs_permission_arn: ?[]const u8 = null,
+    flow_log_id: []const u8,
+    log_group_name: ?[]const u8 = null,
+    resource_id: ?[]const u8 = null,
+    traffic_type: ?[]const u8 = null,
+    log_destination_type: ?[]const u8 = null,
+    log_destination: ?[]const u8 = null,
+    tags: []const Tag = &.{},
+    max_aggregation_interval: ?i32 = null,
+
+    pub const xml_name_style = .camel_case;
+    pub const xml_fields: xml.Fields(@This()) = .{
         .tags = .{ .name = "tagSet", .item_name = "item" },
     };
 };
@@ -694,6 +754,23 @@ pub const ManagedPrefixList = struct {
 
     pub const xml_name_style = .camel_case;
     pub const xml_fields: xml.Fields(@This()) = .{
+        .tags = .{ .name = "tagSet", .item_name = "item" },
+    };
+};
+
+pub const NetworkAcl = struct {
+    associations: []const NetworkAclAssociation = &.{},
+    entries: []const NetworkAclEntry = &.{},
+    is_default: ?bool = null,
+    network_acl_id: []const u8,
+    tags: []const Tag = &.{},
+    vpc_id: ?[]const u8 = null,
+
+    pub const xml_name_style = .camel_case;
+    pub const xml_fields: xml.Fields(@This()) = .{
+        .associations = .{ .name = "associationSet", .item_name = "item" },
+        .entries = .{ .name = "entrySet", .item_name = "item" },
+        .is_default = .{ .name = "default" },
         .tags = .{ .name = "tagSet", .item_name = "item" },
     };
 };
@@ -922,6 +999,16 @@ pub const SecurityGroupIdentifier = struct {
     pub const xml_name_style = .camel_case;
 };
 
+pub const DhcpConfiguration = struct {
+    key: []const u8,
+    values: []const AttributeValue = &.{},
+
+    pub const xml_name_style = .camel_case;
+    pub const xml_fields: xml.Fields(@This()) = .{
+        .values = .{ .name = "valueSet", .item_name = "item" },
+    };
+};
+
 pub const ProcessorInfo = struct {
     supported_architectures: []const []const u8 = &.{},
 
@@ -929,6 +1016,26 @@ pub const ProcessorInfo = struct {
     pub const xml_fields: xml.Fields(@This()) = .{
         .supported_architectures = .{ .item_name = "item" },
     };
+};
+
+pub const NetworkAclAssociation = struct {
+    network_acl_association_id: []const u8,
+    subnet_id: ?[]const u8 = null,
+
+    pub const xml_name_style = .camel_case;
+};
+
+pub const NetworkAclEntry = struct {
+    cidr_block: ?[]const u8 = null,
+    egress: bool,
+    icmp_type_code: ?IcmpTypeCode = null,
+    ipv6_cidr_block: ?[]const u8 = null,
+    port_range: ?PortRange = null,
+    protocol: []const u8,
+    rule_action: []const u8,
+    rule_number: i32,
+
+    pub const xml_name_style = .camel_case;
 };
 
 pub const TransitGatewayOptions = struct {
@@ -1005,6 +1112,20 @@ pub const SubnetCidrBlockState = struct {
 
 pub const VpcCidrBlockState = struct {
     state: ?[]const u8 = null,
+
+    pub const xml_name_style = .camel_case;
+};
+
+pub const IcmpTypeCode = struct {
+    code: ?i32 = null,
+    type: ?i32 = null,
+
+    pub const xml_name_style = .camel_case;
+};
+
+pub const PortRange = struct {
+    from: ?i32 = null,
+    to: ?i32 = null,
 
     pub const xml_name_style = .camel_case;
 };

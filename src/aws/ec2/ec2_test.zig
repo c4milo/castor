@@ -145,6 +145,45 @@ test "internet gateways" {
     );
 }
 
+test "network ACLs, DHCP options and flow logs" {
+    try expect_body(
+        &.{
+            .{ .name = "Action", .value = "DescribeNetworkAcls" },
+            .{ .name = "Version", .value = "2016-11-15" },
+            .{ .name = "NextToken", .value = "abc" },
+            .{ .name = "MaxResults", .value = "5" },
+            .{ .name = "NetworkAclId.1", .value = "acl-1" },
+            .{ .name = "Filter.1.Name", .value = "association.subnet-id" },
+            .{ .name = "Filter.1.Value.1", .value = "subnet-1" },
+        },
+        ec2.DescribeNetworkAcls{ .network_acl_ids = &.{"acl-1"}, .filters = &.{.{ .name = "association.subnet-id", .values = &.{"subnet-1"} }}, .max_results = 5, .next_token = "abc" },
+    );
+    try expect_body(
+        &.{
+            .{ .name = "Action", .value = "DescribeDhcpOptions" },
+            .{ .name = "Version", .value = "2016-11-15" },
+            .{ .name = "DhcpOptionsId.1", .value = "dopt-1" },
+            .{ .name = "NextToken", .value = "abc" },
+            .{ .name = "MaxResults", .value = "5" },
+            .{ .name = "Filter.1.Name", .value = "tag-key" },
+            .{ .name = "Filter.1.Value.1", .value = "castor:name" },
+        },
+        ec2.DescribeDhcpOptions{ .dhcp_options_ids = &.{"dopt-1"}, .filters = &.{.{ .name = "tag-key", .values = &.{"castor:name"} }}, .max_results = 5, .next_token = "abc" },
+    );
+    try expect_body(
+        &.{
+            .{ .name = "Action", .value = "DescribeFlowLogs" },
+            .{ .name = "Version", .value = "2016-11-15" },
+            .{ .name = "Filter.1.Name", .value = "tag-key" },
+            .{ .name = "Filter.1.Value.1", .value = "castor:name" },
+            .{ .name = "FlowLogId.1", .value = "fl-1" },
+            .{ .name = "MaxResults", .value = "5" },
+            .{ .name = "NextToken", .value = "abc" },
+        },
+        ec2.DescribeFlowLogs{ .flow_log_ids = &.{"fl-1"}, .filter = &.{.{ .name = "tag-key", .values = &.{"castor:name"} }}, .max_results = 5, .next_token = "abc" },
+    );
+}
+
 test "tags" {
     try expect_body(
         &.{

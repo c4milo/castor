@@ -16,6 +16,8 @@
 //!   its entries are `PrefixListEntry`, the name in the API of EC2.
 //!   `ipv6_cidr_block_index` of a subnet is castor's own, for `Ipv6CidrBlock`: Amazon chooses the block of the VPC, so no
 //!   file can name a part of it.
+//!   `from_port` and `to_port` of an entry in a network ACL are `PortRange`, or the type and the code in `Icmp`. `vpc`,
+//!   `subnet` and so on of a flow log are `ResourceId`, and its `log_destination` is a bucket.
 //! - Auto scaling: `subnets` of a group is `VPCZoneIdentifier`.
 //! - Load balancing: `target_group`, `redirect_config` and `fixed_response_config` of a listener or a rule are the one action
 //!   in `DefaultActions` or in `Actions`. `certificate_arn` is the one certificate in `Certificates`. `values` and
@@ -40,7 +42,9 @@
 const alondra = @import("alondra");
 const auto_scaling = @import("auto_scaling.zig");
 const database = @import("database.zig");
+const dhcp_options = @import("dhcp_options.zig");
 const ec2_instance = @import("ec2_instance.zig");
+const flow_log = @import("flow_log.zig");
 const iam = @import("iam.zig");
 const iam_provider = @import("iam_provider.zig");
 const listener = @import("listener.zig");
@@ -48,6 +52,7 @@ const listener_action = @import("listener_action.zig");
 const load_balancer = @import("load_balancer.zig");
 const location = @import("location.zig");
 const network = @import("network.zig");
+const network_acl = @import("network_acl.zig");
 const network_interface = @import("network_interface.zig");
 const prefix_list = @import("prefix_list.zig");
 const resource = @import("resource.zig");
@@ -95,6 +100,12 @@ pub const Resource = union(enum) {
     aws_route_table: route.RouteTable,
     aws_route: route.Route,
     aws_subnet_route_table_association: route.SubnetRouteTableAssociation,
+    aws_network_acl: network_acl.NetworkAcl,
+    aws_network_acl_entry: network_acl.NetworkAclEntry,
+    aws_subnet_network_acl_association: network_acl.SubnetNetworkAclAssociation,
+    aws_dhcp_options: dhcp_options.DhcpOptions,
+    aws_vpc_dhcp_options_association: dhcp_options.VpcDhcpOptionsAssociation,
+    aws_flow_log: flow_log.FlowLog,
     aws_vpc_peering_connection: vpc_peering_connection.VpcPeeringConnection,
     aws_transit_gateway: transit_gateway.TransitGateway,
     aws_transit_gateway_attachment: transit_gateway.TransitGatewayAttachment,
@@ -136,6 +147,8 @@ const value_types = .{
     vpc_endpoint.VpcEndpointType,
     prefix_list.AddressFamily,
     prefix_list.PrefixListEntry,
+    network_acl.RuleAction,
+    flow_log.TrafficType,
     security_group.IpProtocol,
     security_group.Ingress,
     security_group.Egress,

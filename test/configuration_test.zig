@@ -449,9 +449,12 @@ test {
     _ = @import("coreweave_sandbox_test.zig");
     _ = @import("coreweave_test.zig");
     _ = @import("database_test.zig");
+    _ = @import("dhcp_options_test.zig");
+    _ = @import("flow_log_test.zig");
     _ = @import("iam_test.zig");
     _ = @import("ipv6_network_test.zig");
     _ = @import("load_balancer_test.zig");
+    _ = @import("network_acl_test.zig");
     _ = @import("network_interface_test.zig");
     _ = @import("private_link_test.zig");
     _ = @import("regex_test.zig");

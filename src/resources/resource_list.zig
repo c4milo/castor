@@ -102,6 +102,13 @@ pub const ResourceList = struct {
         const Type = @TypeOf(declared);
         if (comptime has_region(Type)) return .{ .account = list.get(declared.region).account, .region = declared.region };
         if (@hasField(Type, "account")) return .{ .account = declared.account };
+        if (@hasDecl(Type, "parents")) {
+            inline for (Type.parents) |name| {
+                if (@field(declared, name)) |handle| return list.location_of(list.get(handle));
+            }
+            // The check of the type refuses a resource without a parent.
+            unreachable;
+        }
         return list.location_of(list.parent_of(declared));
     }
 
@@ -151,7 +158,8 @@ pub const ResourceList = struct {
 
 /// Whether `location_of` knows the account of a resource. The functions of CoreWeave take no account.
 pub fn has_account(comptime Type: type) bool {
-    if (has_region(Type) or @hasField(Type, "account")) return true;
+    // Each type with `parents` is of AWS.
+    if (has_region(Type) or @hasField(Type, "account") or @hasDecl(Type, "parents")) return true;
     return @hasDecl(Type, "parent") and has_account(Parent(Type));
 }
 

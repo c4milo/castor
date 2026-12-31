@@ -59,7 +59,9 @@ pub const CreateVpcEndpoint = types.CreateVpcEndpoint;
 pub const DescribeAddresses = types.DescribeAddresses;
 /// Lists the zones that the account has in the region.
 pub const DescribeAvailabilityZones = types.DescribeAvailabilityZones;
+pub const DescribeDhcpOptions = types.DescribeDhcpOptions;
 pub const DescribeEgressOnlyInternetGateways = types.DescribeEgressOnlyInternetGateways;
+pub const DescribeFlowLogs = types.DescribeFlowLogs;
 pub const DescribeImages = types.DescribeImages;
 /// Gives one attribute. `DescribeInstances` gives neither the user data nor the protection from termination.
 pub const DescribeInstanceAttribute = types.DescribeInstanceAttribute;
@@ -75,6 +77,7 @@ pub const DescribeLaunchTemplates = types.DescribeLaunchTemplates;
 /// Lists the prefix lists of the account and those of AWS. No filter takes a tag.
 pub const DescribeManagedPrefixLists = types.DescribeManagedPrefixLists;
 pub const DescribeNatGateways = types.DescribeNatGateways;
+pub const DescribeNetworkAcls = types.DescribeNetworkAcls;
 pub const DescribeNetworkInterfaces = types.DescribeNetworkInterfaces;
 pub const DescribeRouteTables = types.DescribeRouteTables;
 /// Gives each rule of a group with its ID.

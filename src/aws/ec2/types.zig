@@ -357,6 +357,27 @@ pub const DescribeAvailabilityZones = struct {
     pub const Output = outputs.DescribeAvailabilityZonesResult;
 };
 
+pub const DescribeDhcpOptions = struct {
+    dhcp_options_ids: []const []const u8 = &.{},
+    next_token: ?[]const u8 = null,
+    max_results: ?i32 = null,
+    dry_run: ?bool = null,
+    filters: []const Filter = &.{},
+
+    pub const query_names = .{
+        .dhcp_options_ids = "DhcpOptionsId",
+        .filters = "Filter",
+    };
+
+    pub const constraints = .{
+        .max_results = .{ .min = 5, .max = 1000 },
+    };
+
+    pub const service = service_metadata;
+    pub const action = "DescribeDhcpOptions";
+    pub const Output = outputs.DescribeDhcpOptionsResult;
+};
+
 pub const DescribeEgressOnlyInternetGateways = struct {
     dry_run: ?bool = null,
     egress_only_internet_gateway_ids: []const []const u8 = &.{},
@@ -376,6 +397,22 @@ pub const DescribeEgressOnlyInternetGateways = struct {
     pub const service = service_metadata;
     pub const action = "DescribeEgressOnlyInternetGateways";
     pub const Output = outputs.DescribeEgressOnlyInternetGatewaysResult;
+};
+
+pub const DescribeFlowLogs = struct {
+    dry_run: ?bool = null,
+    filter: []const Filter = &.{},
+    flow_log_ids: []const []const u8 = &.{},
+    max_results: ?i32 = null,
+    next_token: ?[]const u8 = null,
+
+    pub const query_names = .{
+        .flow_log_ids = "FlowLogId",
+    };
+
+    pub const service = service_metadata;
+    pub const action = "DescribeFlowLogs";
+    pub const Output = outputs.DescribeFlowLogsResult;
 };
 
 pub const DescribeImages = struct {
@@ -584,6 +621,27 @@ pub const DescribeNatGateways = struct {
     pub const service = service_metadata;
     pub const action = "DescribeNatGateways";
     pub const Output = outputs.DescribeNatGatewaysResult;
+};
+
+pub const DescribeNetworkAcls = struct {
+    next_token: ?[]const u8 = null,
+    max_results: ?i32 = null,
+    dry_run: ?bool = null,
+    network_acl_ids: []const []const u8 = &.{},
+    filters: []const Filter = &.{},
+
+    pub const query_names = .{
+        .network_acl_ids = "NetworkAclId",
+        .filters = "Filter",
+    };
+
+    pub const constraints = .{
+        .max_results = .{ .min = 5, .max = 1000 },
+    };
+
+    pub const service = service_metadata;
+    pub const action = "DescribeNetworkAcls";
+    pub const Output = outputs.DescribeNetworkAclsResult;
 };
 
 pub const DescribeNetworkInterfaces = struct {
