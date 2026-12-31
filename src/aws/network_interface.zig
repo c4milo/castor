@@ -106,6 +106,7 @@ pub const EipAssociation = struct {
         try scope.check_same_location(association, "network_interface", association.network_interface);
         const interface = scope.resources.get(association.network_interface);
         try network.check_internet(scope, "network_interface", interface);
+        try network.check_address_zone(scope, "network_interface", interface.subnet);
         // castor gives an interface one private address, and a private address has one elastic IP at most.
         var associations = scope.resources.all(EipAssociation);
         while (associations.next()) |other| {

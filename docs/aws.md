@@ -21,7 +21,8 @@ castor checks less in two cases:
 
 - Some regions, such as those of China and GovCloud, have no last zone in the table. castor then accepts every letter
   from `a` to `z`.
-- For a local zone or a Wavelength zone, castor checks only the form of the name.
+- For a local zone or a Wavelength zone, castor checks only the form of the name. An elastic IP cannot go to such a zone
+  yet. AWS needs a separate kind of address there.
 
 ## Functions
 
@@ -82,11 +83,14 @@ you replace it. These rules apply:
 
 - The subnets of the network interface and of the instance must be in the same availability zone.
 - `private_ip_address` must be in the block of the subnet, and cannot be one of its first four addresses or the last one.
-  Without it, AWS chooses an address.
+  Without it, AWS chooses an address. Two network interfaces of one subnet cannot have the same address.
 - `device_index` is 1 or more, and each network interface of an instance has a different one.
 - A network interface can have only one `aws_network_interface_attachment` and one `aws_eip_association`.
 - `source_dest_check` is `True` by default. Set it to `False` for an instance that forwards traffic, such as a router or a
-  NAT instance.
+  NAT instance. castor cannot declare a route to a network interface yet.
+- The operating system must set up the second network interface and its routes. Amazon Linux does this by itself. Put the
+  second interface in another subnet than the first one. If both are in one subnet, the instance can send the answers
+  through the wrong interface.
 - An `aws_eip` with an `instance` belongs to the first network interface of that instance. To give the address to an
   `aws_network_interface`, leave out `instance` and use `aws_eip_association`.
 - The number of network interfaces that an instance can have depends on its type. castor does not check it.

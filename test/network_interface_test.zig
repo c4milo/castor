@@ -61,3 +61,16 @@ test "elastic IPs of network interfaces" {
     });
     try expect_success(association ++ second_interface ++ "aws_eip_association(eip = aws_eip(name = 'b', region = virginia), network_interface = second)");
 }
+
+test "no elastic IP goes to a local zone or a Wavelength zone" {
+    const local_subnet = "local = aws_subnet(name = 'local', vpc = vpc, cidr_block = '10.0.1.0/24', availability_zone = 'us-east-1-bos-1a')\n";
+    const refusal = ": the subnet local is in us-east-1-bos-1a, and castor has no elastic IPs for a local zone or a Wavelength zone yet";
+    try expect_failures(&.{
+        .{ local_subnet ++ address ++ "aws_eip_association(eip = address, network_interface = aws_network_interface(name = 'x', subnet = local, security_groups = [group]))", "aws_eip_association: for parameter network_interface" ++ refusal },
+        .{ local_subnet ++ "aws_eip(name = 'x', region = virginia, instance = aws_instance(name = 'x', subnet = local, image_id = 'ami-0123456789abcdef0', instance_type = 'm7a.large', security_groups = [group]))", "aws_eip: for parameter instance" ++ refusal },
+        .{ local_subnet ++ address ++ "aws_nat_gateway(name = 'x', subnet = local, eip = address)", "aws_nat_gateway: for parameter eip" ++ refusal },
+        .{ local_subnet ++ address ++ "aws_load_balancer(name = 'x', type = 'network', scheme = 'internet-facing', subnet_mappings = [SubnetMapping(subnet = local, eip = address)], security_groups = [group])", "aws_load_balancer: for parameter subnet_mappings[0].eip" ++ refusal },
+    });
+    // The rule is about elastic IPs alone.
+    try expect_success(local_subnet ++ "aws_network_interface(name = 'x', subnet = local, security_groups = [group])");
+}

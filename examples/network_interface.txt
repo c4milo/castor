@@ -1,65 +1,71 @@
-aws_vpc "mail"  # network_interface.star:6
+aws_vpc "logs"  # network_interface.star:7
     region = aws_region "us-east-1" in aws_account "production" (222222222222)
     cidr_block = "10.0.0.0/16"
     enable_dns_support = True
     enable_dns_hostnames = False
 
-aws_subnet "mail-a"  # network_interface.star:7
-    vpc = aws_vpc "mail"
+aws_subnet "servers"  # network_interface.star:8
+    vpc = aws_vpc "logs"
     cidr_block = "10.0.0.0/24"
     availability_zone = "us-east-1a"
     map_public_ip_on_launch = False
 
-aws_internet_gateway "mail"  # network_interface.star:10
+aws_subnet "addresses"  # network_interface.star:9
+    vpc = aws_vpc "logs"
+    cidr_block = "10.0.1.0/24"
+    availability_zone = "us-east-1a"
+    map_public_ip_on_launch = False
+
+aws_internet_gateway "logs"  # network_interface.star:12
     region = aws_region "us-east-1" in aws_account "production" (222222222222)
 
-aws_vpc_gateway_attachment  # network_interface.star:11
-    vpc = aws_vpc "mail"
-    internet_gateway = aws_internet_gateway "mail"
+aws_vpc_gateway_attachment  # network_interface.star:13
+    vpc = aws_vpc "logs"
+    internet_gateway = aws_internet_gateway "logs"
 
-aws_route_table "mail"  # network_interface.star:12
-    vpc = aws_vpc "mail"
+aws_route_table "addresses"  # network_interface.star:14
+    vpc = aws_vpc "logs"
 
-aws_route  # network_interface.star:13
-    route_table = aws_route_table "mail"
+aws_route  # network_interface.star:15
+    route_table = aws_route_table "addresses"
     destination_cidr_block = "0.0.0.0/0"
-    internet_gateway = aws_internet_gateway "mail"
+    internet_gateway = aws_internet_gateway "logs"
 
-aws_subnet_route_table_association  # network_interface.star:14
-    subnet = aws_subnet "mail-a"
-    route_table = aws_route_table "mail"
+aws_subnet_route_table_association  # network_interface.star:16
+    subnet = aws_subnet "addresses"
+    route_table = aws_route_table "addresses"
 
-aws_security_group "mail"  # network_interface.star:16
-    vpc = aws_vpc "mail"
-    description = "Lets other mail servers deliver mail"
-    ingress = [Ingress(from_port = 25, to_port = 25, cidr_ip = "0.0.0.0/0")]
-    egress = [Egress(cidr_ip = "0.0.0.0/0")]
+aws_security_group "logs"  # network_interface.star:19
+    vpc = aws_vpc "logs"
+    description = "Lets the office send logs"
+    ingress = [Ingress(from_port = 6514, to_port = 6514, cidr_ip = "203.0.113.0/24")]
+    egress = []
 
-aws_instance "mail-1"  # network_interface.star:23
-    subnet = aws_subnet "mail-a"
+aws_instance "logs-1"  # network_interface.star:28
+    subnet = aws_subnet "servers"
     image_id = "ami-0123456789abcdef0"
     instance_type = "m7a.large"
-    security_groups = [aws_security_group "mail"]
+    security_groups = [aws_security_group "logs"]
     disable_api_termination = False
 
-aws_network_interface "mail"  # network_interface.star:32
-    subnet = aws_subnet "mail-a"
-    security_groups = [aws_security_group "mail"]
-    description = "The addresses of the mail server"
-    private_ip_address = "10.0.0.10"
+aws_network_interface "logs"  # network_interface.star:37
+    subnet = aws_subnet "addresses"
+    security_groups = [aws_security_group "logs"]
+    description = "The addresses of the log server"
+    private_ip_address = "10.0.1.10"
     source_dest_check = True
 
-aws_eip "mail"  # network_interface.star:39
+aws_eip "logs"  # network_interface.star:44
     region = aws_region "us-east-1" in aws_account "production" (222222222222)
 
-aws_eip_association  # network_interface.star:40
-    eip = aws_eip "mail"
-    network_interface = aws_network_interface "mail"
+aws_eip_association  # network_interface.star:45
+    eip = aws_eip "logs"
+    network_interface = aws_network_interface "logs"
 
-aws_network_interface_attachment  # network_interface.star:43
-    network_interface = aws_network_interface "mail"
-    instance = aws_instance "mail-1"
+aws_network_interface_attachment  # network_interface.star:48
+    network_interface = aws_network_interface "logs"
+    instance = aws_instance "logs-1"
     device_index = 1
     delete_on_termination = False
 
-13 resources
+14 resources

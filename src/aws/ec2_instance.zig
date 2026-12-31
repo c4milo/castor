@@ -80,11 +80,13 @@ pub const Eip = struct {
     pub fn check(address: Eip, scope: Scope) Error!void {
         const handle = address.instance orelse return;
         try scope.check_same_location(address, "instance", handle);
-        try network.check_internet(scope, "instance", scope.resources.get(handle));
+        const instance = scope.resources.get(handle);
+        try network.check_internet(scope, "instance", instance);
+        try network.check_address_zone(scope, "instance", instance.subnet);
         var addresses = scope.resources.all(Eip);
         while (addresses.next()) |other| {
             const known = other.instance orelse continue;
-            if (known.index == handle.index) return scope.refuse("instance", "the instance {s} has the address {s} already", .{ scope.resources.get(handle).name, other.name });
+            if (known.index == handle.index) return scope.refuse("instance", "the instance {s} has the address {s} already", .{ instance.name, other.name });
         }
     }
 };

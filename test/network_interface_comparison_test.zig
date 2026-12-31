@@ -191,3 +191,20 @@ test "an address on an interface, without an association in the file" {
         try expect_text("instance", ids.interface, .in_place, self.differences(interface_index + 1)[0]);
     };
 }
+
+test "an address on the first interface of its instance, or on one that no file declares" {
+    for ([_]bool{ true, false }) |is_first| {
+        const self = try Test.start(network_source ++ "aws_eip(name = \"web\", region = region, instance = server)\n");
+        defer self.end();
+        const session = self.client.virginia;
+        const ids = try make_interface(session);
+        try attach(session, ids.interface, ids.instance);
+        if (is_first) {
+            _ = try session.call(ec2.AssociateAddress{ .allocation_id = ids.address, .target = .{ .instance_id = ids.instance }, .allow_reassociation = false });
+        } else try give_address(session, ids);
+        try self.compare();
+        const differences = self.differences(interface_index);
+        try testing.expectEqual(@intFromBool(!is_first), differences.len);
+        if (!is_first) try expect_text("instance", ids.interface, .in_place, differences[0]);
+    }
+}

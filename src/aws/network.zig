@@ -126,6 +126,16 @@ fn parse_checked(text: []const u8) Ipv4Block {
     return Ipv4Block.parse(text) catch unreachable;
 }
 
+/// Refuses an elastic IP in a local zone or a Wavelength zone. An address works only in the zones of one network border
+/// group. castor names no group, and then AWS takes the one with the usual zones of the region.
+pub fn check_address_zone(scope: Scope, parameter: []const u8, handle: Handle(Subnet)) Error!void {
+    const subnet = scope.resources.get(handle);
+    const region = scope.resources.get(scope.resources.location_of(subnet).region.?);
+    // A usual zone adds one letter to the name of its region.
+    if (subnet.availability_zone.len == region.name.len + 1) return;
+    return scope.refuse(parameter, "the subnet {s} is in {s}, and castor has no elastic IPs for a local zone or a Wavelength zone yet", .{ subnet.name, subnet.availability_zone });
+}
+
 /// Refuses a resource with a public address in a VPC that no earlier call attaches to an internet gateway.
 pub fn check_internet(scope: Scope, parameter: []const u8, declared: anytype) Error!void {
     const vpc = scope.resources.vpc_of(declared);

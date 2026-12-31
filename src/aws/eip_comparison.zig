@@ -33,7 +33,13 @@ const Eip = struct {
             if (instance_id != null) try differences.check_id("instance", null, instance_id, .in_place);
             return;
         };
-        try differences.check_optional_id("instance", reader.id_of(handle), instance_id, .in_place);
+        const declared_id = reader.id_of(handle);
+        if (instance_id != null and std.mem.eql(u8, declared_id orelse "", instance_id.?)) {
+            const interface_id = text_or_null(actual.network_interface_id) orelse return error.IncompleteAnswer;
+            if (!try is_first_interface(reader, declared, interface_id)) try differences.check_id("instance", null, interface_id, .in_place);
+            return;
+        }
+        try differences.check_optional_id("instance", declared_id, instance_id, .in_place);
     }
 
     /// Compares the association that the files declare for the address.
@@ -54,6 +60,14 @@ fn has_association(reader: anytype, declared: ec2_instance.Eip) bool {
         if (reader.resources.has_same_key(reader.resources.get(association.eip), declared)) return true;
     }
     return false;
+}
+
+/// Whether a network interface is the one that AWS made with its instance.
+fn is_first_interface(reader: anytype, address: ec2_instance.Eip, interface_id: []const u8) !bool {
+    const output = try reader.call(address.region, aws.ec2.DescribeNetworkInterfaces{ .network_interface_ids = &.{interface_id} }, reader.comparison.resource_answer);
+    if (output.network_interfaces.len != 1) return error.IncompleteAnswer;
+    const attachment = output.network_interfaces[0].attachment orelse return false;
+    return (attachment.device_index orelse return error.IncompleteAnswer) == 0;
 }
 
 fn is_declared_interface(reader: anytype, interface_id: []const u8) bool {

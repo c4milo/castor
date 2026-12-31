@@ -20,7 +20,7 @@ pub const VolumeType = types.VolumeType;
 /// Not idempotent: two requests take two Elastic IP addresses.
 pub const AllocateAddress = types.AllocateAddress;
 /// Gives an instance or a network interface an Elastic IP address. With `allow_reassociation`, AWS takes the address from
-/// the one that has it.
+/// the one that has it. AWS takes an `instance_id` only when the instance has exactly one network interface.
 pub const AssociateAddress = types.AssociateAddress;
 /// Not idempotent: AWS refuses it when the subnet has a route table of its own already.
 pub const AssociateRouteTable = types.AssociateRouteTable;
