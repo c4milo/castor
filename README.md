@@ -355,7 +355,9 @@ castor show --arguments examples/environments/staging.json examples/environments
 
 - `castor build` and `castor compare` take the option too. The path `-` means the standard input.
 - An object gives a dict, an array gives a list, and `null` gives `None`. `1` is an `int`, and `1.0` is a `float`.
-- Without the option, castor does not call `main`. So `castor show examples/environments/network.star` shows no resources.
+- For a value of the wrong type, the message shows the parameter of `main`, and not the line of the JSON.
+- Without the option, castor does not call `main`. When the file then declares nothing, castor prints a warning.
+- Put no secret in the JSON. `castor show` prints the arguments of each resource, and a message can have a value in it.
 
 A Zig program can call the same function with its own values. [Use castor from a Zig program](docs/library.md) explains how.
 

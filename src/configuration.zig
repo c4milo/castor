@@ -14,6 +14,8 @@ pub const Configuration = struct {
     evaluator: alondra.Evaluator,
     resources: aws.ResourceList,
     images: oci_image.ImageList,
+    /// Whether the file of the last `run` defines the name `main`, which `run` does not call.
+    defines_main: bool,
 
     pub const Options = struct {
         /// Gives the files that `load` names.
@@ -40,6 +42,7 @@ pub const Configuration = struct {
             .loader = options.loader,
             .printer = options.printer,
         });
+        configuration.defines_main = false;
     }
 
     pub fn deinit(configuration: *Configuration, gpa: Allocator) void {
@@ -58,7 +61,8 @@ pub const Configuration = struct {
     /// that the loader gives, must stay valid until `reset` or `deinit`. Call `reset` before the next run.
     pub fn run(configuration: *Configuration, file_name: []const u8, source: []const u8) error{Failed}!void {
         try configuration.start();
-        _ = try configuration.evaluator.evaluate(file_name, source);
+        const module = try configuration.evaluator.evaluate(file_name, source);
+        configuration.defines_main = if (module.find("main")) |index| module.is_exported[index] else false;
     }
 
     /// Runs the files as `run` does, and then calls a function of the first one. The fields of the struct `arguments`, or
@@ -73,6 +77,7 @@ pub const Configuration = struct {
     /// This also forgets each type that the program gave to `define_type`.
     pub fn reset(configuration: *Configuration) void {
         configuration.evaluator.reset();
+        configuration.defines_main = false;
         configuration.resources.clear();
         configuration.images.clear();
     }

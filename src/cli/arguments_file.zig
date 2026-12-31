@@ -33,6 +33,7 @@ pub const ArgumentsFile = struct {
         var diagnostics: std.json.Diagnostics = .{};
         scanner.enableDiagnostics(&diagnostics);
         const json = std.json.parseFromTokenSourceLeaky(Json, file.arena, &scanner, .{ .duplicate_field_behavior = .@"error" }) catch |err| {
+            if (err == error.OutOfMemory) return error.OutOfMemory;
             // The message does not show the text, because it can have a secret.
             const problem = if (err == error.DuplicateField) "an object has two members with the same name" else "it is not correct JSON";
             file.reason = try std.fmt.allocPrint(file.arena, "{s}, at line {d}, column {d}", .{ problem, diagnostics.getLine(), diagnostics.getColumn() });
@@ -41,7 +42,11 @@ pub const ArgumentsFile = struct {
         if (json != .object) return file.refuse(error.NotJsonObject);
         const entries = try file.arena.alloc(Arguments.Entry, json.object.count());
         for (entries, json.object.keys(), json.object.values()) |*entry, name, member| {
-            entry.* = .{ .key = name, .value = to_value(file.evaluator, member, 1) catch |err| return file.refuse(err) };
+            const value = to_value(file.evaluator, member, 1) catch |err| {
+                file.reason = try std.fmt.allocPrint(file.arena, "for the member {f}: {s}", .{ castor.VisibleText{ .text = name }, source_files.reason(err) });
+                return error.Refused;
+            };
+            entry.* = .{ .key = name, .value = value };
         }
         return .{ .entries = entries };
     }
@@ -134,9 +139,9 @@ test "JSON that castor cannot use" {
         .{ "{} {}", "it is not correct JSON, at line 1, column 4" },
         .{ "{\"a\": 1, \"a\": 2}", "an object has two members with the same name, at line 1, column 16" },
         .{ "[1]", "it must be one JSON object, with a member for each argument" },
-        .{ "{\"a\": 9223372036854775808}", "a number is too large" },
-        .{ "{\"a\": 1e999}", "a number is too large" },
-        .{ "{\"a\": " ++ "[" ** (depth_max + 1) ++ "]" ** (depth_max + 1) ++ "}", std.fmt.comptimePrint("it nests more than {d} deep", .{depth_max}) },
+        .{ "{\"a\": 9223372036854775808}", "for the member a: a number is too large" },
+        .{ "{\"a\": 1e999}", "for the member a: a number is too large" },
+        .{ "{\"a\": " ++ "[" ** (depth_max + 1) ++ "]" ** (depth_max + 1) ++ "}", std.fmt.comptimePrint("for the member a: it nests more than {d} deep", .{depth_max}) },
     }) |case| {
         const text, const expected = case;
         var fixture: Fixture = undefined;

@@ -60,7 +60,13 @@ shown=$("$castor" show app/main.star --arguments values.json)
 [[ $("$castor" show --arguments - app/main.star < values.json) == "$shown" ]] || exit 1
 [[ $("$castor" compare --arguments values.json app/main.star) == *'1 not compared, 0 not declared' ]] || exit 1
 expect 1 'castor: app/main.star declares no image. Declare one with oci_image' build --arguments values.json app/main.star out
-expect 0 '0 resources' show app/main.star
+# Without the option, castor says that it did not call main.
+skipped='castor: app/main.star defines main, and castor did not call it. To call it, give --arguments <values.json>'
+expect 0 "$skipped"$'\n0 resources' show app/main.star
+expect 1 "$skipped" build app/main.star out
+[[ $("$castor" show --json app/main.star 2> errors) == '{"type":"summary","resources":0,"images":0}' && $(< errors) == "$skipped" ]] || exit 1
+printf 'load("main.star", "main")\nmain(name = "files")\n' > app/calls.star
+[[ $("$castor" show app/calls.star 2>&1) == *'1 resource' && $("$castor" show app/calls.star 2>&1) != *'did not call'* ]] || exit 1
 echo '{"name": 5, "zones": []}' > wrong.json
 expect 1 '{"type":"error","kind":"arguments","message":"main: unexpected keyword argument zones (did you mean zone?)","file":"app/main.star","line":1,"column":1}
 {"type":"error","kind":"arguments","message":"main: for parameter name: got int, want str","file":"app/main.star","line":1,"column":10}' show --json --arguments wrong.json app/main.star

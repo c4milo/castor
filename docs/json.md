@@ -10,7 +10,7 @@ line, for a script or an AI agent to read. Each object has the member `type`:
 | `undeclared` | `compare` | A resource that has the tag `castor:name` in the emulator, but is not in the files |
 | `summary` | both | The totals. It is always the last line, and castor prints it only when the command could finish |
 | `error` | both | One mistake in a file, or the reason that the command could not finish |
-| `omitted` | both | `errors`: how many more type errors the files have, when castor does not print all of them |
+| `omitted` | both | `errors`: how many more errors of the kind `type` or `arguments` there are, when castor does not print all of them |
 
 So check that the last line is a `summary`. Without one, a file has a mistake, castor could not finish, or something cut
 the output. The exit status is the same as without `--json`. For `compare`, a difference does not change it.
@@ -138,11 +138,12 @@ one stream. Each error of the kinds `type` and `arguments` has its own line. cas
 
 | Member | Value |
 | --- | --- |
-| `file`, `line`, `column` | The place in the files. An error of the kind `read` has only `file`, which is `-` for the standard input, and one of the kind `compare` has none of them |
+| `file`, `line`, `column` | The place in the files. An error of the kind `read` has only `file`, which is `-` for the standard input. The error for a file without `main` also has only `file`. An error of the kind `compare` has none of them |
 | `reason` | Only when `load` cannot read a file: the reason |
 | `calls` | Only for a mistake in the run of a file: the calls that led to it, the innermost one first. Each has `function`, `file`, `line` and `column`. The function `<toplevel>` is the code outside all functions |
 
-Two texts still go to the standard error: what `print` in a file writes, and what is wrong with the command line.
+Three texts still go to the standard error: what `print` in a file writes, what is wrong with the command line, and a
+warning when the file declares nothing and castor did not call its `main`.
 
 ## Text
 

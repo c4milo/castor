@@ -222,17 +222,24 @@ fn run_file(init: std.process.Init, command: Command, output: *Io.Writer) !bool 
     try configuration.init(init.gpa, .{ .loader = files.loader(), .file_reader = layers.reader(), .printer = .{ .write = print } });
     defer configuration.deinit(init.gpa);
     if (!try run_source(init, command, source, &configuration, &files, reporter)) return false;
+    // Without this, the output of a run that lost the option looks complete.
+    const skips_main = command.arguments_path == null and configuration.defines_main and declares_nothing(&configuration);
+    if (skips_main) std.debug.print("castor: {f} defines main, and castor did not call it. To call it, give --arguments <values.json>\n", .{castor.VisibleText{ .text = command.path }});
     switch (command.action) {
         .show => try reporter.show(&configuration),
         .compare => return compare(init, &configuration, layers.crypto, reporter),
         .build => |path| {
             const images = configuration.images.entries.items;
             if (images.len > 0) return build_images(&layers, images, path, output);
-            std.debug.print("castor: {f} declares no image. Declare one with oci_image\n", .{castor.VisibleText{ .text = command.path }});
+            if (!skips_main) std.debug.print("castor: {f} declares no image. Declare one with oci_image\n", .{castor.VisibleText{ .text = command.path }});
             return false;
         },
     }
     return true;
+}
+
+fn declares_nothing(configuration: *const castor.Configuration) bool {
+    return configuration.resources.entries.items.len == 0 and configuration.images.entries.items.len == 0;
 }
 
 /// Runs the source of the file, and calls `main` when the command has arguments for it. Returns whether all of it was right.
