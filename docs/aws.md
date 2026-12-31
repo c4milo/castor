@@ -70,8 +70,20 @@ Most names are those of the resource types of AWS CloudFormation, with underscor
 | `aws_auto_scaling_group` * | `name`, `launch_template`, `subnets`, `min_size`, `max_size`, `desired_capacity?`, `target_groups?`, `health_check_type?`, `health_check_grace_period?` |
 
 `iops` is for the volume types `gp3`, `io1` and `io2`, and the last two need it. `throughput`, in MiB per second, is
-only for `gp3`. `user_data` has 16 KiB or less. Put no secret in it, because each person who may describe the instance
-can read it.
+only for `gp3`.
+
+`user_data` is a text of 16 KiB or less that sets up the instance. Put no secret in it, because each person who may
+describe the instance, and each program on the instance, can read it. On most Linux images, a program with the name
+cloud-init uses the text when the instance starts for the first time. The first line says what the text is: `#!/bin/sh`
+starts a script, and `#cloud-config` starts settings in YAML. castor refuses two mistakes at the start of the text:
+
+- `# cloud-config`, with white space after the `#`. cloud-init ignores the whole text.
+- White space or a line break before `#!`. Linux runs a script only when `#!` is at the start of the text. Write `#!`
+  directly after the opening `"""`, because a new line there puts a line break before it.
+
+[examples/network_interface.star](../examples/network_interface.star) starts a program with `#cloud-config`.
+
+castor accepts every other first line, because some images take another format, such as TOML on Bottlerocket.
 
 AWS makes the first network interface of an instance, with the `device_index` 0. An `aws_network_interface` is one more:
 

@@ -48,6 +48,7 @@ pub const LaunchTemplate = struct {
 
     pub fn check(template: LaunchTemplate, scope: Scope) Error!void {
         try ec2_instance.check_instance_profile(scope, template);
+        try ec2_instance.check_user_data(scope, template.user_data);
         try scope.check_same_location(template, "security_groups", template.security_groups[0]);
         try scope.check_list_in_vpc(template, "security_groups", template.security_groups);
     }

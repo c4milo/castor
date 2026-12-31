@@ -46,23 +46,24 @@ aws_instance "logs-1"  # network_interface.star:38
     image_id                = "ami-0123456789abcdef0"
     instance_type           = "m7a.large"
     security_groups         = [aws_security_group "logs"]
+    user_data               = "#cloud-config\nruncmd:\n  - systemctl enable --now rsyslog\n"
     disable_api_termination = False
 
-aws_network_interface "logs"  # network_interface.star:47
+aws_network_interface "logs"  # network_interface.star:52
     subnet             = aws_subnet "addresses"
     security_groups    = [aws_security_group "logs"]
     description        = "The addresses of the log server"
     private_ip_address = "10.0.1.10"
     source_dest_check  = True
 
-aws_eip "logs"  # network_interface.star:54
+aws_eip "logs"  # network_interface.star:59
     region = aws_region "us-east-1" in aws_account "production" (222222222222)
 
-aws_eip_association  # network_interface.star:55
+aws_eip_association  # network_interface.star:60
     eip               = aws_eip "logs"
     network_interface = aws_network_interface "logs"
 
-aws_network_interface_attachment  # network_interface.star:58
+aws_network_interface_attachment  # network_interface.star:63
     network_interface     = aws_network_interface "logs"
     instance              = aws_instance "logs-1"
     device_index          = 1

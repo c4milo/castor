@@ -188,6 +188,41 @@ test "instances and addresses" {
     });
 }
 
+fn instance_with_user_data(comptime text: []const u8) []const u8 {
+    return instance_with("image_id = 'ami-0123456789abcdef0', instance_type = 'm7a.large', security_groups = [group], user_data = " ++ text);
+}
+
+test "the first line of user data" {
+    const cloud_config_failure = "for parameter user_data: the first line has white space after the \"#\", so cloud-init ignores the whole text. Write \"#cloud-config\"";
+    const script_failure = "for parameter user_data: the text has white space or a line break before \"#!\", so Linux cannot run the script. Start the text with \"#!\", directly after the opening quotes";
+    inline for (.{ "'# cloud-config'", "'# cloud-config\\npackages: [nginx]'", "'#\\tcloud-config \\r\\n'", "' \\n#  Cloud-Config\\n'" }) |text| {
+        try expect_failure(instance_with_user_data(text), "aws_instance: " ++ cloud_config_failure);
+    }
+    inline for (.{ "' #!/bin/sh'", "'\\n#!/bin/sh\\necho hi'", "'\\r\\n\\t#!/bin/sh'" }) |text| {
+        try expect_failure(instance_with_user_data(text), "aws_instance: " ++ script_failure);
+    }
+    try expect_failures(&.{
+        .{ template_with("name = 'web', security_groups = [group], user_data = '# cloud-config'"), "aws_launch_template: " ++ cloud_config_failure },
+        .{ template_with("name = 'web', security_groups = [group], user_data = ' #!/bin/sh'"), "aws_launch_template: " ++ script_failure },
+    });
+    inline for (.{
+        "''",
+        "' \\n'",
+        "'#'",
+        "'#cloud-config\\npackages: [nginx]'",
+        "'\\n #Cloud-Config\\n'",
+        "'#!/bin/sh\\n# cloud-config\\n #!'",
+        "'## template: jinja\\n#cloud-config'",
+        // Bottlerocket takes TOML, where these lines are comments.
+        "'# cloud-config is for other images\\n[settings]'",
+        "'# The settings of the host\\n[settings]'",
+        "'<powershell>\\n</powershell>'",
+        "'MIME-Version: 1.0\\n'",
+        // The first byte of a text that gzip compressed.
+        "'\\x1f'",
+    }) |text| try expect_success(instance_with_user_data(text));
+}
+
 test "volumes" {
     try expect_failures(&.{
         .{ "aws_volume(name = 'x', region = virginia, availability_zone = 'us-west-1a', size = 1)", "aws_volume: for parameter availability_zone: \"us-west-1a\" is not a zone of us-east-1 that castor knows, such as us-east-1a" },

@@ -41,6 +41,11 @@ instance = aws_instance(
     image_id        = "ami-0123456789abcdef0",
     instance_type   = "m7a.large",
     security_groups = [logs],
+    # The image has rsyslog and its settings. cloud-init starts it when the instance starts for the first time.
+    user_data       = """#cloud-config
+runcmd:
+  - systemctl enable --now rsyslog
+""",
 )
 
 # The private address and the elastic IP stay with this network interface.
