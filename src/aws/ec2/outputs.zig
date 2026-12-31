@@ -321,6 +321,15 @@ pub const DescribeNetworkInterfacesResult = struct {
     };
 };
 
+pub const DescribeRegionsResult = struct {
+    regions: []const Region = &.{},
+
+    pub const xml_name_style = .camel_case;
+    pub const xml_fields: xml.Fields(@This()) = .{
+        .regions = .{ .name = "regionInfo", .item_name = "item" },
+    };
+};
+
 pub const DescribeRouteTablesResult = struct {
     route_tables: []const RouteTable = &.{},
     next_token: ?[]const u8 = null,
@@ -552,6 +561,7 @@ pub const SecurityGroupRule = struct {
 pub const InternetGateway = struct {
     attachments: []const InternetGatewayAttachment = &.{},
     internet_gateway_id: []const u8,
+    owner_id: ?[]const u8 = null,
     tags: []const Tag = &.{},
 
     pub const xml_name_style = .camel_case;
@@ -601,6 +611,8 @@ pub const NatGateway = struct {
     subnet_id: ?[]const u8 = null,
     vpc_id: ?[]const u8 = null,
     tags: []const Tag = &.{},
+    connectivity_type: ?[]const u8 = null,
+    availability_mode: ?[]const u8 = null,
 
     pub const xml_name_style = .camel_case;
     pub const xml_fields: xml.Fields(@This()) = .{
@@ -633,6 +645,7 @@ pub const RouteTable = struct {
     routes: []const Route = &.{},
     tags: []const Tag = &.{},
     vpc_id: ?[]const u8 = null,
+    owner_id: ?[]const u8 = null,
 
     pub const xml_name_style = .camel_case;
     pub const xml_fields: xml.Fields(@This()) = .{
@@ -672,6 +685,7 @@ pub const Vpc = struct {
     owner_id: ?[]const u8 = null,
     ipv6_cidr_block_association_set: []const VpcIpv6CidrBlockAssociation = &.{},
     cidr_block_association_set: []const VpcCidrBlockAssociation = &.{},
+    is_default: ?bool = null,
     tags: []const Tag = &.{},
     vpc_id: []const u8,
     state: []const u8,
@@ -713,6 +727,7 @@ pub const Address = struct {
     association_id: ?[]const u8 = null,
     network_interface_id: ?[]const u8 = null,
     tags: []const Tag = &.{},
+    service_managed: ?[]const u8 = null,
     instance_id: ?[]const u8 = null,
     public_ip: ?[]const u8 = null,
 
@@ -861,6 +876,12 @@ pub const NetworkAcl = struct {
         .is_default = .{ .name = "default" },
         .tags = .{ .name = "tagSet", .item_name = "item" },
     };
+};
+
+pub const Region = struct {
+    region_name: []const u8,
+
+    pub const xml_name_style = .camel_case;
 };
 
 pub const SecurityGroup = struct {
