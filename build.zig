@@ -85,36 +85,21 @@ pub fn build(b: *std.Build) void {
     calls.addImport("fake", fake);
 
     const test_step = b.step("test", "Run the tests, the lint and the format check");
-    const failures = b.createModule(.{ .root_source_file = b.path("test/configuration_test.zig"), .target = target, .optimize = optimize });
-    failures.addImport("castor", castor);
-    const outputs = b.createModule(.{ .root_source_file = b.path("test/show_test.zig"), .target = target, .optimize = optimize });
-    outputs.addImport("castor", castor);
-    const images = b.createModule(.{ .root_source_file = b.path("test/oci_image_test.zig"), .target = target, .optimize = optimize });
-    images.addImport("castor", castor);
-    images.addImport("oci", oci);
-    images.addImport("stdx", stdx);
-    const library = b.createModule(.{ .root_source_file = b.path("test/library_test.zig"), .target = target, .optimize = optimize });
-    library.addImport("castor", castor);
-    const isos = b.createModule(.{ .root_source_file = b.path("test/iso_image_test.zig"), .target = target, .optimize = optimize });
-    isos.addImport("boot", boot);
-    isos.addImport("castor", castor);
-    isos.addImport("oci", oci);
-    isos.addImport("stdx", stdx);
-    const comparisons = b.createModule(.{ .root_source_file = b.path("test/comparison_test.zig"), .target = target, .optimize = optimize });
-    comparisons.addImport("aws", aws);
-    comparisons.addImport("castor", castor);
-    comparisons.addImport("fake", fake);
+    const castor_tests = b.createModule(.{ .root_source_file = b.path("test/tests.zig"), .target = target, .optimize = optimize });
+    castor_tests.addImport("aws", aws);
+    castor_tests.addImport("boot", boot);
+    castor_tests.addImport("castor", castor);
+    castor_tests.addImport("fake", fake);
+    castor_tests.addImport("oci", oci);
+    castor_tests.addImport("stdx", stdx);
     const aws_limits = b.createModule(.{ .root_source_file = b.path("test/aws_limits_test.zig"), .target = target, .optimize = optimize });
     aws_limits.addAnonymousImport("limits", .{ .root_source_file = b.path("src/limits.zig"), .imports = &.{.{ .name = "dique", .module = dique }} });
     // The files of the types, because the module `aws` does not export each type that has limits.
     for ([_][]const u8{ "auto_scaling", "elastic_load_balancing_v2", "iam" }) |service| {
         aws_limits.addAnonymousImport(b.fmt("{s}_types", .{service}), .{ .root_source_file = b.path(b.fmt("src/aws/{s}/types.zig", .{service})) });
     }
-    const aws_required = b.createModule(.{ .root_source_file = b.path("test/aws_required_test.zig"), .target = target, .optimize = optimize });
-    aws_required.addImport("aws", aws);
-    aws_required.addImport("castor", castor);
     const filters = b.option([]const []const u8, "test-filter", "Run only the tests whose name has this text") orelse &.{};
-    for ([_]*std.Build.Module{ castor, io, program, failures, outputs, images, isos, library, dique, uikit, oci, disk, boot, region, aws, aws_limits, aws_required, calls, fake, comparisons }) |module| {
+    for ([_]*std.Build.Module{ castor, castor_tests, io, program, dique, uikit, oci, disk, boot, region, aws, aws_limits, calls, fake }) |module| {
         test_step.dependOn(&b.addRunArtifact(b.addTest(.{ .root_module = module, .filters = filters })).step);
     }
     add_example_checks(b, test_step, executable);
