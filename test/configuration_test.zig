@@ -37,7 +37,7 @@ test "names and tags" {
         .{ "aws_internet_gateway(name = '" ++ long ++ "', region = virginia)", "aws_internet_gateway: for parameter name: the text has 257 characters, and the limit is 256" },
         .{ "aws_internet_gateway(name = 'a\\n', region = virginia)", "aws_internet_gateway: for parameter name: the text has a control character, or is not UTF-8" },
         .{ "aws_internet_gateway(name = 'x', region = virginia, tags = {'': 'x'})", "aws_internet_gateway: for parameter tags: the text is empty" },
-        .{ "aws_internet_gateway(name = 'x', region = virginia, tags = {'Name': 'x'})", "aws_internet_gateway: for parameter tags: castor or AWS sets the tag Name" },
+        .{ "aws_internet_gateway(name = 'x', region = virginia, tags = {'aws:x': 'x'})", "aws_internet_gateway: for parameter tags: castor or AWS sets the tag aws:x" },
         .{ "aws_internet_gateway(name = 'x', region = virginia, tags = {'castor:name': 'x'})", "aws_internet_gateway: for parameter tags: castor or AWS sets the tag castor:name" },
         .{ "aws_internet_gateway(name = 'x', region = virginia, tags = {'AWS:x': 'x'})", "aws_internet_gateway: for parameter tags: castor or AWS sets the tag AWS:x" },
         .{ "aws_internet_gateway(name = 'x', region = virginia, tags = {'x': 'a;b'})", "aws_internet_gateway: for parameter tags: \"a;b\" can have only letters, digits, spaces and these characters: _.:/=+-@" },

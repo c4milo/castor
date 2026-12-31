@@ -93,7 +93,7 @@ test "the fields that need a new group" {
     try expect_text("name", "Proxy", .replacement, self.differences(1)[0]);
     try expect_text("description", "Old", .replacement, self.differences(1)[1]);
     try expect_text("vpc", other_vpc, .replacement, self.differences(1)[2]);
-    try expect_text("name", "Proxy", .in_place, self.differences(1)[3]);
+    try expect_text("castor:name", "Proxy", .in_place, self.differences(1)[3]);
 }
 
 test "a rule that the file does not declare" {
@@ -167,11 +167,11 @@ test "rules and tags that differ" {
     defer self.end();
     const session = self.client.virginia;
     const ids = try make_groups(session);
-    try session.call(ec2.CreateTags{ .resources = &.{ids.server}, .tags = &.{.{ .key = "Name", .value = "by hand" }} });
+    try session.call(ec2.CreateTags{ .resources = &.{ids.server}, .tags = &.{.{ .key = "team", .value = "by hand" }} });
     session.service.rules.len = 0;
     try self.compare();
     try testing.expectEqual(3, self.differences(server_index).len);
-    try expect_text("name", "by hand", .in_place, self.differences(server_index)[0]);
+    try testing.expectEqualStrings("tags", self.differences(server_index)[0].field);
     try testing.expectEqual(0, self.differences(server_index)[1].actual.security_group_rules.len);
     try testing.expectEqual(2, self.differences(proxy_index).len);
     try testing.expectEqualStrings("egress", self.differences(proxy_index)[1].field);

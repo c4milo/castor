@@ -127,12 +127,13 @@ fn change_text(change: comparison_module.Change) []const u8 {
 
 fn write_declared(printer: Printer, declared: anytype, name: []const u8) Error!void {
     if (@TypeOf(declared) == ec2_image.Image and std.mem.eql(u8, name, "ami_name")) return printer.write_value(declared.ami_name(printer.resources).slice());
+    const parameter = comparison_module.parameter_of(name);
     inline for (@typeInfo(@TypeOf(declared)).@"struct".fields) |field| {
-        if (std.mem.eql(u8, field.name, name)) {
+        if (std.mem.eql(u8, field.name, parameter)) {
             return printer.write_value(@field(declared, field.name));
         }
     }
-    // Each other difference has the name of a parameter.
+    // Each other difference has the name of a parameter, or of the tag that holds one.
     unreachable;
 }
 

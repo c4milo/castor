@@ -165,9 +165,9 @@ In an empty emulator, castor prints `create` for each resource. castor uses thes
 | `AWS_PROFILE` | The profile in that file. Without it, castor uses `default` |
 
 castor finds a resource by its tag `castor:name`, which has the `name` from the file. castor cannot create resources yet,
-so make them in the emulator with another tool, such as the AWS CLI, and give them this tag. The tag `Name` must have the
-same value. castor cannot find a resource without the tag `castor:name`, and prints `create` for it. It finds a resource
-that has no tags, such as a route, by what identifies it at AWS.
+so make them in the emulator with another tool, such as the AWS CLI, and give them this tag. castor cannot find a resource
+without the tag `castor:name`, and prints `create` for it. It finds a resource that has no tags, such as a route, by what
+identifies it at AWS.
 
 For each resource that is missing or different, castor prints what it would do: `create`, `change` or `replace`. After
 it, castor names the resources that it must finish first, and those that it cannot compare yet. For one without a name,

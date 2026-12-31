@@ -89,8 +89,8 @@ pub const Test = struct {
     }
 };
 
-pub fn named(comptime name: []const u8) [2]ec2.Tag {
-    return .{ .{ .key = "Name", .value = name }, .{ .key = "castor:name", .value = name } };
+pub fn named(comptime name: []const u8) [1]ec2.Tag {
+    return .{.{ .key = "castor:name", .value = name }};
 }
 
 /// Makes the VPC of `vpc_source`. The tags are in another order than in the file.
@@ -140,7 +140,7 @@ pub fn make_connection(session: *fake.Session, resource_type: fake.ResourceType,
     const resource = session.service.add(resource_type).?;
     var buffer: [1024]u8 = undefined;
     resource.xml = .from(try std.fmt.bufPrint(&buffer, format, arguments));
-    for ([_][]const u8{ "Name", "castor:name" }) |key| try testing.expect(resource.set_tag(key, name));
+    try testing.expect(resource.set_tag("castor:name", name));
     return resource.id.slice();
 }
 

@@ -220,7 +220,7 @@ def policy(statement):
 
 
 def tags(kind, name, **others):
-    pairs = {"Name": name, "castor:name": name, **others}
+    pairs = {"castor:name": name, **others}
     return [{"ResourceType": kind, "Tags": [{"Key": key, "Value": value} for key, value in pairs.items()]}]
 
 

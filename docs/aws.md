@@ -27,7 +27,8 @@ castor checks less in two cases:
 ## Functions
 
 In these tables, a `?` marks an optional argument. A `*` marks a resource that also takes `tags`, a dict of strings.
-A resource can have 48 tags. A file cannot set the tag `Name`, or a key that starts with `aws:` or `castor:`.
+A resource can have 48 tags. A file cannot set a key that starts with `aws:` or `castor:`. castor does not set the tag
+`Name`, which the console of AWS shows as the name of a resource. Give it in `tags`, as each other tag.
 
 An argument that names another resource takes the result of its function, and not an ID. For a resource that the files do
 not declare, use a [data source](#data-sources).

@@ -68,12 +68,17 @@ pub const Counts = std.EnumArray(Outcome, usize);
 
 /// A field with another value at AWS than in the files.
 pub const Difference = struct {
-    /// The name of the parameter in the files.
+    /// The name of the parameter in the files, or `castor:name` for that tag.
     field: []const u8,
     /// The value at AWS.
     actual: Value,
     change: Change,
 };
+
+/// The parameter that has the declared value of the field of a difference. The tag `castor:name` holds the name.
+pub fn parameter_of(field: []const u8) []const u8 {
+    return if (std.mem.eql(u8, field, checks.castor_name_tag)) "name" else field;
+}
 
 pub const Value = union(enum) {
     text: []const u8,
@@ -315,8 +320,8 @@ fn Reader(comptime Client: type) type {
         /// - `failed_states`, if AWS has any: the states of a resource that AWS could not make, or that it lost.
         /// - `fn state_of(actual) []const u8`, if the state is not in a field `state`.
         /// - `fn compare(reader, differences: Differences, declared, actual) !void`: compares the fields but `tags`, which the
-        ///   caller compares together with the tag `Name`. It can send requests of its own, with `resource_answer`. It compares
-        ///   `name` only when AWS has it outside the tags too.
+        ///   caller compares together with the tag `castor:name`. It can send requests of its own, with `resource_answer`. It
+        ///   compares `name` only when AWS has it outside the tags too.
         /// - `fn compare_parts(reader, index: usize, actual) !void`, if the answer also has resources of other types that belong
         ///   to this one. `index` is the position of this one in the `ResourceList`.
         pub fn compare_tagged(reader: Self, comptime Kind: type) !void {

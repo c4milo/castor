@@ -373,10 +373,11 @@ fn write_found(line: *Line, resources: *const ResourceList, declared: anytype, f
 fn write_declared(line: *Line, resources: *const ResourceList, declared: anytype, name: []const u8) Error!void {
     if (@TypeOf(declared) == ec2_image.Image and std.mem.eql(u8, name, "ami_name")) return line.member("declared", declared.ami_name(resources).slice());
     try line.name("declared");
+    const parameter = comparison_module.parameter_of(name);
     inline for (@typeInfo(@TypeOf(declared)).@"struct".fields) |field| {
-        if (std.mem.eql(u8, field.name, name)) return write_argument(line, resources, @field(declared, field.name));
+        if (std.mem.eql(u8, field.name, parameter)) return write_argument(line, resources, @field(declared, field.name));
     }
-    // Each other difference has the name of a parameter.
+    // Each other difference has the name of a parameter, or of the tag that holds one.
     unreachable;
 }
 
