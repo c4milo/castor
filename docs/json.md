@@ -10,7 +10,7 @@ line, for a script or an AI agent to read. Each object has the member `type`:
 | `undeclared` | `compare` | A resource that has the tag `castor:name` in the emulator, but is not in the files |
 | `summary` | both | The totals. It is always the last line, and castor prints it only when the command could finish |
 | `error` | both | One mistake in a file, or the reason that the command could not finish |
-| `omitted` | both | `errors`: how many more type errors the files have, when castor does not print all of them |
+| `omitted` | both | `errors`: how many more errors of the kind `type` or `arguments` there are, when castor does not print all of them |
 
 So check that the last line is a `summary`. Without one, a file has a mistake, castor could not finish, or something cut
 the output. The exit status is the same as without `--json`. For `compare`, a difference does not change it.
@@ -116,7 +116,7 @@ resources by `status`, with the number that are the same and the number that are
 ## Errors
 
 With `--json`, castor prints the errors to the standard output, and not to the standard error, so a program reads only
-one stream. Each type error has its own line. castor stops at the first mistake of any other kind:
+one stream. Each error of the kinds `type` and `arguments` has its own line. castor stops at the first mistake of any other kind:
 
 ```json
 {"type":"error","kind":"type","message":"aws_vpc: for parameter cidr_block: got int, want str","file":"web.star","line":3,"column":61}
@@ -127,9 +127,10 @@ one stream. Each type error has its own line. castor stops at the first mistake 
 | --- | --- |
 | `syntax` | The file is not correct Starlark, or it uses a name that it does not define |
 | `type` | An argument has the wrong type, is missing, or is one that the function does not have |
-| `evaluation` | The run of the file failed, for example because castor refuses a value or cannot load a file |
+| `arguments` | A value of `--arguments` is missing, unknown, or of the wrong type for `main` |
+| `evaluation` | The run of the file failed, for example because castor refuses a value, cannot load a file, or finds no `main` for `--arguments` |
 | `heap_full`, `step_limit` | The run needs more memory or more steps than castor allows |
-| `read` | castor cannot read the file that you gave to it |
+| `read` | castor cannot read the file that you gave to it, or the JSON of `--arguments` |
 | `compare` | castor cannot compare, for example because the emulator does not answer |
 
 `message` says what is wrong, for a person to read. Its text can change between versions, so a script must decide by
@@ -137,11 +138,12 @@ one stream. Each type error has its own line. castor stops at the first mistake 
 
 | Member | Value |
 | --- | --- |
-| `file`, `line`, `column` | The place in the files. An error of the kind `read` has only `file`, and one of the kind `compare` has none of them |
+| `file`, `line`, `column` | The place in the files. An error of the kind `read` has only `file`, which is `-` for the standard input. The error for a file without `main` also has only `file`. An error of the kind `compare` has none of them |
 | `reason` | Only when `load` cannot read a file: the reason |
 | `calls` | Only for a mistake in the run of a file: the calls that led to it, the innermost one first. Each has `function`, `file`, `line` and `column`. The function `<toplevel>` is the code outside all functions |
 
-Two texts still go to the standard error: what `print` in a file writes, and what is wrong with the command line.
+Three texts still go to the standard error: what `print` in a file writes, what is wrong with the command line, and a
+warning when the file declares nothing and has a `main`, but castor has no `--arguments` for it.
 
 ## Text
 

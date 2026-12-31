@@ -96,7 +96,8 @@ try configuration.call("network.star", @embedFile("network.star"), "main", reque
 - A field can be a text, a number, a `bool`, an optional, an enum, a slice, or another struct.
 - Call `define_type` for each struct and each enum inside the arguments. The file uses the name of the type in Zig. A type
   cannot have a name that castor uses already, such as `Subnet` or `Vpc`.
-- `castor show` does not know the types of your program, so it cannot run a file that uses them.
+- `castor show` does not know the types of your program, so it cannot run a file that uses them. For another file,
+  `castor show --arguments` calls `main` with [values from JSON](../README.md#give-each-environment-its-own-values).
 - The text of the file must stay valid until `reset` or `deinit`, because castor reads its lines again for a message.
 - For a file that uses `load`, give `init` a `loader`, which returns the text of each loaded file. The same rule applies to
   these texts.

@@ -14,6 +14,8 @@ pub const Configuration = struct {
     evaluator: alondra.Evaluator,
     resources: aws.ResourceList,
     images: oci_image.ImageList,
+    /// Whether the file of the last `run` defines a function `main`, which `run` does not call.
+    defines_main: bool,
 
     pub const Options = struct {
         /// Gives the files that `load` names.
@@ -40,6 +42,7 @@ pub const Configuration = struct {
             .loader = options.loader,
             .printer = options.printer,
         });
+        configuration.defines_main = false;
     }
 
     pub fn deinit(configuration: *Configuration, gpa: Allocator) void {
@@ -58,12 +61,15 @@ pub const Configuration = struct {
     /// that the loader gives, must stay valid until `reset` or `deinit`. Call `reset` before the next run.
     pub fn run(configuration: *Configuration, file_name: []const u8, source: []const u8) error{Failed}!void {
         try configuration.start();
-        _ = try configuration.evaluator.evaluate(file_name, source);
+        const module = try configuration.evaluator.evaluate(file_name, source);
+        const index = module.find("main") orelse return;
+        // A name from `load` is not exported.
+        configuration.defines_main = module.is_exported[index] and module.globals[index].as(alondra.object.Function) != null;
     }
 
-    /// Runs the files as `run` does, and then calls a function of the first one. The fields of the struct `arguments` are the
-    /// arguments of the function. When one is missing, unknown or of the wrong type, no code runs, and the kind of the
-    /// failure is `arguments`.
+    /// Runs the files as `run` does, and then calls a function of the first one. The fields of the struct `arguments`, or
+    /// the entries of an `alondra.Dict([]const u8, alondra.Value)`, are the arguments of the function. When one is missing,
+    /// unknown or of the wrong type, no code runs, and the kind of the failure is `arguments`.
     pub fn call(configuration: *Configuration, file_name: []const u8, source: []const u8, function: []const u8, arguments: anytype) error{Failed}!void {
         try configuration.start();
         _ = try configuration.evaluator.evaluate_and_call(file_name, source, function, arguments);
@@ -73,6 +79,7 @@ pub const Configuration = struct {
     /// This also forgets each type that the program gave to `define_type`.
     pub fn reset(configuration: *Configuration) void {
         configuration.evaluator.reset();
+        configuration.defines_main = false;
         configuration.resources.clear();
         configuration.images.clear();
     }

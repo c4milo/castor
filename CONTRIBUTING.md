@@ -125,6 +125,7 @@ explains how to take a newer schema, and how to refuse a key.
 | Path | Holds |
 | --- | --- |
 | [src/main.zig](src/main.zig) and [src/cli/format_files.zig](src/cli/format_files.zig) | The program: its command line, and `castor fmt` |
+| [src/cli/arguments_file.zig](src/cli/arguments_file.zig) | The part that reads the JSON of `--arguments` |
 | [src/io/source_files.zig](src/io/source_files.zig) | The part that reads the Starlark files |
 | [src/oci_image.zig](src/oci_image.zig) | `oci_image`, its checks, and the list of images |
 | [src/io/layer_files.zig](src/io/layer_files.zig) and [src/io/image_layout.zig](src/io/image_layout.zig) | The part that reads the files of an image, and writes the image |

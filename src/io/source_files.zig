@@ -90,6 +90,9 @@ pub fn reason(err: anyerror) []const u8 {
         error.SymbolicLinkOnPath => "a symbolic link is on the path",
         error.ResultTooLong => std.fmt.comptimePrint("the result would have more than {d} bytes", .{castor.limits.source_bytes_max}),
         error.TooManyFiles => std.fmt.comptimePrint("it has more than {d} .star files", .{castor.limits.folder_files_max}),
+        error.NotJsonObject => "it must be one JSON object, with a member for each argument",
+        error.NumberTooLarge => "a number is too large",
+        error.NestedTooDeep => std.fmt.comptimePrint("it nests more than {d} deep", .{castor.limits.arguments_depth_max}),
         error.StreamTooLong => std.fmt.comptimePrint("it has more than {d} bytes", .{castor.limits.source_bytes_max}),
         else => @errorName(err),
     };

@@ -1,4 +1,4 @@
-# The network of an environment. production.star and staging.star call main with their own values.
+# The network of an environment. production.star, staging.star and staging.json each give main their own values.
 
 def main(
     environment: str,

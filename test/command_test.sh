@@ -49,6 +49,44 @@ expect_usage 'castor: Unexpected argument: more' build app/image.star out more
 expect 1 'castor: app/empty.star declares no image. Declare one with oci_image' build app/empty.star out
 expect 0 '0 resources' show app/empty.star
 
+# With --arguments, castor calls main with the values of a JSON file.
+cat > app/main.star <<'STAR'
+def main(name: str, zone: str = "US-EAST-04A") -> None:
+    coreweave_object_storage_bucket(name = name, zone = zone)
+STAR
+echo '{"name": "files"}' > values.json
+shown=$("$castor" show app/main.star --arguments values.json)
+[[ $shown == *'coreweave_object_storage_bucket "files"'*'1 resource' ]] || exit 1
+[[ $("$castor" show --arguments - app/main.star < values.json) == "$shown" ]] || exit 1
+[[ $("$castor" compare --arguments values.json app/main.star) == *'1 not compared, 0 not declared' ]] || exit 1
+expect 1 'castor: app/main.star declares no image. Declare one with oci_image' build --arguments values.json app/main.star out
+# Without the option, castor says that it did not call main.
+skipped='castor: app/main.star declares nothing. It has a function main, which castor calls only with --arguments <values.json>'
+expect 0 "$skipped"$'\n0 resources' show app/main.star
+expect 1 "$skipped" build app/main.star out
+[[ $("$castor" show --json app/main.star 2> errors) == '{"type":"summary","resources":0,"images":0}' && $(< errors) == "$skipped" ]] || exit 1
+# A main from another file, or one that is not a function, gives no warning.
+echo 'load("main.star", "main")' > app/other.star
+expect 0 '0 resources' show app/other.star
+echo 'main = 5' > app/other.star
+expect 0 '0 resources' show app/other.star
+echo '{"name": 5, "zones": []}' > wrong.json
+expect 1 '{"type":"error","kind":"arguments","message":"main: unexpected keyword argument zones (did you mean zone?)","file":"app/main.star","line":1,"column":1}
+{"type":"error","kind":"arguments","message":"main: for parameter name: got int, want str","file":"app/main.star","line":1,"column":10}' show --json --arguments wrong.json app/main.star
+expect 1 '{"type":"error","kind":"evaluation","message":"the file defines no function main","file":"app/empty.star"}' show --json --arguments values.json app/empty.star
+# The message does not show the text of the file.
+echo '{"name": hunter2}' > wrong.json
+expect 1 'castor: cannot read wrong.json: it is not correct JSON, at line 1, column 10' show --arguments wrong.json app/main.star
+expect 1 'castor: cannot read the standard input: it is not correct JSON, at line 1, column 10' show --arguments - app/main.star < wrong.json
+expect 1 '{"type":"error","kind":"read","message":"it is not correct JSON, at line 1, column 10","file":"-"}' show --json --arguments - app/main.star < wrong.json
+expect 1 'castor: cannot read none.json: there is no such file' show --arguments none.json app/main.star
+head -c 1048577 /dev/zero > large.json
+expect 1 'castor: cannot read large.json: it has more than 1048576 bytes' show --arguments large.json app/main.star
+expect 1 'castor: cannot read the standard input: it has more than 1048576 bytes' show --arguments - app/main.star < large.json
+expect_usage 'castor: --arguments needs a JSON file, or - for the standard input' show app/main.star --arguments
+expect_usage 'castor: --arguments needs a JSON file, or - for the standard input' show --arguments --json app/main.star
+expect_usage 'castor: Give --arguments only once' show --arguments values.json --arguments values.json app/main.star
+
 # compare must not call AWS, and must not read the file with the credentials of the person.
 unset AWS_ENDPOINT_URL AWS_SHARED_CREDENTIALS_FILE AWS_PROFILE
 expect 1 '{"type":"error","kind":"compare","message":"castor does not call AWS yet. Set AWS_ENDPOINT_URL to the URL of an emulator, such as http://127.0.0.1:4566"}' compare --json app/empty.star

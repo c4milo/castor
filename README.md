@@ -68,9 +68,9 @@ The program is `zig-out/bin/castor`. The other examples call it `castor`, as if 
 
 | Command | What it does |
 | --- | --- |
-| `castor show [--json] <file>` | Checks the file, and prints each image and then each resource that it declares |
-| `castor build <file> <folder>` | Checks the file, and writes each image that it declares into the folder |
-| `castor compare [--json] <file>` | Checks the file, and prints what differs between it and an emulator of AWS |
+| `castor show [--json] [--arguments <values.json>] <file>` | Checks the file, and prints each image and then each resource that it declares |
+| `castor build [--arguments <values.json>] <file> <folder>` | Checks the file, and writes each image that it declares into the folder |
+| `castor compare [--json] [--arguments <values.json>] <file>` | Checks the file, and prints what differs between it and an emulator of AWS |
 | `castor fmt <path>...` | Formats each file, and each `.star` file in a folder |
 | `castor help` | Prints the commands |
 
@@ -332,6 +332,32 @@ main(
 
 `castor show examples/environments/staging.star` shows staging. A value that is missing or has the wrong type is an error
 before any code runs, with its position. Put no secret in such a file.
+
+When another program has the values, such as a script or a CI job, it can give them as JSON. This is
+[examples/environments/staging.json](examples/environments/staging.json):
+
+```json
+{
+  "environment": "staging",
+  "account_id": "333333333333",
+  "region": "us-east-1",
+  "cidr_block": "10.1.0.0/16",
+  "zones": ["a"]
+}
+```
+
+With `--arguments`, castor calls the function `main` of the file, and each member of the object is one argument. This
+shows the same resources as `staging.star`:
+
+```sh
+castor show --arguments examples/environments/staging.json examples/environments/network.star
+```
+
+- `castor build` and `castor compare` take the option too. The path `-` means the standard input.
+- An object gives a dict, an array gives a list, and `null` gives `None`. `1` is an `int`, and `1.0` is a `float`.
+- For a value of the wrong type, the message shows the parameter of `main`, and not the line of the JSON.
+- Without the option, castor does not call `main`. When the file then declares nothing, castor prints a warning.
+- Put no secret in the JSON. `castor show` prints the arguments of each resource, and a message can have a value in it.
 
 A Zig program can call the same function with its own values. [Use castor from a Zig program](docs/library.md) explains how.
 
