@@ -22,7 +22,7 @@ pub const TrafficType = enum { ACCEPT, REJECT, ALL };
 const short_interval: u16 = 60;
 const long_interval: u16 = 600;
 
-/// AWS::EC2::FlowLog. It has exactly one of the fields of `sources`. Nobody can change a flow log: AWS needs a new one.
+/// AWS::EC2::FlowLog. It has exactly one of the fields of `parents`. Nobody can change a flow log: AWS needs a new one.
 pub const FlowLog = struct {
     name: []const u8,
     vpc: ?Handle(network.Vpc) = null,
@@ -50,8 +50,7 @@ pub const FlowLog = struct {
 
     pub const key: Key = .{ .fields = &.{"name"} };
     /// The fields that say whose traffic it is.
-    pub const sources = .{ "vpc", "subnet", "network_interface", "transit_gateway", "transit_gateway_attachment" };
-    pub const parents = sources;
+    pub const parents = .{ "vpc", "subnet", "network_interface", "transit_gateway", "transit_gateway_attachment" };
 
     pub fn with_defaults(log: FlowLog) FlowLog {
         var complete = log;
@@ -60,9 +59,7 @@ pub const FlowLog = struct {
     }
 
     pub fn check(log: FlowLog, scope: Scope) Error!void {
-        var sources_count: usize = 0;
-        inline for (sources) |source| sources_count += @intFromBool(@field(log, source) != null);
-        if (sources_count != 1) return scope.fail("the flow log needs exactly one of vpc, subnet, network_interface, transit_gateway and transit_gateway_attachment", .{});
+        if (scope_module.count_given(log, parents) != 1) return scope.fail("the flow log needs exactly one of vpc, subnet, network_interface, transit_gateway and transit_gateway_attachment", .{});
         try log.check_traffic(scope);
         try log.check_destination(scope);
     }

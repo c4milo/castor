@@ -41,7 +41,7 @@ const Vpc = struct {
         try compare_blocks(reader, index, actual);
         const association = reader.part_of(dhcp_options.VpcDhcpOptionsAssociation, index) orelse return;
         const differences = reader.comparison.new_differences();
-        // A VPC always has this value: a set of a person, the one of the region, or `default` for none.
+        // A VPC always has this value: the ID of a set, or `default` for none.
         try differences.check_id("dhcp_options", reader.id_of(association.declared.dhcp_options), actual.dhcp_options_id, .in_place);
         association.state.* = .{ .found = .{ .id = null, .differences = differences.all() } };
     }
@@ -58,7 +58,7 @@ const Vpc = struct {
 
     fn find_ipv4_association(actual: anytype, block: []const u8) ?[]const u8 {
         for (actual.cidr_block_association_set) |association| {
-            if (is_in_use(association.cidr_block_state) and std.mem.eql(u8, association.cidr_block orelse continue, block)) return association.association_id;
+            if (comparison.is_in_use(association.cidr_block_state) and std.mem.eql(u8, association.cidr_block orelse continue, block)) return association.association_id;
         }
         return null;
     }
@@ -66,7 +66,7 @@ const Vpc = struct {
     /// The block that Amazon chose. A VPC can also have one from a pool of the account, whose name is an ID.
     fn find_ipv6_association(actual: anytype) ?[]const u8 {
         for (actual.ipv6_cidr_block_association_set) |association| {
-            if (is_in_use(association.ipv6_cidr_block_state) and std.mem.eql(u8, association.ipv6_pool orelse "Amazon", "Amazon")) return association.association_id;
+            if (comparison.is_in_use(association.ipv6_cidr_block_state) and std.mem.eql(u8, association.ipv6_pool orelse "Amazon", "Amazon")) return association.association_id;
         }
         return null;
     }
@@ -112,7 +112,7 @@ const Subnet = struct {
     /// A subnet has at most one IPv6 block.
     fn find_ipv6_block(actual: anytype) ?[]const u8 {
         for (actual.ipv6_cidr_block_association_set) |association| {
-            if (is_in_use(association.ipv6_cidr_block_state)) return association.ipv6_cidr_block;
+            if (comparison.is_in_use(association.ipv6_cidr_block_state)) return association.ipv6_cidr_block;
         }
         return null;
     }
@@ -141,11 +141,6 @@ const EgressOnlyInternetGateway = struct {
         try differences.check_optional_id("vpc", reader.id_of(declared.vpc), vpc_id, .replacement);
     }
 };
-
-/// Whether a block belongs to its VPC or its subnet. An answer without a state is one of a block in use.
-fn is_in_use(block_state: anytype) bool {
-    return comparison.is_associated((block_state orelse return true).state orelse return true);
-}
 
 /// An attachment has no tags and no ID. AWS lists it with its gateway.
 fn compare_attachments(reader: anytype) !void {

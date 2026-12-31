@@ -137,6 +137,10 @@ pub const LoadBalancer = struct {
             const other = scope.resources.get(earlier.subnet);
             if (std.mem.eql(u8, other.availability_zone, subnet.availability_zone)) return element.refuse("subnet", "{s} and {s} are both in {s}", .{ other.name, subnet.name, subnet.availability_zone });
         }
+        const first = scope.resources.get(balancer.subnet_mappings[0].subnet);
+        if (balancer.type == .application and network.is_in_availability_zone(scope, first) != network.is_in_availability_zone(scope, subnet)) {
+            return element.refuse("subnet", "{s} is in {s} and {s} in {s}, and an application load balancer cannot have subnets in an availability zone and in a local zone", .{ first.name, first.availability_zone, subnet.name, subnet.availability_zone });
+        }
         if (balancer.type == .application and network.is_in_availability_zone(scope, subnet) and subnet.block().prefix_length > limits.application_load_balancer_prefix_length_max) {
             return element.refuse("subnet", "{s} has the block {s}, and an application load balancer needs /{d} or a larger one", .{ subnet.name, subnet.cidr_block, limits.application_load_balancer_prefix_length_max });
         }
@@ -223,6 +227,7 @@ pub const TargetGroup = struct {
     fn check_matcher(group: TargetGroup, scope: Scope, matcher: []const u8) Error!void {
         if (group.health_check_protocol == .TCP) return scope.refuse("matcher", "it needs health_check_protocol = \"HTTP\" or \"HTTPS\"", .{});
         const codes = if (!group.protocol.is_http()) limits.network_matcher_codes else if (group.protocol_version == .GRPC) limits.grpc_matcher_codes else limits.http_matcher_codes;
+        try dique.check_text(scope, "matcher", matcher, limits.matcher_characters_max);
         if (!is_matcher(matcher, codes)) return scope.refuse("matcher", "\"{s}\" is not a list of codes from {d} to {d}, such as {d} or {d}-{d}", .{ matcher, codes.min, codes.max, codes.min, codes.min, codes.max });
     }
 
@@ -232,10 +237,18 @@ pub const TargetGroup = struct {
         if (group.health_check_path) |path| try group.check_path(scope, path);
         const interval = group.health_check_interval_seconds orelse default_interval_seconds;
         const timeout = group.health_check_timeout_seconds orelse {
-            if (interval >= group.default_timeout_seconds()) return;
+            if (group.is_in_time(group.default_timeout_seconds(), interval)) return;
             return scope.fail("missing argument for health_check_timeout_seconds, which an interval of {d} seconds needs", .{interval});
         };
-        if (timeout > interval) return scope.refuse("health_check_timeout_seconds", "{d} is more than health_check_interval_seconds, {d}", .{ timeout, interval });
+        if (group.is_in_time(timeout, interval)) return;
+        if (timeout == interval) return scope.refuse("health_check_timeout_seconds", "{d} is also health_check_interval_seconds, and a target group with the protocol {t} needs a longer interval", .{ timeout, group.protocol });
+        return scope.refuse("health_check_timeout_seconds", "{d} is more than health_check_interval_seconds, {d}", .{ timeout, interval });
+    }
+
+    /// Whether a check ends before the next one. The documentation of AWS does not say that a target group of an application
+    /// load balancer needs a longer interval, but the AWS CDK refuses an equal one.
+    fn is_in_time(group: TargetGroup, timeout: u16, interval: u16) bool {
+        return timeout < interval or (timeout == interval and !group.protocol.is_http());
     }
 
     /// What AWS uses when the file gives no timeout.

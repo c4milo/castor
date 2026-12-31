@@ -111,13 +111,7 @@ fn compare_associations(reader: anytype) !void {
 fn find_association(associations: anytype, subnet_id: []const u8) ?[]const u8 {
     for (associations) |association| {
         if (!std.mem.eql(u8, association.subnet_id orelse continue, subnet_id)) continue;
-        if (is_in_use(association)) return association.route_table_association_id;
+        if (comparison.is_in_use(association.association_state)) return association.route_table_association_id;
     }
     return null;
-}
-
-/// An answer without a state is one of an association in use, as in the samples of the API reference.
-fn is_in_use(association: anytype) bool {
-    const state = (association.association_state orelse return true).state orelse return true;
-    return comparison.is_associated(state);
 }

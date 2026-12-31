@@ -1,7 +1,8 @@
-//! More blocks for a VPC: `aws_vpc_cidr_block`, for a second IPv4 block, or for an IPv6 block that Amazon chooses.
+//! More blocks for a VPC: `aws_vpc_cidr_block`, for a second IPv4 block, or for an IPv6 block that AWS chooses.
 const alondra = @import("alondra");
 const dique = @import("dique");
 const ipv4_block = @import("ipv4_block.zig");
+const limits = @import("../limits.zig");
 const network = @import("network.zig");
 const resource_list = @import("resource_list.zig");
 const route = @import("route.zig");
@@ -41,6 +42,7 @@ pub const VpcCidrBlock = struct {
             return scope.refuse("amazon_provided_ipv6_cidr_block", "the VPC {s} has an IPv6 block already, and castor offers only one", .{scope.resources.get(association.vpc).name});
         };
         const block = try network.check_vpc_block(scope, text);
+        try association.check_count(scope);
         try association.check_free(scope, text, block);
         try association.check_range(scope, text, block);
         try association.check_peers(scope, text, block);
@@ -51,17 +53,25 @@ pub const VpcCidrBlock = struct {
     fn check_range(association: VpcCidrBlock, scope: Scope, text: []const u8, block: Ipv4Block) Error!void {
         const vpc = scope.resources.get(association.vpc);
         const first = network.parse_checked(vpc.cidr_block);
+        // The block of the VPC that AWS makes in each region.
+        const default_vpc_block = "172.31.0.0/16";
+        if (network.parse_checked(default_vpc_block).contains(block)) return scope.refuse("cidr_block", "{s} is inside {s}, which AWS does not allow for a second block", .{ text, default_vpc_block });
         for (exclusive_ranges) |range_text| {
             const range = network.parse_checked(range_text);
             if (range.contains(block) and !range.contains(first)) return scope.refuse("cidr_block", "{s} is in {s}, and AWS allows that only when {s}, the first block of the VPC {s}, is in the same range", .{ text, range_text, vpc.cidr_block, vpc.name });
         }
-        const default_range = "172.31.0.0/16";
-        if (network.parse_checked(default_range).contains(block)) return scope.refuse("cidr_block", "{s} is inside {s}, which AWS does not allow for a second block", .{ text, default_range });
         if (!network.parse_checked("10.0.0.0/16").contains(block)) return;
         var blocks: BlockIterator = .init(scope, association.vpc);
         while (blocks.next()) |other| {
             if (network.parse_checked("10.0.0.0/15").contains(network.parse_checked(other))) return scope.refuse("cidr_block", "{s} is inside 10.0.0.0/16, and AWS does not allow that when the VPC has {s}, a block inside 10.0.0.0/15", .{ text, other });
         }
+    }
+
+    fn check_count(association: VpcCidrBlock, scope: Scope) Error!void {
+        var count: usize = 1;
+        var blocks: BlockIterator = .init(scope, association.vpc);
+        while (blocks.next()) |_| count += 1;
+        if (count > limits.vpc_ipv4_blocks_max) return scope.refuse("cidr_block", "the VPC {s} has more than {d} IPv4 blocks", .{ scope.resources.get(association.vpc).name, limits.vpc_ipv4_blocks_max });
     }
 
     fn check_free(association: VpcCidrBlock, scope: Scope, text: []const u8, block: Ipv4Block) Error!void {

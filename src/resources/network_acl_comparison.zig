@@ -47,10 +47,10 @@ const NetworkAcl = struct {
 fn compare_entry(differences: Differences, declared: network_acl.NetworkAclEntry, actual: anytype) !void {
     try differences.check_text("protocol", @tagName(declared.protocol), name_of_protocol(actual.protocol), .in_place);
     try differences.check_text("rule_action", @tagName(declared.rule_action), actual.rule_action, .in_place);
-    try check_optional_text(differences, "cidr_block", declared.cidr_block, actual.cidr_block);
+    try differences.check_optional_text("cidr_block", declared.cidr_block, actual.cidr_block, .in_place);
     // AWS writes an IPv6 block in its own way.
     const has_same_block = ipv6_block.Ipv6Block.is_same(declared.ipv6_cidr_block orelse "", actual.ipv6_cidr_block orelse "");
-    if (!has_same_block) try check_optional_text(differences, "ipv6_cidr_block", declared.ipv6_cidr_block, actual.ipv6_cidr_block);
+    if (!has_same_block) try differences.check_optional_text("ipv6_cidr_block", declared.ipv6_cidr_block, actual.ipv6_cidr_block, .in_place);
     const from_port, const to_port = ports_of(actual);
     try check_port(differences, "from_port", declared.from_port, from_port);
     try check_port(differences, "to_port", declared.to_port, to_port);
@@ -66,11 +66,6 @@ fn ports_of(actual: anytype) struct { ?i32, ?i32 } {
 fn check_port(differences: Differences, field: []const u8, declared: ?i32, actual: ?i32) !void {
     if (declared == actual) return;
     try differences.add(field, if (actual) |number| .{ .number = number } else .none, .in_place);
-}
-
-fn check_optional_text(differences: Differences, field: []const u8, declared: ?[]const u8, actual: ?[]const u8) !void {
-    if (actual) |text| return differences.check_text(field, declared orelse "", text, .in_place);
-    if (declared != null) try differences.add(field, .none, .in_place);
 }
 
 /// The name of a protocol in the files. AWS gives the number, and it stays when castor has no name for it.

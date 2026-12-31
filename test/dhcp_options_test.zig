@@ -5,24 +5,28 @@ const expect_failures = support.expect_failures;
 const expect_success = support.expect_success;
 
 inline fn options(comptime arguments: []const u8) []const u8 {
-    return "options = aws_dhcp_options(name = 'a', region = virginia" ++ arguments ++ ")\n";
+    return with_servers("['10.0.0.1']" ++ arguments);
+}
+
+inline fn with_servers(comptime servers: []const u8) []const u8 {
+    return "options = aws_dhcp_options(name = 'a', region = virginia, domain_name_servers = " ++ servers ++ ")\n";
 }
 
 test "servers" {
     const five = "['10.0.0.1', '10.0.0.2', '10.0.0.3', '10.0.0.4', '10.0.0.5']";
     try expect_failures(&.{
-        .{ options(""), "aws_dhcp_options: the call needs an option, such as domain_name_servers" },
-        .{ options(", domain_name_servers = " ++ five), "aws_dhcp_options: for parameter domain_name_servers: 5 servers are more than 4" },
+        .{ with_servers("[]"), "aws_dhcp_options: for parameter domain_name_servers: the set needs a server, such as AmazonProvidedDNS" },
+        .{ with_servers(five), "aws_dhcp_options: for parameter domain_name_servers: 5 servers are more than 4" },
         .{ options(", ntp_servers = " ++ five), "aws_dhcp_options: for parameter ntp_servers: 5 servers are more than 4" },
         .{ options(", netbios_name_servers = " ++ five), "aws_dhcp_options: for parameter netbios_name_servers: 5 servers are more than 4" },
         .{ options(", ntp_servers = ['10.0.0.1', '10.0.0.1']"), "aws_dhcp_options: for parameter ntp_servers[1]: the list has it already" },
         .{ options(", ntp_servers = ['time.example.com']"), "aws_dhcp_options: for parameter ntp_servers[0]: \"time.example.com\" is not an IPv4 address such as 10.0.0.2" },
         .{ options(", netbios_name_servers = ['10.0.0']"), "aws_dhcp_options: for parameter netbios_name_servers[0]: \"10.0.0\" is not an IPv4 address such as 10.0.0.2" },
-        .{ options(", domain_name_servers = ['10.0.0.1', 'dns.example.com']"), "aws_dhcp_options: for parameter domain_name_servers[1]: \"dns.example.com\" is not an IPv4 address such as 10.0.0.2, or AmazonProvidedDNS" },
-        .{ options(", domain_name_servers = ['10.0.0.1', 'AmazonProvidedDNS']"), "aws_dhcp_options: for parameter domain_name_servers[1]: AmazonProvidedDNS cannot be beside another server" },
+        .{ with_servers("['10.0.0.1', 'dns.example.com']"), "aws_dhcp_options: for parameter domain_name_servers[1]: \"dns.example.com\" is not an IPv4 address such as 10.0.0.2, or AmazonProvidedDNS" },
+        .{ with_servers("['10.0.0.1', 'AmazonProvidedDNS']"), "aws_dhcp_options: for parameter domain_name_servers[1]: AmazonProvidedDNS cannot be beside another server" },
     });
-    try expect_success(options(", domain_name_servers = ['AmazonProvidedDNS']"));
-    try expect_success(options(", domain_name_servers = ['10.0.0.1', '10.0.0.2', '10.0.0.3', '10.0.0.4']"));
+    try expect_success(with_servers("['AmazonProvidedDNS']"));
+    try expect_success(with_servers("['10.0.0.1', '10.0.0.2', '10.0.0.3', '10.0.0.4']"));
 }
 
 test "other options" {
@@ -43,10 +47,10 @@ test "other options" {
 
 test "associations with VPCs" {
     const association = "aws_vpc_dhcp_options_association(vpc = vpc, dhcp_options = options)\n";
-    const set = options(", netbios_node_type = 2");
+    const set = options("");
     try expect_success(set ++ association ++ "aws_vpc_dhcp_options_association(vpc = other_vpc, dhcp_options = options)\n");
     try expect_failures(&.{
-        .{ "options = aws_dhcp_options(name = 'a', region = ireland, netbios_node_type = 2)\n" ++ association, "aws_vpc_dhcp_options_association: for parameter dhcp_options: a is in another account or region" },
+        .{ "options = aws_dhcp_options(name = 'a', region = ireland, domain_name_servers = ['10.0.0.1'])\n" ++ association, "aws_vpc_dhcp_options_association: for parameter dhcp_options: a is in another account or region" },
         .{ set ++ association ++ association, "aws_vpc_dhcp_options_association: a.star:23:33 already declares one with the same vpc" },
     });
 }

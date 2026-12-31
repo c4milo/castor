@@ -1,12 +1,12 @@
-# A web application that serves IPv4 and IPv6, with servers that no one can reach from the internet.
+# A network with IPv4 and IPv6. No one can open a connection from the internet to its private subnets.
 
 production = aws_account(name = "production", id = "222222222222")
 virginia = aws_region(account = production, name = "us-east-1")
 
 network = aws_vpc(name = "web", region = virginia, cidr_block = "10.0.0.0/16")
-# Amazon chooses the IPv6 block when AWS makes it. No file can name it.
+# AWS chooses the IPv6 block. No file can name it.
 aws_vpc_cidr_block(vpc = network, amazon_provided_ipv6_cidr_block = True)
-# The first block is too small for the containers, so the VPC gets a second one.
+# A second IPv4 block, only for the containers.
 aws_vpc_cidr_block(vpc = network, cidr_block = "100.64.0.0/16")
 
 gateway = aws_internet_gateway(name = "web", region = virginia)

@@ -13,8 +13,8 @@ aws_subnet "servers-a"  # network_controls.star:8
 
 aws_dhcp_options "company"  # network_controls.star:16
     region              = aws_region "us-east-1" in aws_account "production" (222222222222)
+    domain_name_servers = ["10.0.8.10", "10.0.8.11"]
     domain_name         = "corp.example.com"
-    domain_name_servers = ["10.0.8.2", "10.0.8.3"]
 
 aws_vpc_dhcp_options_association  # network_controls.star:22
     vpc          = aws_vpc "payments"
@@ -75,7 +75,27 @@ aws_network_acl_entry  # network_controls.star:38
     from_port   = 1024
     to_port     = 65535
 
-aws_s3_bucket "example-payments-traffic"  # network_controls.star:58
+aws_network_acl_entry  # network_controls.star:38
+    network_acl = aws_network_acl "servers"
+    rule_number = 120
+    protocol    = "tcp"
+    rule_action = "allow"
+    egress      = True
+    cidr_block  = "10.0.0.0/16"
+    from_port   = 53
+    to_port     = 53
+
+aws_network_acl_entry  # network_controls.star:38
+    network_acl = aws_network_acl "servers"
+    rule_number = 120
+    protocol    = "tcp"
+    rule_action = "allow"
+    egress      = False
+    cidr_block  = "10.0.0.0/16"
+    from_port   = 1024
+    to_port     = 65535
+
+aws_s3_bucket "example-payments-traffic"  # network_controls.star:60
     region          = aws_region "us-east-1" in aws_account "production" (222222222222)
     lifecycle_rules = [LifecycleRule(
         id                 = "delete-old-records",
@@ -83,13 +103,13 @@ aws_s3_bucket "example-payments-traffic"  # network_controls.star:58
         expiration_in_days = 90,
     )]
 
-aws_flow_log "payments"  # network_controls.star:63
+aws_flow_log "payments"  # network_controls.star:65
     vpc                      = aws_vpc "payments"
     traffic_type             = "ALL"
     log_destination          = aws_s3_bucket "example-payments-traffic"
     max_aggregation_interval = 600
 
-aws_iam_role "payments-flow-logs"  # network_controls.star:65
+aws_iam_role "payments-flow-logs"  # network_controls.star:67
     account            = aws_account "production" (222222222222)
     assume_role_policy = [Statement(
         effect            = "Allow",
@@ -111,11 +131,11 @@ aws_iam_role "payments-flow-logs"  # network_controls.star:65
         )],
     }
 
-aws_flow_log "payments-refused"  # network_controls.star:87
+aws_flow_log "payments-refused"  # network_controls.star:89
     subnet                   = aws_subnet "servers-a"
     traffic_type             = "REJECT"
     log_group_name           = "/payments/refused-traffic"
     deliver_logs_permission  = aws_iam_role "payments-flow-logs"
     max_aggregation_interval = 60
 
-15 resources
+17 resources

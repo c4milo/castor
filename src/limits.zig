@@ -80,6 +80,8 @@ pub const tag_value_characters_max: usize = 256;
 pub const tags_max: usize = 48;
 /// For the name of a security group, and for the description of a group or of a rule.
 pub const security_group_characters_max: usize = 255;
+/// AWS allows five IPv4 blocks for a VPC, and raises the quota to 50 when a person asks.
+pub const vpc_ipv4_blocks_max: usize = 50;
 pub const network_acl_rule_number: Range = .{ .min = 1, .max = 32_766 };
 /// In one direction. It is the most that AWS allows on request, and an account starts with 20.
 pub const network_acl_entries_max: usize = 40;
@@ -173,6 +175,8 @@ pub const health_check_interval_seconds: Range = .{ .min = 5, .max = 300 };
 pub const health_check_timeout_seconds: Range = .{ .min = 2, .max = 120 };
 pub const health_check_threshold_count: Range = .{ .min = 2, .max = 10 };
 pub const health_check_path_characters_max: usize = 1024;
+/// castor's own limit for the text of a `matcher`. AWS documents none.
+pub const matcher_characters_max: usize = 256;
 /// The status codes of a healthy target behind an application load balancer.
 pub const http_matcher_codes: Range = .{ .min = 200, .max = 499 };
 pub const grpc_matcher_codes: Range = .{ .min = 0, .max = 99 };

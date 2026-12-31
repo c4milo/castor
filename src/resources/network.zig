@@ -58,7 +58,7 @@ pub const Subnet = struct {
     availability_zone: []const u8,
     map_public_ip_on_launch: bool = false,
     /// Which /64 block the subnet gets of the /56 block that Amazon gives the VPC. The first one has the index 0. No file can
-    /// name the block itself, because Amazon chooses it.
+    /// name the block itself, because AWS chooses it.
     ipv6_cidr_block_index: ?u32 = null,
     assign_ipv6_address_on_creation: bool = false,
     tags: Tags = scope_module.no_tags,

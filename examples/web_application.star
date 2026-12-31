@@ -76,11 +76,14 @@ secure = aws_listener(
     target_group    = pages,
 )
 
-# AWS starts with the lowest priority number. The paths for the operators do not exist on the internet.
+# AWS starts with the lowest priority number. This rule answers 404 for the paths of the operators.
 aws_listener_rule(
     listener              = secure,
     priority              = 10,
-    conditions            = [RuleCondition(field = "path-pattern", values = ["/api/admin/*"])],
+    conditions            = [RuleCondition(
+        field  = "path-pattern",
+        values = ["/api/admin", "/api/admin/*"],
+    )],
     fixed_response_config = FixedResponseConfig(
         status_code  = "404",
         content_type = "text/plain",

@@ -23,10 +23,10 @@ const amazon_dns = "AmazonProvidedDNS";
 pub const DhcpOptions = struct {
     name: []const u8,
     region: Handle(location.Region),
+    /// Addresses, or only `AmazonProvidedDNS`. AWS does not need them, but without them the instances can have no DNS.
+    domain_name_servers: []const []const u8,
     /// What an instance adds to a name without dots.
     domain_name: ?[]const u8 = null,
-    /// Addresses, or only `AmazonProvidedDNS`.
-    domain_name_servers: []const []const u8 = &.{},
     ntp_servers: []const []const u8 = &.{},
     netbios_name_servers: []const []const u8 = &.{},
     netbios_node_type: ?u16 = null,
@@ -58,21 +58,16 @@ pub const DhcpOptions = struct {
             if (std.mem.findScalar(u16, &.{ 1, 2, 4, 8 }, node_type) == null) return scope.refuse("netbios_node_type", "{d} is not 1, 2, 4 or 8", .{node_type});
         }
         if (options.netbios_name_servers.len > 0 and options.netbios_node_type == null) return scope.fail("missing argument for netbios_node_type, which netbios_name_servers needs", .{});
-        if (options.is_empty()) return scope.fail("the call needs an option, such as domain_name_servers", .{});
     }
 
     fn check_name_servers(options: DhcpOptions, scope: Scope) Error!void {
+        if (options.domain_name_servers.len == 0) return scope.refuse("domain_name_servers", "the set needs a server, such as " ++ amazon_dns, .{});
         for (options.domain_name_servers, 0..) |server, index| {
             const element = scope.at(.{ .list = "domain_name_servers", .index = index });
             if (std.mem.eql(u8, server, amazon_dns)) {
                 if (options.domain_name_servers.len > 1) return element.fail(amazon_dns ++ " cannot be beside another server", .{});
             } else if (!ipv4_block.is_address(server)) return element.fail("\"{s}\" is not an IPv4 address such as 10.0.0.2, or " ++ amazon_dns, .{server});
         }
-    }
-
-    fn is_empty(options: DhcpOptions) bool {
-        const has_servers = options.domain_name_servers.len + options.ntp_servers.len + options.netbios_name_servers.len > 0;
-        return !has_servers and options.domain_name == null and options.netbios_node_type == null and options.ipv6_address_preferred_lease_time == null;
     }
 };
 

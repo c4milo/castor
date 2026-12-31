@@ -1,6 +1,7 @@
 //! The certificate of a secure listener. castor cannot declare a certificate, so a file gives its ARN.
 const std = @import("std");
 const alondra = @import("alondra");
+const Arn = @import("arn.zig").Arn;
 const aws_region = @import("aws").region;
 const dique = @import("dique");
 const location = @import("location.zig");
@@ -12,7 +13,8 @@ pub const rule: dique.Rule = .{ .format = .{ .is_valid = is_certificate, .descri
 
 /// Refuses a certificate of ACM in another region than `declared`. IAM has no regions.
 pub fn check_region(scope: Scope, declared: anytype, certificate_arn: []const u8) alondra.Error!void {
-    const certificate_region = parse(certificate_arn).?.region orelse return;
+    const certificate_region = parse(certificate_arn).?.region;
+    if (certificate_region.len == 0) return;
     const region = scope.region_name_of(declared);
     if (!std.mem.eql(u8, certificate_region, region)) return scope.refuse("certificate_arn", "the certificate is in {s}, and not in {s}", .{ certificate_region, region });
 }
@@ -21,31 +23,17 @@ fn is_certificate(text: []const u8) bool {
     return parse(text) != null;
 }
 
-const Certificate = struct {
-    /// Null for a certificate of IAM.
-    region: ?[]const u8,
-};
-
 /// Reads `arn:<partition>:acm:<region>:<account>:certificate/<ID>`, or
 /// `arn:<partition>:iam::<account>:server-certificate/<path and name>`.
-fn parse(text: []const u8) ?Certificate {
-    var fields = std.mem.splitScalar(u8, std.mem.cutPrefix(u8, text, "arn:") orelse return null, ':');
-    const partition = fields.first();
-    const service = fields.next() orelse return null;
-    const region = fields.next() orelse return null;
-    if (!location.is_account_id(fields.next() orelse return null)) return null;
-    const name = fields.rest();
-    if (std.mem.eql(u8, service, "iam")) {
-        const is_right = region.len == 0 and std.meta.stringToEnum(aws_region.Partition, partition) != null;
-        return if (is_right and has_name(name, "server-certificate/", "/+=,.@_-")) .{ .region = null } else null;
+fn parse(text: []const u8) ?Arn {
+    const arn = Arn.parse_exact(text) orelse return null;
+    if (!location.is_account_id(arn.account)) return null;
+    if (std.mem.eql(u8, arn.service, "iam")) {
+        return if (arn.region.len == 0 and has_name(arn.resource, "server-certificate/", "/+=,.@_-")) arn else null;
     }
-    const is_right = std.mem.eql(u8, service, "acm") and is_in_partition(region, partition);
-    return if (is_right and has_name(name, "certificate/", "-")) .{ .region = region } else null;
-}
-
-fn is_in_partition(region: []const u8, partition: []const u8) bool {
-    const known = aws_region.find(region) orelse return false;
-    return std.mem.eql(u8, partition, @tagName(known.partition));
+    const region = aws_region.find(arn.region) orelse return null;
+    const is_right = std.mem.eql(u8, arn.service, "acm") and std.mem.eql(u8, arn.partition, @tagName(region.partition));
+    return if (is_right and has_name(arn.resource, "certificate/", "-")) arn else null;
 }
 
 fn has_name(text: []const u8, prefix: []const u8, others: []const u8) bool {

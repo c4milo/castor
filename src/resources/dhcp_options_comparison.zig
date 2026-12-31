@@ -21,7 +21,7 @@ const DhcpOptions = struct {
 
     pub fn compare(_: anytype, differences: Differences, declared: Declared, actual: anytype) !void {
         const options = actual.dhcp_configurations;
-        try check_value(differences, "domain_name", declared.domain_name, find_option(options, "domain-name"));
+        try differences.check_optional_text("domain_name", declared.domain_name, try first_of(find_option(options, "domain-name")), .replacement);
         try check_servers(differences, "domain_name_servers", declared.domain_name_servers, find_option(options, "domain-name-servers"));
         try check_servers(differences, "ntp_servers", declared.ntp_servers, find_option(options, "ntp-servers"));
         try check_servers(differences, "netbios_name_servers", declared.netbios_name_servers, find_option(options, "netbios-name-servers"));
@@ -42,14 +42,6 @@ fn first_of(values: anytype) !?[]const u8 {
     return if (values.len == 0) null else values[0].value orelse error.IncompleteAnswer;
 }
 
-fn check_value(differences: Differences, field: []const u8, declared: ?[]const u8, values: anytype) !void {
-    const text = try first_of(values) orelse {
-        if (declared != null) try differences.add(field, .none, .replacement);
-        return;
-    };
-    try differences.check_text(field, declared orelse "", text, .replacement);
-}
-
 fn check_number(differences: Differences, field: []const u8, declared: anytype, values: anytype) !void {
     const text = try first_of(values) orelse {
         if (declared != null) try differences.add(field, .none, .replacement);
@@ -64,9 +56,5 @@ fn check_servers(differences: Differences, field: []const u8, declared: []const 
     const is_same = declared.len == values.len and for (declared, values) |server, actual| {
         if (!std.mem.eql(u8, server, actual.value orelse "")) break false;
     } else true;
-    if (is_same) return;
-    const results = differences.comparison;
-    const start = results.ids.items.len;
-    for (values) |actual| results.ids.appendBounded(try results.copy(actual.value orelse return error.IncompleteAnswer)) catch return error.TooManyResults;
-    try differences.add(field, .{ .ids = results.ids.items[start..] }, .replacement);
+    if (!is_same) try differences.add_ids(field, values, .replacement);
 }

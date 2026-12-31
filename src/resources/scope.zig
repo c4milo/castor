@@ -38,6 +38,13 @@ const reserved_tag_prefixes = [_][]const u8{ "aws:", "castor:" };
 /// What every service of AWS allows in a tag, besides letters, digits and spaces. Some services, such as EC2, allow more.
 const tag_characters = "_.:/=+-@";
 
+/// How many of these optional fields have a value.
+pub fn count_given(declared: anytype, comptime fields: anytype) usize {
+    var count: usize = 0;
+    inline for (fields) |field| count += @intFromBool(@field(declared, field) != null);
+    return count;
+}
+
 pub const Scope = struct {
     evaluator: *alondra.Evaluator,
     resources: *const resource_list.ResourceList,

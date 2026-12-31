@@ -24,7 +24,7 @@ pub const RuleCondition = struct {
 
     pub const rules = .{
         .values = Rule.custom,
-        .http_header_name = Rule{ .format = .{ .is_valid = is_header_name, .description = "the name of a header, such as User-Agent" } },
+        .http_header_name = Rule{ .format = .{ .is_valid = is_header_name, .description = "the name of a header such as User-Agent. For the header Host, use the field \"host-header\"" } },
     };
 
     fn check(condition: RuleCondition, scope: Scope) Error!void {
@@ -40,8 +40,6 @@ pub const RuleCondition = struct {
     }
 
     fn count_wildcards(condition: RuleCondition) usize {
-        // The other fields take no wildcard.
-        if (condition.field == .@"http-request-method" or condition.field == .@"source-ip") return 0;
         var count: usize = 0;
         for (condition.values) |value| count += std.mem.countScalar(u8, value, '*') + std.mem.countScalar(u8, value, '?');
         return count;

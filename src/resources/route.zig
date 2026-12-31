@@ -108,7 +108,7 @@ pub const Route = struct {
     pub const parent = "route_table";
 
     pub fn check(route: Route, scope: Scope) Error!void {
-        if (route.count_destinations() != 1) return scope.fail("the route needs exactly one of destination_cidr_block, destination_ipv6_cidr_block, destination_prefix_list and destination_prefix_list_id", .{});
+        if (scope_module.count_given(route, destinations) != 1) return scope.fail("the route needs exactly one of destination_cidr_block, destination_ipv6_cidr_block, destination_prefix_list and destination_prefix_list_id", .{});
         if (route.destination_cidr_block) |text| try route.check_ipv4_destination(scope, text);
         if (route.destination_ipv6_cidr_block) |text| try route.check_ipv6_destination(scope, text);
         if (route.destination_prefix_list) |handle| try route.check_prefix_list(scope, handle);
@@ -118,12 +118,6 @@ pub const Route = struct {
         if (route.nat_gateway) |handle| try scope.check_same_vpc(route, "nat_gateway", handle);
         if (route.network_interface) |handle| try route.check_network_interface(scope, handle);
         if (route.vpc_endpoint) |handle| try route.check_vpc_endpoint(scope, handle);
-    }
-
-    fn count_destinations(route: Route) usize {
-        var count: usize = 0;
-        inline for (destinations) |destination| count += @intFromBool(@field(route, destination) != null);
-        return count;
     }
 
     fn count_targets(route: Route) usize {
@@ -161,7 +155,7 @@ pub const Route = struct {
         const list = scope.resources.get(handle);
         switch (list.address_family) {
             .IPv4 => try route.refuse_egress_only(scope),
-            .IPv6 => if (route.nat_gateway != null) return scope.refuse("nat_gateway", "it takes no IPv6 traffic, and {s} is a list of IPv6 blocks", .{list.name}),
+            .IPv6 => if (route.nat_gateway != null) return scope.refuse("nat_gateway", "castor does not allow it with a list of IPv6 blocks, and {s} is one. For the internet, use an egress_only_internet_gateway", .{list.name}),
         }
     }
 
@@ -193,6 +187,7 @@ pub const Route = struct {
 
     fn check_vpc_endpoint(route: Route, scope: Scope, handle: Handle(vpc_endpoint.VpcEndpoint)) Error!void {
         try scope.check_same_vpc(route, "vpc_endpoint", handle);
+        if (route.destination_prefix_list != null or route.destination_prefix_list_id != null) return scope.refuse("vpc_endpoint", "AWS allows no prefix list as the destination of a route to an endpoint", .{});
         const endpoint = scope.resources.get(handle);
         if (endpoint.type_of() != .GatewayLoadBalancer) return scope.refuse("vpc_endpoint", "{s} has the type {t}, and a route can lead only to one of the type GatewayLoadBalancer", .{ endpoint.name, endpoint.type_of() });
     }

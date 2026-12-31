@@ -59,9 +59,17 @@ test "ranges that AWS does not allow together" {
         .{ block("192.168.0.0/24"), "aws_vpc_cidr_block: for parameter cidr_block: 192.168.0.0/24 is in 192.168.0.0/16, and " ++ only },
         .{ block("198.19.0.0/16"), "aws_vpc_cidr_block: for parameter cidr_block: 198.19.0.0/16 is in 198.19.0.0/16, and " ++ only },
         .{ vpc_with("100.64.0.0/16") ++ third_block("10.8.0.0/16"), "aws_vpc_cidr_block: for parameter cidr_block: 10.8.0.0/16 is in 10.0.0.0/8, and AWS allows that only when 100.64.0.0/16, the first block of the VPC c, is in the same range" },
+        .{ block("172.31.0.0/24"), "aws_vpc_cidr_block: for parameter cidr_block: 172.31.0.0/24 is inside 172.31.0.0/16, which AWS does not allow for a second block" },
         .{ vpc_with("172.16.0.0/16") ++ third_block("172.31.0.0/20"), "aws_vpc_cidr_block: for parameter cidr_block: 172.31.0.0/20 is inside 172.31.0.0/16, which AWS does not allow for a second block" },
         .{ vpc_with("10.1.0.0/16") ++ third_block("10.0.0.0/20"), "aws_vpc_cidr_block: for parameter cidr_block: 10.0.0.0/20 is inside 10.0.0.0/16, and AWS does not allow that when the VPC has 10.1.0.0/16, a block inside 10.0.0.0/15" },
     });
+}
+
+test "the number of blocks" {
+    const fill = "def fill(count: int) -> None:\n    for number in range(count):\n        aws_vpc_cidr_block(vpc = vpc, cidr_block = '10.' + str(number + 2) + '.0.0/24')\n";
+    // The first block of the VPC and the IPv6 block: only the first counts.
+    try expect_success(ipv6 ++ fill ++ "fill(49)\n");
+    try expect_failures(&.{.{ fill ++ "fill(50)\n", "aws_vpc_cidr_block: for parameter cidr_block: the VPC a has more than 50 IPv4 blocks" }});
 }
 
 test "blocks, peers and routes" {
@@ -127,7 +135,7 @@ test "destinations of a route" {
         .{ route("destination_ipv6_cidr_block = '2001:db8::1/32', internet_gateway = gateway"), "aws_route: for parameter destination_ipv6_cidr_block: 2001:db8::1/32 does not start at the first address of its block" },
         .{ route("destination_ipv6_cidr_block = 'fd00:ec2::/64', internet_gateway = gateway"), "aws_route: for parameter destination_ipv6_cidr_block: fd00:ec2::/64 is inside fd00:ec2::/32, which AWS keeps for its services" },
         .{ nat ++ route("destination_ipv6_cidr_block = '::/0', nat_gateway = nat"), "aws_route: for parameter nat_gateway: it takes no IPv6 traffic but that to 64:ff9b::/96. For the internet, use an egress_only_internet_gateway" },
-        .{ nat ++ ipv6_list ++ route("destination_prefix_list = blocks, nat_gateway = nat"), "aws_route: for parameter nat_gateway: it takes no IPv6 traffic, and a is a list of IPv6 blocks" },
+        .{ nat ++ ipv6_list ++ route("destination_prefix_list = blocks, nat_gateway = nat"), "aws_route: for parameter nat_gateway: castor does not allow it with a list of IPv6 blocks, and a is one. For the internet, use an egress_only_internet_gateway" },
         .{ "blocks = aws_prefix_list(name = 'a', region = ireland, address_family = 'IPv4', max_entries = 1, entries = [])\n" ++ route("destination_prefix_list = blocks, internet_gateway = gateway"), "aws_route: for parameter destination_prefix_list: a is in another account or region" },
         .{ route("destination_prefix_list_id = 'sg-1', internet_gateway = gateway"), "aws_route: for parameter destination_prefix_list_id: \"sg-1\" is not an ID such as pl-0123456789abcdef0" },
     });

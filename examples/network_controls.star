@@ -17,7 +17,7 @@ company = aws_dhcp_options(
     name                = "company",
     region              = virginia,
     domain_name         = "corp.example.com",
-    domain_name_servers = ["10.0.8.2", "10.0.8.3"],
+    domain_name_servers = ["10.0.8.10", "10.0.8.11"],
 )
 aws_vpc_dhcp_options_association(vpc = network, dhcp_options = company)
 
@@ -50,9 +50,11 @@ def allow(number: int, protocol: str, from_port: int, to_port: int, egress: bool
 allow(100, "tcp", 443, 443, egress = False)
 allow(100, "tcp", 1024, 65535, egress = True)
 
-# The questions to the DNS servers, and the answers.
+# The questions to the DNS servers, and the answers. DNS uses TCP for a long answer.
 allow(110, "udp", 53, 53, egress = True)
 allow(110, "udp", 1024, 65535, egress = False)
+allow(120, "tcp", 53, 53, egress = True)
+allow(120, "tcp", 1024, 65535, egress = False)
 
 # The bucket gets a record of all traffic, and CloudWatch Logs one of what the ACL or a security group refused.
 records = aws_s3_bucket(

@@ -14,7 +14,7 @@
 //!   `AllocationId`. `security_groups` of a network interface is `GroupSet`. `tags` of a launch template is `TagSpecifications`.
 //!   `service` of an endpoint is `ServiceName`, for a service of the files. `name` of a prefix list is `PrefixListName`, and
 //!   its entries are `PrefixListEntry`, the name in the API of EC2.
-//!   `ipv6_cidr_block_index` of a subnet is castor's own, for `Ipv6CidrBlock`: Amazon chooses the block of the VPC, so no
+//!   `ipv6_cidr_block_index` of a subnet is castor's own, for `Ipv6CidrBlock`: AWS chooses the block of the VPC, so no
 //!   file can name a part of it.
 //!   `from_port` and `to_port` of an entry in a network ACL are `PortRange`, or the type and the code in `Icmp`. `vpc`,
 //!   `subnet` and so on of a flow log are `ResourceId`, and its `log_destination` is a bucket.

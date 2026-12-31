@@ -5,6 +5,7 @@ const dique = @import("dique");
 const limits = @import("../limits.zig");
 const listener_action = @import("listener_action.zig");
 const load_balancer = @import("load_balancer.zig");
+const resource_list = @import("resource_list.zig");
 const rule_condition = @import("rule_condition.zig");
 const scope_module = @import("scope.zig");
 const server_certificate = @import("server_certificate.zig");
@@ -103,8 +104,7 @@ fn check_action(scope: Scope, declared: anytype, listener: Listener) Error!void 
         if (other) |name| return scope.refuse(name, "it needs an application load balancer, and {s} is {s}", .{ balancer.name, balancer.type.description() });
         if (declared.target_group == null) return scope.fail("missing argument for target_group", .{});
     }
-    const count = @as(u8, @intFromBool(declared.target_group != null)) + @intFromBool(declared.redirect_config != null) + @intFromBool(declared.fixed_response_config != null);
-    if (count != 1) return scope.fail("the call needs exactly one of target_group, redirect_config and fixed_response_config", .{});
+    if (scope_module.count_given(declared, .{ "target_group", "redirect_config", "fixed_response_config" }) != 1) return scope.fail("the call needs exactly one of target_group, redirect_config and fixed_response_config", .{});
     if (declared.target_group) |group| try check_target_group(scope, declared, listener, group);
     if (declared.redirect_config) |redirect| try redirect.check(scope, listener.protocol, listener.port);
     if (declared.fixed_response_config) |response| try response.check(scope);
@@ -116,25 +116,21 @@ fn check_target_group(scope: Scope, declared: anytype, listener: Listener, handl
     if (!listener.protocol.goes_to(group.protocol)) return scope.refuse("target_group", "{s} takes {t}, and not {t}", .{ group.name, group.protocol, listener.protocol });
     const version = group.protocol_version orelse .HTTP1;
     if (version != .HTTP1 and listener.protocol != .HTTPS) return scope.refuse("target_group", "{s} has protocol_version = \"{t}\", which needs a listener with the protocol HTTPS", .{ group.name, version });
-    const user = balancer_of(scope, handle) orelse return;
-    if (user.index != listener.load_balancer.index) return scope.refuse("target_group", "{s} belongs to the load balancer {s} already", .{ group.name, scope.resources.get(user).name });
+    const current_balancer = balancer_of(scope, handle) orelse return;
+    if (current_balancer.index != listener.load_balancer.index) return scope.refuse("target_group", "{s} belongs to the load balancer {s} already", .{ group.name, scope.resources.get(current_balancer).name });
 }
 
 /// The load balancer that sends traffic to the target group. AWS allows only one.
 fn balancer_of(scope: Scope, group: Handle(TargetGroup)) ?Handle(LoadBalancer) {
     var listeners = scope.resources.all(Listener);
     while (listeners.next()) |listener| {
-        if (is_same(listener.target_group, group)) return listener.load_balancer;
+        if (resource_list.is_equal(listener.target_group, group, false)) return listener.load_balancer;
     }
     var rules = scope.resources.all(ListenerRule);
     while (rules.next()) |rule| {
-        if (is_same(rule.target_group, group)) return scope.resources.get(rule.listener).load_balancer;
+        if (resource_list.is_equal(rule.target_group, group, false)) return scope.resources.get(rule.listener).load_balancer;
     }
     return null;
-}
-
-fn is_same(known: ?Handle(TargetGroup), group: Handle(TargetGroup)) bool {
-    return known != null and known.?.index == group.index;
 }
 
 fn is_ssl_policy(text: []const u8) bool {

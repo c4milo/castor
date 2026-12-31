@@ -2,6 +2,7 @@
 const std = @import("std");
 const aws = @import("aws");
 const stdx = @import("stdx");
+const arn_module = @import("arn.zig");
 const comparison = @import("comparison.zig");
 const ec2_instance = @import("ec2_instance.zig");
 const limits = @import("../limits.zig");
@@ -48,13 +49,8 @@ fn check_instance_profile(reader: anytype, differences: Differences, declared: e
         if (arn != null) try differences.check_id("iam_instance_profile", null, arn, .in_place);
         return;
     };
-    const has_same_name = std.ascii.eqlIgnoreCase(reader.resources.get(handle).name, name_of(arn orelse ""));
+    const has_same_name = std.ascii.eqlIgnoreCase(reader.resources.get(handle).name, arn_module.name_of(arn orelse ""));
     if (!has_same_name) try differences.check_optional_id("iam_instance_profile", null, arn, .in_place);
-}
-
-/// The name at the end of an ARN such as `arn:aws:iam::111122223333:instance-profile/path/web`.
-fn name_of(arn: []const u8) []const u8 {
-    return arn[if (std.mem.findScalarLast(u8, arn, '/')) |slash| slash + 1 else 0..];
 }
 
 /// An instance runs new user data only if its image does so at each start. Most images run it at the first start alone.

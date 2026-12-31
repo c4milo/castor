@@ -67,6 +67,8 @@ test "application load balancers" {
         .{ balancer(public ++ "subnet_mappings = [SubnetMapping(subnet = subnet)]"), "aws_load_balancer: for parameter subnet_mappings: an application load balancer needs subnets in 2 availability zones or more" },
         .{ balancer(public ++ "subnet_mappings = [SubnetMapping(subnet = subnet), SubnetMapping(subnet = second, eip = aws_eip(name = 'x', region = virginia))]"), "aws_load_balancer: for parameter subnet_mappings[1].eip: only a network load balancer takes one" },
         .{ balancer("scheme = 'internal', subnet_mappings = [SubnetMapping(subnet = subnet), SubnetMapping(subnet = aws_subnet(name = 'c', vpc = vpc, cidr_block = '10.0.2.0/28', availability_zone = 'us-east-1c'))]"), "aws_load_balancer: for parameter subnet_mappings[1].subnet: c has the block 10.0.2.0/28, and an application load balancer needs /27 or a larger one" },
+        .{ balancer("scheme = 'internal', subnet_mappings = [SubnetMapping(subnet = subnet), SubnetMapping(subnet = aws_subnet(name = 'c', vpc = vpc, cidr_block = '10.0.2.0/24', availability_zone = 'us-east-1-bos-1a'))]"), "aws_load_balancer: for parameter subnet_mappings[1].subnet: a is in us-east-1a and c in us-east-1-bos-1a, and an application load balancer cannot have subnets in an availability zone and in a local zone" },
+        .{ balancer("scheme = 'internal', subnet_mappings = [SubnetMapping(subnet = aws_subnet(name = 'c', vpc = vpc, cidr_block = '10.0.2.0/24', availability_zone = 'us-east-1-bos-1a')), SubnetMapping(subnet = subnet)]"), "aws_load_balancer: for parameter subnet_mappings[1].subnet: c is in us-east-1-bos-1a and a in us-east-1a, and an application load balancer cannot have subnets in an availability zone and in a local zone" },
         .{ balancers ++ "aws_vpc_endpoint_service(name = 'x', network_load_balancers = [flows, web])", "aws_vpc_endpoint_service: for parameter network_load_balancers[1]: web is an application load balancer, and an endpoint service takes only network load balancers" },
     });
 }
@@ -76,13 +78,18 @@ test "target groups for HTTP and TLS" {
     try expect_success(group("protocol = 'HTTPS', protocol_version = 'GRPC', health_check_path = '/shop.Health/Check', matcher = '0,12'"));
     try expect_success(group("protocol = 'TLS', health_check_protocol = 'HTTP', matcher = '200-599'"));
     // The default timeout of these groups is 5 seconds.
-    try expect_success(group("protocol = 'HTTP', health_check_interval_seconds = 5"));
+    try expect_success(group("protocol = 'HTTP', health_check_interval_seconds = 6"));
+    try expect_success(group("protocol = 'HTTP', health_check_interval_seconds = 5, health_check_timeout_seconds = 4"));
+    try expect_success(group("protocol = 'TLS', health_check_interval_seconds = 10, health_check_timeout_seconds = 10"));
     const not_http = "it needs health_check_protocol = \"HTTP\" or \"HTTPS\"";
     try expect_failures(&.{
         .{ group("protocol = 'TCP', protocol_version = 'HTTP2'"), "aws_target_group: for parameter protocol_version: it needs protocol = \"HTTP\" or \"HTTPS\"" },
         .{ group("protocol = 'HTTP', health_check_protocol = 'TCP'"), "aws_target_group: for parameter health_check_protocol: a target group with the protocol HTTP takes HTTP or HTTPS" },
         .{ group("protocol = 'TLS', matcher = '200'"), "aws_target_group: for parameter matcher: " ++ not_http },
         .{ group("protocol = 'TLS', health_check_path = '/'"), "aws_target_group: for parameter health_check_path: " ++ not_http },
+        .{ group("protocol = 'HTTP', matcher = '200" ++ ",200" ** 64 ++ "'"), "aws_target_group: for parameter matcher: the text has 259 characters, and the limit is 256" },
+        .{ group("protocol = 'HTTP', health_check_interval_seconds = 5"), "aws_target_group: missing argument for health_check_timeout_seconds, which an interval of 5 seconds needs" },
+        .{ group("protocol = 'HTTPS', health_check_interval_seconds = 10, health_check_timeout_seconds = 10"), "aws_target_group: for parameter health_check_timeout_seconds: 10 is also health_check_interval_seconds, and a target group with the protocol HTTPS needs a longer interval" },
         .{ group("protocol = 'HTTP', matcher = '200-500'"), "aws_target_group: for parameter matcher: \"200-500\" is not a list of codes from 200 to 499, such as 200 or 200-499" },
         .{ group("protocol = 'HTTP', protocol_version = 'GRPC', matcher = '200'"), "aws_target_group: for parameter matcher: \"200\" is not a list of codes from 0 to 99, such as 0 or 0-99" },
         .{ group("protocol = 'TCP', health_check_protocol = 'HTTP', matcher = '600'"), "aws_target_group: for parameter matcher: \"600\" is not a list of codes from 200 to 599, such as 200 or 200-599" },
@@ -134,6 +141,7 @@ test "redirects and fixed responses" {
         .{ redirect("protocol = 'HTTP', host = '#{host}', port = '80', path = '/#{path}'"), same },
         .{ https("certificate_arn = certificate, redirect_config = RedirectConfig(status_code = 'HTTP_302', protocol = 'HTTP')"), "aws_listener: for parameter redirect_config.protocol: AWS does not redirect HTTPS to HTTP" },
         .{ response("status_code = '301'"), "aws_listener: for parameter fixed_response_config.status_code: \"301\" is not a status such as 200, 404 or 503. For a 3XX status, use redirect_config" },
+        .{ response("status_code = '404', message_body = '\u{e9}'[0:1]"), "aws_listener: for parameter fixed_response_config.message_body: the text is not UTF-8" },
         .{ response("status_code = '404', message_body = 'a' * 1025"), "aws_listener: for parameter fixed_response_config.message_body: the text has 1025 characters, and the limit is 1024" },
     });
 }
@@ -143,7 +151,7 @@ test "listener rules" {
     try expect_success(rule(path));
     try expect_success(rule(condition("http-header", "http_header_name = 'X-A', values = ['1']") ++ ", " ++ condition("http-header", "http_header_name = 'X-B', values = ['1']")));
     try expect_success(rule(condition("host-header", "values = ['a.com', 'b.com', '*.a.com']") ++ ", " ++ condition("path-pattern", "values = ['/?/*', '/**']")));
-    // The asterisk of a method is no wildcard, and the listener and the rule can send to the same group.
+    // The listener and the rule can send to the same group.
     try expect_success(rule(condition("source-ip", "values = ['192.0.2.0/24', '2001:db8::/32']") ++ ", " ++ condition("http-request-method", "values = ['GET', 'HEAD']")));
     const elsewhere = balancers ++ "other = aws_load_balancer(name = 'other', type = 'application', scheme = 'internal', subnet_mappings = both, security_groups = [group])\n";
     try expect_failures(&.{
@@ -155,7 +163,7 @@ test "listener rules" {
         .{ rule(condition("path-pattern", "values = ['/*/*/*', '/?/?/?']")), "aws_listener_rule: for parameter conditions: the rule has 6 wildcards, and the limit is 5" },
         .{ rule(condition("path-pattern", "values = ['/a'], http_header_name = 'X-A'")), "aws_listener_rule: for parameter conditions[0].http_header_name: only the field \"http-header\" takes it" },
         .{ rule(condition("http-header", "values = ['a']")), "aws_listener_rule: for parameter conditions[0]: missing argument for http_header_name, which the field \"http-header\" needs" },
-        .{ rule(condition("http-header", "values = ['a'], http_header_name = 'Host'")), "aws_listener_rule: for parameter conditions[0].http_header_name: \"Host\" is not the name of a header, such as User-Agent" },
+        .{ rule(condition("http-header", "values = ['a'], http_header_name = 'Host'")), "aws_listener_rule: for parameter conditions[0].http_header_name: \"Host\" is not the name of a header such as User-Agent. For the header Host, use the field \"host-header\"" },
         .{ rule(condition("http-header", "values = [''], http_header_name = 'X-A'")), "aws_listener_rule: for parameter conditions[0].values: \"\" is not a text of 1 to 128 visible ASCII characters" },
         .{ rule(condition("host-header", "values = ['localhost']")), "aws_listener_rule: for parameter conditions[0].values: \"localhost\" is not a host such as *.example.com" },
         .{ rule(condition("path-pattern", "values = ['api/*']")), "aws_listener_rule: for parameter conditions[0].values: \"api/*\" is not a path such as /images/*" },

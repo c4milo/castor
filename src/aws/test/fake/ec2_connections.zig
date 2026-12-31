@@ -1,5 +1,5 @@
-//! What connects the VPCs of the fake EC2: peering connections, transit gateways, prefix lists, endpoints and endpoint
-//! services. It also has the egress-only internet gateways, the network ACLs, the DHCP options and the flow logs. A test puts their XML in the memory of the service, because castor does not make them yet.
+//! The resources of the fake EC2 that castor only reads, such as peering connections, network ACLs and flow logs. A test puts
+//! their XML in the memory of the service.
 const std = @import("std");
 const ec2_module = @import("ec2.zig");
 const limits = @import("limits.zig");

@@ -92,14 +92,17 @@ aws_listener  # web_application.star:71
 aws_listener_rule  # web_application.star:80
     listener              = aws_listener(load_balancer = aws_load_balancer "shop", port = 443)
     priority              = 10
-    conditions            = [RuleCondition(field = "path-pattern", values = ["/api/admin/*"])]
+    conditions            = [RuleCondition(
+        field  = "path-pattern",
+        values = ["/api/admin", "/api/admin/*"],
+    )]
     fixed_response_config = FixedResponseConfig(
         status_code  = "404",
         content_type = "text/plain",
         message_body = "Not found",
     )
 
-aws_listener_rule  # web_application.star:90
+aws_listener_rule  # web_application.star:93
     listener     = aws_listener(load_balancer = aws_load_balancer "shop", port = 443)
     priority     = 20
     conditions   = [

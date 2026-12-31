@@ -417,8 +417,10 @@ pub fn is_detached(state: []const u8) bool {
     return std.mem.eql(u8, state, "detaching") or std.mem.eql(u8, state, "detached");
 }
 
-/// Whether AWS has associated something with this state, or is about to.
-pub fn is_associated(state: []const u8) bool {
+/// Whether AWS has associated a block, a subnet or a route table, or is about to. An answer without a state is one of an
+/// association in use, as in the samples of the API reference.
+pub fn is_in_use(association_state: anytype) bool {
+    const state = (association_state orelse return true).state orelse return true;
     return std.mem.eql(u8, state, "associating") or std.mem.eql(u8, state, "associated");
 }
 
