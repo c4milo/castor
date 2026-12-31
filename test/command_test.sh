@@ -40,11 +40,28 @@ expect_usage 'castor: No command'
 expect_usage 'castor: Unknown command: bild' bild app/image.star
 expect_usage 'castor: Unknown option: --force' build app/image.star --force
 expect_usage 'castor: show needs a file' show
+expect_usage 'castor: compare needs a file' compare
+expect_usage 'castor: Unexpected argument: more' compare app/image.star more
 expect_usage 'castor: build needs a folder to write the images into' build app/image.star
 expect_usage 'castor: Unexpected argument: more' build app/image.star out more
 
 expect 1 'castor: app/empty.star declares no image. Declare one with oci_image' build app/empty.star out
 expect 0 '0 resources' show app/empty.star
+
+# compare must not call AWS, and must not read the file with the credentials of the person.
+unset AWS_ENDPOINT_URL AWS_SHARED_CREDENTIALS_FILE AWS_PROFILE
+expect 1 'castor: cannot compare: castor does not call AWS yet. Set AWS_ENDPOINT_URL to the URL of an emulator, such as http://127.0.0.1:4566' compare app/empty.star
+for url in https://ec2.us-east-1.amazonaws.com http://192.0.2.1:5000 http://127.0.0.1.example.com:5000; do
+  AWS_ENDPOINT_URL=$url expect 1 'castor: cannot compare: AWS_ENDPOINT_URL must be the http URL of an emulator on this computer, such as http://127.0.0.1:4566' compare app/empty.star
+done
+export AWS_ENDPOINT_URL=http://127.0.0.1:5000
+expect 1 'castor: cannot compare: set AWS_SHARED_CREDENTIALS_FILE to a file with temporary credentials of the emulator' compare app/empty.star
+cat > app/two.star <<'STAR'
+aws_account(name = "production", id = "111122223333")
+aws_account(name = "test", id = "444455556666")
+STAR
+AWS_SHARED_CREDENTIALS_FILE=none expect 1 'castor: cannot compare: the files name more than one account, and castor can compare only one' compare app/two.star
+unset AWS_ENDPOINT_URL
 
 refused=$("$castor" build app/image.star out 2>&1) && exit 1
 [[ $refused == *'oci_image: for parameter files: app/server: it is not executable. Run chmod +x on it'* ]]

@@ -1,0 +1,106 @@
+//! What `castor compare` writes for declared resources and those of the fake EC2.
+const std = @import("std");
+const aws = @import("aws");
+const castor = @import("castor");
+const support = @import("comparison_support.zig");
+
+const ec2 = aws.ec2;
+const place_of = support.place_of;
+const Test = support.Test;
+const testing = std.testing;
+
+fn expect_output(self: *Test, expected: []const u8) !void {
+    try self.compare();
+    var output: std.Io.Writer.Allocating = .init(testing.allocator);
+    defer output.deinit();
+    try castor.show_comparison(&self.configuration, &self.comparison, &output.writer);
+    try testing.expectEqualStrings(expected, output.written());
+}
+
+test "resources that are the same, missing, not compared and not declared" {
+    const self = try Test.start(support.vpc_source ++
+        \\aws_subnet(name = "web-a", vpc = web, cidr_block = "10.0.0.0/24", availability_zone = "us-east-1a")
+        \\aws_s3_bucket(name = "example-files", region = region)
+    );
+    defer self.end();
+    const session = self.client.virginia;
+    _ = try support.make_vpc(session, "10.0.0.0/16");
+    // A person can put any character in a tag at AWS, such as one that turns the direction of the text.
+    _ = try support.make_gateway(session, &.{.{ .key = "castor:name", .value = "old\u{202e}" }});
+    try expect_output(self,
+        \\aws_subnet "web-a"  # a.star:4
+        \\    missing
+        \\
+        \\aws_s3_bucket "example-files"  # a.star:5
+        \\    castor cannot compare this type yet
+        \\
+        \\aws_internet_gateway "old\xe2\x80\xae" is igw-00000000000000002 in aws_region "us-east-1" in aws_account "production" (111122223333), and the files do not declare it
+        \\
+        \\1 the same, 0 different, 1 missing, 1 not compared, 1 not declared
+        \\
+    );
+}
+
+test "each kind of value that differs" {
+    const self = try Test.start(support.vpc_source ++
+        \\subnet = aws_subnet(name = "web-a", vpc = web, cidr_block = "10.0.0.0/24", availability_zone = "us-east-1a")
+        \\group = aws_security_group(name = "server", vpc = web, description = "Test", ingress = [], egress = [Egress(cidr_ip = "10.0.0.0/8")])
+        \\server = aws_instance(name = "server", subnet = subnet, image_id = "ami-0123456789abcdef0", instance_type = "m7a.xlarge", security_groups = [group], user_data = "password", disable_api_termination = True)
+        \\aws_volume(name = "data", region = region, availability_zone = "us-east-1a", size = 20)
+    );
+    defer self.end();
+    const session = self.client.virginia;
+    const vpc_id = try support.make_vpc(session, "10.0.0.0/16");
+    try session.call(ec2.CreateTags{ .resources = &.{vpc_id}, .tags = &.{.{ .key = "team", .value = "other" }} });
+    const subnet_id = try support.make_subnet(session, vpc_id);
+    const group_id = try support.make_group(session, vpc_id, "server", "Test", &support.named("server"));
+    const instance_id = try support.make_instance(session, subnet_id, &.{group_id});
+    session.service.instances[place_of(session, instance_id)].security_groups[0] = .from("sg-by-hand");
+    _ = try session.call(ec2.CreateVolume{ .availability_zone = "us-east-1a", .size = 10, .volume_type = .gp3, .encrypted = true, .client_token = "token", .tag_specifications = &.{.{ .resource_type = .volume, .tags = &support.named("data") }} });
+    try expect_output(self,
+        \\aws_vpc "web"  # a.star:3
+        \\    ID vpc-00000000000000001
+        \\    tags: AWS can change it
+        \\        file: {"team": "web", "stage": "live"}
+        \\        AWS:  {"stage": "live", "team": "other"}
+        \\
+        \\aws_security_group "server"  # a.star:5
+        \\    ID sg-00000000000000003
+        \\    egress: AWS can change it
+        \\        file: [Egress(cidr_ip = "10.0.0.0/8")]
+        \\        AWS:  [-1 0.0.0.0/0]
+        \\
+        \\aws_instance "server"  # a.star:6
+        \\    ID i-00000000000000004
+        \\    instance_type: AWS can change it while the instance is stopped
+        \\        file: "m7a.xlarge"
+        \\        AWS:  "m7a.large"
+        \\    security_groups: AWS can change it
+        \\        file: [aws_security_group "server"]
+        \\        AWS:  [sg-by-hand]
+        \\    iam_instance_profile: AWS can change it
+        \\        file: None
+        \\        AWS:  arn:aws:iam::111122223333:instance-profile/Server
+        \\    user_data: AWS can change it while the instance is stopped
+        \\
+        \\aws_volume "data"  # a.star:7
+        \\    ID vol-00000000000000005
+        \\    size: AWS can change it
+        \\        file: 20
+        \\        AWS:  10
+        \\
+        \\1 the same, 4 different, 0 missing, 0 not compared, 0 not declared
+        \\
+    );
+}
+
+test "two resources at AWS with the name of one" {
+    const self = try Test.start(support.vpc_source);
+    defer self.end();
+    for (0..2) |_| _ = try support.make_vpc(self.client.virginia, "10.0.0.0/16");
+    try testing.expectError(error.SameNameTwice, self.compare());
+    var output: std.Io.Writer.Allocating = .init(testing.allocator);
+    defer output.deinit();
+    try castor.show_same_name(&self.configuration, self.comparison.same_name.?, &output.writer);
+    try testing.expectEqualStrings("aws_vpc \"web\" is two resources at AWS, vpc-00000000000000001 and vpc-00000000000000002. Remove the tag castor:name from one of them\n", output.written());
+}

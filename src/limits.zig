@@ -47,6 +47,11 @@ pub const page_answer_bytes: usize = 4 << 20;
 /// The memory for an answer about one resource.
 pub const resource_answer_bytes: usize = 128 << 10;
 
+/// The memory for the body of a request. The user data takes most of it: base 64 and then percent-encoding.
+pub const request_body_bytes: usize = 128 << 10;
+/// The memory for the body of a response, before castor reads its values.
+pub const response_body_bytes: usize = 8 << 20;
+
 /// For TCP and UDP. Port 0 is reserved.
 pub const port: Range = .{ .min = 1, .max = 65_535 };
 

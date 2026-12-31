@@ -8,8 +8,8 @@ const rules = lint.rules;
 const library: lint.Scope = .{
     .extensions = &.{".zig"},
     .include_directories = &.{ "lib", "src" },
-    // The program reads the files and the command line, and writes the images.
-    .exclude_paths = &.{ "src/main.zig", "src/source_files.zig", "src/layer_files.zig", "src/layer_files_test.zig", "src/image_layout.zig" },
+    // The program reads the files and the command line, writes the images, and sends the requests.
+    .exclude_paths = &.{ "src/main.zig", "src/source_files.zig", "src/layer_files.zig", "src/layer_files_test.zig", "src/image_layout.zig", "src/aws_client.zig" },
 };
 
 const heap_names = [_][]const u8{"std.heap"};

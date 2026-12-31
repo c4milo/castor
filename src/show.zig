@@ -60,14 +60,14 @@ fn show_images(configuration: *const Configuration, writer: *Writer) Error!void 
 }
 
 /// Writes the title, and where the files declare it.
-fn write_heading(writer: *Writer, function: []const u8, declared: anytype, trace: *const alondra.StackTrace) Error!void {
+pub fn write_heading(writer: *Writer, function: []const u8, declared: anytype, trace: *const alondra.StackTrace) Error!void {
     try write_title(writer, function, declared);
     const position = trace.call(0).position;
     try writer.print("  # {f}:{d}\n", .{ VisibleText{ .text = position.file }, position.line });
 }
 
 /// Writes the function, and the name of a resource that has one: `aws_vpc "web"`.
-fn write_title(writer: *Writer, function: []const u8, declared: anytype) Error!void {
+pub fn write_title(writer: *Writer, function: []const u8, declared: anytype) Error!void {
     try writer.writeAll(function);
     if (!@hasField(@TypeOf(declared), "name")) return;
     try writer.writeByte(' ');
@@ -75,7 +75,7 @@ fn write_title(writer: *Writer, function: []const u8, declared: anytype) Error!v
 }
 
 /// Writes the values of the resources. A reference needs the list, to name what it stands for.
-const Printer = struct {
+pub const Printer = struct {
     resources: *const ResourceList,
     writer: *Writer,
 
@@ -93,14 +93,14 @@ const Printer = struct {
         }
     }
 
-    fn write_value(printer: Printer, value: anytype) Error!void {
+    pub fn write_value(printer: Printer, value: anytype) Error!void {
         const Type = @TypeOf(value);
         if (Type == []const u8) return write_text(printer.writer, value);
         switch (@typeInfo(Type)) {
             .bool => try printer.writer.writeAll(if (value) "True" else "False"),
             .int => try printer.writer.print("{d}", .{value}),
             .@"enum" => try write_text(printer.writer, @tagName(value)),
-            .optional => try printer.write_value(value.?),
+            .optional => if (value) |inner| try printer.write_value(inner) else try printer.writer.writeAll("None"),
             .pointer => try printer.write_list(value),
             .@"struct" => {
                 if (@hasDecl(Type, "is_dict")) return printer.write_dict(value);

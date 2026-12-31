@@ -42,6 +42,7 @@ pub fn build(b: *std.Build) void {
     castor.addImport("stdx", stdx);
     const program = b.createModule(.{ .root_source_file = b.path("src/main.zig"), .target = target, .optimize = optimize });
     program.addImport("alondra", alondra);
+    program.addImport("aws", aws);
     program.addImport("castor", castor);
     program.addImport("oci", oci);
     program.addImport("stdx", stdx);
