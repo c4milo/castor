@@ -1,4 +1,4 @@
-//! castor: reads Starlark files that declare the resources of a cloud account, OCI images, and ISO images.
+//! castor: reads Starlark files that declare the resources of a cloud account, OCI images, ISO images, and disk images.
 //!
 //! This is the library under the program of `main.zig`. Other programs can use it too, as docs/library.md explains. It does
 //! no I/O: `src/io/` does it.
@@ -7,6 +7,8 @@ const oci_image = @import("oci_image.zig");
 
 /// The interpreter of the files. A program needs it to name a type, such as `alondra.Failure`.
 pub const alondra = @import("alondra");
+/// The name of an AMI at AWS, which `aws_image` gives.
+pub const AmiName = @import("resources/aws/ec2_image.zig").AmiName;
 /// The resources of AWS. Each field has the name of the function that declares it.
 pub const AwsResource = @import("resources/aws/aws.zig").Resource;
 pub const comparison = @import("resources/aws/comparison.zig");
@@ -20,8 +22,12 @@ pub const Image = oci_image.Image;
 pub const ImageFiles = oci_image.ImageFiles;
 /// An ISO image that a file declares.
 pub const Iso = @import("iso_image.zig").Iso;
+/// A disk image that a file declares.
+pub const Disk = @import("disk_image.zig").Disk;
 /// Writes the declared resources, a comparison or a failure as JSON Lines.
 pub const JsonShow = @import("json_show.zig").JsonShow;
+/// The systems of an ISO image or a disk image.
+pub const Systems = @import("system_checks.zig").Systems;
 pub const limits = @import("limits.zig");
 pub const path = @import("path.zig");
 /// Writes what the files declare, for a person to read.

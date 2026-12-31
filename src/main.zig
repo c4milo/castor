@@ -5,9 +5,8 @@ const alondra = @import("alondra");
 const castor = @import("castor");
 const ArgumentsFile = @import("cli/arguments_file.zig").ArgumentsFile;
 const standard_input = @import("cli/arguments_file.zig").standard_input;
+const build_images = @import("cli/build_images.zig");
 const format_files = @import("cli/format_files.zig");
-const image_layout = @import("io").image_layout;
-const iso_file = @import("io").iso_file;
 const source_files = @import("io").source_files;
 const stdx = @import("stdx");
 
@@ -22,13 +21,15 @@ pub const std_options: std.Options = .{ .http_disable_tls = true };
 
 const usage =
     \\castor formats Starlark files, shows the resources of AWS and CoreWeave that a file declares,
-    \\builds its OCI images and ISO images, and compares the resources of AWS with those of an emulator.
+    \\builds its OCI images, ISO images and disk images, and compares the resources of AWS with those of an
+    \\emulator.
     \\
     \\Usage:
     \\  castor show [--json] <file>    Check the file, and print each resource and image that it declares
     \\  castor build [--secure-boot-key <key file>] <file> <folder>
-    \\                                 Write each image that the file declares into the folder. An ISO image
-    \\                                 needs the private key of its certificate, a PEM file
+    \\                                 Write each image that the file declares into the folder. An ISO image, and a
+    \\                                 disk image with a certificate, need the private key of the certificate, a
+    \\                                 PEM file
     \\  castor apply --dry-run [--json] <file>
     \\                                 Print what differs between the file and an AWS emulator, and change nothing.
     \\                                 castor cannot change a resource yet, so apply needs this option
@@ -88,7 +89,7 @@ const check_option = "--check";
 const json_option = "--json";
 const dry_run_option = "--dry-run";
 const arguments_option = "--arguments";
-const key_option = "--secure-boot-key";
+const key_option = build_images.key_option;
 
 /// The arguments of `castor fmt`, or an error after it has printed what is wrong with them.
 fn parse_format(arguments: []const [:0]const u8) error{Usage}![]const [:0]const u8 {
@@ -144,15 +145,8 @@ const Command = struct {
         show,
         /// Only a dry run, because castor cannot change a resource yet.
         apply,
-        build: Build,
+        build: build_images.Options,
     };
-};
-
-const Build = struct {
-    /// Where to write the images.
-    folder: []const u8,
-    /// The private key that signs the ISO images, or null.
-    key: ?[]const u8,
 };
 
 /// The options and the paths of `show`, `build` and `apply`, in any order.
@@ -277,8 +271,8 @@ fn run_file(init: std.process.Init, command: Command, output: *Io.Writer) !bool 
         .show => try reporter.show(&configuration),
         .apply => return compare(init, &configuration, layers.crypto, reporter),
         .build => |options| {
-            if (configuration.images.entries.items.len > 0) return build(init.gpa, &layers, &configuration, options, output);
-            if (!skips_main) std.debug.print("castor: {f} declares no image. Declare one with oci_image\n", .{visible(command.path)});
+            if (configuration.images.entries.items.len > 0) return build_images.build(.{ .gpa = init.gpa, .layers = &layers, .options = options, .output = output }, &configuration);
+            if (!skips_main) std.debug.print("castor: {f} declares no image. Declare one with oci_image\n", .{castor.VisibleText{ .text = command.path }});
             return false;
         },
     }
@@ -328,108 +322,6 @@ fn compare(init: std.process.Init, configuration: *const castor.Configuration, c
     };
     try reporter.show_comparison(configuration, &comparison);
     return true;
-}
-
-/// Checks the key before the first write, because a build with a wrong key would leave only some of the images.
-fn build(gpa: std.mem.Allocator, layers: *LayerFiles, configuration: *const castor.Configuration, options: Build, output: *Io.Writer) !bool {
-    const images = configuration.images.entries.items;
-    const isos = configuration.isos.entries.items;
-    if (isos.len == 0) {
-        if (options.key == null) return build_images(layers, images, options.folder, output);
-        std.debug.print("castor: the file declares no ISO image, so leave out {s}\n", .{key_option});
-        return false;
-    }
-    const key_path = options.key orelse {
-        std.debug.print("castor: {f}.iso needs the private key of the certificate {f}. Give its path with {s} <key file>\n", .{ visible(isos[0].declaration.name), visible(layers.sources.shown_path(isos[0].declaration.certificate)), key_option });
-        return false;
-    };
-    const arena = layers.sources.arena;
-    const key_memory = try arena.alloc(u8, castor.limits.source_bytes_max);
-    defer std.crypto.secureZero(u8, key_memory);
-    const key_text = Io.Dir.cwd().readFile(layers.sources.io, key_path, key_memory) catch |err| return refuse_key(key_path, source_files.reason(err));
-    // The certificates have the same key, so each ISO image uses this one.
-    var key: iso_file.PrivateKey = undefined;
-    defer key.wipe();
-    const builds = try arena.alloc(iso_file.IsoBuild, isos.len);
-    for (builds, isos) |*one, *iso| {
-        one.* = iso_file.IsoBuild.init(layers, iso, key_text, &key) catch |err| return refuse_iso_key(layers, iso, key_path, err);
-    }
-    if (!try build_images(layers, images, options.folder, output)) return false;
-    return build_isos(gpa, layers, builds, options.folder, output);
-}
-
-fn visible(text: []const u8) castor.VisibleText {
-    return .{ .text = text };
-}
-
-fn refuse_key(path: []const u8, reason: []const u8) bool {
-    std.debug.print("castor: cannot sign with {f}: {s}\n", .{ visible(path), reason });
-    return false;
-}
-
-fn refuse_iso_key(layers: *const LayerFiles, iso: *const castor.Iso, path: []const u8, err: anyerror) bool {
-    const certificate = visible(layers.sources.shown_path(iso.declaration.certificate));
-    switch (err) {
-        error.InvalidKey => return refuse_key(path, "it has no complete PRIVATE KEY block in PEM form. To convert an RSA key, run openssl pkey -in <key file> -out <new file>"),
-        error.EncryptedKey => return refuse_key(path, "a password protects it, and castor cannot ask for one"),
-        error.OtherKey => std.debug.print("castor: cannot sign {f}.iso with {f}: it is not the RSA private key of the certificate {f}\n", .{ visible(iso.declaration.name), visible(path), certificate }),
-        else => std.debug.print("castor: cannot sign {f}.iso: the certificate {f} changed during the build\n", .{ visible(iso.declaration.name), certificate }),
-    }
-    return false;
-}
-
-/// Writes each ISO image as a file with its name, and prints the digest of the file.
-fn build_isos(gpa: std.mem.Allocator, layers: *LayerFiles, builds: []const iso_file.IsoBuild, path: []const u8, output: *Io.Writer) !bool {
-    const io = layers.sources.io;
-    var folder = try Io.Dir.cwd().openDir(io, path, .{});
-    defer folder.close(io);
-    for (builds) |one| {
-        const name = try std.mem.concat(layers.sources.arena, u8, &.{ one.iso.declaration.name, ".iso" });
-        const file_path = try std.fs.path.join(layers.sources.arena, &.{ path, name });
-        const digest = one.write(gpa, layers, folder, name) catch |err| {
-            refuse_image(layers, file_path, err);
-            return false;
-        };
-        try show_image(output, &digest.text(), file_path);
-    }
-    return true;
-}
-
-/// Shows the image at once, because a large one takes some time.
-fn show_image(output: *Io.Writer, digest: []const u8, path: []const u8) !void {
-    try output.print("{s}  {f}\n", .{ digest, visible(path) });
-    try output.flush();
-}
-
-/// Writes each image into a folder with its name, and prints its digest and that folder.
-fn build_images(layers: *LayerFiles, images: []const castor.Image, path: []const u8, output: *Io.Writer) !bool {
-    for (images) |*image| {
-        const image_path = try std.fs.path.join(layers.sources.arena, &.{ path, image.declaration.name });
-        build_image(layers, image, path) catch |err| {
-            refuse_image(layers, image_path, err);
-            return false;
-        };
-        try show_image(output, &image.digest.text(), image_path);
-    }
-    return true;
-}
-
-fn build_image(layers: *LayerFiles, image: *const castor.Image, path: []const u8) !void {
-    const io = layers.sources.io;
-    // This path comes from the command line, so a symbolic link in it is the choice of the person.
-    var images = try Io.Dir.cwd().createDirPathOpen(io, path, .{});
-    defer images.close(io);
-    var folder = try image_layout.open_folder(io, images, image.declaration.name);
-    defer folder.close(io);
-    try image_layout.write(layers, image, folder);
-}
-
-fn refuse_image(layers: *const LayerFiles, path: []const u8, err: anyerror) void {
-    if (err == error.Refused) {
-        const refusal = layers.refusal;
-        return std.debug.print("castor: cannot read {f}: {s}\n", .{ visible(refusal.path), refusal.reason });
-    }
-    std.debug.print("castor: cannot write {f}: {s}\n", .{ visible(path), source_files.reason(err) });
 }
 
 /// Whether what castor writes to the file has colors. An empty variable counts as one that is not set.

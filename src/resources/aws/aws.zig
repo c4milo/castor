@@ -22,6 +22,9 @@
 //!   `TransitGatewayAttachmentId`: AWS makes the attachment of a VPN connection, and no property has its ID.
 //!   `from_port` and `to_port` of an entry in a network ACL are `PortRange`, or the type and the code in `Icmp`. `vpc`,
 //!   `subnet` and so on of a flow log are `ResourceId`, and its `log_destination` is a bucket.
+//!   CloudFormation has no resource type for an AMI, so `aws_image` has the name in the API of EC2, as in `RegisterImage`
+//!   and `DescribeImages`. `uefi_data` is `UefiData` there, and `disk_image` is castor's own. `image` of an instance and of
+//!   a launch template is `ImageId`, for an AMI of the files.
 //! - Route 53: an element of `vpcs` of a hosted zone is both `VPCId` and `VPCRegion`.
 //! - Auto scaling: `subnets` of a group is `VPCZoneIdentifier`.
 //! - Load balancing: `target_group`, `redirect_config` and `fixed_response_config` of a listener or a rule are the one action
@@ -49,6 +52,7 @@ const auto_scaling = @import("auto_scaling.zig");
 const checks = @import("checks.zig");
 const database = @import("database.zig");
 const dhcp_options = @import("dhcp_options.zig");
+const ec2_image = @import("ec2_image.zig");
 const ec2_instance = @import("ec2_instance.zig");
 const flow_log = @import("flow_log.zig");
 const iam = @import("iam.zig");
@@ -128,6 +132,7 @@ pub const Resource = union(enum) {
     aws_vpc_endpoint_service_permissions: vpc_endpoint_service.VpcEndpointServicePermissions,
     aws_prefix_list: prefix_list.PrefixList,
     aws_security_group: security_group.SecurityGroup,
+    aws_image: ec2_image.Image,
     aws_instance: ec2_instance.Instance,
     aws_eip: ec2_instance.Eip,
     aws_network_interface: network_interface.NetworkInterface,

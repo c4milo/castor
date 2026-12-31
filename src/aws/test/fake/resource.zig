@@ -28,6 +28,7 @@ pub const ResourceType = enum {
     @"vpn-gateway",
     @"vpn-connection",
     @"transit-gateway-route-table",
+    image,
 
     /// What each ID starts with.
     pub fn prefix(resource_type: ResourceType) []const u8 {
@@ -56,6 +57,7 @@ pub const ResourceType = enum {
             .@"vpn-gateway" => "vgw-",
             .@"vpn-connection" => "vpn-",
             .@"transit-gateway-route-table" => "tgw-rtb-",
+            .image => "ami-",
         };
     }
 
@@ -86,6 +88,7 @@ pub const ResourceType = enum {
             .@"vpn-gateway" => "InvalidVpnGatewayID.NotFound",
             .@"vpn-connection" => "InvalidVpnConnectionID.NotFound",
             .@"transit-gateway-route-table" => "InvalidRouteTableID.NotFound",
+            .image => "InvalidAMIID.NotFound",
         };
     }
 };

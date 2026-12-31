@@ -2,6 +2,7 @@
 const alondra = @import("alondra");
 const checks = @import("checks.zig");
 const dique = @import("dique");
+const ec2_image = @import("ec2_image.zig");
 const ec2_instance = @import("ec2_instance.zig");
 const iam = @import("iam.zig");
 const limits = @import("../../limits.zig");
@@ -29,7 +30,9 @@ pub const HealthCheckType = enum { EC2, ELB };
 pub const LaunchTemplate = struct {
     name: []const u8,
     region: Handle(location.Region),
-    image_id: []const u8,
+    /// An AMI of the files. An AMI that no file declares goes in `image_id`.
+    image: ?Handle(ec2_image.Image) = null,
+    image_id: ?[]const u8 = null,
     instance_type: []const u8,
     security_groups: []const Handle(security_group.SecurityGroup),
     iam_instance_profile: ?Handle(iam.IamInstanceProfile) = null,
@@ -49,6 +52,7 @@ pub const LaunchTemplate = struct {
     pub const parent = "security_groups";
 
     pub fn check(template: LaunchTemplate, scope: Scope) Error!void {
+        try ec2_instance.check_image(scope, template);
         try ec2_instance.check_instance_profile(scope, template);
         try ec2_instance.check_user_data(scope, template.user_data);
         try checks.check_same_location(scope, template, "security_groups", template.security_groups[0]);

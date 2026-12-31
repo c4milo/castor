@@ -84,8 +84,10 @@ const requests = .{
         .group_name = argument("name"),
         .vpc_id = argument("vpc"),
     } }},
+    .aws_image = no_request,
+    // `check` demands one of image and image_id.
     .aws_instance = .{.{ ec2.RunInstances, .{
-        .image_id = argument("image_id"),
+        .image_id = .check,
         .instance_type = argument("instance_type"),
         .max_count = .castor,
         .min_count = .castor,
@@ -114,7 +116,7 @@ const requests = .{
     .aws_launch_template = .{
         .{ ec2.CreateLaunchTemplate, .{ .client_token = .castor, .launch_template_name = argument("name"), .launch_template_data = .castor } },
         .{ ec2.LaunchTemplateData, .{
-            .image_id = argument("image_id"),
+            .image_id = .check,
             .instance_type = argument("instance_type"),
             .security_group_ids = argument("security_groups"),
             .metadata_options = .castor,

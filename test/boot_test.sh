@@ -1,6 +1,7 @@
 #!/bin/bash
-# Builds ISO images for amd64 and arm64 with castor, and starts them in virtual machines of both architectures, whose
-# firmware has Secure Boot on. It needs Linux, and the packages that .github/workflows/ci.yml installs.
+# Builds ISO images and disk images for amd64 and arm64 with castor, and starts them in virtual machines of both
+# architectures. With Secure Boot, the firmware must start what castor signed, and refuse all the rest. A disk without a
+# signature starts with Secure Boot off. It needs Linux, and the packages that .github/workflows/ci.yml installs.
 # Usage: boot_test.sh <castor> <folder that boot_files.sh filled>
 set -euo pipefail
 
@@ -51,6 +52,18 @@ iso_image(
     kernels     = {"amd64": "vmlinuz-amd64", "arm64": "Image-arm64"},
     certificate = "certificate.pem",
 )
+
+def disk(name: str, image: OciImage, architecture: str, certificate: str | None = None) -> DiskImage:
+    return disk_image(
+        name        = "%s-%s" % (name, architecture),
+        image       = image,
+        kernel      = "vmlinuz-" + architecture,
+        cmdline     = "console=ttyS0 console=ttyAMA0 panic=1",
+        certificate = certificate,
+    )
+
+[disk("unsigned", image, architecture) for image, architecture in zip(systems, ["amd64", "arm64"])]
+[disk("signed", image, architecture, "certificate.pem") for image, architecture in zip(systems, ["amd64", "arm64"])]
 STAR
 "$castor" build --secure-boot-key key.pem app/image.star out
 iso=$folder/out/system.iso
@@ -178,6 +191,17 @@ test_architecture() {
   for block in 1 $((128 * 2048 - 1)); do dd if=/dev/zero of=stopped.img bs=512 seek=$block count=1 conv=notrunc status=none; done
   cp --sparse=always empty.img changed.img
   printf 'X' | dd of=changed.img bs=1 seek="$(LC_ALL=C grep -abo 'file systems: right' changed.img | head -n 1 | cut -d : -f 1)" conv=notrunc status=none
+  for disk in unsigned signed; do
+    cp --sparse=always "$folder/out/$disk-$architecture.img" $disk.img
+    cp --sparse=always $disk.img $disk.img.before
+  done
+  cp --sparse=always unsigned.img unsigned_refused.img
+  cp --sparse=always signed.img signed_refused.img
+  # Without keys, the firmware has Secure Boot off.
+  start unsigned "$variables" none 'file systems:' unsigned.img &
+  start signed own_keys.fd none 'file systems:' signed.img &
+  start unsigned_refused own_keys.fd none 'file systems:|Access Denied|Security Violation|No bootable' unsigned_refused.img &
+  start signed_refused "${variables%.fd}.ms.fd" none 'file systems:|Access Denied|Security Violation|No bootable' signed_refused.img &
   start disk own_keys.fd none 'file systems:' empty.img &
   start stopped own_keys.fd cd 'file systems:|the firmware goes on' stopped.img &
   start changed own_keys.fd cd 'file systems:|the firmware goes on' changed.img &
@@ -185,8 +209,15 @@ test_architecture() {
   expect disk "${greeting[@]}"
   expect stopped 'castor: installed. The computer starts again' "${greeting[@]}"
   expect changed 'castor: the disk has the ID of this system, but other bytes' 'castor does not start it'
+  for disk in unsigned signed; do
+    expect $disk "${greeting[@]}"
+    grep -aqE 'Access Denied|Security Violation' ${disk}_refused.log || fail "the firmware did not refuse ${disk}_refused.img"
+    ! grep -aqE 'castor: |file systems:' ${disk}_refused.log || fail "the firmware started ${disk}_refused.img"
+    # The system uses only its memory, so the disk stays the same.
+    expect_same $disk.img
+  done
   popd > /dev/null
-  echo "The ISO image installs and starts on $architecture"
+  echo "The ISO image installs and starts on $architecture, and the disk images start"
 }
 
 for architecture in amd64 arm64; do test_architecture $architecture; done

@@ -1,6 +1,7 @@
 //! Writes what a comparison found, in the notation of the files. It leaves out each resource that is the same at AWS.
 const std = @import("std");
 const comparison_module = @import("resources/aws/comparison.zig");
+const ec2_image = @import("resources/aws/ec2_image.zig");
 const show = @import("show.zig");
 const uikit = @import("uikit");
 
@@ -82,12 +83,13 @@ fn change_text(change: comparison_module.Change) []const u8 {
 }
 
 fn write_declared(printer: Printer, declared: anytype, name: []const u8) Error!void {
+    if (@TypeOf(declared) == ec2_image.Image and std.mem.eql(u8, name, "ami_name")) return printer.write_value(declared.ami_name(printer.resources).slice());
     inline for (@typeInfo(@TypeOf(declared)).@"struct".fields) |field| {
         if (std.mem.eql(u8, field.name, name)) {
             return printer.write_value(@field(declared, field.name));
         }
     }
-    // Each difference has the name of a parameter.
+    // Each other difference has the name of a parameter.
     unreachable;
 }
 

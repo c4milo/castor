@@ -1,0 +1,50 @@
+# A web server that starts from an AMI of its own. The AMI has one program and a Linux kernel, and no distribution.
+
+production = aws_account(name = "production", id = "222222222222")
+virginia = aws_region(account = production, name = "us-east-1")
+
+vpc = aws_vpc(name = "web", region = virginia, cidr_block = "10.0.0.0/16")
+subnet = aws_subnet(
+    name              = "web-a",
+    vpc               = vpc,
+    cidr_block        = "10.0.0.0/24",
+    availability_zone = "us-east-1a",
+)
+gateway = aws_internet_gateway(name = "web", region = virginia)
+aws_vpc_gateway_attachment(vpc = vpc, internet_gateway = gateway)
+routes = aws_route_table(name = "web", vpc = vpc)
+aws_route(route_table = routes, destination_cidr_block = "0.0.0.0/0", internet_gateway = gateway)
+aws_subnet_route_table_association(subnet = subnet, route_table = routes)
+
+group = aws_security_group(
+    name        = "web",
+    vpc         = vpc,
+    description = "Lets anybody open the website",
+    ingress     = [Ingress(from_port = 80, to_port = 80, cidr_ip = "0.0.0.0/0")],
+    egress      = [Egress(cidr_ip = "0.0.0.0/0")],
+)
+
+system = oci_image(
+    name         = "web",
+    files        = {"/usr/bin/server": "build/server-arm64"},
+    architecture = "arm64",
+    entrypoint   = ["/usr/bin/server"],
+)
+# Linux gets its address from the VPC before it starts the server. For that, the kernel itself needs CONFIG_IP_PNP_DHCP
+# and CONFIG_ENA_ETHERNET, the driver of the network card.
+disk = disk_image(
+    name    = "web",
+    image   = system,
+    kernel  = "build/vmlinuz-arm64",
+    cmdline = "console=ttyS0 panic=10 ip=dhcp",
+)
+image = aws_image(name = "web", region = virginia, disk_image = disk)
+
+server = aws_instance(
+    name            = "web-1",
+    subnet          = subnet,
+    image           = image,
+    instance_type   = "m7g.medium",
+    security_groups = [group],
+)
+aws_eip(name = "web-1", region = virginia, instance = server)

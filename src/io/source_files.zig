@@ -83,11 +83,13 @@ pub fn reason(err: anyerror) []const u8 {
         error.EndOfStream => "it changed while castor read it",
         error.NoSpaceLeft => "no space is left on the disk",
         error.NotRelativePath => "write a relative path from the folder of the file that you give to castor, with no \".\", no \"..\" and no slash at the end",
-        error.FilesChanged => "the files of the image changed during the build",
+        error.FilesChanged => "the files of the image changed while castor ran",
         error.SigningFailed => "the signature is wrong. Build it again",
         // The header of a tar file has 11 octal digits for the size.
         error.OctalOverflow => "a file of an image must be smaller than 8 GiB",
-        error.KernelChanged => "its kernel changed during the build",
+        // castor read the certificate before, and it was right.
+        error.InvalidCertificate, error.UnsupportedKey => "the certificate changed while castor ran",
+        error.KernelChanged => "the kernel changed while castor ran",
         error.NotImageLayout => "the folder has files that castor did not write. Choose another folder, or empty this one",
         error.SymbolicLinkOnPath => "a symbolic link is on the path",
         error.ResultTooLong => std.fmt.comptimePrint("the result would have more than {d} bytes", .{castor.limits.source_bytes_max}),

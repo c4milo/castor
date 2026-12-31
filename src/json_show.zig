@@ -5,6 +5,8 @@ const alondra = @import("alondra");
 const aws = @import("resources/aws/aws.zig");
 const comparison_module = @import("resources/aws/comparison.zig");
 const FailureReport = @import("failure_report.zig").FailureReport;
+const disk_image = @import("disk_image.zig");
+const ec2_image = @import("resources/aws/ec2_image.zig");
 const iso_image = @import("iso_image.zig");
 const json_lines = @import("json_lines.zig");
 const mask = @import("builtin/mask.zig");
@@ -37,12 +39,8 @@ pub const JsonShow = struct {
             try line.member("digest", &image.digest.text());
             try line.end();
         }
-        for (configuration.isos.entries.items) |*iso| {
-            var line: Line = try .start(json.writer, "image");
-            try json.heading(&line, iso_image.function, iso.declaration, &iso.trace);
-            try write_arguments(&line, resources, iso.declaration, .show);
-            try line.end();
-        }
+        for (configuration.isos.entries.items) |*iso| try json.show_image(resources, iso_image.function, iso);
+        for (configuration.disks.entries.items) |*disk| try json.show_image(resources, disk_image.function, disk);
         for (resources.entries.items) |entry| {
             var line: Line = try .start(json.writer, "resource");
             switch (entry.resource) {
@@ -50,13 +48,22 @@ pub const JsonShow = struct {
                     try json.heading(&line, @tagName(tag), declared, &entry.trace);
                     try write_place(&line, resources, declared);
                     try write_arguments(&line, resources, declared, .show);
+                    if (@TypeOf(declared) == ec2_image.Image) try line.member("ami_name", declared.ami_name(resources).slice());
                 },
             }
             try line.end();
         }
         var line: Line = try .start(json.writer, "summary");
         try line.member("resources", resources.entries.items.len);
-        try line.member("images", configuration.images.entries.items.len + configuration.isos.entries.items.len);
+        try line.member("images", configuration.images_count());
+        try line.end();
+    }
+
+    /// Writes the line of an ISO image or a disk image.
+    fn show_image(json: JsonShow, resources: *const ResourceList, function: []const u8, image: anytype) Error!void {
+        var line: Line = try .start(json.writer, "image");
+        try json.heading(&line, function, image.declaration, &image.trace);
+        try write_arguments(&line, resources, image.declaration, .show);
         try line.end();
     }
 
@@ -193,7 +200,7 @@ fn write_arguments(line: *Line, resources: *const ResourceList, declared: anytyp
 fn write_argument(line: *Line, resources: *const ResourceList, value: anytype) Error!void {
     const Type = @TypeOf(value);
     if (Type == []const u8) return line.exact(value);
-    if (Type == oci_image.OciImage) return write_image_reference(line, value);
+    if (comptime show.function_of_image(Type)) |function| return write_image_reference(line, function, value.name);
     if (Type == mask.MaskableText) return write_maskable(line, value);
     switch (@typeInfo(Type)) {
         .optional => if (value) |inner| try write_argument(line, resources, inner) else try line.json.write(null),
@@ -212,10 +219,10 @@ fn write_argument(line: *Line, resources: *const ResourceList, value: anytype) E
     }
 }
 
-fn write_image_reference(line: *Line, image: oci_image.OciImage) Error!void {
+fn write_image_reference(line: *Line, function: []const u8, name: []const u8) Error!void {
     try line.json.beginObject();
-    try line.member("ref", oci_image.function);
-    try line.member("name", image.name);
+    try line.member("ref", function);
+    try line.member("name", name);
     try line.json.endObject();
 }
 
@@ -307,11 +314,12 @@ fn write_found(line: *Line, resources: *const ResourceList, declared: anytype, f
 }
 
 fn write_declared(line: *Line, resources: *const ResourceList, declared: anytype, name: []const u8) Error!void {
+    if (@TypeOf(declared) == ec2_image.Image and std.mem.eql(u8, name, "ami_name")) return line.member("declared", declared.ami_name(resources).slice());
     try line.name("declared");
     inline for (@typeInfo(@TypeOf(declared)).@"struct".fields) |field| {
         if (std.mem.eql(u8, field.name, name)) return write_argument(line, resources, @field(declared, field.name));
     }
-    // Each difference has the name of a parameter.
+    // Each other difference has the name of a parameter.
     unreachable;
 }
 

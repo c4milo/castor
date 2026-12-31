@@ -75,15 +75,19 @@ Most names are those of the resource types of AWS CloudFormation, with underscor
 
 | Function | Arguments |
 | --- | --- |
-| `aws_instance` * | `name`, `subnet`, `image_id`, `instance_type`, `security_groups`, `iam_instance_profile?`, `user_data?`, `disable_api_termination?` |
+| [`aws_image`](disk_images.md) * | `name`, `region`, `disk_image`, `uefi_data?` |
+| `aws_instance` * | `name`, `subnet`, either `image` or `image_id`, `instance_type`, `security_groups`, `iam_instance_profile?`, `user_data?`, `disable_api_termination?` |
 | `aws_eip` * | `name`, `region`, `instance?` |
 | `aws_eip_association` | `eip`, `network_interface` |
 | `aws_network_interface` * | `name`, `subnet`, `security_groups`, `description?`, `private_ip_address?`, `source_dest_check?` |
 | `aws_network_interface_attachment` | `network_interface`, `instance`, `device_index`, `delete_on_termination?` |
 | `aws_volume` * | `name`, `region`, `availability_zone`, `size` in GiB, `volume_type?`, `iops?`, `throughput?`, `encrypted?` |
 | `aws_volume_attachment` | `volume`, `instance`, `device` |
-| `aws_launch_template` * | `name`, `region`, `image_id`, `instance_type`, `security_groups`, `iam_instance_profile?`, `user_data?` |
+| `aws_launch_template` * | `name`, `region`, either `image` or `image_id`, `instance_type`, `security_groups`, `iam_instance_profile?`, `user_data?` |
 | `aws_auto_scaling_group` * | `name`, `launch_template`, `subnets`, `min_size`, `max_size`, `desired_capacity?`, `target_groups?`, `health_check_type?`, `health_check_grace_period?` |
+
+`image` is an AMI that a file declares with `aws_image`. `image_id` is the ID of any other AMI, such as
+`ami-0123456789abcdef0`. [Disk images and AMIs](disk_images.md) explains how to make an AMI.
 
 `iops` is for the volume types `gp3`, `io1` and `io2`, and the last two need it. `throughput`, in MiB per second, is
 only for `gp3`.

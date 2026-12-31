@@ -149,6 +149,18 @@ aws_transit_gateway_route(transit_gateway_route_table = table, destination_cidr_
 aws_transit_gateway_route(transit_gateway_route_table = table, destination_cidr_block = "10.9.0.0/16", blackhole = True)
 """
 
+# An AMI of a disk image, and an instance of it. It is in a sixth region.
+IMAGES = """
+production = aws_account(name = "production", id = "123456789012")
+region = aws_region(account = production, name = "eu-central-1")
+web = aws_vpc(name = "web", region = region, cidr_block = "10.0.0.0/16")
+subnet = aws_subnet(name = "web-a", vpc = web, cidr_block = "10.0.0.0/24", availability_zone = "eu-central-1a")
+group = aws_security_group(name = "web", vpc = web, description = "web", ingress = [], egress = [Egress(cidr_ip = "0.0.0.0/0")])
+files = oci_image(name = "web", files = {"/server": "server"}, architecture = "amd64", entrypoint = ["/server"])
+image = aws_image(name = "web", region = region, disk_image = disk_image(name = "web", image = files, kernel = "kernel"))
+aws_instance(name = "web", subnet = subnet, image = image, instance_type = "m7a.large", security_groups = [group])
+"""
+
 
 class Emulator:
     def __init__(self):
@@ -384,6 +396,46 @@ def make_vpn(ec2):
     return ids
 
 
+def make_images(ec2, ami_name):
+    """Makes what IMAGES declares."""
+    ids = {}
+    vpc = ec2.create_vpc(CidrBlock="10.0.0.0/16", TagSpecifications=tags("vpc", "web"))["Vpc"]["VpcId"]
+    ec2.modify_vpc_attribute(VpcId=vpc, EnableDnsHostnames={"Value": False})
+    subnet = ec2.create_subnet(
+        VpcId=vpc, CidrBlock="10.0.0.0/24", AvailabilityZone="eu-central-1a", TagSpecifications=tags("subnet", "web-a")
+    )["Subnet"]["SubnetId"]
+    group = ec2.create_security_group(
+        GroupName="web", Description="web", VpcId=vpc, TagSpecifications=tags("security-group", "web")
+    )["GroupId"]
+    ids["image"] = register_image(ec2, ami_name)
+    ec2.run_instances(
+        ImageId=ids["image"], InstanceType="m7a.large", MinCount=1, MaxCount=1, SubnetId=subnet, SecurityGroupIds=[group],
+        TagSpecifications=tags("instance", "web"),
+    )
+    return ids
+
+
+def register_image(ec2, name):
+    image = ec2.register_image(Name=name, Architecture="x86_64", VirtualizationType="hvm", BootMode="uefi")["ImageId"]
+    # moto ignores the tags in the request.
+    ec2.create_tags(Resources=[image], Tags=tags("", "web")[0]["Tags"])
+    return image
+
+
+def write_system(folder):
+    """Writes the start of a program and of a kernel for amd64, as test/command_test.sh does."""
+    server = folder / "server"
+    server.write_bytes(b"\x7fELF\2\1\1" + bytes(9) + b"\2\0\x3e\0")
+    server.chmod(0o755)
+    kernel = bytearray(1024)
+    for offset, data in (
+        (0, b"MZ"), (60, b"\x40"), (64, b"PE\0\0\x64\x86\1"), (84, b"\xf0"), (88, b"\x0b\2"), (121, b"\x10\0\0\0\2"),
+        (132, b"\3"), (145, b"\x20\0\0\0\2"), (156, b"\x0a"), (196, b"\x10"),
+    ):
+        kernel[offset : offset + len(data)] = data
+    (folder / "kernel").write_bytes(kernel)
+
+
 class Castor:
     def __init__(self, program, folder, url):
         self.program = str(pathlib.Path(program).resolve())
@@ -470,6 +522,7 @@ def run(program, folder):
         compare_ipv6(castor, emulator.client("ec2", credentials, "us-west-2"))
         compare_controls(castor, emulator.client("ec2", credentials, "ap-southeast-2"))
         compare_vpn(castor, emulator.client("ec2", credentials, "us-east-2"))
+        compare_images(castor, emulator.client("ec2", credentials, "eu-central-1"))
     finally:
         emulator.server.stop()
 
@@ -536,6 +589,28 @@ def compare_vpn(castor, ec2):
     ec2.delete_transit_gateway_route(TransitGatewayRouteTableId=ids["table"], DestinationCidrBlock="10.9.0.0/16")
     ec2.delete_vpn_connection(VpnConnectionId=ids["side-link"])
     castor.expect(0, 'aws_vpn_connection "side"', "10 the same, 2 different, 2 missing, 0 not compared, 0 not declared")
+
+
+def compare_images(castor, ec2):
+    """Compares IMAGES with what an empty region has, then with the same resources, and then with an old AMI."""
+    write_system(castor.folder)
+    (castor.folder / "web.star").write_text(IMAGES)
+    castor.expect(0, "0 the same, 0 different, 5 missing, 0 not compared, 0 not declared")
+    show = subprocess.run([castor.program, "show", "--json", str(castor.folder / "web.star")], capture_output=True, text=True, check=True)
+    lines = [json.loads(line) for line in show.stdout.splitlines()]
+    ami_name = next(line["ami_name"] for line in lines if line.get("function") == "aws_image")
+    ids = make_images(ec2, ami_name)
+    castor.expect(0, "5 the same, 0 different, 0 missing, 0 not compared, 0 not declared")
+    ec2.deregister_image(ImageId=ids["image"])
+    register_image(ec2, "web-old")
+    castor.expect(
+        0,
+        'ami_name: only a new resource can have the value of the file',
+        f'file: "{ami_name}"',
+        'AWS:  "web-old"',
+        "image: only a new resource can have the value of the file",
+        "3 the same, 2 different, 0 missing, 0 not compared, 0 not declared",
+    )
 
 
 def compare_controls(castor, ec2):

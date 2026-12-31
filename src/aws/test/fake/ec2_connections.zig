@@ -1,4 +1,4 @@
-//! The resources of the fake EC2 that castor only reads, such as peering connections, network ACLs and flow logs. A test puts
+//! The resources of the fake EC2 that castor only reads, such as peering connections, network ACLs, flow logs and AMIs. A test puts
 //! their XML in the memory of the service.
 const std = @import("std");
 const ec2_module = @import("ec2.zig");
@@ -13,6 +13,7 @@ const Text = resource_module.Text;
 const Writer = std.Io.Writer;
 
 pub const actions = [_]Action{
+    .{ "DescribeImages", describe_images },
     .{ "DescribeNetworkAcls", describe_network_acls },
     .{ "DescribeDhcpOptions", describe_dhcp_options },
     .{ "DescribeFlowLogs", describe_flow_logs },
@@ -73,6 +74,7 @@ pub fn write_connection(writer: *Writer, resource: *const Resource) Writer.Error
         .@"vpn-gateway" => "vpnGatewayId",
         .@"vpn-connection" => "vpnConnectionId",
         .@"transit-gateway-route-table" => "transitGatewayRouteTableId",
+        .image => "imageId",
         else => unreachable,
     };
     try writer.print("<{s}>{s}</{s}>{s}", .{ element, resource.id.slice(), element, resource.xml.slice() });
@@ -103,6 +105,17 @@ pub fn xml_has(xml: []const u8, element: []const u8, value: []const u8) bool {
 /// Whether the ACL has an association with the subnet of this ID, for the filter `association.subnet-id`.
 pub fn has_subnet(acl: *const Resource, subnet_id: []const u8) bool {
     return xml_has(acl.xml.slice(), "subnetId", subnet_id);
+}
+
+/// Without an owner, AWS gives the public AMIs of all accounts too. Without `IncludeDisabled`, it leaves out those that are
+/// disabled.
+fn describe_images(call: Call) Call.Result {
+    var buffer: Call.Buffer = undefined;
+    const owner = call.form.get(&buffer, "Owner.1", .{}) orelse return "InvalidParameterValue";
+    if (!std.mem.eql(u8, owner, "self")) return "InvalidUserID.Malformed";
+    const include_disabled = call.form.get(&buffer, "IncludeDisabled", .{}) orelse "false";
+    if (!std.mem.eql(u8, include_disabled, "true")) return "InvalidParameterValue";
+    return call.describe(.image, "imagesSet", "ImageId.{d}");
 }
 
 fn describe_network_acls(call: Call) Call.Result {

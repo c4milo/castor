@@ -48,7 +48,8 @@ tar -C out/server -c . | docker load
 
 The computer needs the architecture of the image, or an emulator for it. castor does not push an image to a registry yet.
 
-To install an image on a computer that has no operating system, make an [ISO image](iso_images.md) from it.
+To install an image on a computer that has no operating system, make an [ISO image](iso_images.md) from it. For
+a virtual machine or an AMI, make a [disk image](disk_images.md).
 
 ## What the image has
 

@@ -8,7 +8,7 @@ general tool: it names no organization that uses it.
 
 - `REVIEW.md`, before you review a pull request or ask for a review: who reviews what, and what stops
   a merge.
-- `README.md`, `docs/aws.md`, `docs/coreweave.md`, `docs/images.md` and `docs/iso_images.md`: what a file can declare.
+- `README.md`, `docs/aws.md`, `docs/coreweave.md`, `docs/images.md`, `docs/iso_images.md` and `docs/disk_images.md`: what a file can declare.
 - `src/resources/aws/aws.zig` and `src/resources/coreweave/coreweave.zig`: how the functions of each provider get their names.
 
 ## Non-negotiables
@@ -32,7 +32,7 @@ general tool: it names no organization that uses it.
      `stdx.crypto` does not build. Such a program takes only SHA-256 from `std.crypto`.
 
    The owner agreed to two exceptions:
-   - The signature of an ISO image for Secure Boot is RSA, because the firmware of today checks RSA. Only
+   - The signature of an ISO image or a disk image for Secure Boot is RSA, because the firmware of today checks RSA. Only
      `src/boot/PrivateKey.zig` makes it.
    - A file can name one BMC that may use another TLS 1.3 key exchange. The output of castor must then say so. This
      feature is not on `main` yet.

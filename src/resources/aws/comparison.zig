@@ -10,6 +10,7 @@ const connection_comparison = @import("connection_comparison.zig");
 const dhcp_options_comparison = @import("dhcp_options_comparison.zig");
 const differences_module = @import("differences.zig");
 const flow_log_comparison = @import("flow_log_comparison.zig");
+const ec2_image_comparison = @import("ec2_image_comparison.zig");
 const ec2_instance_comparison = @import("ec2_instance_comparison.zig");
 const eip_comparison = @import("eip_comparison.zig");
 const limits = @import("../../limits.zig");
@@ -255,6 +256,8 @@ pub const Comparison = struct {
         try transit_gateway_route_table_comparison.compare(reader);
         try prefix_list_comparison.compare(reader);
         try security_group_comparison.compare(reader);
+        // An instance names its AMI.
+        try ec2_image_comparison.compare(reader);
         try ec2_instance_comparison.compare(reader);
         try network_interface_comparison.compare(reader);
         try eip_comparison.compare(reader);
@@ -299,6 +302,7 @@ fn Reader(comptime Client: type) type {
         ///
         /// - `Declared`: the type in the files, such as `network.Vpc`.
         /// - `Describe`: the request that lists the resources, such as `ec2.DescribeVpcs`. It takes filters.
+        /// - `request`, if the request needs more than the filter.
         /// - `has_tag_filter = false`, if no filter of the request takes a tag. castor then skips each resource without its tag.
         /// - `list` and `id`: the names of the field of the output with the resources, and of their field with the ID.
         /// - `groups`, if the output has the resources in groups: the name of the field with the groups. Each group has `list`.
@@ -388,7 +392,7 @@ fn compare_region(reader: anytype, comptime Kind: type, region: Handle(Region)) 
             for (list) |actual| try compare_one(page.reader, Kind, page.region, actual);
         }
     };
-    var request: Kind.Describe = .{};
+    var request: Kind.Describe = if (@hasDecl(Kind, "request")) Kind.request else .{};
     if (@hasDecl(Kind, "has_tag_filter")) return reader.each_page(region, request, Page{ .reader = reader, .region = region });
     // AWS names this parameter in the singular for NAT gateways.
     const parameter = comptime if (@hasField(Kind.Describe, "filters")) "filters" else "filter";
