@@ -42,7 +42,7 @@ pub const Scope = struct {
     resources: *const resource_list.ResourceList,
     /// The function that the file called.
     function: []const u8,
-    /// The element of a list, or the record of one parameter, that the check looks at, if any.
+    /// The element of a list or a dict, or the record in a parameter, that the check looks at, if any.
     element: ?Element = null,
 
     // The declarations that dique needs.
@@ -52,9 +52,9 @@ pub const Scope = struct {
     pub const Element = struct {
         /// The element that has this one inside, if any. `at` sets it.
         parent: ?*const Element = null,
-        /// The parameter that has the list, or the one record.
+        /// The parameter, or the field of the outer element, that has the list or the record.
         list: []const u8,
-        /// The key of the list, when a parameter is a dict of lists.
+        /// The key of the list or of the record, when the parameter is a dict of them.
         key: ?[]const u8 = null,
         /// Null for the one record of a parameter.
         index: ?usize = null,

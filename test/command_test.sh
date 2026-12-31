@@ -56,6 +56,12 @@ expect 1 'castor: cannot compare: castor does not call AWS yet. Set AWS_ENDPOINT
 for url in https://ec2.us-east-1.amazonaws.com http://192.0.2.1:5000 http://127.0.0.1.example.com:5000; do
   AWS_ENDPOINT_URL=$url expect 1 'castor: cannot compare: AWS_ENDPOINT_URL must be the http URL of an emulator on this computer, such as http://127.0.0.1:4566' compare app/empty.star
 done
+# castor compares nothing of CoreWeave yet, so a file with no resource of AWS needs no emulator.
+echo 'coreweave_object_storage_bucket(name = "files", zone = "US-EAST-04A")' > app/coreweave.star
+expect 0 'coreweave_object_storage_bucket "files"  # coreweave.star:1
+    castor cannot compare this type yet
+
+0 the same, 0 different, 0 missing, 1 not compared, 0 not declared' compare app/coreweave.star
 export AWS_ENDPOINT_URL=http://127.0.0.1:5000
 expect 1 'castor: cannot compare: set AWS_SHARED_CREDENTIALS_FILE to a file with temporary credentials of the emulator' compare app/empty.star
 cat > app/two.star <<'STAR'
@@ -73,6 +79,14 @@ aws_secrets_manager_secret(name = "web", region = virginia, secret_string = "hun
 STAR
 refused=$("$castor" show app/secret.star 2>&1) && exit 1
 [[ $refused == *'unexpected keyword argument secret_string'*'secret_string = "*******")'* && $refused != *hunter2* ]] || exit 1
+cat > app/secret.star <<'STAR'
+coreweave_observability_telemetry_relay_endpoint_s3(
+    slug = "logs",
+    credentials = {"secret_access_key": "hunter2"},
+)
+STAR
+refused=$("$castor" show app/secret.star 2>&1) && exit 1
+[[ $refused == *'unexpected keyword argument credentials'*'credentials = {"*****************": "*******"}'* && $refused != *hunter2* ]] || exit 1
 printf 'password = \\\n    "hunter2" + 5\n' > app/secret.star
 refused=$("$castor" show app/secret.star 2>&1) && exit 1
 [[ $refused == *'"*******" + 5'* && $refused != *hunter2* ]] || exit 1

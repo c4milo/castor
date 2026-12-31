@@ -6,6 +6,7 @@ const aws = @import("resources/aws.zig");
 const comparison_module = @import("resources/comparison.zig");
 const json_lines = @import("json_lines.zig");
 const oci_image = @import("oci_image.zig");
+const resource_list = @import("resources/resource_list.zig");
 const show = @import("show.zig");
 const uikit = @import("uikit");
 
@@ -150,8 +151,12 @@ pub const JsonShow = struct {
     }
 };
 
-/// Writes the ID of the account, and the region of a resource that has one.
+/// Writes the ID of the account, and the region of a resource that has one. A resource of CoreWeave has a zone instead, or
+/// nothing when it belongs to the whole organization.
 fn write_location(line: *Line, resources: *const ResourceList, declared: anytype) Error!void {
+    const Type = @TypeOf(declared);
+    if (comptime resource_list.has_zone(Type)) return line.member("zone", resources.zone_of(declared));
+    if (comptime !resource_list.has_account(Type)) return;
     const place = resources.location_of(declared);
     try line.member("account", resources.get(place.account).id);
     if (place.region) |region| try line.member("region", resources.get(region).name);
@@ -213,8 +218,8 @@ fn write_record(line: *Line, resources: *const ResourceList, record: anytype) Er
     try line.json.endObject();
 }
 
-/// Writes what a handle stands for. The account and the region are always there, because two of them can have a resource
-/// with the same name.
+/// Writes what a handle stands for. The account and the region, or the zone, are always there, because two of them can have
+/// a resource with the same name.
 fn write_reference(line: *Line, resources: *const ResourceList, handle: anytype) Error!void {
     const target = resources.get(handle);
     const Target = @TypeOf(target);

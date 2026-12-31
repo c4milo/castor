@@ -45,15 +45,17 @@ $ castor show --json examples/instance.star | jq 'select(.function == "aws_subne
 | Member | Value |
 | --- | --- |
 | `function` | The function that declares it |
-| `name` | Its name, or `null` for a resource without one, such as a route |
+| `name` | Its name, or `null` for a resource without one, such as a route. For some resources of CoreWeave, it is an ID or a slug |
 | `file`, `line`, `column` | The call in the files. The path starts at the current folder, or at the root when the path that you gave to castor does |
-| `account` | The ID of its account. An image has none |
+| `account` | The ID of its AWS account. An image has none, and neither has a resource of CoreWeave |
 | `region` | Its region. An image has none, and neither has a resource that belongs to no region, such as an IAM role |
+| `zone` | Only for a resource of CoreWeave that is in an Availability Zone |
 | `arguments` | The arguments, with castor's defaults. An argument that has no value is left out |
 | `digest` | Only for an image: its digest |
 
 A reference to another resource is an object with `ref`, the function of that resource, and its `name`, `account` and
-`region`. A reference to an account has `ref`, `name` and `id`. One to a region has `ref`, `name` and `account`.
+`region`. For a resource of CoreWeave, it has `zone` instead of the last two, or neither when the resource belongs to the
+whole organization. A reference to an account has `ref`, `name` and `id`. One to a region has `ref`, `name` and `account`.
 
 A function or a loop can declare several resources without a name on one line of the file. Their `arguments` tell them
 apart.

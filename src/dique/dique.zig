@@ -8,19 +8,21 @@
 //! };
 //! ```
 //!
+//! A struct with a field called `rules` declares `field_rules` instead.
+//!
 //! A field with a text or an integer needs an entry, or the program does not compile. A field of a type that the checks do
 //! not know, such as a float or a union, does not compile either. The caller checks what needs more than one value, the
-//! keys of a dict, and the texts in it. The values of a dict can also be lists of structs, and `check` checks each list.
-//! They can be lists of texts or other dicts too, and `check` counts their elements. A field can also hold one struct,
-//! whose type has rules of its own.
+//! keys of a dict, and the texts in it. When the values of a dict are structs or lists of structs, `check` checks each
+//! struct. They can be lists of texts or other dicts too, and `check` counts their elements. A field can also hold one
+//! struct, whose type has rules of its own.
 //!
 //! Each check takes a `scope`, a struct of the caller that says where in the input the value is:
 //!
 //! - `Error` is the error that a check gives.
 //! - `list_elements_max` is the most elements that a list or a dict can have.
 //! - `refuse(name, format, arguments)` gives the error for the field `name`, or for the element itself when `name` is null.
-//! - `at(.{ .list, .key, .index })` gives the scope of one element of a list, or without an index that of the one struct in a
-//!   field. `element` is null outside of both.
+//! - `at(.{ .list, .key, .index })` gives the scope of one element of a list or a dict, or without an index that of the one
+//!   struct in a field. `element` is null outside of both.
 //!
 //! A dict is a struct with a list `entries`, whose elements have a `key` and a `value`. A type with the declaration
 //! `is_handle` is a reference to another value, and the checks do not look inside it.
@@ -41,7 +43,7 @@ pub const Rule = union(enum) {
     /// The most bytes of a text.
     bytes_max: usize,
     range: Range,
-    /// The list of structs or enum values cannot be empty. The text says why.
+    /// The list of structs, enum values or handles cannot be empty. The text says why.
     non_empty: []const u8,
 };
 
@@ -71,14 +73,21 @@ pub fn check(scope: anytype, value: anytype) @TypeOf(scope).Error!void {
 /// Null when the field needs no rule: its type allows only valid values, or it has structs, whose types have rules of their
 /// own.
 fn rule_of(comptime Type: type, comptime field: std.builtin.Type.StructField) ?Rule {
-    if (@hasDecl(Type, "rules") and @hasField(@TypeOf(Type.rules), field.name)) return @field(Type.rules, field.name);
+    const rules = RulesOf(Type).rules;
+    if (@hasField(@TypeOf(rules), field.name)) return @field(rules, field.name);
     if (needs_rule(field.type)) @compileError(@typeName(Type) ++ " has no rule for its field " ++ field.name);
     return null;
 }
 
+/// Has the declaration `rules` of a type, or its `field_rules`.
+fn RulesOf(comptime Type: type) type {
+    return struct {
+        const rules = if (@hasDecl(Type, "field_rules")) Type.field_rules else if (@hasDecl(Type, "rules")) Type.rules else .{};
+    };
+}
+
 fn assert_fields_exist(comptime Type: type) void {
-    if (!@hasDecl(Type, "rules")) return;
-    for (@typeInfo(@TypeOf(Type.rules)).@"struct".fields) |rule| {
+    for (@typeInfo(@TypeOf(RulesOf(Type).rules)).@"struct".fields) |rule| {
         if (!@hasField(Type, rule.name)) @compileError(@typeName(Type) ++ " has a rule for " ++ rule.name ++ ", which is no field");
     }
 }
@@ -117,7 +126,7 @@ fn is_dict(comptime Type: type) bool {
     return @typeInfo(Type) == .@"struct" and @hasField(Type, "entries");
 }
 
-/// Checks the lists and the dicts that are the values of a dict. The caller checks the keys and the texts.
+/// Checks the structs, the lists and the dicts that are the values of a dict. The caller checks the keys and the texts.
 fn check_dict(scope: anytype, name: []const u8, dict: anytype) @TypeOf(scope).Error!void {
     try check_count(scope, name, dict.entries.len, @TypeOf(scope).list_elements_max);
     for (dict.entries) |entry| {
@@ -126,6 +135,8 @@ fn check_dict(scope: anytype, name: []const u8, dict: anytype) @TypeOf(scope).Er
             try check_dict(scope, name, entry.value);
         } else if (Item == []const []const u8) {
             try check_count(scope, name, entry.value.len, @TypeOf(scope).list_elements_max);
+        } else if (@typeInfo(Item) == .@"struct") {
+            try check(scope.at(.{ .list = name, .key = entry.key }), entry.value);
         } else if (Item != []const u8) try check_list(scope, name, entry.key, null, entry.value);
     }
 }
@@ -136,11 +147,11 @@ fn check_list(scope: anytype, name: []const u8, key: ?[]const u8, comptime rule:
         return if (list.len == 0) scope.refuse(name, "{s}", .{rule.?.non_empty}) else check_elements(scope, name, key, list);
     }
     if (@TypeOf(list) != []const []const u8) {
-        if (rule != null and rule.? != .custom) @compileError("the rule is for a text or a number, and the field is a list of structs");
+        if (rule != null and rule.? != .custom and rule.? != .any) @compileError("the rule is for a text or a number, and the field is a list of structs");
         return check_elements(scope, name, key, list);
     }
     for (list, 0..) |element, index| {
-        // A message can name only one position, and inside another list that is the position in the outer one.
+        // Inside a struct, a message names the list and not the position, because it already has the text.
         if (scope.element != null) try check_text_rule(scope, name, rule.?, element) else try check_text_rule(scope.at(.{ .list = name, .index = index }), null, rule.?, element);
     }
 }
@@ -210,7 +221,7 @@ const TestScope = struct {
     }
 
     pub fn refuse(scope: TestScope, name: ?[]const u8, comptime format: []const u8, arguments: anytype) Error {
-        if (scope.element) |element| scope.message.print("{s}[{?d}] ", .{ element.list, element.index }) catch unreachable;
+        if (scope.element) |element| scope.message.print("{s}[{s}{?d}] ", .{ element.list, element.key orelse "", element.index }) catch unreachable;
         scope.message.print("{s}: " ++ format, .{name orelse "element"} ++ arguments) catch unreachable;
         return error.Refused;
     }
@@ -223,7 +234,8 @@ test {
 test "a struct of any program can have rules" {
     const Disk = struct {
         size: u32,
-        pub const rules = .{ .size = Rule{ .range = .{ .min = 1, .max = 9 } } };
+        rules: bool = false,
+        pub const field_rules = .{ .size = Rule{ .range = .{ .min = 1, .max = 9 } } };
     };
     const Label = struct { key: []const u8 = "a", value: []const []const u8 = &.{"b"} };
     const Labels = struct { entries: []const struct { key: []const u8, value: struct { entries: []const Label } } };
@@ -233,6 +245,7 @@ test "a struct of any program can have rules" {
         zones: []const []const u8 = &.{"a"},
         disks: []const Disk = &.{},
         root_disk: ?Disk = null,
+        mounts: struct { entries: []const struct { key: []const u8, value: Disk } } = .{ .entries = &.{} },
         modes: []const enum { fast, safe } = &.{.fast},
         labels: Labels = .{ .entries = &.{} },
         pub const rules = .{
@@ -254,6 +267,7 @@ test "a struct of any program can have rules" {
         .{ .{ .disks = &.{.{ .size = 0 }} }, "disks[0] size: 0 is not between 1 and 9" },
         .{ .{ .root_disk = .{ .size = 9 } }, "" },
         .{ .{ .root_disk = .{ .size = 10 } }, "root_disk[null] size: 10 is not between 1 and 9" },
+        .{ .{ .mounts = .{ .entries = &.{.{ .key = "a", .value = .{ .size = 0 } }} } }, "mounts[anull] size: 0 is not between 1 and 9" },
         .{ .{ .modes = &.{} }, "modes: the machine needs a mode" },
         .{ .{ .labels = .{ .entries = &.{.{ .key = "a", .value = .{ .entries = &.{ .{}, .{} } } }} } }, "" },
         .{ .{ .labels = .{ .entries = &.{.{ .key = "a", .value = .{ .entries = &.{ .{}, .{}, .{} } } }} } }, "labels: 3 elements are more than 2" },

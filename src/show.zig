@@ -3,6 +3,7 @@ const std = @import("std");
 const alondra = @import("alondra");
 const aws = @import("resources/aws.zig");
 const oci_image = @import("oci_image.zig");
+const resource_list = @import("resources/resource_list.zig");
 const uikit = @import("uikit");
 
 const Canvas = uikit.Canvas;
@@ -49,7 +50,8 @@ pub fn title_of(function: []const u8, declared: anytype) uikit.Title {
 
 /// Null for a resource that has no name, such as a route.
 pub fn name_of(declared: anytype) ?[]const u8 {
-    return if (@hasField(@TypeOf(declared), "name")) declared.name else null;
+    const field = comptime resource_list.name_field(@TypeOf(declared));
+    return if (field) |name| @field(declared, name) else null;
 }
 
 /// Writes the values of the resources. A reference needs the list, to name what it stands for.
@@ -254,7 +256,7 @@ pub const Printer = struct {
     }
 
     /// Writes what a handle stands for: `aws_vpc "web"`, or `aws_region "us-east-1" in aws_account "production" (111122223333)`.
-    /// When another account or region has a resource with the same type and name, the account or the region follows the name.
+    /// When another account, region or zone has a resource with the same type and name, that place follows the name.
     fn write_reference(printer: Printer, handle: anytype) Error!void {
         const target = printer.resources.get(handle);
         if (@TypeOf(target) == aws.Account) {
@@ -267,11 +269,15 @@ pub const Printer = struct {
             return printer.write_reference(target.account);
         }
         try printer.write_reference_title(comptime aws.function_of(@TypeOf(target)), target);
-        if (!printer.has_unique_name(target)) {
-            const location = printer.resources.location_of(target);
-            try printer.canvas.write(.quiet, " in ");
-            if (location.region) |region| try printer.write_reference(region) else try printer.write_reference(location.account);
-        }
+        const has_location = comptime resource_list.has_account(@TypeOf(target)) or resource_list.has_zone(@TypeOf(target));
+        if (has_location and !printer.has_unique_name(target)) try printer.write_location(target);
+    }
+
+    fn write_location(printer: Printer, target: anytype) Error!void {
+        try printer.canvas.write(.quiet, " in ");
+        if (comptime resource_list.has_zone(@TypeOf(target))) return printer.write_value(printer.resources.zone_of(target));
+        const location = printer.resources.location_of(target);
+        if (location.region) |region| try printer.write_reference(region) else try printer.write_reference(location.account);
     }
 
     fn write_reference_title(printer: Printer, function: []const u8, target: anytype) Error!void {
@@ -280,12 +286,12 @@ pub const Printer = struct {
         try title.write(printer.canvas);
     }
 
-    /// Whether no other account or region has a resource with the same type and name.
+    /// Whether no other account, region or zone has a resource with the same type and name.
     fn has_unique_name(printer: Printer, target: anytype) bool {
         var count: usize = 0;
         var others = printer.resources.all(@TypeOf(target));
         while (others.next()) |other| {
-            if (std.mem.eql(u8, other.name, target.name)) count += 1;
+            if (std.mem.eql(u8, name_of(other).?, name_of(target).?)) count += 1;
         }
         return count == 1;
     }
@@ -293,7 +299,7 @@ pub const Printer = struct {
 
 /// Whether a resource has a line for the field. Its title has the name.
 pub fn is_shown(comptime field: std.builtin.Type.StructField, declared: anytype) bool {
-    if (comptime std.mem.eql(u8, field.name, "name")) return false;
+    if (comptime std.mem.eql(u8, field.name, resource_list.name_field(@TypeOf(declared)) orelse "")) return false;
     return has_value(field, @field(declared, field.name));
 }
 
@@ -310,13 +316,13 @@ fn name_of_record(comptime Record: type) []const u8 {
     return full_name[std.mem.findScalarLast(u8, full_name, '.').? + 1 ..];
 }
 
-/// Whether a value says something. An empty list does when the file must give the list: `egress = []` lets
-/// no traffic out.
+/// Whether a value says something. An empty list or dict does when the file must give it: `egress = []` lets no traffic
+/// out.
 pub fn has_value(comptime field: std.builtin.Type.StructField, value: field.type) bool {
     return switch (@typeInfo(field.type)) {
         .optional => value != null,
         .pointer => value.len > 0 or field.default_value_ptr == null or field.type == []const u8,
-        .@"struct" => !@hasDecl(field.type, "is_dict") or value.entries.len > 0,
+        .@"struct" => !@hasDecl(field.type, "is_dict") or value.entries.len > 0 or field.default_value_ptr == null,
         else => true,
     };
 }

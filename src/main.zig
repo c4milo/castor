@@ -13,8 +13,8 @@ const LayerFiles = @import("io").LayerFiles;
 const Reporter = @import("cli/reporter.zig").Reporter;
 
 const usage =
-    \\castor formats Starlark files, shows the AWS resources that a file declares, builds its OCI
-    \\images, and compares the resources with those of an AWS emulator.
+    \\castor formats Starlark files, shows the resources of AWS and CoreWeave that a file declares,
+    \\builds its OCI images, and compares the resources of AWS with those of an emulator.
     \\
     \\Usage:
     \\  castor show [--json] <file>    Check the file, and print each resource and image that it declares
@@ -210,14 +210,21 @@ fn run_file(init: std.process.Init, command: Command, output: *Io.Writer) !bool 
 
 /// Compares the resources with those of the emulator, and prints what differs. Returns whether castor could compare them.
 fn compare(init: std.process.Init, configuration: *const castor.Configuration, crypto: stdx.crypto.Context, reporter: Reporter) !bool {
+    var comparison: castor.Comparison = try .init(init.gpa);
+    defer comparison.deinit(init.gpa);
+    const resources = &configuration.resources;
+    // Such resources are all of another provider than AWS, so no emulator is necessary.
+    if (resources.accounts.items.len == 0 and resources.entries.items.len > 0) {
+        comparison.skip(resources);
+        try reporter.show_comparison(configuration, &comparison);
+        return true;
+    }
     const options = aws_client.AwsClient.Options.from_environment(init.environ_map, crypto) catch |err| return reporter.refuse_comparison(aws_client.reason(err));
-    if (configuration.resources.accounts.items.len > 1) return reporter.refuse_comparison("the files name more than one account, and castor can compare only one");
+    if (resources.accounts.items.len > 1) return reporter.refuse_comparison("the files name more than one account, and castor can compare only one");
     var client: aws_client.AwsClient = undefined;
     try client.init(init.gpa, init.io, options);
     defer client.deinit(init.gpa);
-    var comparison: castor.Comparison = try .init(init.gpa);
-    defer comparison.deinit(init.gpa);
-    comparison.run(&configuration.resources, &client) catch |err| {
+    comparison.run(resources, &client) catch |err| {
         if (comparison.same_name) |same_name| return reporter.refuse_same_name(configuration, same_name);
         if (err != error.ServiceError) return reporter.refuse_comparison(aws_client.reason(err));
         return reporter.refuse_answer(client.service_error);

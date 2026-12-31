@@ -37,18 +37,22 @@ uv run test/emulator_test.py zig-out/bin/castor
 
 ## Add a resource
 
-1. Write a struct in `src/resources/` with the arguments of the function. Their names are those of the properties in the
-   CloudFormation resource type.
+1. Write a struct in `src/resources/` with the arguments of the function. For AWS, their names are those of the
+   properties in the CloudFormation resource type. For CoreWeave, use `src/resources/coreweave/` and the names in its
+   Terraform provider.
 2. Give it `key`, the fields that tell two of them apart, and `rules`, what the value of each field must be. A text or
    a number without a rule does not compile. [src/dique/dique.zig](src/dique/dique.zig) has the kinds of rules.
-3. Give it `check` when AWS would refuse a combination of values, or of resources. When the rule of one field needs
-   code, give the field `Rule.custom` and write the rule there. A type also needs `parent`, the field that leads to
-   its account, region and VPC, when it has neither `region` nor `account`, or when a check needs its VPC.
-4. Add a field to `Resource` in [src/resources/aws.zig](src/resources/aws.zig). The name of the field is the name of the
+3. Give it `check` when the provider would refuse a combination of values, or of resources. When the rule of one field needs
+   code, give the field `Rule.custom` and write the rule there. A type of AWS also needs `parent`, the field that leads
+   to its account, region and VPC, when it has neither `region` nor `account`, or when a check needs its VPC. A type of
+   CoreWeave needs it when it belongs to a resource that has a `zone`. When an ID or a slug is the name of the resource, give
+   the type `name_field`. When it has an argument with the name `rules`, call the rules `field_rules`.
+4. Add a field to `Resource` in [src/resources/aws.zig](src/resources/aws.zig) or
+   [src/resources/coreweave/coreweave.zig](src/resources/coreweave/coreweave.zig). The name of the field is the name of the
    function. Add each new record or enum that a file uses to `value_types` there.
 5. Add each new limit to [src/limits.zig](src/limits.zig), and each mistake to
    [test/configuration_test.zig](test/configuration_test.zig), or to a test that it imports. Add the function to the table in the
-   README, and its arguments to [docs/aws.md](docs/aws.md).
+   README, and its arguments to [docs/aws.md](docs/aws.md) or [docs/coreweave.md](docs/coreweave.md).
 6. Show how a person uses the resource. Add a file to [examples/](examples) for a real purpose, or add the resource to a
    file there. Put the main lines in the description of the pull request. Do this for a changed resource too.
 
@@ -119,7 +123,7 @@ as `default`. When AWS requires a member and the model does not, add the member 
 | [src/show_comparison.zig](src/show_comparison.zig) | The output of `castor compare` |
 | [src/json_show.zig](src/json_show.zig) and [src/json_lines.zig](src/json_lines.zig) | The output of both with `--json`. After a change, also change [docs/json.md](docs/json.md) |
 | [src/cli/reporter.zig](src/cli/reporter.zig) | The choice between text and JSON |
-| [src/resources/](src/resources) | The resources of AWS, their checks, and the comparison with what AWS has |
+| [src/resources/](src/resources) | The resources of AWS and CoreWeave, their checks, and the comparison with what AWS has |
 | [src/aws/](src/aws) | The library that writes and signs requests to AWS, reads the answers and a credentials file, and makes login tokens for RDS. Its tests have a fake EC2 |
 | [src/oci/](src/oci) | The library that writes the documents of an OCI image. It knows nothing about castor, and does no I/O |
 | [src/dique/](src/dique) | dique, the library that checks the fields of a struct against the rules that the struct declares. It knows nothing about AWS or castor |
