@@ -17,7 +17,10 @@
 //!   `ipv6_cidr_block_index` of a subnet is castor's own, for `Ipv6CidrBlock`: Amazon chooses the block of the VPC, so no
 //!   file can name a part of it.
 //! - Auto scaling: `subnets` of a group is `VPCZoneIdentifier`.
-//! - Load balancing: `target_group` of a listener is the one action in `DefaultActions`.
+//! - Load balancing: `target_group`, `redirect_config` and `fixed_response_config` of a listener or a rule are the one action
+//!   in `DefaultActions` or in `Actions`. `certificate_arn` is the one certificate in `Certificates`. `values` and
+//!   `http_header_name` of a condition are in the property for its field, such as `HostHeaderConfig`. `matcher` is `HttpCode`
+//!   or `GrpcCode` in `Matcher`.
 //! - S3: `versioning` is `Status` in `VersioningConfiguration`. `bucket_encryption` is the one rule in it, with
 //!   `ServerSideEncryptionByDefault`. `object_ownership` is that of the one rule in `OwnershipControls`. `lifecycle_rules`,
 //!   `cors_rules` and `replication_rules` are the `Rules` or `CorsRules` in `LifecycleConfiguration`, `CorsConfiguration` and
@@ -40,6 +43,8 @@ const database = @import("database.zig");
 const ec2_instance = @import("ec2_instance.zig");
 const iam = @import("iam.zig");
 const iam_provider = @import("iam_provider.zig");
+const listener = @import("listener.zig");
+const listener_action = @import("listener_action.zig");
 const load_balancer = @import("load_balancer.zig");
 const location = @import("location.zig");
 const network = @import("network.zig");
@@ -49,6 +54,7 @@ const resource = @import("resource.zig");
 const resource_list = @import("resource_list.zig");
 const route = @import("route.zig");
 const route53 = @import("route53.zig");
+const rule_condition = @import("rule_condition.zig");
 const s3_bucket = @import("s3_bucket.zig");
 const s3_bucket_policy = @import("s3_bucket_policy.zig");
 const s3_cors = @import("s3_cors.zig");
@@ -106,7 +112,8 @@ pub const Resource = union(enum) {
     aws_auto_scaling_group: auto_scaling.AutoScalingGroup,
     aws_load_balancer: load_balancer.LoadBalancer,
     aws_target_group: load_balancer.TargetGroup,
-    aws_listener: load_balancer.Listener,
+    aws_listener: listener.Listener,
+    aws_listener_rule: listener.ListenerRule,
     aws_volume: volume.Volume,
     aws_volume_attachment: volume.VolumeAttachment,
     aws_db_subnet_group: database.DbSubnetGroup,
@@ -137,7 +144,11 @@ const value_types = .{
     load_balancer.Scheme,
     load_balancer.SubnetMapping,
     load_balancer.Protocol,
+    load_balancer.ProtocolVersion,
     load_balancer.HealthCheckProtocol,
+    listener_action.RedirectConfig,
+    listener_action.FixedResponseConfig,
+    rule_condition.RuleCondition,
     volume.VolumeType,
     database.Engine,
     database.StorageType,

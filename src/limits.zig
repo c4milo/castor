@@ -149,6 +149,9 @@ pub const network_prefix_length_max: u6 = 28;
 pub const subnet_ipv6_cidr_block_index: Range = .{ .min = 0, .max = 255 };
 /// For a load balancer and for a target group.
 pub const load_balancer_name_characters_max: usize = 32;
+pub const application_load_balancer_subnets_min: usize = 2;
+/// For its subnets in availability zones. It needs addresses to grow.
+pub const application_load_balancer_prefix_length_max: u6 = 27;
 /// AWS takes no more in one request.
 pub const load_balancer_attributes_max: usize = 20;
 /// For the attributes of a load balancer and of a target group.
@@ -163,6 +166,23 @@ pub const health_check_interval_seconds: Range = .{ .min = 5, .max = 300 };
 pub const health_check_timeout_seconds: Range = .{ .min = 2, .max = 120 };
 pub const health_check_threshold_count: Range = .{ .min = 2, .max = 10 };
 pub const health_check_path_characters_max: usize = 1024;
+/// The status codes of a healthy target behind an application load balancer.
+pub const http_matcher_codes: Range = .{ .min = 200, .max = 499 };
+pub const grpc_matcher_codes: Range = .{ .min = 0, .max = 99 };
+/// The status codes of a healthy target behind a network load balancer.
+pub const network_matcher_codes: Range = .{ .min = 200, .max = 599 };
+pub const listener_rule_priority: Range = .{ .min = 1, .max = 50_000 };
+pub const listener_rule_condition_values_max: usize = 3;
+/// For all the conditions of a rule together.
+pub const listener_rule_values_max: usize = 5;
+/// The page about conditions says 5, and the page about quotas says 6.
+pub const listener_rule_wildcards_max: usize = 5;
+pub const listener_rule_value_characters_max: usize = 128;
+/// For the name of a header and for a method.
+pub const listener_rule_name_characters_max: usize = 40;
+/// For the host, the path and the query of a redirect.
+pub const redirect_part_characters_max: usize = 128;
+pub const fixed_response_characters_max: usize = 1024;
 pub const db_instance_name_characters_max: usize = 63;
 /// For a subnet group and for a parameter group.
 pub const db_group_name_characters_max: usize = 255;

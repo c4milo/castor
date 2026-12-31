@@ -124,8 +124,9 @@ const requests = .{
         .load_balancer_arn = argument("load_balancer"),
         .protocol = argument("protocol"),
         .port = argument("port"),
-        .default_actions = argument("target_group"),
+        .default_actions = .check,
     } }},
+    .aws_listener_rule = no_request,
     .aws_volume = .{.{ ec2.CreateVolume, .{
         .availability_zone = argument("availability_zone"),
         .encrypted = default("encrypted"),

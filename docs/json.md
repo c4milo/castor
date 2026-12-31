@@ -57,6 +57,7 @@ $ castor show --json examples/instance.star | jq 'select(.function == "aws_subne
 A reference to another resource is an object with `ref`, the function of that resource, and its `name`, `account` and
 `region`. For a resource of CoreWeave, it has `zone` instead of the last two, or neither when the resource belongs to the
 whole organization. A reference to an account has `ref`, `name` and `id`. One to a region has `ref`, `name` and `account`.
+A listener has no name, so a reference to one has `name: null`, and also its `load_balancer` and its `port`.
 
 A function or a loop can declare several resources without a name on one line of the file. Their `arguments` tell them
 apart.

@@ -1,4 +1,4 @@
-//! Network load balancers: `aws_load_balancer`, `aws_target_group` and `aws_listener`.
+//! Load balancers and where their traffic goes: `aws_load_balancer` and `aws_target_group`.
 const std = @import("std");
 const alondra = @import("alondra");
 const dique = @import("dique");
@@ -20,8 +20,24 @@ const text_module = dique.text;
 const Attributes = alondra.Dict([]const u8, []const u8);
 const no_attributes: Attributes = .{ .entries = &.{} };
 
-/// castor offers only one of AWS's types. The file names it, because AWS's own default is `application`.
-pub const LoadBalancerType = enum { network };
+/// castor does not offer the type `gateway`.
+pub const LoadBalancerType = enum {
+    network,
+    application,
+
+    pub fn takes(balancer_type: LoadBalancerType, protocol: Protocol) bool {
+        return protocol.is_http() == (balancer_type == .application);
+    }
+
+    /// The protocols of a listener, for a message.
+    pub fn protocols(balancer_type: LoadBalancerType) []const u8 {
+        return if (balancer_type == .network) "TCP, UDP, TCP_UDP or TLS" else "HTTP or HTTPS";
+    }
+
+    pub fn description(balancer_type: LoadBalancerType) []const u8 {
+        return if (balancer_type == .network) "a network load balancer" else "an application load balancer";
+    }
+};
 
 /// What AWS uses when the file gives no interval for the health check.
 const default_interval_seconds: u16 = 30;
@@ -33,7 +49,37 @@ const name_rule: Rule = .{ .text = .{ .characters_max = limits.load_balancer_nam
 
 pub const Scheme = enum { @"internet-facing", internal };
 
-pub const Protocol = enum { TCP, UDP, TCP_UDP };
+/// For a listener and for a target group.
+pub const Protocol = enum {
+    TCP,
+    UDP,
+    TCP_UDP,
+    TLS,
+    HTTP,
+    HTTPS,
+
+    pub fn is_http(protocol: Protocol) bool {
+        return protocol == .HTTP or protocol == .HTTPS;
+    }
+
+    /// Whether the load balancer needs a certificate for it.
+    pub fn is_secure(protocol: Protocol) bool {
+        return protocol == .TLS or protocol == .HTTPS;
+    }
+
+    /// Whether a listener with this protocol can send its traffic to a target group with the protocol `target`.
+    pub fn goes_to(protocol: Protocol, target: Protocol) bool {
+        return switch (protocol) {
+            .TCP, .UDP => target == protocol or target == .TCP_UDP,
+            .TCP_UDP => target == .TCP_UDP,
+            .TLS => target == .TCP or target == .TLS,
+            .HTTP, .HTTPS => target.is_http(),
+        };
+    }
+};
+
+/// How an application load balancer speaks with its targets. AWS uses `HTTP1` when the file gives none.
+pub const ProtocolVersion = enum { HTTP1, HTTP2, GRPC };
 
 pub const HealthCheckProtocol = enum { TCP, HTTP, HTTPS };
 
@@ -59,7 +105,8 @@ pub const LoadBalancer = struct {
     pub const rules = .{
         .name = name_rule,
         .subnet_mappings = Rule{ .non_empty = "the load balancer needs a subnet" },
-        // AWS cannot add a group later to a network load balancer that started with none.
+        // AWS cannot add a group later to a network load balancer that started with none. It gives an application load
+        // balancer the default group of the VPC, which no file shows.
         .security_groups = Rule{ .non_empty = "the load balancer needs a security group" },
     };
 
@@ -74,6 +121,11 @@ pub const LoadBalancer = struct {
         try check_attributes(scope, "load_balancer_attributes", balancer.load_balancer_attributes);
         if (balancer.scheme == .@"internet-facing") try network.check_internet(scope, "scheme", balancer);
         for (balancer.subnet_mappings, 0..) |mapping, index| try balancer.check_mapping(scope, mapping, index);
+        // One subnet is enough in a local zone.
+        const first = scope.resources.get(balancer.subnet_mappings[0].subnet);
+        if (balancer.type == .application and balancer.subnet_mappings.len < limits.application_load_balancer_subnets_min and network.is_in_availability_zone(scope, first)) {
+            return scope.refuse("subnet_mappings", "an application load balancer needs subnets in {d} availability zones or more", .{limits.application_load_balancer_subnets_min});
+        }
         try scope.check_list_in_vpc(balancer, "security_groups", balancer.security_groups);
     }
 
@@ -85,7 +137,11 @@ pub const LoadBalancer = struct {
             const other = scope.resources.get(earlier.subnet);
             if (std.mem.eql(u8, other.availability_zone, subnet.availability_zone)) return element.refuse("subnet", "{s} and {s} are both in {s}", .{ other.name, subnet.name, subnet.availability_zone });
         }
+        if (balancer.type == .application and network.is_in_availability_zone(scope, subnet) and subnet.block().prefix_length > limits.application_load_balancer_prefix_length_max) {
+            return element.refuse("subnet", "{s} has the block {s}, and an application load balancer needs /{d} or a larger one", .{ subnet.name, subnet.cidr_block, limits.application_load_balancer_prefix_length_max });
+        }
         const address = mapping.eip orelse return;
+        if (balancer.type == .application) return element.refuse("eip", "only a network load balancer takes one", .{});
         if (balancer.scheme == .internal) return element.refuse("eip", "an internal load balancer has no public address", .{});
         try element.check_same_location(balancer, "eip", address);
         try ec2_instance.check_free_address(element, "eip", address);
@@ -113,7 +169,10 @@ pub const TargetGroup = struct {
     port: u16,
     /// The instances that get the traffic. An auto scaling group adds its own, and then this list stays empty.
     targets: []const Handle(ec2_instance.Instance) = &.{},
-    health_check_protocol: HealthCheckProtocol = .TCP,
+    /// Only for `HTTP` and `HTTPS`.
+    protocol_version: ?ProtocolVersion = null,
+    /// Null means `HTTP` when `protocol` is `HTTP` or `HTTPS`, and `TCP` for the other protocols.
+    health_check_protocol: ?HealthCheckProtocol = null,
     /// Null means `port`.
     health_check_port: ?u16 = null,
     health_check_path: ?[]const u8 = null,
@@ -121,6 +180,8 @@ pub const TargetGroup = struct {
     health_check_timeout_seconds: ?u16 = null,
     healthy_threshold_count: ?u16 = null,
     unhealthy_threshold_count: ?u16 = null,
+    /// The status codes of a healthy target, such as `200-299` or `200,204`.
+    matcher: ?[]const u8 = null,
     target_group_attributes: Attributes = no_attributes,
     tags: Tags = scope_module.no_tags,
 
@@ -133,15 +194,23 @@ pub const TargetGroup = struct {
         .health_check_timeout_seconds = Rule{ .range = limits.health_check_timeout_seconds },
         .healthy_threshold_count = Rule{ .range = limits.health_check_threshold_count },
         .unhealthy_threshold_count = Rule{ .range = limits.health_check_threshold_count },
+        .matcher = Rule.custom,
     };
 
     pub const key: Key = .{ .fields = &.{"name"} };
     pub const parent = "vpc";
 
+    pub fn with_defaults(group: TargetGroup) TargetGroup {
+        var complete = group;
+        if (group.health_check_protocol == null) complete.health_check_protocol = if (group.protocol.is_http()) .HTTP else .TCP;
+        return complete;
+    }
+
     pub fn check(group: TargetGroup, scope: Scope) Error!void {
         try check_hyphens(scope, group.name);
         try check_attributes(scope, "target_group_attributes", group.target_group_attributes);
         try scope.check_list_in_vpc(group, "targets", group.targets);
+        if (group.protocol_version != null and !group.protocol.is_http()) return scope.refuse("protocol_version", "it needs protocol = \"HTTP\" or \"HTTPS\"", .{});
         try group.check_health_check(scope);
     }
 
@@ -151,48 +220,43 @@ pub const TargetGroup = struct {
         if (path[0] != '/') return scope.refuse("health_check_path", "\"{s}\" does not start with /", .{path});
     }
 
+    fn check_matcher(group: TargetGroup, scope: Scope, matcher: []const u8) Error!void {
+        if (group.health_check_protocol == .TCP) return scope.refuse("matcher", "it needs health_check_protocol = \"HTTP\" or \"HTTPS\"", .{});
+        const codes = if (!group.protocol.is_http()) limits.network_matcher_codes else if (group.protocol_version == .GRPC) limits.grpc_matcher_codes else limits.http_matcher_codes;
+        if (!is_matcher(matcher, codes)) return scope.refuse("matcher", "\"{s}\" is not a list of codes from {d} to {d}, such as {d} or {d}-{d}", .{ matcher, codes.min, codes.max, codes.min, codes.min, codes.max });
+    }
+
     fn check_health_check(group: TargetGroup, scope: Scope) Error!void {
+        if (group.protocol.is_http() and group.health_check_protocol == .TCP) return scope.refuse("health_check_protocol", "a target group with the protocol {t} takes HTTP or HTTPS", .{group.protocol});
+        if (group.matcher) |matcher| try group.check_matcher(scope, matcher);
         if (group.health_check_path) |path| try group.check_path(scope, path);
         const interval = group.health_check_interval_seconds orelse default_interval_seconds;
         const timeout = group.health_check_timeout_seconds orelse {
-            if (interval >= default_timeout_seconds(group.health_check_protocol)) return;
+            if (interval >= group.default_timeout_seconds()) return;
             return scope.fail("missing argument for health_check_timeout_seconds, which an interval of {d} seconds needs", .{interval});
         };
         if (timeout > interval) return scope.refuse("health_check_timeout_seconds", "{d} is more than health_check_interval_seconds, {d}", .{ timeout, interval });
     }
-};
 
-/// What AWS uses when the file gives no timeout.
-fn default_timeout_seconds(protocol: HealthCheckProtocol) u16 {
-    return if (protocol == .HTTP) 6 else 10;
-}
-
-/// AWS::ElasticLoadBalancingV2::Listener. It sends every connection to one target group.
-pub const Listener = struct {
-    load_balancer: Handle(LoadBalancer),
-    port: u16,
-    protocol: Protocol,
-    target_group: Handle(TargetGroup),
-
-    pub const rules = .{
-        .port = port_rule,
-    };
-
-    pub const key: Key = .{ .fields = &.{ "load_balancer", "port" } };
-    pub const parent = "load_balancer";
-
-    pub fn check(listener: Listener, scope: Scope) Error!void {
-        try scope.check_same_vpc(listener, "target_group", listener.target_group);
-        const group = scope.resources.get(listener.target_group);
-        // A target group of both protocols takes a listener of one of them.
-        if (group.protocol != listener.protocol and group.protocol != .TCP_UDP) return scope.refuse("target_group", "{s} takes {t}, and not {t}", .{ group.name, group.protocol, listener.protocol });
-        var listeners = scope.resources.all(Listener);
-        while (listeners.next()) |other| {
-            if (other.target_group.index != listener.target_group.index or other.load_balancer.index == listener.load_balancer.index) continue;
-            return scope.refuse("target_group", "{s} belongs to the load balancer {s} already", .{ group.name, scope.resources.get(other.load_balancer).name });
-        }
+    /// What AWS uses when the file gives no timeout.
+    fn default_timeout_seconds(group: TargetGroup) u16 {
+        if (group.protocol.is_http()) return 5;
+        return if (group.health_check_protocol == .HTTP) 6 else 10;
     }
 };
+
+/// Whether the text has codes such as `200`, or ranges such as `200-299`, with commas between them.
+fn is_matcher(text: []const u8, codes: limits.Range) bool {
+    const code_max = limits.network_matcher_codes.max;
+    var items = std.mem.splitScalar(u8, text, ',');
+    while (items.next()) |item| {
+        const first_text, const last_text = std.mem.cutScalar(u8, item, '-') orelse .{ item, item };
+        const first = text_module.parse_number(first_text, code_max) orelse return false;
+        const last = text_module.parse_number(last_text, code_max) orelse return false;
+        if (first < codes.min or last < first or last > codes.max) return false;
+    }
+    return true;
+}
 
 fn check_hyphens(scope: Scope, name: []const u8) Error!void {
     if (name[0] == '-' or name[name.len - 1] == '-') return scope.refuse("name", "\"{s}\" starts or ends with a hyphen", .{name});
@@ -204,4 +268,9 @@ fn check_attributes(scope: Scope, parameter: []const u8, attributes: Attributes)
         try dique.check_text(scope, parameter, attribute.key, limits.attribute_key_characters_max);
         if (attribute.value.len > 0) try dique.check_text(scope, parameter, attribute.value, limits.attribute_value_characters_max);
     }
+}
+
+test "a matcher has codes and ranges" {
+    for ([_][]const u8{ "200", "200,204", "200-299", "200-299,404,499" }) |text| try std.testing.expect(is_matcher(text, limits.http_matcher_codes));
+    for ([_][]const u8{ "", "199", "500", "200,", "200, 204", "299-200", "200-", "-200", "2XX", "200-500" }) |text| try std.testing.expect(!is_matcher(text, limits.http_matcher_codes));
 }
