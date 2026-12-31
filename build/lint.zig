@@ -44,13 +44,15 @@ const faulty_source =
     \\    _ = std.heap;
     \\    _ = std.posix;
     \\    _ = std.time;
+    \\    _ = std.crypto;
+    \\    _ = stdx.crypto.jws;
     \\    while (true) {}
     \\    const silence_ns = 1;
     \\}
     \\
 ++ "//\n" ** 500;
 
-const rule_names = [_][]const u8{ "heap", "io", "determinism", "unbounded-loop", "file-length", "markdown", "standard-terms" };
+const rule_names = [_][]const u8{ "heap", "io", "determinism", "cryptography", "classical-keys", "unbounded-loop", "file-length", "markdown", "standard-terms" };
 
 pub const Tools = struct {
     step: *std.Build.Step,

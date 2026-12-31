@@ -16,10 +16,11 @@ const library: lint.Scope = .{
 const heap_names = [_][]const u8{"std.heap"};
 const io_names = [_][]const u8{ "std.posix", "std.fs", "std.Thread", "std.Io.net", "std.Io.File", "std.Io.Dir", "std.process" };
 const clock_names = [_][]const u8{ "std.time", "std.Random" };
+const cryptography_names = [_][]const u8{"std.crypto"};
 
 // A name that Zig moved would make its entry check nothing, so the build stops here.
 comptime {
-    lint.assert_all_resolve(std, "std", &(heap_names ++ io_names ++ clock_names));
+    lint.assert_all_resolve(std, "std", &(heap_names ++ io_names ++ clock_names ++ cryptography_names));
 }
 
 const heap = rules.forbidden_references.Rule(.{
@@ -41,6 +42,36 @@ const determinism = rules.forbidden_references.Rule(.{
     .scope = library,
     .prefixes = &clock_names,
     .reason = "the same files always give the same resources",
+});
+
+// Unlike `library`, it has the program too. The boot programs run in the firmware, where stdx.crypto does not build.
+const cryptography_scope: lint.Scope = .{
+    .extensions = &.{".zig"},
+    .include_directories = &.{"src"},
+    .exclude_directories = &.{"src/io/boot_programs"},
+};
+
+const cryptography = rules.forbidden_references.Rule(.{
+    .name = "cryptography",
+    .scope = cryptography_scope,
+    .prefixes = &cryptography_names,
+    // It only clears memory.
+    .exceptions = &.{.{ .prefix = "std.crypto", .last_segment_prefixes = &.{"secureZero"} }},
+    .reason = "castor takes its cryptography from stdx.crypto",
+});
+
+// The names in stdx.crypto of the signatures and keys that a quantum computer can break.
+const classical_keys = rules.forbidden_references.Rule(.{
+    .name = "classical-keys",
+    .scope = .{
+        .extensions = cryptography_scope.extensions,
+        .include_directories = cryptography_scope.include_directories,
+        .exclude_directories = cryptography_scope.exclude_directories,
+        // Signs an ISO image for Secure Boot. The firmware of today checks RSA.
+        .exclude_paths = &.{"src/boot/PrivateKey.zig"},
+    },
+    .segment_names = &.{ "jws", "certificate_request", "RsaKey", "EcdsaP256Key" },
+    .reason = "castor uses only post-quantum keys",
 });
 
 const unbounded_loop = rules.unbounded_loop.Rule(.{
@@ -83,5 +114,5 @@ const markdown = rules.markdown.Rule(.{
 const standard_terms = rules.standard_terms.Rule(.{ .scope = .{ .extensions = &.{".zig"} } });
 
 pub fn main(init: std.process.Init) !void {
-    return lint.Linter(.{ heap, io, determinism, unbounded_loop, file_length, markdown, standard_terms }).main(init);
+    return lint.Linter(.{ heap, io, determinism, cryptography, classical_keys, unbounded_loop, file_length, markdown, standard_terms }).main(init);
 }

@@ -16,6 +16,9 @@ const Reporter = @import("cli/reporter.zig").Reporter;
 
 const terminal_width = @import("cli/terminal_width.zig");
 
+/// Leaves the TLS of Zig out of the program, because it also accepts a key exchange that is not post-quantum.
+pub const std_options: std.Options = .{ .http_disable_tls = true };
+
 const usage =
     \\castor formats Starlark files, shows the resources of AWS and CoreWeave that a file declares,
     \\builds its OCI images, and compares the resources of AWS with those of an emulator.
