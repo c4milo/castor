@@ -97,9 +97,11 @@ Every function takes blocks of both. The results have the shortest form of an IP
 
 Each mistake is an error with its place in the file:
 
-- A text that is not a block, such as `10.0.0.0` or `10.0.0.0/33`.
+- A text that is not a block, such as `10.0.0.0` or `10.0.0.0/33`. castor also refuses an IPv6 address with an IPv4
+  address in it, such as `::ffff:10.0.0.0/112`.
 - A block that does not start at its first address, such as `10.0.0.1/16`.
 - A prefix length that is shorter than that of the block, or longer than an address: 32 bits for IPv4, and 128 for IPv6.
 - A subnet for which the block has no space left.
-- An `index` after the last address, or a negative one.
+- An `index` after the last address, a negative one, or one of 2^63 or more in an IPv6 block. For the last address of a
+  block, use `cidr_details`.
 - More than 1000 prefix lengths in one call.

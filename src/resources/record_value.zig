@@ -1,6 +1,6 @@
 //! The values of a DNS record, in the notation of a zone file (RFC 1035, section 5).
 const std = @import("std");
-const cidr_block = @import("../cidr_block.zig");
+const cidr = @import("../cidr.zig");
 const dique = @import("dique");
 const ipv4_block = @import("ipv4_block.zig");
 const limits = @import("../limits.zig");
@@ -12,7 +12,7 @@ pub const RecordType = enum { A, AAAA, CAA, CNAME, MX, NS, SRV, TXT };
 pub fn is_valid(record_type: RecordType, value: []const u8) bool {
     return switch (record_type) {
         .A => ipv4_block.is_address(value),
-        .AAAA => cidr_block.parse_ipv6(value) != null,
+        .AAAA => cidr.parse_ipv6(value) != null,
         .CAA => is_caa(value),
         .MX => has_numbers_and_host(value, 1),
         .SRV => has_numbers_and_host(value, 3),
@@ -72,7 +72,7 @@ pub fn is_domain_name(name: []const u8) bool {
 /// Whether two values are the same for AWS. Both must be valid. One IPv6 address can have several notations.
 pub fn is_equivalent(record_type: RecordType, a: []const u8, b: []const u8) bool {
     if (record_type != .AAAA) return std.mem.eql(u8, a, b);
-    return cidr_block.parse_ipv6(a).? == cidr_block.parse_ipv6(b).?;
+    return cidr.parse_ipv6(a).? == cidr.parse_ipv6(b).?;
 }
 
 /// Whether the value is one or more texts in quotes, with or without spaces between them. `\` escapes the character after it. Route

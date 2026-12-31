@@ -217,7 +217,7 @@ that GitHub Actions uses to deploy a website.
 [examples/bucket.star](examples/bucket.star) declares a bucket with encryption, lifecycle rules and a copy in another region.
 [OCI images](docs/images.md) explains `oci_image`, and how to run an image with Podman or Docker.
 
-### Compute the blocks of subnets
+## Compute the blocks of subnets
 
 `cidr_subnets` divides a block of IP addresses, so that you do not write the block of each subnet by hand:
 
@@ -229,8 +229,9 @@ private_block, public_block, database_block = cidr_subnets(
 ```
 
 You can add a subnet at the end of the list, and the others keep their blocks.
-[Built-in functions](docs/functions.md) explains this function and four more, and
-[examples/subnets.star](examples/subnets.star) uses it for a VPC in three zones.
+[examples/subnets.star](examples/subnets.star) uses the function for a VPC in three zones.
+[Built-in functions](docs/functions.md) explains it, and also `cidr_address`, `cidr_contains`, `cidr_overlaps` and
+`cidr_details`.
 
 ## Write your own functions
 

@@ -50,6 +50,7 @@ test "cidr_address" {
         .{ "'192.0.2.1/32', index = 0", "'192.0.2.1'" },
         .{ "'2001:db8::/64', index = 10", "'2001:db8::a'" },
     };
+    try expect_value("cidr_address(cidr_block = '2001:db8::/64', index = (1 << 63) - 1)", "'2001:db8::7fff:ffff:ffff:ffff'");
     inline for (values) |value| try expect_value("cidr_address(cidr_block = " ++ value[0] ++ ")", value[1]);
     try expect_failures(&.{
         .{ "cidr_address(cidr_block = 'x', index = 0)", "cidr_address: for parameter cidr_block: \"x\" is not a CIDR block such as 10.0.0.0/16 or 2001:db8::/32" },
@@ -57,6 +58,7 @@ test "cidr_address" {
         .{ "cidr_address(cidr_block = '10.0.1.0/24', index = 256)", "cidr_address: for parameter index: 256 is not between 0 and 255, the index of the last address of 10.0.1.0/24" },
         .{ "cidr_address(cidr_block = '10.0.1.0/24', index = -1)", "cidr_address: for parameter index: -1 is not between 0 and 255, the index of the last address of 10.0.1.0/24" },
         .{ "cidr_address(cidr_block = '192.0.2.1/32', index = 1)", "cidr_address: for parameter index: 1 is not between 0 and 0, the index of the last address of 192.0.2.1/32" },
+        .{ "cidr_address(cidr_block = '2001:db8::/64', index = 1 << 63)", "cidr_address: for parameter index: 9223372036854775808 is not between -9223372036854775808 and 9223372036854775807" },
     });
 }
 

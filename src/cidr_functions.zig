@@ -2,10 +2,9 @@
 //! into an argument such as `cidr_block` as it is.
 const std = @import("std");
 const alondra = @import("alondra");
-const cidr_block = @import("cidr_block.zig");
+const cidr = @import("cidr.zig");
 const limits = @import("limits.zig");
 
-const CidrBlock = cidr_block.CidrBlock;
 const Error = alondra.Error;
 const Evaluator = alondra.Evaluator;
 
@@ -39,7 +38,7 @@ fn cidr_subnets(_: *Evaluator, evaluator: *Evaluator, arguments: SubnetsArgument
     if (lengths.len > limits.list_elements_max) return evaluator.fail("cidr_subnets: for parameter prefix_lengths: {d} prefix lengths are more than {d}", .{ lengths.len, limits.list_elements_max });
     const address_bits = block.first_address.family.address_bits();
     const subnets = try evaluator.heap.allocate_array([]const u8, lengths.len);
-    var space: cidr_block.FreeSpace = .init(block);
+    var space: cidr.FreeSpace = .init(block);
     for (subnets, lengths, 0..) |*subnet, length, index| {
         if (length < block.prefix_length or length > address_bits) return evaluator.fail("cidr_subnets: for parameter prefix_lengths[{d}]: {d} is not between {d}, the prefix length of {f}, and {d}", .{ index, length, block.prefix_length, block, address_bits });
         const taken = space.take(@intCast(length)) orelse return evaluator.fail("cidr_subnets: for parameter prefix_lengths[{d}]: {f} has no space left for a /{d}", .{ index, block, length });
@@ -82,15 +81,15 @@ fn cidr_details(_: *Evaluator, evaluator: *Evaluator, arguments: DetailsArgument
     };
 }
 
-fn count_addresses(evaluator: *Evaluator, block: CidrBlock) Error!alondra.Value {
+fn count_addresses(evaluator: *Evaluator, block: cidr.Block) Error!alondra.Value {
     const count = @as(u129, block.last_index()) + 1;
     var limbs: [std.math.big.int.calcTwosCompLimbCount(129)]std.math.big.Limb = undefined;
     return alondra.integer.from_const(evaluator, std.math.big.int.Mutable.init(&limbs, count).toConst());
 }
 
-fn parse_block(evaluator: *Evaluator, comptime function: []const u8, comptime parameter: []const u8, text: []const u8) Error!CidrBlock {
+fn parse_block(evaluator: *Evaluator, comptime function: []const u8, comptime parameter: []const u8, text: []const u8) Error!cidr.Block {
     const place = function ++ ": for parameter " ++ parameter ++ ": ";
-    return CidrBlock.parse(text) catch |err| switch (err) {
+    return cidr.Block.parse(text) catch |err| switch (err) {
         error.InvalidBlock => evaluator.fail(place ++ "\"{s}\" is not a CIDR block such as 10.0.0.0/16 or 2001:db8::/32", .{text}),
         error.HostBits => evaluator.fail(place ++ "{s} does not start at the first address of its block", .{text}),
     };

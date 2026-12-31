@@ -19,18 +19,18 @@ pub const Family = enum {
     }
 };
 
-pub const IpAddress = struct {
+pub const Address = struct {
     family: Family,
     number: u128,
 
     /// Reads an IPv6 address without an IPv4 address in it, such as `2001:db8::1`, or an IPv4 address.
-    pub fn parse(text: []const u8) ?IpAddress {
+    pub fn parse(text: []const u8) ?Address {
         if (ipv4_block.parse_address(text)) |number| return .{ .family = .ipv4, .number = number };
         return .{ .family = .ipv6, .number = parse_ipv6(text) orelse return null };
     }
 
     /// Writes an IPv6 address as RFC 5952 recommends.
-    pub fn format(address: IpAddress, writer: *std.Io.Writer) std.Io.Writer.Error!void {
+    pub fn format(address: Address, writer: *std.Io.Writer) std.Io.Writer.Error!void {
         switch (address.family) {
             .ipv4 => {
                 const bytes = std.mem.toBytes(std.mem.nativeToBig(u32, @intCast(address.number)));
@@ -41,48 +41,48 @@ pub const IpAddress = struct {
     }
 };
 
-pub const CidrBlock = struct {
-    first_address: IpAddress,
+pub const Block = struct {
+    first_address: Address,
     /// How many bits, from the left, are the same in every address of the block.
     prefix_length: u8,
 
     /// `HostBits` says that the address is not the first one of its block, as in `10.0.0.1/16`.
     pub const Error = error{ InvalidBlock, HostBits };
 
-    pub fn parse(text: []const u8) Error!CidrBlock {
+    pub fn parse(text: []const u8) Error!Block {
         const slash = std.mem.findScalar(u8, text, '/') orelse return error.InvalidBlock;
-        const address = IpAddress.parse(text[0..slash]) orelse return error.InvalidBlock;
+        const address = Address.parse(text[0..slash]) orelse return error.InvalidBlock;
         const prefix_length = text_module.parse_number(text[slash + 1 ..], 128) orelse return error.InvalidBlock;
         if (prefix_length > address.family.address_bits()) return error.InvalidBlock;
-        const block: CidrBlock = .{ .first_address = address, .prefix_length = @intCast(prefix_length) };
+        const block: Block = .{ .first_address = address, .prefix_length = @intCast(prefix_length) };
         if (address.number & block.last_index() != 0) return error.HostBits;
         return block;
     }
 
-    pub fn format(block: CidrBlock, writer: *std.Io.Writer) std.Io.Writer.Error!void {
+    pub fn format(block: Block, writer: *std.Io.Writer) std.Io.Writer.Error!void {
         try writer.print("{f}/{d}", .{ block.first_address, block.prefix_length });
     }
 
     /// Whether each address of `inner` is in this block too. A block of the other family never is.
-    pub fn contains(block: CidrBlock, inner: CidrBlock) bool {
+    pub fn contains(block: Block, inner: Block) bool {
         if (inner.first_address.family != block.first_address.family or inner.prefix_length < block.prefix_length) return false;
         return inner.first_address.number & ~block.last_index() == block.first_address.number;
     }
 
     /// Whether the blocks have an address in common. Then one of them contains the other.
-    pub fn overlaps(block: CidrBlock, other: CidrBlock) bool {
+    pub fn overlaps(block: Block, other: Block) bool {
         return block.contains(other) or other.contains(block);
     }
 
     /// The index of the last address. The first one has the index 0.
-    pub fn last_index(block: CidrBlock) u128 {
+    pub fn last_index(block: Block) u128 {
         const host_bits = block.first_address.family.address_bits() - block.prefix_length;
         // A shift by all 128 bits gives 0, and then the subtraction gives the largest number.
         return std.math.shl(u128, 1, host_bits) -% 1;
     }
 
     /// The address with this index, which must not be more than `last_index`.
-    pub fn address_at(block: CidrBlock, index: u128) IpAddress {
+    pub fn address_at(block: Block, index: u128) Address {
         std.debug.assert(index <= block.last_index());
         return .{ .family = block.first_address.family, .number = block.first_address.number | index };
     }
@@ -98,14 +98,14 @@ pub const FreeSpace = struct {
     /// The first address of the free block with each prefix length.
     free: [128 + 1]?u128 = @splat(null),
 
-    pub fn init(block: CidrBlock) FreeSpace {
+    pub fn init(block: Block) FreeSpace {
         var space: FreeSpace = .{ .family = block.first_address.family };
         space.free[block.prefix_length] = block.first_address.number;
         return space;
     }
 
     /// The next subnet, or null when the block has no space for it. The prefix length must be one of the family.
-    pub fn take(space: *FreeSpace, prefix_length: u8) ?CidrBlock {
+    pub fn take(space: *FreeSpace, prefix_length: u8) ?Block {
         const address_bits = space.family.address_bits();
         std.debug.assert(prefix_length <= address_bits);
         var length = prefix_length;
@@ -204,13 +204,13 @@ test "a block is written as RFC 5952 recommends" {
         .{ "2001:db8:0:0:1:0:0:1/128", "2001:db8::1:0:0:1/128" },
         .{ "1:2:3:4:5:6:7:8/128", "1:2:3:4:5:6:7:8/128" },
         .{ "1:2:3:4:5:6:0:0/96", "1:2:3:4:5:6::/96" },
-    }) |case| try expect_text(case[1], try CidrBlock.parse(case[0]));
+    }) |case| try expect_text(case[1], try Block.parse(case[0]));
 }
 
 test "other texts are no block" {
     const wrong = [_][]const u8{ "", "/", "10.0.0.0", "10.0.0.0/", "10.0.0/16", "10.0.0.0/33", "010.0.0.0/8", "10.0.0.0/08", "10.0.0.0/-1", " 10.0.0.0/8", "10.0.0.0/8 ", "10.0.0.0/8/8", "2001:db8::", "::/129", "::1::/128", "::ffff:10.0.0.0/112", "fe80::1%en0/128" };
-    for (wrong) |text| try std.testing.expectError(error.InvalidBlock, CidrBlock.parse(text));
-    for ([_][]const u8{ "10.0.0.1/16", "0.0.0.1/0", "10.0.0.1/31", "2001:db8::1/32", "::1/0" }) |text| try std.testing.expectError(error.HostBits, CidrBlock.parse(text));
+    for (wrong) |text| try std.testing.expectError(error.InvalidBlock, Block.parse(text));
+    for ([_][]const u8{ "10.0.0.1/16", "0.0.0.1/0", "10.0.0.1/31", "2001:db8::1/32", "::1/0" }) |text| try std.testing.expectError(error.HostBits, Block.parse(text));
 }
 
 test "a block contains itself and its parts" {
@@ -229,8 +229,8 @@ test "a block contains itself and its parts" {
         .{ "::/0", "0.0.0.0/0", false, false },
         .{ "0.0.0.0/0", "::/128", false, false },
     }) |case| {
-        const outer: CidrBlock = try .parse(case[0]);
-        const inner: CidrBlock = try .parse(case[1]);
+        const outer: Block = try .parse(case[0]);
+        const inner: Block = try .parse(case[1]);
         errdefer std.debug.print("{f} and {f}\n", .{ outer, inner });
         try std.testing.expectEqual(case[2], outer.contains(inner));
         try std.testing.expectEqual(case[3], outer.overlaps(inner));
@@ -247,7 +247,7 @@ test "the last address of a block" {
         .{ "2001:db8::/64", "2001:db8::ffff:ffff:ffff:ffff" },
         .{ "::/0", "ffff:ffff:ffff:ffff:ffff:ffff:ffff:ffff" },
     }) |case| {
-        const block: CidrBlock = try .parse(case[0]);
+        const block: Block = try .parse(case[0]);
         try expect_text(case[1], block.address_at(block.last_index()));
     }
 }
@@ -262,7 +262,7 @@ fn find_place(taken: []const bool, size: usize) ?usize {
 }
 
 /// Takes the subnets, and compares each one with a search of all the places.
-fn expect_lowest_places(block: CidrBlock, prefix_lengths: []const u8) !void {
+fn expect_lowest_places(block: Block, prefix_lengths: []const u8) !void {
     var space: FreeSpace = .init(block);
     var taken: [16]bool = @splat(false);
     for (prefix_lengths) |prefix_length| {
@@ -280,7 +280,7 @@ fn expect_lowest_places(block: CidrBlock, prefix_lengths: []const u8) !void {
 
 test "each subnet gets the lowest free place, until too few addresses are free" {
     const lengths = [_]u8{ 28, 29, 30, 31, 32 };
-    const block: CidrBlock = try .parse("192.0.2.16/28");
+    const block: Block = try .parse("192.0.2.16/28");
     // Every list of six prefix lengths.
     for (0..std.math.pow(usize, lengths.len, 6)) |number| {
         var rest = number;
@@ -296,7 +296,7 @@ test "each subnet gets the lowest free place, until too few addresses are free" 
 
 test "the subnets of the largest blocks" {
     for ([_][]const u8{ "::/0", "0.0.0.0/0" }, [_][]const u8{ "8000::/1", "128.0.0.0/1" }) |text, second_half| {
-        const block: CidrBlock = try .parse(text);
+        const block: Block = try .parse(text);
         var whole: FreeSpace = .init(block);
         try expect_text(text, whole.take(0).?);
         try std.testing.expectEqual(null, whole.take(block.first_address.family.address_bits()));
