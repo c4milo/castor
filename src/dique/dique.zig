@@ -11,14 +11,15 @@
 //! A field with a text or an integer needs an entry, or the program does not compile. A field of a type that the checks do
 //! not know, such as a float or a union, does not compile either. The caller checks what needs more than one value, the
 //! keys of a dict, and its values when they are texts. The values of a dict can also be lists of structs, and `check` checks
-//! each list. When a field holds one struct, that struct can have only fields that need no rule.
+//! each list. A field can also hold one struct, whose type has rules of its own.
 //!
 //! Each check takes a `scope`, a struct of the caller that says where in the input the value is:
 //!
 //! - `Error` is the error that a check gives.
 //! - `list_elements_max` is the most elements that a list or a dict can have.
 //! - `refuse(name, format, arguments)` gives the error for the field `name`, or for the element itself when `name` is null.
-//! - `at(.{ .list, .key, .index })` gives the scope of one element of a list, and `element` is null outside a list.
+//! - `at(.{ .list, .key, .index })` gives the scope of one element of a list, or without an index that of the one struct in a
+//!   field. `element` is null outside of both.
 //!
 //! A dict is a struct with a list `entries`, whose elements have a `key` and a `value`. A type with the declaration
 //! `is_handle` is a reference to another value, and the checks do not look inside it.
@@ -39,7 +40,7 @@ pub const Rule = union(enum) {
     /// The most bytes of a text.
     bytes_max: usize,
     range: Range,
-    /// The list of structs cannot be empty. The text says why.
+    /// The list of structs or enum values cannot be empty. The text says why.
     non_empty: []const u8,
 };
 
@@ -104,7 +105,9 @@ fn check_field(scope: anytype, name: []const u8, comptime rule: ?Rule, value: an
         .pointer => try check_list(scope, name, null, rule, value),
         else => {
             if (rule != null and rule.? != .custom) @compileError("the rule is for a text, a number or a list, and the field is a " ++ @typeName(Type));
-            if (comptime is_dict(Type)) try check_dict(scope, name, value) else comptime assert_needs_no_check(Type);
+            if (comptime is_dict(Type)) return check_dict(scope, name, value);
+            if (comptime has_only_valid_values(Type)) return;
+            try check(scope.at(.{ .list = name }), value);
         },
     }
 }
@@ -136,9 +139,9 @@ fn check_list(scope: anytype, name: []const u8, key: ?[]const u8, comptime rule:
     }
 }
 
-/// Checks the structs of a list.
+/// Checks the structs of a list. Handles and enum values need no check.
 fn check_elements(scope: anytype, name: []const u8, key: ?[]const u8, list: anytype) @TypeOf(scope).Error!void {
-    if (@hasDecl(@TypeOf(list[0]), "is_handle")) return;
+    if (comptime has_only_valid_values(@TypeOf(list[0]))) return;
     for (list, 0..) |element, index| try check(scope.at(.{ .list = name, .key = key, .index = index }), element);
 }
 
@@ -146,19 +149,13 @@ fn check_count(scope: anytype, name: []const u8, count: usize) @TypeOf(scope).Er
     if (count > @TypeOf(scope).list_elements_max) return scope.refuse(name, "{d} elements are more than {d}", .{ count, @TypeOf(scope).list_elements_max });
 }
 
-/// Refuses a type that could have an invalid value. A struct outside a list can have only fields that need no check,
-/// because a scope has no name for them.
-fn assert_needs_no_check(comptime Type: type) void {
-    switch (@typeInfo(Type)) {
-        .@"enum", .bool => {},
-        .optional => |optional| assert_needs_no_check(optional.child),
-        .@"struct" => |info| {
-            if (@hasDecl(Type, "is_handle")) return;
-            if (is_dict(Type)) @compileError("a struct outside a list cannot have a dict");
-            for (info.fields) |field| assert_needs_no_check(field.type);
-        },
+/// Whether every value of the type is valid. False means a struct with fields to check.
+fn has_only_valid_values(comptime Type: type) bool {
+    return switch (@typeInfo(Type)) {
+        .@"enum", .bool => true,
+        .@"struct" => @hasDecl(Type, "is_handle"),
         else => @compileError("there is no check for a " ++ @typeName(Type) ++ " here"),
-    }
+    };
 }
 
 fn check_text_rule(scope: anytype, name: ?[]const u8, comptime rule: Rule, value: []const u8) @TypeOf(scope).Error!void {
@@ -200,14 +197,14 @@ const TestScope = struct {
 
     pub const Error = error{Refused};
     pub const list_elements_max = 2;
-    const Element = struct { list: []const u8, key: ?[]const u8 = null, index: usize };
+    const Element = struct { list: []const u8, key: ?[]const u8 = null, index: ?usize = null };
 
     pub fn at(scope: TestScope, element: Element) TestScope {
         return .{ .message = scope.message, .element = element };
     }
 
     pub fn refuse(scope: TestScope, name: ?[]const u8, comptime format: []const u8, arguments: anytype) Error {
-        if (scope.element) |element| scope.message.print("{s}[{d}] ", .{ element.list, element.index }) catch unreachable;
+        if (scope.element) |element| scope.message.print("{s}[{?d}] ", .{ element.list, element.index }) catch unreachable;
         scope.message.print("{s}: " ++ format, .{name orelse "element"} ++ arguments) catch unreachable;
         return error.Refused;
     }
@@ -227,10 +224,13 @@ test "a struct of any program can have rules" {
         label: []const u8 = "main",
         zones: []const []const u8 = &.{"a"},
         disks: []const Disk = &.{},
+        root_disk: ?Disk = null,
+        modes: []const enum { fast, safe } = &.{.fast},
         pub const rules = .{
             .name = Rule{ .text = .{ .characters_min = 2, .characters_max = 3, .other_characters = "-" } },
             .label = Rule{ .text = .{ .characters_min = 2, .characters_max = 9 } },
             .zones = Rule{ .text = .{ .characters_max = 1 } },
+            .modes = Rule{ .non_empty = "the machine needs a mode" },
         };
     };
     for ([_]struct { Machine, []const u8 }{
@@ -243,6 +243,9 @@ test "a struct of any program can have rules" {
         .{ .{ .zones = &.{ "a", "b", "c" } }, "zones: 3 elements are more than 2" },
         .{ .{ .disks = &.{ .{ .size = 1 }, .{ .size = 10 } } }, "disks[1] size: 10 is not between 1 and 9" },
         .{ .{ .disks = &.{.{ .size = 0 }} }, "disks[0] size: 0 is not between 1 and 9" },
+        .{ .{ .root_disk = .{ .size = 9 } }, "" },
+        .{ .{ .root_disk = .{ .size = 10 } }, "root_disk[null] size: 10 is not between 1 and 9" },
+        .{ .{ .modes = &.{} }, "modes: the machine needs a mode" },
     }) |case| {
         const machine, const message = case;
         var buffer: [128]u8 = undefined;

@@ -18,14 +18,14 @@ fn is_key(text: []const u8) bool {
 }
 
 /// Refuses a key of another region than `declared`. Only an ARN has a region. The key can be in another account.
-pub fn check_region(scope: Scope, declared: anytype, kms_key_id: ?[]const u8) alondra.Error!void {
-    const rest = std.mem.cutPrefix(u8, kms_key_id orelse return, "arn:") orelse return;
+pub fn check_region(scope: Scope, declared: anytype, parameter: []const u8, key: ?[]const u8) alondra.Error!void {
+    const rest = std.mem.cutPrefix(u8, key orelse return, "arn:") orelse return;
     var fields = std.mem.splitScalar(u8, rest, ':');
     _ = fields.first();
     _ = fields.next();
     const key_region = fields.next().?;
     const region = scope.resources.get(scope.resources.location_of(declared).region.?).name;
-    if (!std.mem.eql(u8, key_region, region)) return scope.refuse("kms_key_id", "the key is in {s}, and not in {s}", .{ key_region, region });
+    if (!std.mem.eql(u8, key_region, region)) return scope.refuse(parameter, "the key is in {s}, and not in {s}", .{ key_region, region });
 }
 
 /// Whether the text is `<partition>:kms:<region>:<account>:` and then `key/` with an ID, or an alias.

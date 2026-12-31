@@ -122,13 +122,11 @@ you replace it. These rules apply:
 
 | Function | Arguments |
 | --- | --- |
-| `aws_s3_bucket` * | `name`, `region`, `versioning?` |
+| `aws_s3_bucket` * | `name`, `region`, `versioning?`, and the [settings of the bucket](#buckets) |
 | `aws_secrets_manager_secret` * | `name`, `region`, `description?`, `kms_key_id?` |
 | `aws_iam_role` * | `name`, `account`, `assume_role_policy`, `policies?`, `managed_policies?`, `managed_policy_arns?` |
 | `aws_iam_managed_policy` | `name`, `account`, `statements` |
 | `aws_iam_instance_profile` | `name`, `role` |
-
-`versioning` is `"Enabled"` or `"Suspended"`.
 
 `aws_secrets_manager_secret` declares a secret without its value. A file cannot hold the value, because each person who
 can read the file could read the secret too. Set the value with the AWS CLI or the console. `kms_key_id` is the ID, the
@@ -238,6 +236,228 @@ role = aws_iam_role(
 - `effect` is `"Allow"` unless the statement says `"Deny"`.
 - `managed_policy_arns` is for policies that no file declares: those that AWS offers, and others in the account of the
   role.
+
+## Buckets
+
+All the settings of a bucket are optional. Without them, a bucket is private, S3 encrypts its objects with a key of its
+own, and its objects stay until somebody deletes them.
+
+| Argument | Value |
+| --- | --- |
+| `versioning` | `"Enabled"` or `"Suspended"` |
+| `bucket_encryption` | `BucketEncryption(sse_algorithm, kms_master_key_id?, bucket_key_enabled?)` |
+| `object_ownership` | `"BucketOwnerEnforced"`, `"BucketOwnerPreferred"` or `"ObjectWriter"` |
+| `public_access_block_configuration` | `PublicAccessBlockConfiguration(block_public_acls?, ignore_public_acls?, block_public_policy?, restrict_public_buckets?)` |
+| `object_lock_configuration` | `ObjectLockConfiguration(default_retention?)`, with `DefaultRetention(mode, days?, years?)` |
+| `logging_configuration` | `LoggingConfiguration(destination_bucket, log_file_prefix?)` |
+| `lifecycle_rules` | A list of [`LifecycleRule`](#lifecycle-rules) |
+| `cors_rules` | A list of [`CorsRule`](#cross-origin-requests) |
+| `replication_role`, `replication_rules` | A role, and a list of [`ReplicationRule`](#replication) |
+
+[examples/bucket.star](../examples/bucket.star) uses most of them, for the photos that people upload to a site.
+
+### Encryption
+
+```python
+aws_s3_bucket(
+    name              = "example-files",
+    region            = virginia,
+    bucket_encryption = BucketEncryption(
+        sse_algorithm      = "aws:kms",
+        kms_master_key_id  = "arn:aws:kms:us-east-1:222222222222:key/1234abcd-12ab-34cd-56ef-1234567890ab",
+        bucket_key_enabled = True,
+    ),
+)
+```
+
+- `sse_algorithm` is `"AES256"` for a key of S3, `"aws:kms"` for a key of KMS, or `"aws:kms:dsse"` to encrypt twice with
+  a key of KMS.
+- `kms_master_key_id` is the ID, the ARN or the alias of a key. Without it, S3 uses the key `aws/s3` of the account.
+  castor cannot declare a key yet.
+- The key must be in the region of the bucket. castor checks this for an ARN. Use the ARN and not an alias: AWS looks
+  for an alias in the account of the person who sends the request, which can be another account.
+- `bucket_key_enabled` makes S3 call KMS less often, which costs less. It is only for `"aws:kms"`.
+
+### Private and public buckets
+
+castor blocks all public access to a bucket. A file can turn off each of the four parts of the block by its name:
+
+```python
+public_access_block_configuration = PublicAccessBlockConfiguration(
+    block_public_policy     = False,
+    restrict_public_buckets = False,
+)
+```
+
+- `block_public_acls` refuses a new access control list that is public.
+- `ignore_public_acls` ignores each access control list that is public, also an old one.
+- `block_public_policy` refuses a new bucket policy that is public.
+- `restrict_public_buckets` lets only AWS services and users of the account use a bucket whose policy is public.
+
+The block only refuses access that something else gives. Turning a part off does not make an object public: that also
+needs a bucket policy, which castor cannot declare yet, or an access control list.
+
+`object_ownership` says who owns an object, and whether access control lists have an effect:
+
+- With `"BucketOwnerEnforced"`, the default, the account of the bucket owns every object, and the lists have no effect.
+- With `"BucketOwnerPreferred"`, the account of the bucket owns an object only when the upload has the access control list
+  `bucket-owner-full-control`.
+- With `"ObjectWriter"`, the account that uploads an object owns it.
+
+### Object lock
+
+`object_lock_configuration` lets S3 lock a version of an object for a time, so that nobody can overwrite or delete that
+version. A delete without a version ID still hides the object behind a delete marker. **AWS cannot turn object lock off
+again**, and the bucket needs `versioning = "Enabled"`.
+
+Without `default_retention`, S3 locks only the objects for which a request asks it. `DefaultRetention` locks each new
+object. It takes a `mode` and exactly one of `days` and `years`, up to 100 years. With the mode `"GOVERNANCE"`, a person
+with the permission `s3:BypassGovernanceRetention` can still delete a locked version. With `"COMPLIANCE"`, nobody can, not
+even the root user of the account.
+
+### Access logs
+
+`logging_configuration` writes a record of each request to another bucket that the file declares.
+
+- The two buckets must be in the same account and the same region.
+- The bucket for the logs cannot have `object_lock_configuration`. Leave out its `bucket_encryption`, or set
+  `sse_algorithm = "AES256"` in it.
+- `log_file_prefix` is the start of the key of each log file, such as `"photos/"`.
+- The bucket for the logs needs a policy that lets `logging.s3.amazonaws.com` write to it. castor cannot declare that
+  policy yet, and S3 writes no logs without it.
+
+### Lifecycle rules
+
+A rule chooses objects, and says when S3 moves them to a cheaper storage class or deletes them:
+
+```python
+LifecycleRule(
+    id                 = "archive-reports",
+    prefix             = "reports/",
+    transitions        = [
+        Transition(storage_class = "STANDARD_IA", transition_in_days = 30),
+        Transition(storage_class = "GLACIER", transition_in_days = 90),
+    ],
+    expiration_in_days = 365,
+)
+```
+
+A rule without a filter is for every object. An object must match all the filters that a rule has:
+
+| Filter | The objects |
+| --- | --- |
+| `prefix` | Their keys start with this text |
+| `tag_filters` | They have all these tags, a dict of 10 or fewer |
+| `object_size_greater_than`, `object_size_less_than` | Their size in bytes is more, or less, than this number |
+
+With `versioning = "Enabled"`, S3 keeps the old version of an object when somebody overwrites or deletes it. AWS calls it a
+noncurrent version. When somebody deletes the object, S3 also adds a delete marker, an empty version that hides the object.
+
+A rule needs one action or more:
+
+| Action | What S3 does |
+| --- | --- |
+| `transitions` | Moves an object to `storage_class` when it is `transition_in_days` old |
+| `expiration_in_days` | Deletes an object of this age. With `versioning = "Enabled"`, S3 adds a delete marker and keeps the object as a noncurrent version |
+| `noncurrent_version_transitions` | Moves a version `transition_in_days` after a newer one replaced it |
+| `noncurrent_version_expiration` | Deletes a version `noncurrent_days` after a newer one replaced it |
+| `expired_object_delete_marker` | Removes a delete marker that has no versions behind it |
+| `abort_incomplete_multipart_upload` | Deletes the parts of an upload that is not complete after `days_after_initiation` |
+
+Three of these actions take a record of their own:
+
+- `noncurrent_version_transitions` is a list of
+  `NoncurrentVersionTransition(storage_class, transition_in_days, newer_noncurrent_versions?)`.
+- `noncurrent_version_expiration` is `NoncurrentVersionExpiration(noncurrent_days, newer_noncurrent_versions?)`.
+- `abort_incomplete_multipart_upload` is `AbortIncompleteMultipartUpload(days_after_initiation)`.
+
+These rules apply:
+
+- An object moves only down this list: `STANDARD_IA`, `INTELLIGENT_TIERING`, `ONEZONE_IA`, `GLACIER_IR`, `GLACIER`,
+  `DEEP_ARCHIVE`. It cannot move from `ONEZONE_IA` to `GLACIER_IR`.
+- The first transition can have any number of days, also 0. The next transition of the same rule must wait until the object
+  was 30 days in `STANDARD_IA` or `ONEZONE_IA`, 90 days in `GLACIER_IR` or `GLACIER`, or one day in
+  `INTELLIGENT_TIERING`.
+- The object expires after its last transition.
+- S3 does not move an object of less than 128 KB, unless the rule has a filter for the size.
+- `newer_noncurrent_versions`, from 1 to 100, is the number of the newest noncurrent versions that the action leaves as
+  they are.
+- The three actions for noncurrent versions and delete markers need `versioning`, with either value.
+- A rule with `abort_incomplete_multipart_upload` or `expired_object_delete_marker` can have only the filter `prefix`. A rule
+  with the last one cannot have `expiration_in_days`.
+- `status = "Disabled"` keeps a rule in the file, and S3 does not apply it.
+
+castor compares the days inside one rule. It does not compare two rules that match the same object.
+
+### Cross-origin requests
+
+A `CorsRule` lets the pages of another site use the objects of the bucket in a browser:
+
+```python
+CorsRule(
+    allowed_methods = ["GET", "PUT"],
+    allowed_origins = ["https://www.example.com"],
+    allowed_headers = ["Content-Type"],
+    exposed_headers = ["ETag"],
+    max_age         = 3600,
+)
+```
+
+- The methods are `GET`, `PUT`, `HEAD`, `POST` and `DELETE`.
+- An origin has a scheme and a host, and can have a port, such as `http://localhost:8080`. It has no path. It can have one
+  `*`, and `"*"` alone is every origin.
+- `allowed_headers` are the headers that the request can have. Each one can have one `*`.
+- `exposed_headers` are the headers of the answer that the page can read. They take no `*`.
+- `max_age` is the number of seconds that the browser can keep the answer to its preflight request, the request that asks
+  S3 for permission first.
+- A rule gives no permission. The request still needs one, such as a presigned URL.
+
+### Replication
+
+S3 copies the new objects of a bucket to another bucket that the file declares:
+
+```python
+aws_s3_bucket(
+    name              = "example-files",
+    region            = virginia,
+    versioning        = "Enabled",
+    replication_role  = role,
+    replication_rules = [ReplicationRule(
+        priority    = 1,
+        prefix      = "originals/",
+        destination = ReplicationDestination(bucket = copy, storage_class = "GLACIER_IR"),
+    )],
+)
+```
+
+`ReplicationRule` takes `priority`, `destination`, `id?`, `status?`, `prefix?`, `tag_filters?` and
+`delete_marker_replication?`. `ReplicationDestination` takes `bucket`, `storage_class?` and `replica_kms_key_id?`.
+
+- S3 does not copy the objects that were in the bucket before the rule.
+- Without `storage_class`, a copy has the storage class of its object. The values are those of a lifecycle rule, and also
+  `STANDARD` and `REDUCED_REDUNDANCY`.
+- Both buckets need `versioning = "Enabled"`, and both must be in one account. The regions can differ. If the first bucket
+  has `object_lock_configuration`, the second one needs it too.
+- `prefix` and `tag_filters` choose the objects, as in a lifecycle rule.
+- When two rules copy an object to one bucket, S3 uses the one with the highest `priority`. Two rules cannot have the
+  same number.
+- `delete_marker_replication` is `"Disabled"` without the argument. It does not go together with `tag_filters`.
+- If `bucket_encryption` of the first bucket uses a key of KMS, `ReplicationDestination` needs `replica_kms_key_id`. castor
+  refuses the file without it, because S3 would not copy the objects. The value is the ARN of a key, or of its alias, in
+  the region of the second bucket.
+- castor does not check the permissions of `replication_role`. `s3.amazonaws.com` must be able to assume it, and it needs
+  the statements that the role in [examples/bucket.star](../examples/bucket.star) has. With an object lock, it also needs
+  `s3:GetObjectRetention` and `s3:GetObjectLegalHold` for the objects of the first bucket. In a policy, name a key by its
+  own ARN, and not by an alias.
+
+### What castor does not offer for buckets
+
+- **Static websites.** The website endpoint of S3 serves only public objects, and castor cannot declare the bucket policy
+  that makes them public.
+- **Event notifications.** S3 sends them to Lambda, SQS, SNS or EventBridge, and castor can declare none of those targets.
+- **Bucket policies**, replication to another account, replication with multi-Region keys of KMS, and lifecycle rules with a
+  date.
+- **`castor compare`.** It does not read buckets yet.
 
 ## Auto scaling groups
 

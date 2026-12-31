@@ -1,10 +1,16 @@
-//! `aws_s3_bucket`. A new bucket is private at AWS, and castor has no way to make one public.
+//! `aws_s3_bucket`. A bucket is private: castor blocks public access, unless the file turns a part of the block off.
 const std = @import("std");
 const alondra = @import("alondra");
 const dique = @import("dique");
+const iam = @import("iam.zig");
 const ipv4_block = @import("ipv4_block.zig");
 const limits = @import("../limits.zig");
 const location = @import("location.zig");
+const s3_cors = @import("s3_cors.zig");
+const s3_encryption = @import("s3_encryption.zig");
+const s3_lifecycle = @import("s3_lifecycle.zig");
+const s3_object_filter = @import("s3_object_filter.zig");
+const s3_replication = @import("s3_replication.zig");
 const scope_module = @import("scope.zig");
 
 const Error = alondra.Error;
@@ -21,12 +27,74 @@ const bucket_name_description = std.fmt.comptimePrint("a bucket name: {d} to {d}
 
 pub const Versioning = enum { Enabled, Suspended };
 
+/// Who owns the objects. With `BucketOwnerEnforced`, no access control list has an effect.
+pub const ObjectOwnership = enum { BucketOwnerEnforced, BucketOwnerPreferred, ObjectWriter };
+
+/// What S3 refuses or ignores so that a bucket stays private.
+pub const PublicAccessBlockConfiguration = struct {
+    block_public_acls: bool = true,
+    ignore_public_acls: bool = true,
+    block_public_policy: bool = true,
+    restrict_public_buckets: bool = true,
+};
+
+/// Where S3 writes a record of each request to the bucket.
+pub const LoggingConfiguration = struct {
+    destination_bucket: alondra.Handle(S3Bucket),
+    /// The start of the keys of the log files.
+    log_file_prefix: ?[]const u8 = null,
+
+    pub const rules = .{ .log_file_prefix = s3_object_filter.key_rule };
+
+    /// `scope` is that of the record.
+    fn check(logging: LoggingConfiguration, scope: Scope, bucket: S3Bucket) Error!void {
+        const parameter = "destination_bucket";
+        try scope.check_same_location(bucket, parameter, logging.destination_bucket);
+        const other = scope.resources.get(logging.destination_bucket);
+        if (other.object_lock_configuration != null) return scope.refuse(parameter, "{s} has object_lock_configuration, and S3 writes no logs to such a bucket", .{other.name});
+        const encryption = other.bucket_encryption orelse return;
+        if (encryption.sse_algorithm != .AES256) return scope.refuse(parameter, "{s} has the encryption {t}, and a bucket for logs needs AES256", .{ other.name, encryption.sse_algorithm });
+    }
+};
+
+/// With `COMPLIANCE`, nobody can delete an object before its time, not even the root user.
+pub const RetentionMode = enum { GOVERNANCE, COMPLIANCE };
+
+/// How long S3 keeps each new object. Exactly one of `days` and `years` says it.
+pub const DefaultRetention = struct {
+    mode: RetentionMode,
+    days: ?u32 = null,
+    years: ?u32 = null,
+
+    pub const rules = .{
+        .days = Rule{ .range = limits.object_lock_days },
+        .years = Rule{ .range = limits.object_lock_years },
+    };
+};
+
+/// Lets a person or a rule lock the objects of the bucket. AWS cannot turn it off again.
+pub const ObjectLockConfiguration = struct {
+    default_retention: ?DefaultRetention = null,
+};
+
 /// AWS::S3::Bucket
 pub const S3Bucket = struct {
     name: []const u8,
     region: alondra.Handle(location.Region),
     /// Null leaves versioning as AWS has it, which is off for a new bucket.
     versioning: ?Versioning = null,
+    /// Null leaves AWS's own default, which is `AES256` with a key of S3.
+    bucket_encryption: ?s3_encryption.BucketEncryption = null,
+    /// Null is `BucketOwnerEnforced`.
+    object_ownership: ?ObjectOwnership = null,
+    /// Null blocks all public access.
+    public_access_block_configuration: ?PublicAccessBlockConfiguration = null,
+    object_lock_configuration: ?ObjectLockConfiguration = null,
+    logging_configuration: ?LoggingConfiguration = null,
+    lifecycle_rules: []const s3_lifecycle.LifecycleRule = &.{},
+    cors_rules: []const s3_cors.CorsRule = &.{},
+    replication_role: ?alondra.Handle(iam.IamRole) = null,
+    replication_rules: []const s3_replication.ReplicationRule = &.{},
     tags: Tags = scope_module.no_tags,
 
     pub const rules = .{
@@ -38,8 +106,21 @@ pub const S3Bucket = struct {
 
     pub fn check(bucket: S3Bucket, scope: Scope) Error!void {
         if (is_reserved(bucket.name)) return scope.refuse("name", "S3 reserves names such as \"{s}\"", .{bucket.name});
+        if (bucket.bucket_encryption) |encryption| try encryption.check(scope.at(.{ .list = "bucket_encryption" }), bucket);
+        if (bucket.object_lock_configuration) |lock| try check_object_lock(scope, lock, bucket.versioning);
+        if (bucket.logging_configuration) |logging| try logging.check(scope.at(.{ .list = "logging_configuration" }), bucket);
+        try s3_lifecycle.check_rules(scope, bucket.lifecycle_rules, bucket.versioning != null);
+        try s3_cors.check_rules(scope, bucket.cors_rules);
+        try s3_replication.check_rules(scope, bucket);
     }
 };
+
+fn check_object_lock(scope: Scope, lock: ObjectLockConfiguration, versioning: ?Versioning) Error!void {
+    const parameter = "object_lock_configuration";
+    if (versioning != .Enabled) return scope.refuse(parameter, "it needs versioning = \"Enabled\"", .{});
+    const retention = lock.default_retention orelse return;
+    if ((retention.days == null) == (retention.years == null)) return scope.at(.{ .list = parameter }).refuse("default_retention", "it needs exactly one of days and years", .{});
+}
 
 /// Whether the name looks like an address, or has a start or an end that S3 keeps for itself.
 fn is_reserved(name: []const u8) bool {
@@ -57,6 +138,10 @@ fn is_bucket_name(name: []const u8) bool {
     if (!text_module.has_only(name, text_module.is_lower_or_digit, ".-")) return false;
     if (std.mem.find(u8, name, "..") != null) return false;
     return text_module.is_lower_or_digit(name[0]) and text_module.is_lower_or_digit(name[name.len - 1]);
+}
+
+test "each part of the public access block is on by default" {
+    try std.testing.expectEqual(PublicAccessBlockConfiguration{ .block_public_acls = true, .ignore_public_acls = true, .block_public_policy = true, .restrict_public_buckets = true }, PublicAccessBlockConfiguration{});
 }
 
 test "the names of buckets" {

@@ -209,6 +209,7 @@ The last line of a complete output is always a summary. [JSON output](docs/json.
 | Container images | `oci_image` |
 
 [AWS resources](docs/aws.md) has the arguments, the defaults and the rules of each `aws_` function.
+[examples/bucket.star](examples/bucket.star) declares a bucket with encryption, lifecycle rules and a copy in another region.
 [OCI images](docs/images.md) explains `oci_image`, and how to run an image with Podman or Docker.
 
 ## Write your own functions

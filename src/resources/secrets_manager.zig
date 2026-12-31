@@ -30,6 +30,6 @@ pub const SecretsManagerSecret = struct {
     pub const key: Key = .{ .fields = &.{"name"} };
 
     pub fn check(secret: SecretsManagerSecret, scope: Scope) alondra.Error!void {
-        try kms_key.check_region(scope, secret, secret.kms_key_id);
+        try kms_key.check_region(scope, secret, "kms_key_id", secret.kms_key_id);
     }
 };

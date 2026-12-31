@@ -87,6 +87,25 @@ pub const assume_role_policy_characters_max: usize = 8_192;
 pub const iam_name_characters_max: usize = 128;
 pub const bucket_name_characters_min: usize = 3;
 pub const bucket_name_characters_max: usize = 63;
+/// For the ID of a lifecycle rule, of a CORS rule and of a replication rule. A bucket can have 1,000 rules for its lifecycle and
+/// 1,000 for its replication, as many as `list_elements_max`.
+pub const bucket_rule_id_characters_max: usize = 255;
+pub const cors_rules_max: usize = 100;
+/// The documents of AWS give no largest number. This is the largest one that a request can hold, also for the days and for the
+/// priority below.
+pub const cors_max_age_seconds: Range = .{ .min = 0, .max = (1 << 31) - 1 };
+pub const lifecycle_transition_days: Range = .{ .min = 0, .max = (1 << 31) - 1 };
+pub const lifecycle_expiration_days: Range = .{ .min = 1, .max = (1 << 31) - 1 };
+pub const lifecycle_upload_days: Range = .{ .min = 1, .max = (1 << 31) - 1 };
+/// The noncurrent versions of an object that a lifecycle rule leaves as they are.
+pub const lifecycle_noncurrent_versions: Range = .{ .min = 1, .max = 100 };
+pub const replication_priority: Range = .{ .min = 0, .max = (1 << 31) - 1 };
+/// AWS writes 50 TB. For the filters of a lifecycle rule.
+pub const object_size_bytes_max: u64 = 50 << 40;
+pub const object_key_bytes_max: usize = 1024;
+pub const object_tags_max: usize = 10;
+pub const object_lock_years: Range = .{ .min = 1, .max = 100 };
+pub const object_lock_days: Range = .{ .min = 1, .max = 36_500 };
 /// For a VPC and for a subnet. The shortest prefix is that of the largest network.
 pub const network_prefix_length_min: u6 = 16;
 pub const network_prefix_length_max: u6 = 28;

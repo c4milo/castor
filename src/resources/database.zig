@@ -172,7 +172,7 @@ pub const DbInstance = struct {
         const storage: database_storage.Storage = .{ .type = instance.storage_type, .size = instance.allocated_storage, .size_max = instance.max_allocated_storage, .iops = instance.iops, .throughput = instance.storage_throughput };
         try storage.check(scope);
         if (instance.kms_key_id != null and !instance.storage_encrypted) return scope.refuse("kms_key_id", "it needs storage_encrypted = True", .{});
-        try kms_key.check_region(scope, instance, instance.kms_key_id);
+        try kms_key.check_region(scope, instance, "kms_key_id", instance.kms_key_id);
         try instance.check_parameter_group(scope);
         try instance.check_windows(scope);
         try instance.check_logs(scope);
