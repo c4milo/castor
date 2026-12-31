@@ -36,6 +36,8 @@ fn expect_failure_at_call(source: []const u8, message: []const u8) !void {
 
 test "a mistake in a pattern has the place of the call" {
     try expect_failure_at_call("name = 'web'\nregex.search('(', name)", "search: a \")\" is missing in the pattern \"(\"");
+    // In RE2, `\10` is a character. The search would find nothing, without an error.
+    try expect_failure_at_call("name = 'aa'\nregex.search(r'(a)\\10', name)", "search: a backreference, such as \"\\10\", is not supported (write a character in a form such as \"\\x08\") in the pattern \"(a)\\\\10\"");
 }
 
 test "a search that reaches the limit of steps stops at its call" {
