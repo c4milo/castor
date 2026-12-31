@@ -448,6 +448,7 @@ test {
     _ = @import("iam_test.zig");
     _ = @import("network_interface_test.zig");
     _ = @import("private_link_test.zig");
+    _ = @import("regex_test.zig");
     _ = @import("s3_bucket_test.zig");
     _ = @import("security_group_test.zig");
 }
