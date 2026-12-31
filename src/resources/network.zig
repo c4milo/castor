@@ -57,7 +57,7 @@ pub const Subnet = struct {
     cidr_block: []const u8,
     availability_zone: []const u8,
     map_public_ip_on_launch: bool = false,
-    /// Which /64 block the subnet gets of the /56 block that Amazon gives the VPC. The first one has the index 0. No file can
+    /// Which /64 block the subnet gets of the /56 block that AWS gives the VPC. The first one has the index 0. No file can
     /// name the block itself, because AWS chooses it.
     ipv6_cidr_block_index: ?u32 = null,
     assign_ipv6_address_on_creation: bool = false,
@@ -188,10 +188,17 @@ pub fn check_address_zone(scope: Scope, parameter: []const u8, handle: Handle(Su
     return scope.refuse(parameter, "the subnet {s} is in {s}, and castor has no elastic IPs for a local zone or a Wavelength zone yet", .{ subnet.name, subnet.availability_zone });
 }
 
-/// Whether the zone of a subnet is an availability zone, and neither a local zone nor a Wavelength zone.
-pub fn is_in_availability_zone(scope: Scope, subnet: Subnet) bool {
+pub const ZoneType = enum { availability_zone, local_zone, wavelength_zone };
+
+pub fn zone_type_of(scope: Scope, subnet: Subnet) ZoneType {
     // The name of an availability zone is that of its region and one letter.
-    return subnet.availability_zone.len == scope.region_name_of(subnet).len + 1;
+    if (subnet.availability_zone.len == scope.region_name_of(subnet).len + 1) return .availability_zone;
+    // Such as `us-east-1-wl1-bos-wlz-1`.
+    return if (std.mem.find(u8, subnet.availability_zone, "-wlz-") != null) .wavelength_zone else .local_zone;
+}
+
+pub fn is_in_availability_zone(scope: Scope, subnet: Subnet) bool {
+    return zone_type_of(scope, subnet) == .availability_zone;
 }
 
 /// Refuses a list with two subnets in one zone.

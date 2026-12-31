@@ -63,7 +63,7 @@ const Vpc = struct {
         return null;
     }
 
-    /// The block that Amazon chose. A VPC can also have one from a pool of the account, whose name is an ID.
+    /// The block that AWS chose. A VPC can also have one from a pool of the account, whose name is an ID.
     fn find_ipv6_association(actual: anytype) ?[]const u8 {
         for (actual.ipv6_cidr_block_association_set) |association| {
             if (comparison.is_in_use(association.ipv6_cidr_block_state) and std.mem.eql(u8, association.ipv6_pool orelse "Amazon", "Amazon")) return association.association_id;

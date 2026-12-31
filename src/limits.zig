@@ -154,7 +154,7 @@ pub const bucket_policy_bytes_max: usize = 20 << 10;
 /// For a VPC and for a subnet. The shortest prefix is that of the largest network.
 pub const network_prefix_length_min: u6 = 16;
 pub const network_prefix_length_max: u6 = 28;
-/// The /64 blocks in the /56 block that Amazon gives a VPC.
+/// The /64 blocks in the /56 block that AWS gives a VPC.
 pub const subnet_ipv6_cidr_block_index: Range = .{ .min = 0, .max = 255 };
 /// For a load balancer and for a target group.
 pub const load_balancer_name_characters_max: usize = 32;

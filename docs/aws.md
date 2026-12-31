@@ -268,7 +268,7 @@ It also has exactly one of these targets:
 | --- | --- |
 | `internet_gateway` | To the internet, through a gateway that is attached to the VPC |
 | `egress_only_internet_gateway` | To the internet, through a gateway that lets no connection in. Only for IPv6 |
-| `nat_gateway` | To the internet, through a NAT gateway in the VPC. For IPv6, only traffic to `64:ff9b::/96`, the block that NAT64 uses to reach IPv4 addresses. castor does not allow it with a prefix list of IPv6 blocks |
+| `nat_gateway` | To the internet, through a NAT gateway in the VPC. For IPv6, only traffic to `64:ff9b::/96`, the block that NAT64 uses to reach IPv4 addresses. castor does not allow it with an `aws_prefix_list` of IPv6 blocks |
 | `network_interface` | To an instance in the VPC that forwards traffic. The network interface needs `source_dest_check = False` |
 | `vpc_peering_connection` | To the other VPC of the connection |
 | `transit_gateway` | To the VPCs that are attached to the gateway |
@@ -959,7 +959,7 @@ aws_listener(load_balancer = balancer, port = 443, protocol = "TCP", target_grou
 ```
 
 - An application load balancer needs subnets in two availability zones or more, each with a block of /27 or larger.
-  It cannot have subnets in an availability zone and in a local zone together.
+  Its zones must have one type: availability zones, local zones or Wavelength zones.
 - `eip` gives an internet-facing load balancer a fixed address in that subnet. Without it, AWS chooses one. An
   internal load balancer takes no `eip`, and neither does an application load balancer.
 - The instances come from the `targets` of the target group, or from an auto scaling group that names it in

@@ -138,8 +138,8 @@ pub const LoadBalancer = struct {
             if (std.mem.eql(u8, other.availability_zone, subnet.availability_zone)) return element.refuse("subnet", "{s} and {s} are both in {s}", .{ other.name, subnet.name, subnet.availability_zone });
         }
         const first = scope.resources.get(balancer.subnet_mappings[0].subnet);
-        if (balancer.type == .application and network.is_in_availability_zone(scope, first) != network.is_in_availability_zone(scope, subnet)) {
-            return element.refuse("subnet", "{s} is in {s} and {s} in {s}, and an application load balancer cannot have subnets in an availability zone and in a local zone", .{ first.name, first.availability_zone, subnet.name, subnet.availability_zone });
+        if (balancer.type == .application and network.zone_type_of(scope, first) != network.zone_type_of(scope, subnet)) {
+            return element.refuse("subnet", "{s} is in {s} and {s} in {s}, and the zones of an application load balancer must have one type: availability zones, local zones or Wavelength zones", .{ first.name, first.availability_zone, subnet.name, subnet.availability_zone });
         }
         if (balancer.type == .application and network.is_in_availability_zone(scope, subnet) and subnet.block().prefix_length > limits.application_load_balancer_prefix_length_max) {
             return element.refuse("subnet", "{s} has the block {s}, and an application load balancer needs /{d} or a larger one", .{ subnet.name, subnet.cidr_block, limits.application_load_balancer_prefix_length_max });
