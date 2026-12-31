@@ -116,7 +116,7 @@ fn is_image_id(text: []const u8) bool {
 }
 
 /// Whether the text has the form `<family>.<size>`.
-fn is_instance_type(text: []const u8) bool {
+pub fn is_instance_type(text: []const u8) bool {
     const family, const size = std.mem.cutScalar(u8, text, '.') orelse return false;
     for ([_][]const u8{ family, size }) |part| {
         if (part.len == 0 or !text_module.has_only(part, text_module.is_lower_or_digit, "-")) return false;

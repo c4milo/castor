@@ -2,8 +2,8 @@
 //! function in Starlark. The function has the name of its field in `Resource`.
 //!
 //! The names are those of AWS CloudFormation. A function has the name of the resource type: `AWS::EC2::VPCEndpoint` is
-//! `aws_vpc_endpoint`. The functions of S3, IAM and Route 53 have the service in their names too, such as
-//! `aws_s3_bucket`. An argument has the name of the property: `CidrBlock` is `cidr_block`. A property with the ID or the
+//! `aws_vpc_endpoint`. The functions of S3, IAM, Route 53 and Secrets Manager have the service in their names
+//! too, such as `aws_s3_bucket`. An argument has the name of the property: `CidrBlock` is `cidr_block`. A property with the ID or the
 //! ARN of another resource takes the resource itself: `VpcId` is `vpc`. These names differ:
 //!
 //! - `region` and `account` are castor's own. They say where the resource belongs.
@@ -21,8 +21,10 @@
 //!   `resources` is `Resource`, and `principal_service` is `Service` in `Principal`.
 //! - Route 53: `load_balancer` of an alias target is its `DNSName` and its `HostedZoneId`. `tags` of a hosted zone is
 //!   `HostedZoneTags`.
+//! - RDS: `name` of a database is `DBInstanceIdentifier`, and `description` of a subnet group is `DBSubnetGroupDescription`. castor always sets `ManageMasterUserPassword`.
 const alondra = @import("alondra");
 const auto_scaling = @import("auto_scaling.zig");
+const database = @import("database.zig");
 const dique = @import("dique");
 const ec2_instance = @import("ec2_instance.zig");
 const iam = @import("iam.zig");
@@ -35,6 +37,7 @@ const route = @import("route.zig");
 const route53 = @import("route53.zig");
 const s3_bucket = @import("s3_bucket.zig");
 const scope_module = @import("scope.zig");
+const secrets_manager = @import("secrets_manager.zig");
 const security_group = @import("security_group.zig");
 const volume = @import("volume.zig");
 
@@ -72,7 +75,11 @@ pub const Resource = union(enum) {
     aws_listener: load_balancer.Listener,
     aws_volume: volume.Volume,
     aws_volume_attachment: volume.VolumeAttachment,
+    aws_db_subnet_group: database.DbSubnetGroup,
+    aws_db_parameter_group: database.DbParameterGroup,
+    aws_db_instance: database.DbInstance,
     aws_s3_bucket: s3_bucket.S3Bucket,
+    aws_secrets_manager_secret: secrets_manager.SecretsManagerSecret,
     aws_iam_managed_policy: iam.IamManagedPolicy,
     aws_iam_role: iam.IamRole,
     aws_iam_instance_profile: iam.IamInstanceProfile,
@@ -92,6 +99,8 @@ const value_types = .{
     load_balancer.Protocol,
     load_balancer.HealthCheckProtocol,
     volume.VolumeType,
+    database.Engine,
+    database.StorageType,
     s3_bucket.Versioning,
     iam.Effect,
     iam.Statement,

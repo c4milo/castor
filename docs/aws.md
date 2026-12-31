@@ -110,28 +110,53 @@ you replace it. These rules apply:
 | `aws_route53_hosted_zone` * | `name`, `account` |
 | `aws_route53_record_set` | `hosted_zone`, `name`, `type`, and either `ttl` and `resource_records`, or `alias_target` |
 
+### Databases
+
+| Function | Arguments |
+| --- | --- |
+| `aws_db_subnet_group` * | `name`, `description`, `subnets` |
+| `aws_db_parameter_group` * | `name`, `region`, `family`, `description`, `parameters?` |
+| `aws_db_instance` * | `name`, `engine`, `engine_version`, `db_instance_class`, `allocated_storage` in GiB, `db_subnet_group`, `vpc_security_groups`, `master_username`, and the optional arguments [below](#rds-databases) |
+
 ### Storage and access
 
 | Function | Arguments |
 | --- | --- |
 | `aws_s3_bucket` * | `name`, `region`, `versioning?` |
+| `aws_secrets_manager_secret` * | `name`, `region`, `description?`, `kms_key_id?` |
 | `aws_iam_role` * | `name`, `account`, `assume_role_policy`, `policies?`, `managed_policies?`, `managed_policy_arns?` |
 | `aws_iam_managed_policy` | `name`, `account`, `statements` |
 | `aws_iam_instance_profile` | `name`, `role` |
 
 `versioning` is `"Enabled"` or `"Suspended"`.
 
+`aws_secrets_manager_secret` declares a secret without its value. A file cannot hold the value, because each person who
+can read the file could read the secret too. Set the value with the AWS CLI or the console. `kms_key_id` is the ID, the
+ARN or the alias of a KMS key in the same region. Without it, AWS uses its own key, and then no other account can read
+the secret.
+
+To let a role read the secret, give its ARN to a statement. AWS adds a hyphen and six characters to the name:
+`arn:aws:secretsmanager:us-east-1:222222222222:secret:shop/payment-key-??????`.
+
+When a statement with a mistake has `password` or `secret_string` in it, castor prints asterisks for the strings of the
+line that it shows. The message itself can still have the value of a variable, so keep secrets out of the files.
+
 ## Defaults and required arguments
 
 castor differs from the defaults of AWS in these cases:
 
 - `aws_volume` has the type `gp3` and is encrypted, unless the file says otherwise.
+- `aws_db_instance` is encrypted and has the storage type `gp3`, unless the file says otherwise.
+- `aws_db_instance` needs `engine_version`. Without it, AWS chooses a version, and that choice changes with time.
 - `aws_security_group` needs `egress`. Without it, AWS lets all traffic out.
 - `aws_load_balancer` needs `type` and `scheme`. Without them, AWS makes a public application load balancer.
-- `aws_instance`, `aws_launch_template`, `aws_network_interface` and `aws_load_balancer` need a security group. Without
-  one, AWS gives an instance or a network interface the default group of the VPC, and a network load balancer none.
+- `aws_instance`, `aws_launch_template`, `aws_network_interface`, `aws_db_instance` and `aws_load_balancer` need a
+  security group. Without one, AWS gives a network load balancer none, and the others the default group of the VPC.
 - `aws_network_interface_attachment` has `delete_on_termination = True`, as in CloudFormation: AWS deletes the network
   interface when it terminates the instance. The default of the EC2 API is `False`.
+
+castor keeps two defaults of AWS that are weak for production: `aws_db_instance` has `deletion_protection = False`, and
+`backup_retention_period = 1`.
 
 ## Names
 
@@ -144,14 +169,15 @@ region, with these exceptions:
 - In one hosted zone, two record sets can have the same name when their types differ and neither is a `CNAME`. Record
   sets in different zones can also have the same name.
 
-For security groups and IAM, `Web` and `web` are the same name.
+For security groups, RDS and IAM, `Web` and `web` are the same name.
 
 ## Order of the calls
 
-Five things need an earlier call of `aws_vpc_gateway_attachment` for their VPC, because AWS refuses them without it:
+Six things need an earlier call of `aws_vpc_gateway_attachment` for their VPC, because AWS refuses them without it:
 
 - a NAT gateway
 - a public load balancer
+- an `aws_db_instance` with `publicly_accessible = True`
 - an `aws_eip` with an `instance`
 - an `aws_eip_association`
 - a route to an internet gateway
@@ -251,6 +277,73 @@ aws_listener(load_balancer = balancer, port = 443, protocol = "TCP", target_grou
   `unhealthy_threshold_count`. All of them are optional, but an interval of less than 10 seconds, or of less
   than 6 for HTTP, also needs a timeout.
 - `health_check_protocol` is `"TCP"`, `"HTTP"` or `"HTTPS"`, and `health_check_path` needs one of the last two.
+
+## RDS databases
+
+castor offers the engines `"postgres"`, `"mysql"` and `"mariadb"` of RDS. It does not offer Aurora, read replicas or the
+other engines yet.
+
+```python
+subnets = aws_db_subnet_group(
+    name        = "shop",
+    description = "The private subnets of the shop",
+    subnets     = [private_a, private_b],
+)
+aws_db_instance(
+    name                = "shop",
+    engine              = "postgres",
+    engine_version      = "16.9",
+    db_instance_class   = "db.m7g.large",
+    allocated_storage   = 100,
+    db_subnet_group     = subnets,
+    vpc_security_groups = [database],
+    master_username     = "shop_owner",
+    multi_az            = True,
+)
+```
+
+`private_a` and `private_b` are subnets, and `database` is a security group. The subnet group sets the VPC and the
+region of the database, and the security groups must be in that VPC.
+
+[examples/database.star](../examples/database.star) is a complete file, with a parameter group and a secret.
+
+No argument takes the password of the master user. RDS makes the password, keeps it in Secrets Manager, and replaces it
+every seven days. RDS chooses the name of that secret, which starts with `rds!db-`. After RDS makes the database, the field
+`MasterUserSecret` in `aws rds describe-db-instances` has its ARN.
+
+| Optional argument | Meaning |
+| --- | --- |
+| `db_name` | The database that RDS makes in the new instance |
+| `port` | From 1150 to 65535. Without it, AWS uses the port of the engine |
+| `storage_type` | `"gp3"`, `"gp2"`, `"io1"` or `"io2"` |
+| `max_allocated_storage` | The size in GiB to which RDS can enlarge the storage. It is at least 10% more than `allocated_storage`. Without it, RDS does not enlarge the storage |
+| `iops`, `storage_throughput` | See the rules below. The throughput is in MiB per second |
+| `storage_encrypted`, `kms_key_id` | `storage_encrypted` is `True` by default, and `kms_key_id` needs that. Without a key, AWS uses its own |
+| `db_parameter_group` | A group whose `family` agrees with the engine and its version |
+| `multi_az` | `True` for a copy in a second availability zone. The default is `False` |
+| `availability_zone` | A zone of the subnet group. It cannot go with `multi_az = True` |
+| `publicly_accessible` | `False` by default. `True` needs a VPC with an internet gateway, `enable_dns_support` and `enable_dns_hostnames` |
+| `backup_retention_period` | The days that RDS keeps its daily backups, from 0 to 35. The default is 1, and 0 means no backups |
+| `preferred_backup_window` | When RDS makes the daily backup, in UTC, such as `"03:00-04:00"` |
+| `preferred_maintenance_window` | When RDS does maintenance each week, in UTC, such as `"sun:05:00-sun:06:00"` |
+| `auto_minor_version_upgrade` | `True` by default |
+| `copy_tags_to_snapshot`, `deletion_protection`, `enable_iam_database_authentication` | `False` by default |
+| `enable_cloudwatch_logs_exports` | For PostgreSQL, `"postgresql"`, `"upgrade"` and `"iam-db-auth-error"`. For MySQL and MariaDB, `"audit"`, `"error"`, `"general"`, `"slowquery"` and `"iam-db-auth-error"` |
+
+- A subnet group needs subnets in two availability zones, also for a database in one zone. castor does not offer a group
+  for a local zone, which can have only one subnet.
+- `family` is the engine and its major version, such as `"postgres16"`, `"mysql8.4"` or `"mariadb11.4"`. castor does not
+  know the names of the `parameters`, because they differ between versions. Their values are strings.
+- `allocated_storage` is from 20 to 65536, and at least 100 for `io1` and `io2`.
+- `io1` and `io2` need `iops`, from 1000 to 256000. The least is 1 for each 2 GiB, also of
+  `max_allocated_storage`. The most for each GiB is 50 for `io1` and 1000 for `io2`.
+- `gp3` takes `iops` and `storage_throughput` only from 400 GiB. `iops` is from 12000 to 64000, and at most 500 for each
+  GiB. `storage_throughput` is from 500 to 4000, and needs 4 `iops` for each MiB per second.
+- `gp2` takes neither `iops` nor `storage_throughput`.
+- Each window has 30 minutes or more, and the two cannot overlap.
+- MySQL and MariaDB need more `storage_throughput` for many `iops`, such as 625 for 40000. castor does not check this.
+- castor does not check that the engine has the version, that the region has the class, or that the engine allows the
+  name in `master_username`. AWS refuses some names, which the engine keeps for itself.
 
 ## DNS records
 

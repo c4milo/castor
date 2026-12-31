@@ -187,14 +187,14 @@ fn run_file(init: std.process.Init, command: Command, output: *Io.Writer) !bool 
     defer folder.close(init.io);
     const arena = init.arena.allocator();
     var files: source_files.SourceFiles = .{ .io = init.io, .arena = arena, .folder = folder, .folder_path = folder_path };
-    const source = files.read(file_name) catch |err| return reporter.refuse_file(command.path, err);
+    const source = files.read_source(file_name) catch |err| return reporter.refuse_file(command.path, err);
     const random: std.Random.IoSource = .{ .io = init.io };
     var layers: LayerFiles = .{ .sources = &files, .crypto = stdx.crypto.init(.detect(), random.interface()) };
 
     var configuration: castor.Configuration = undefined;
     try configuration.init(init.gpa, .{ .loader = files.loader(), .file_reader = layers.reader(), .printer = .{ .write = print } });
     defer configuration.deinit(init.gpa);
-    configuration.run(file_name, source) catch return reporter.refuse_configuration(&configuration, files.refusal);
+    configuration.run(file_name, source) catch return reporter.refuse_configuration(&configuration, &files);
     switch (command.action) {
         .show => try reporter.show(&configuration),
         .compare => return compare(init, &configuration, layers.crypto, reporter),

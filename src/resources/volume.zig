@@ -5,6 +5,7 @@ const dique = @import("dique");
 const ec2_instance = @import("ec2_instance.zig");
 const limits = @import("../limits.zig");
 const location = @import("location.zig");
+const iops_limits = @import("iops_limits.zig");
 const scope_module = @import("scope.zig");
 
 const Error = alondra.Error;
@@ -23,14 +24,7 @@ const Allowed = struct {
     /// In GiB.
     size: Range,
     /// Null when the type does not take the argument `iops`.
-    iops: ?Iops = null,
-};
-
-const Iops = struct {
-    range: Range,
-    /// The most for each GiB. A small volume can have `range.min` in any case.
-    per_gib: u32,
-    is_required: bool = false,
+    iops: ?iops_limits.Iops = null,
 };
 
 const allowed: std.EnumArray(VolumeType, Allowed) = .init(.{
@@ -94,22 +88,8 @@ pub const Volume = struct {
     pub fn check(volume: Volume, scope: Scope) Error!void {
         try scope.check_zone(volume, volume.availability_zone);
         try dique.check_range(scope, "size", volume.size, allowed.get(volume.volume_type).size);
-        try volume.check_iops(scope);
+        try iops_limits.check(scope, volume.volume_type, volume.size, volume.iops, allowed.get(volume.volume_type).iops);
         try volume.check_throughput(scope);
-    }
-
-    fn check_iops(volume: Volume, scope: Scope) Error!void {
-        const of_type = allowed.get(volume.volume_type).iops orelse {
-            if (volume.iops == null) return;
-            return scope.refuse("iops", "the type {t} does not take it", .{volume.volume_type});
-        };
-        const iops = volume.iops orelse {
-            if (!of_type.is_required) return;
-            return scope.fail("missing argument for iops, which the type {t} needs", .{volume.volume_type});
-        };
-        try dique.check_range(scope, "iops", iops, of_type.range);
-        const most = @max(of_type.range.min, volume.size * of_type.per_gib);
-        if (iops > most) return scope.refuse("iops", "{d} is more than {d}, the most for {d} GiB of {t}", .{ iops, most, volume.size, volume.volume_type });
     }
 
     fn check_throughput(volume: Volume, scope: Scope) Error!void {

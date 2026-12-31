@@ -65,6 +65,18 @@ STAR
 AWS_SHARED_CREDENTIALS_FILE=none expect 1 'castor: cannot compare: the files name more than one account, and castor can compare only one' compare app/two.star
 unset AWS_ENDPOINT_URL
 
+# The log of a run must not have a secret that somebody put into a file.
+cat > app/secret.star <<'STAR'
+production = aws_account(name = "production", id = "222222222222")
+virginia = aws_region(account = production, name = "us-east-1")
+aws_secrets_manager_secret(name = "web", region = virginia, secret_string = "hunter2")
+STAR
+refused=$("$castor" show app/secret.star 2>&1) && exit 1
+[[ $refused == *'unexpected keyword argument secret_string'*'secret_string = "*******")'* && $refused != *hunter2* ]] || exit 1
+printf 'password = \\\n    "hunter2" + 5\n' > app/secret.star
+refused=$("$castor" show app/secret.star 2>&1) && exit 1
+[[ $refused == *'"*******" + 5'* && $refused != *hunter2* ]] || exit 1
+
 refused=$("$castor" build app/image.star out 2>&1) && exit 1
 [[ $refused == *'oci_image: for parameter files: app/server: it is not executable. Run chmod +x on it'* ]] || exit 1
 [[ ! -e out ]] || exit 1
