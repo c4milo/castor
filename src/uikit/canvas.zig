@@ -5,8 +5,7 @@ const visible_text = @import("visible_text.zig");
 const Error = Terminal.SetColorError;
 const Terminal = std.Io.Terminal;
 
-/// The role of a text. The colors are those of the terminal's own theme, so they are readable on a light and on a dark
-/// background.
+/// The role of a text. The colors are the 16 colors of the terminal, so they follow its theme.
 pub const Style = enum {
     plain,
     /// The kind of what a title names, such as `aws_vpc`.
@@ -16,11 +15,11 @@ pub const Style = enum {
     /// The name in a title.
     name,
     string,
-    /// A number or a boolean.
+    /// A number, a boolean or an empty list.
     literal,
     /// The name of a record, such as `Ingress`.
     record,
-    /// What a reader can skip: punctuation, the rail, and where a file declares something.
+    /// What a reader can skip: punctuation, the vertical line, and where a file declares something.
     quiet,
     success,
 
@@ -54,7 +53,7 @@ pub const Canvas = struct {
         return canvas.terminal.mode != .no_color;
     }
 
-    /// Writes a text of the program. A text from a file needs `write_quoted` or `write_visible`.
+    /// Writes a text of the program. A text from a file needs `write_quoted`, or `print` with a `VisibleText`.
     pub fn write(canvas: Canvas, style: Style, text: []const u8) Error!void {
         try canvas.print(style, "{s}", .{text});
     }
@@ -70,12 +69,12 @@ pub const Canvas = struct {
         try canvas.print(style, "\"{f}\"", .{visible_text.VisibleText{ .text = text, .context = .quoted }});
     }
 
-    /// Starts a line inside a block. With colors, a rail joins the lines of the block.
+    /// Starts a line inside a block. With colors, a vertical line joins the lines of the block.
     pub fn start_line(canvas: Canvas, depth: usize) Error!void {
         std.debug.assert(depth > 0);
-        const has_rail = canvas.has_colors();
-        if (has_rail) try canvas.write(.quiet, "│");
-        try canvas.terminal.writer.splatByteAll(' ', depth * indent_columns - @intFromBool(has_rail));
+        const has_vertical_line = canvas.has_colors();
+        if (has_vertical_line) try canvas.write(.quiet, "│");
+        try canvas.terminal.writer.splatByteAll(' ', depth * indent_columns - @intFromBool(has_vertical_line));
     }
 
     pub fn end_line(canvas: Canvas) Error!void {
@@ -92,7 +91,7 @@ test "a color ends after its text, and a text cannot start one" {
     try std.testing.expectEqualStrings("\x1b[32m\"a\\x1b[31m\"\x1b[0mb", writer.buffered());
 }
 
-test "the rail takes a column of the indentation" {
+test "the vertical line takes a column of the indentation" {
     var buffer: [64]u8 = undefined;
     var writer: std.Io.Writer = .fixed(&buffer);
     try Canvas.plain(&writer).start_line(2);

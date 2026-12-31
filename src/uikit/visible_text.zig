@@ -5,13 +5,6 @@ const text_module = @import("dique").text;
 const Writer = std.Io.Writer;
 const Error = Writer.Error;
 
-/// Writes a text in quotes, as a file has it.
-pub fn write_quoted(writer: *Writer, text: []const u8) Error!void {
-    try writer.writeByte('"');
-    try write_visible(writer, text, .quoted);
-    try writer.writeByte('"');
-}
-
 /// What a text is part of: a string in quotes, lines that a file prints, or a line of castor, such as a path.
 const Context = enum { quoted, printed, line };
 
@@ -93,7 +86,7 @@ fn write_escaped(writer: *Writer, byte: u8) Error!void {
 test "a text shows its control characters and its invisible characters" {
     var buffer: [64]u8 = undefined;
     var writer: Writer = .fixed(&buffer);
-    try write_quoted(&writer, "a\"\\\n\x1b[31m é\u{9b}1m\xff\u{202e}\u{a0}");
+    try writer.print("\"{f}\"", .{VisibleText{ .text = "a\"\\\n\x1b[31m é\u{9b}1m\xff\u{202e}\u{a0}", .context = .quoted }});
     try std.testing.expectEqualStrings("\"a\\\"\\\\\\n\\x1b[31m é\\xc2\\x9b1m\\xff\\xe2\\x80\\xae\\xc2\\xa0\"", writer.buffered());
 }
 

@@ -10,7 +10,8 @@ const Configuration = @import("configuration.zig").Configuration;
 const Error = uikit.Error;
 const ResourceList = aws.ResourceList;
 
-/// The columns of a line. A longer value takes a line for each of its parts, as `castor fmt` writes it.
+/// The columns of a line. In a longer one, a list, a dict or a record takes more lines, as `castor fmt` writes it. A string
+/// and a reference stay on one line.
 const line_columns = 100;
 
 pub fn show(configuration: *const Configuration, terminal: std.Io.Terminal) Error!void {
@@ -28,8 +29,7 @@ pub fn show(configuration: *const Configuration, terminal: std.Io.Terminal) Erro
     const images = configuration.images.entries.items.len;
     const resources = configuration.resources.entries.items.len;
     const counts = [_]uikit.Count{ .{ .count = resources, .noun = "resource" }, .{ .count = images, .noun = "image" } };
-    const first: usize = if (resources == 0 and images > 0) 1 else 0;
-    const summary: uikit.Summary = .{ .counts = counts[first..if (images > 0) 2 else 1] };
+    const summary: uikit.Summary = .{ .counts = if (images == 0) counts[0..1] else if (resources == 0) counts[1..] else &counts };
     try summary.write(printer.canvas);
 }
 
@@ -93,14 +93,21 @@ pub const Printer = struct {
         try printer.write_fitted(value, depth, start);
     }
 
-    /// Writes a value that starts in the column `start` of a line. When the line would be too long, each part of the
-    /// value takes a line one level deeper than `depth`.
+    /// Writes a value that starts in the column `start` of a line, and splits it when the line would be too long.
     fn write_fitted(printer: Printer, value: anytype, depth: usize, start: usize) Error!void {
+        // Each line inside a list, a dict or a record ends with a comma. The line of a resource's field does not.
+        const comma_columns = @intFromBool(depth > 1);
+        if (start + try printer.columns_of_value(value) + comma_columns <= line_columns) return printer.write_value(value);
+        try printer.write_split(value, depth);
+    }
+
+    /// Writes each part of a value on a line one level deeper than `depth`. A value without parts stays on one line.
+    fn write_split(printer: Printer, value: anytype, depth: usize) Error!void {
         const Type = @TypeOf(value);
-        if (Type == []const u8 or start + try printer.columns_of_value(value) <= line_columns) return printer.write_value(value);
+        if (Type == []const u8) return printer.write_value(value);
         switch (@typeInfo(Type)) {
-            .optional => return printer.write_fitted(value.?, depth, start),
-            .pointer => if (value.len > 0) return printer.write_list_lines(value, depth),
+            .optional => if (value) |inner| return printer.write_split(inner, depth),
+            .pointer => if (value.len == 1) return printer.write_only_item(value[0], depth) else if (value.len > 1) return printer.write_list_lines(value, depth),
             .@"struct" => {
                 if (@hasDecl(Type, "is_dict")) return printer.write_dict_lines(value, depth);
                 if (!@hasDecl(Type, "is_handle")) return printer.write_record_lines(value, depth);
@@ -118,12 +125,18 @@ pub const Printer = struct {
         return @intCast(counter.fullCount());
     }
 
+    /// Writes a list of one item. The brackets take no lines of their own.
+    fn write_only_item(printer: Printer, item: anytype, depth: usize) Error!void {
+        try printer.canvas.write(.quiet, "[");
+        try printer.write_split(item, depth);
+        try printer.canvas.write(.quiet, "]");
+    }
+
     fn write_list_lines(printer: Printer, items: anytype, depth: usize) Error!void {
         try printer.start_lines("[");
         for (items) |item| {
             try printer.canvas.start_line(depth + 1);
-            // The comma takes a column.
-            try printer.write_fitted(item, depth + 1, (depth + 1) * Canvas.indent_columns + 1);
+            try printer.write_fitted(item, depth + 1, (depth + 1) * Canvas.indent_columns);
             try printer.end_item();
         }
         try printer.end_lines("]", depth);
@@ -138,8 +151,8 @@ pub const Printer = struct {
             try printer.canvas.write_quoted(.plain, entry.key);
             try printer.canvas.write(.quiet, ": ");
             try printer.canvas.terminal.writer.splatByteAll(' ', columns - uikit.columns_of(entry.key));
-            // The two quotes, the colon, its space and the comma.
-            try printer.write_fitted(entry.value, depth + 1, (depth + 1) * Canvas.indent_columns + columns + 5);
+            // The two quotes, the colon and its space.
+            try printer.write_fitted(entry.value, depth + 1, (depth + 1) * Canvas.indent_columns + columns + 4);
             try printer.end_item();
         }
         try printer.end_lines("}", depth);
@@ -199,6 +212,7 @@ pub const Printer = struct {
     }
 
     fn write_list(printer: Printer, items: anytype) Error!void {
+        if (items.len == 0) return printer.canvas.write(.literal, "[]");
         try printer.canvas.write(.quiet, "[");
         for (items, 0..) |item, index| {
             if (index > 0) try printer.canvas.write(.quiet, ", ");

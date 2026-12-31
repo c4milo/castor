@@ -72,13 +72,11 @@ test "a resource shows the values that it has" {
         \\
         \\aws_iam_role "a"  # a.star:5
         \\    account            = aws_account "production" (222222222222)
-        \\    assume_role_policy = [
-        \\        Statement(
-        \\            effect            = "Allow",
-        \\            actions           = ["sts:AssumeRole"],
-        \\            principal_service = "ec2.amazonaws.com",
-        \\        ),
-        \\    ]
+        \\    assume_role_policy = [Statement(
+        \\        effect            = "Allow",
+        \\        actions           = ["sts:AssumeRole"],
+        \\        principal_service = "ec2.amazonaws.com",
+        \\    )]
         \\    policies           = {"all": [Statement(effect = "Allow", actions = ["*"], resources = ["*"])]}
         \\
         \\3 resources
@@ -120,7 +118,60 @@ test "a value takes more lines when its line has more than 100 columns" {
     );
 }
 
-test "a terminal gets the same words in the same columns, with colors, a rail and a mark" {
+test "the comma after a part of a value counts" {
+    // The line of `resources` has 100 columns with its comma in the first policy, and would have 101 in the second one.
+    try expect_output(
+        \\production = aws_account(name = "production", id = "222222222222")
+        \\buckets = ["arn:aws:s3:::xxxxxxxxxxxxxxxxxxxxx", "arn:aws:s3:::yyyyyyyyyyyyyyyyyyyyyyyy"]
+        \\longer = [buckets[0], buckets[1] + "y"]
+        \\aws_iam_managed_policy(name = "a", account = production, statements = [Statement(actions = ["s3:GetObject"], resources = buckets)])
+        \\aws_iam_managed_policy(name = "b", account = production, statements = [Statement(actions = ["s3:GetObject"], resources = longer)])
+    ,
+        \\aws_iam_managed_policy "a"  # a.star:4
+        \\    account    = aws_account "production" (222222222222)
+        \\    statements = [Statement(
+        \\        effect    = "Allow",
+        \\        actions   = ["s3:GetObject"],
+        \\        resources = ["arn:aws:s3:::xxxxxxxxxxxxxxxxxxxxx", "arn:aws:s3:::yyyyyyyyyyyyyyyyyyyyyyyy"],
+        \\    )]
+        \\
+        \\aws_iam_managed_policy "b"  # a.star:5
+        \\    account    = aws_account "production" (222222222222)
+        \\    statements = [Statement(
+        \\        effect    = "Allow",
+        \\        actions   = ["s3:GetObject"],
+        \\        resources = [
+        \\            "arn:aws:s3:::xxxxxxxxxxxxxxxxxxxxx",
+        \\            "arn:aws:s3:::yyyyyyyyyyyyyyyyyyyyyyyyy",
+        \\        ],
+        \\    )]
+        \\
+        \\2 resources
+        \\
+    );
+}
+
+test "a list of one long string stays on one line" {
+    try expect_output(
+        \\production = aws_account(name = "production", id = "222222222222")
+        \\zone = aws_route53_hosted_zone(name = "example.com", account = production)
+        \\aws_route53_record_set(hosted_zone = zone, name = "example.com", type = "TXT", ttl = 60, resource_records = ['"vvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvv"'])
+    ,
+        \\aws_route53_hosted_zone "example.com"  # a.star:2
+        \\    account = aws_account "production" (222222222222)
+        \\
+        \\aws_route53_record_set "example.com"  # a.star:3
+        \\    hosted_zone      = aws_route53_hosted_zone "example.com"
+        \\    type             = "TXT"
+        \\    ttl              = 60
+        \\    resource_records = ["\"vvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvv\""]
+        \\
+        \\2 resources
+        \\
+    );
+}
+
+test "a terminal gets the same words in the same columns, with colors, a vertical line and a check mark" {
     const gpa = std.testing.allocator;
     var configuration: castor.Configuration = undefined;
     try configuration.init(gpa, .{});

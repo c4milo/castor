@@ -78,11 +78,12 @@ aws_subnet "web-a"  # instance.star:7
     map_public_ip_on_launch = False
 ```
 
-A value takes more lines when its line has more than 100 columns, as `castor fmt` writes it. In a terminal, the output
-also has colors, and a line that joins the arguments of each resource. A pipe and a file get only the text. Set
-`NO_COLOR` to get only the text in a terminal too, or `CLICOLOR_FORCE` to get the colors in a pipe.
+A list, a dict or a record takes more lines when its line has more than 100 columns, as `castor fmt` writes it. A string
+and a reference stay on one line. In a terminal, the output also has colors, a vertical line that joins the arguments of
+each resource, and a check mark before the last line. A pipe and a file get only the text. Set `NO_COLOR=1` to get only
+the text in a terminal too, or `CLICOLOR_FORCE=1` to get the colors in a pipe.
 
-![What castor show prints in a terminal](docs/show.png)
+![`castor show examples/instance.star` in a terminal: each resource has a bold title, a vertical line beside its arguments, and a color for each kind of value](docs/show.png)
 
 The exit status is 1 when a file has a mistake or castor cannot finish, and 2 when the command line is wrong.
 

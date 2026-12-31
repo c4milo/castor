@@ -124,3 +124,26 @@ yes 'f(a=1,long_name=2,)' | head -n 50000 > large.star || true
 cp large.star source.star
 expect 1 'castor: cannot format large.star: the result would have more than 1048576 bytes' fmt large.star
 cmp large.star source.star
+
+# The standard output decides about its colors, and not the standard error. Each terminal here belongs to `script`.
+printf 'aws_route53_hosted_zone(name = "example.com", account = aws_account(name = "a", id = "222222222222"))\n' > zone.star
+in_terminal() {
+  if [[ $(uname) == Darwin ]]; then
+    script -q /dev/null bash -c "$1" "$castor" < /dev/null
+  else
+    script -qec "bash -c '$1' '$castor'" /dev/null < /dev/null
+  fi
+}
+escape=$'\x1b['
+unset NO_COLOR CLICOLOR_FORCE
+export TERM=xterm
+plain=$("$castor" show zone.star)
+[[ $plain != *"$escape"* ]] || exit 1
+[[ $(in_terminal '"$0" show zone.star 2> errors') == *"$escape"* ]] || exit 1
+[[ $(in_terminal '"$0" show zone.star | cat') != *"$escape"* ]] || exit 1
+[[ $(NO_COLOR='' in_terminal '"$0" show zone.star') == *"$escape"* ]] || exit 1
+for no_color in 0 1; do [[ $(NO_COLOR=$no_color in_terminal '"$0" show zone.star') != *"$escape"* ]] || exit 1; done
+[[ $(TERM=dumb in_terminal '"$0" show zone.star') != *"$escape"* ]] || exit 1
+[[ $(CLICOLOR_FORCE=1 TERM=dumb "$castor" show zone.star) == *"$escape"* ]] || exit 1
+for force in '' 0; do [[ $(CLICOLOR_FORCE=$force "$castor" show zone.star) == "$plain" ]] || exit 1; done
+[[ $(CLICOLOR_FORCE=1 NO_COLOR=1 "$castor" show zone.star) == "$plain" ]] || exit 1

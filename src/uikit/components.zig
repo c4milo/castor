@@ -57,17 +57,25 @@ pub const Count = struct {
     }
 };
 
-/// The last line of a command that found no mistake: `10 resources and 1 image`.
+/// The last line of a command that found no mistake: `10 resources and 1 image`. A check mark says that the files declare
+/// something, and all of it is right.
 pub const Summary = struct {
     counts: []const Count,
 
     pub fn write(summary: Summary, canvas: Canvas) Error!void {
-        if (canvas.has_colors()) try canvas.write(.success, "✓ ");
+        if (canvas.has_colors() and summary.has_things()) try canvas.write(.success, "✓ ");
         for (summary.counts, 0..) |count, index| {
             if (index > 0) try canvas.write(.plain, " and ");
             try count.write(canvas);
         }
         try canvas.end_line();
+    }
+
+    fn has_things(summary: Summary) bool {
+        for (summary.counts) |count| {
+            if (count.count > 0) return true;
+        }
+        return false;
     }
 };
 
@@ -80,4 +88,12 @@ test "a summary has a mark only with colors" {
     writer = .fixed(&buffer);
     try summary.write(.{ .terminal = .{ .writer = &writer, .mode = .escape_codes } });
     try std.testing.expectEqualStrings("\x1b[32m✓ \x1b[0m\x1b[1m2\x1b[0m resources and \x1b[1m1\x1b[0m image\n", writer.buffered());
+}
+
+test "a summary of nothing has no mark" {
+    var buffer: [64]u8 = undefined;
+    var writer: std.Io.Writer = .fixed(&buffer);
+    const summary: Summary = .{ .counts = &.{.{ .count = 0, .noun = "resource" }} };
+    try summary.write(.{ .terminal = .{ .writer = &writer, .mode = .escape_codes } });
+    try std.testing.expectEqualStrings("\x1b[1m0\x1b[0m resources\n", writer.buffered());
 }

@@ -268,9 +268,14 @@ fn write_failure(init: std.process.Init, configuration: *const castor.Configurat
     try stderr.interface.flush();
 }
 
-/// Whether what castor writes to the file has colors.
+/// Whether what castor writes to the file has colors. An empty variable counts as one that is not set.
 fn find_mode(init: std.process.Init, file: Io.File) !Io.Terminal.Mode {
-    return .detect(init.io, file, init.environ_map.contains("NO_COLOR"), init.environ_map.contains("CLICOLOR_FORCE"));
+    const force = init.environ_map.get("CLICOLOR_FORCE") orelse "";
+    const is_forced = force.len > 0 and !std.mem.eql(u8, force, "0");
+    const no_color = init.environ_map.get("NO_COLOR") orelse "";
+    // The terminal of an editor, for example, can show no colors.
+    const is_dumb = std.mem.eql(u8, init.environ_map.get("TERM") orelse "", "dumb");
+    return .detect(init.io, file, no_color.len > 0 or (is_dumb and !is_forced), is_forced);
 }
 
 /// What a file prints goes to the standard error, so that the standard output has only what the command writes.
