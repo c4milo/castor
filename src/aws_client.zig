@@ -90,22 +90,22 @@ pub const AwsClient = struct {
     /// Sends one request, and keeps the texts and the lists of its output in `answer`. An emulator takes the account from the
     /// credentials, so this ignores the declared one. The caller must compare one account only.
     pub fn call(client: *AwsClient, _: anytype, region: []const u8, operation: anytype, answer: []u8) !@TypeOf(operation).Output {
-        const response = try client.send(region, operation);
-        return switch (try response.read(@TypeOf(operation), client.options.crypto.features, answer)) {
-            .output => |output| output,
-            .service_error => |service_error| {
-                client.service_error = service_error;
-                return error.ServiceError;
-            },
-        };
-    }
-
-    fn send(client: *AwsClient, region: []const u8, operation: anytype) !aws.Response {
         // Another program can renew the credentials during a long run, so castor reads them for each request.
         var file: [aws.limits.credentials_file_bytes_max + 1]u8 = undefined;
         defer std.crypto.secureZero(u8, &file);
         const text = Io.Dir.cwd().readFile(client.http.io, client.options.credentials_path, &file) catch return error.CredentialsUnreadable;
         const credentials: Credentials = try .parse(text, client.options.profile);
+        const response = try client.send(&credentials, region, operation);
+        return switch (try response.read(@TypeOf(operation), client.options.crypto.features, answer)) {
+            .output => |output| output,
+            .service_error => |service_error| {
+                client.service_error = without_credentials(service_error, &credentials);
+                return error.ServiceError;
+            },
+        };
+    }
+
+    fn send(client: *AwsClient, credentials: *const Credentials, region: []const u8, operation: anytype) !aws.Response {
         const service = @TypeOf(operation).service;
         var host: aws.endpoint.HostBuffer = undefined;
         var request: aws.Request = undefined;
@@ -125,25 +125,46 @@ pub const AwsClient = struct {
         var headers: [headers_max]std.http.Header = undefined;
         const signed = request.headers().headers;
         for (signed, headers[0..signed.len]) |field, *header| header.* = .{ .name = field.name, .value = field.value };
-        var body: Io.Writer = .fixed(client.response_body);
-        const result = client.http.fetch(.{
-            .location = .{ .uri = client.options.endpoint.uri },
-            .method = .POST,
-            .payload = request.body,
+        var sent = try client.http.request(.POST, client.options.endpoint.uri, .{
             // The signature covers the host and the type of the body.
             .headers = .{ .host = .{ .override = client.options.endpoint.authority }, .content_type = .omit, .accept_encoding = .omit },
             // Zig 0.16 takes `privileged_headers` too, but does not send them.
             .extra_headers = headers[0..signed.len],
             // Another host must not get the session token, and `extra_headers` go to each host of a redirect.
             .redirect_behavior = .unhandled,
-            .response_writer = &body,
-        }) catch |err| {
-            const is_full = err == error.WriteFailed and body.end == body.buffer.len;
-            return if (is_full) error.AnswerTooLong else err;
+        });
+        defer sent.deinit();
+        // castor asks for no compression. Zig 0.16 panics on a compressed body that is not complete.
+        sent.accept_encoding = @splat(false);
+        sent.accept_encoding[@intFromEnum(std.http.ContentEncoding.identity)] = true;
+        sent.transfer_encoding = .{ .content_length = request.body.len };
+        var payload = try sent.sendBodyUnflushed(&.{});
+        try payload.writer.writeAll(request.body);
+        try payload.end();
+        try sent.connection.?.flush();
+        var response = try sent.receiveHead(&.{});
+        const status = @intFromEnum(response.head.status);
+        var transfer_buffer: [64]u8 = undefined;
+        var body: Io.Writer = .fixed(client.response_body);
+        _ = response.reader(&transfer_buffer).streamRemaining(&body) catch |err| switch (err) {
+            error.ReadFailed => return response.bodyErr() orelse error.ReadFailed,
+            error.WriteFailed => return error.AnswerTooLong,
         };
-        return .{ .status = @intFromEnum(result.status), .body = body.buffered() };
+        return .{ .status = status, .body = body.buffered() };
     }
 };
+
+/// Hides a text of the service that has a part of the credentials. A message about a wrong signature can repeat the
+/// headers of the request, and one of them is the session token.
+fn without_credentials(service_error: aws.ServiceError, credentials: *const Credentials) aws.ServiceError {
+    var shown = service_error;
+    inline for (.{ "code", "message" }) |field| {
+        for ([_][]const u8{ credentials.session_token, credentials.secret_access_key, credentials.access_key_id }) |secret| {
+            if (std.mem.find(u8, @field(shown, field), secret) != null) @field(shown, field) = "a text that castor does not print, because it has a credential";
+        }
+    }
+    return shown;
+}
 
 /// The type of the body, the date, the token and the signature.
 const headers_max = 4;
@@ -162,7 +183,7 @@ pub fn reason(err: anyerror) []const u8 {
         error.InvalidCredentials => "the credentials have a character that no key or token has",
         error.TooManyPages, error.TooManyResults, error.AnswerTooLong, error.NoSpaceLeft => "the answers are larger than castor's limits",
         error.IncompleteAnswer, error.MissingField => "an answer left out a value that AWS always gives",
-        error.HttpHeadersInvalid, error.HttpConnectionClosing => not_aws,
+        error.HttpHeadersInvalid, error.HttpConnectionClosing, error.HttpContentEncodingUnsupported => not_aws,
         else => if (is_unreadable_answer(err)) not_aws else @errorName(err),
     };
 }
@@ -180,6 +201,69 @@ test "an answer that castor cannot read has a reason for the person" {
     try std.testing.expectEqualStrings(not_aws, reason(error.Truncated));
     try std.testing.expectEqualStrings(not_aws, reason(error.InvalidAnswer));
     try std.testing.expectEqualStrings("the answers are larger than castor's limits", reason(error.NoSpaceLeft));
+}
+
+/// Answers one request on this computer, as an emulator does.
+fn answer_once(io: Io, server: *Io.net.Server, status: std.http.Status, content_encoding: []const u8, body: []const u8) !void {
+    var stream = try server.accept(io);
+    defer stream.close(io);
+    var read_buffer: [8192]u8 = undefined;
+    var write_buffer: [1024]u8 = undefined;
+    var reader = stream.reader(io, &read_buffer);
+    var writer = stream.writer(io, &write_buffer);
+    var http: std.http.Server = .init(&reader.interface, &writer.interface);
+    var request = try http.receiveHead();
+    try request.respond(body, .{ .status = status, .keep_alive = false, .extra_headers = &.{.{ .name = "content-encoding", .value = content_encoding }} });
+}
+
+/// Sends a request to a server that gives this answer. The message of a service error is in `message`.
+fn call_server(status: std.http.Status, content_encoding: []const u8, body: []const u8, message: *std.ArrayList(u8)) !void {
+    const gpa = std.testing.allocator;
+    const io = std.testing.io;
+    var temporary = std.testing.tmpDir(.{});
+    defer temporary.cleanup();
+    try temporary.dir.writeFile(io, .{ .sub_path = "credentials", .data = "[default]\naws_access_key_id = AKIDEXAMPLE\naws_secret_access_key = example-secret\naws_session_token = example-token\n" });
+    const path = try temporary.dir.realPathFileAlloc(io, "credentials", gpa);
+    defer gpa.free(path);
+    var address: Io.net.IpAddress = try .parse("127.0.0.1", 0);
+    var server = try address.listen(io, .{});
+    defer server.deinit(io);
+    var url: [64]u8 = undefined;
+    const endpoint: LocalEndpoint = try .parse(try std.fmt.bufPrint(&url, "http://127.0.0.1:{d}", .{server.socket.address.getPort()}));
+    var answered = try io.concurrent(answer_once, .{ io, &server, status, content_encoding, body });
+    defer answered.await(io) catch {};
+    const random: std.Random.IoSource = .{ .io = io };
+    var client: AwsClient = undefined;
+    try client.init(gpa, io, .{ .endpoint = endpoint, .crypto = stdx.crypto.init(.detect(), random.interface()), .credentials_path = path, .profile = "default" });
+    defer client.deinit(gpa);
+    var memory: [4096]u8 = undefined;
+    _ = client.call(null, "us-east-1", aws.ec2.DescribeVpcs{}, &memory) catch |err| {
+        if (err == error.ServiceError) try message.appendSlice(gpa, client.service_error.message);
+        return err;
+    };
+}
+
+fn service_error_body(comptime message: []const u8) []const u8 {
+    return "<Response><Errors><Error><Code>SignatureDoesNotMatch</Code><Message>" ++ message ++ "</Message></Error></Errors><RequestID>r</RequestID></Response>";
+}
+
+test "castor does not print a message of the service that has a credential" {
+    const gpa = std.testing.allocator;
+    var message: std.ArrayList(u8) = .empty;
+    defer message.deinit(gpa);
+    try std.testing.expectError(error.ServiceError, call_server(.forbidden, "identity", service_error_body("the clock is wrong"), &message));
+    try std.testing.expectEqualStrings("the clock is wrong", message.items);
+    inline for (.{ "x-amz-security-token:example-token", "key example-secret", "Credential=AKIDEXAMPLE/20260101" }) |text| {
+        message.clearRetainingCapacity();
+        try std.testing.expectError(error.ServiceError, call_server(.forbidden, "identity", service_error_body(text), &message));
+        try std.testing.expectEqualStrings("a text that castor does not print, because it has a credential", message.items);
+    }
+}
+
+test "castor refuses a compressed answer" {
+    var message: std.ArrayList(u8) = .empty;
+    try std.testing.expectError(error.HttpContentEncodingUnsupported, call_server(.ok, "gzip", "\x1f\x8bgarbage", &message));
+    try std.testing.expectEqualStrings(not_aws, reason(error.HttpContentEncodingUnsupported));
 }
 
 test "the client connects to an address, and not to a name in brackets" {
