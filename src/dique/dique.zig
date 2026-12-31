@@ -10,8 +10,9 @@
 //!
 //! A field with a text or an integer needs an entry, or the program does not compile. A field of a type that the checks do
 //! not know, such as a float or a union, does not compile either. The caller checks what needs more than one value, the
-//! keys of a dict, and its values when they are texts. The values of a dict can also be lists of structs, and `check` checks
-//! each list. A field can also hold one struct, whose type has rules of its own.
+//! keys of a dict, and the texts in it. The values of a dict can also be lists of structs, and `check` checks each list.
+//! They can be lists of texts or other dicts too, and `check` counts their elements. A field can also hold one struct,
+//! whose type has rules of its own.
 //!
 //! Each check takes a `scope`, a struct of the caller that says where in the input the value is:
 //!
@@ -116,16 +117,21 @@ fn is_dict(comptime Type: type) bool {
     return @typeInfo(Type) == .@"struct" and @hasField(Type, "entries");
 }
 
-/// Checks the lists that are the values of a dict. The caller checks the keys, and the values that are texts.
+/// Checks the lists and the dicts that are the values of a dict. The caller checks the keys and the texts.
 fn check_dict(scope: anytype, name: []const u8, dict: anytype) @TypeOf(scope).Error!void {
-    try check_count(scope, name, dict.entries.len);
+    try check_count(scope, name, dict.entries.len, @TypeOf(scope).list_elements_max);
     for (dict.entries) |entry| {
-        if (@TypeOf(entry.value) != []const u8) try check_list(scope, name, entry.key, null, entry.value);
+        const Item = @TypeOf(entry.value);
+        if (comptime is_dict(Item)) {
+            try check_dict(scope, name, entry.value);
+        } else if (Item == []const []const u8) {
+            try check_count(scope, name, entry.value.len, @TypeOf(scope).list_elements_max);
+        } else if (Item != []const u8) try check_list(scope, name, entry.key, null, entry.value);
     }
 }
 
 fn check_list(scope: anytype, name: []const u8, key: ?[]const u8, comptime rule: ?Rule, list: anytype) @TypeOf(scope).Error!void {
-    try check_count(scope, name, list.len);
+    try check_count(scope, name, list.len, @TypeOf(scope).list_elements_max);
     if (rule != null and rule.? == .non_empty) {
         return if (list.len == 0) scope.refuse(name, "{s}", .{rule.?.non_empty}) else check_elements(scope, name, key, list);
     }
@@ -145,8 +151,8 @@ fn check_elements(scope: anytype, name: []const u8, key: ?[]const u8, list: anyt
     for (list, 0..) |element, index| try check(scope.at(.{ .list = name, .key = key, .index = index }), element);
 }
 
-fn check_count(scope: anytype, name: []const u8, count: usize) @TypeOf(scope).Error!void {
-    if (count > @TypeOf(scope).list_elements_max) return scope.refuse(name, "{d} elements are more than {d}", .{ count, @TypeOf(scope).list_elements_max });
+pub fn check_count(scope: anytype, name: []const u8, count: usize, count_max: usize) @TypeOf(scope).Error!void {
+    if (count > count_max) return scope.refuse(name, "{d} elements are more than {d}", .{ count, count_max });
 }
 
 /// Whether every value of the type is valid. False means a struct with fields to check.
@@ -219,6 +225,8 @@ test "a struct of any program can have rules" {
         size: u32,
         pub const rules = .{ .size = Rule{ .range = .{ .min = 1, .max = 9 } } };
     };
+    const Label = struct { key: []const u8 = "a", value: []const []const u8 = &.{"b"} };
+    const Labels = struct { entries: []const struct { key: []const u8, value: struct { entries: []const Label } } };
     const Machine = struct {
         name: []const u8 = "web",
         label: []const u8 = "main",
@@ -226,6 +234,7 @@ test "a struct of any program can have rules" {
         disks: []const Disk = &.{},
         root_disk: ?Disk = null,
         modes: []const enum { fast, safe } = &.{.fast},
+        labels: Labels = .{ .entries = &.{} },
         pub const rules = .{
             .name = Rule{ .text = .{ .characters_min = 2, .characters_max = 3, .other_characters = "-" } },
             .label = Rule{ .text = .{ .characters_min = 2, .characters_max = 9 } },
@@ -246,6 +255,9 @@ test "a struct of any program can have rules" {
         .{ .{ .root_disk = .{ .size = 9 } }, "" },
         .{ .{ .root_disk = .{ .size = 10 } }, "root_disk[null] size: 10 is not between 1 and 9" },
         .{ .{ .modes = &.{} }, "modes: the machine needs a mode" },
+        .{ .{ .labels = .{ .entries = &.{.{ .key = "a", .value = .{ .entries = &.{ .{}, .{} } } }} } }, "" },
+        .{ .{ .labels = .{ .entries = &.{.{ .key = "a", .value = .{ .entries = &.{ .{}, .{}, .{} } } }} } }, "labels: 3 elements are more than 2" },
+        .{ .{ .labels = .{ .entries = &.{.{ .key = "a", .value = .{ .entries = &.{.{ .value = &.{ "b", "c", "d" } }} } }} } }, "labels: 3 elements are more than 2" },
     }) |case| {
         const machine, const message = case;
         var buffer: [128]u8 = undefined;

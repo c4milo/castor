@@ -1,60 +1,57 @@
-//! Who may do what at AWS: `aws_iam_managed_policy`, `aws_iam_role` and `aws_iam_instance_profile`, and
-//! `Statement`, a rule of a policy.
+//! Who may do what at AWS: `aws_iam_managed_policy`, `aws_iam_role` and `aws_iam_instance_profile`. castor has no users,
+//! groups or access keys, because an access key works until somebody deletes it.
 const std = @import("std");
 const alondra = @import("alondra");
-const aws_region = @import("aws").region;
+const Arn = @import("arn.zig").Arn;
 const dique = @import("dique");
 const limits = @import("../limits.zig");
 const location = @import("location.zig");
 const policy_document = @import("policy_document.zig");
 const scope_module = @import("scope.zig");
+const statement_module = @import("statement.zig");
+const trust_policy = @import("trust_policy.zig");
 
 const Error = alondra.Error;
 const Handle = alondra.Handle;
 const Key = scope_module.Key;
 const Rule = dique.Rule;
 const Scope = scope_module.Scope;
+const Statement = statement_module.Statement;
 const Tags = scope_module.Tags;
 const text_module = dique.text;
 
 /// What AWS allows in the names of IAM, besides letters and digits.
 const name_characters = "_+=,.@-";
+/// AWS leaves it out of the characters of a description.
+const no_break_space = 0xa0;
 
-pub const Effect = enum { Allow, Deny };
-
-/// One rule of an IAM policy.
-pub const Statement = struct {
-    effect: Effect = .Allow,
-    /// Such as `s3:GetObject`.
-    actions: []const []const u8,
-    /// The ARNs that the actions apply to. A rule in `assume_role_policy` has none, because it applies to its role.
-    resources: []const []const u8 = &.{},
-    /// The AWS service that can assume the role, such as `ec2.amazonaws.com`. Only a rule in `assume_role_policy` has it.
-    principal_service: ?[]const u8 = null,
-
-    pub const rules = .{
-        .actions = Rule{ .format = .{ .is_valid = is_action, .description = "an action such as s3:GetObject" } },
-        .resources = Rule{ .format = .{ .is_valid = is_resource, .description = "\"*\" or a complete ARN such as arn:aws:s3:::files/*" } },
-        .principal_service = Rule{ .format = .{ .is_valid = is_service, .description = "a service such as ec2.amazonaws.com" } },
-    };
-};
+const path_rule: Rule = .{ .format = .{ .is_valid = is_path, .description = path_description } };
+const path_description = std.fmt.comptimePrint("a path such as /teams/storage/, of {d} characters or fewer", .{limits.iam_path_characters_max});
+const description_rule: Rule = .{ .text = .{ .characters_max = limits.iam_description_characters_max } };
+const policy_arn_rule: Rule = .{ .format = .{ .is_valid = is_policy_arn, .description = "an ARN such as arn:aws:iam::aws:policy/ReadOnlyAccess" } };
 
 /// AWS::IAM::ManagedPolicy, a policy that several roles can share.
 pub const IamManagedPolicy = struct {
     name: []const u8,
     account: Handle(location.Account),
     statements: []const Statement,
+    /// Null leaves the path as AWS has it, which is `/`.
+    path: ?[]const u8 = null,
+    /// AWS cannot change it later.
+    description: ?[]const u8 = null,
 
     pub const rules = .{
         .name = Rule{ .text = .{ .characters_max = limits.iam_name_characters_max, .other_characters = name_characters } },
         .statements = Rule{ .non_empty = "the policy needs a statement" },
+        .path = Rule{ .format = .{ .is_valid = is_policy_path, .description = path_description } },
+        .description = description_rule,
     };
 
     pub const key: Key = .{ .fields = &.{"name"}, .ignores_case = true };
 
     pub fn check(policy: IamManagedPolicy, scope: Scope) Error!void {
         try check_statements(scope, "statements", null, policy.statements);
-        try check_size(scope, "statements", policy_document.count_characters(policy.statements), limits.managed_policy_characters_max);
+        try policy_document.check_characters(scope, "statements", policy_document.count(scope.resources, policy.statements).characters, limits.managed_policy_characters_max);
     }
 };
 
@@ -69,28 +66,57 @@ pub const IamRole = struct {
     managed_policies: []const Handle(IamManagedPolicy) = &.{},
     /// Policies that no file declares, such as those of AWS: `arn:aws:iam::aws:policy/ReadOnlyAccess`.
     managed_policy_arns: []const []const u8 = &.{},
+    /// Null leaves the path as AWS has it, which is `/`.
+    path: ?[]const u8 = null,
+    description: ?[]const u8 = null,
+    /// The most seconds that a session of the role can last. Null leaves it as AWS has it, which is an hour.
+    max_session_duration: ?u32 = null,
+    /// The most that the role may do, whatever its other policies allow.
+    permissions_boundary: ?Handle(IamManagedPolicy) = null,
+    /// A boundary that no file declares. A role has only one of the two.
+    permissions_boundary_arn: ?[]const u8 = null,
     tags: Tags = scope_module.no_tags,
 
     pub const rules = .{
         .name = Rule{ .text = .{ .characters_max = limits.role_name_characters_max, .other_characters = name_characters } },
         .assume_role_policy = Rule{ .non_empty = "the role needs a statement that says who can assume it" },
-        .managed_policy_arns = Rule{ .format = .{ .is_valid = is_policy_arn, .description = "an ARN such as arn:aws:iam::aws:policy/ReadOnlyAccess" } },
+        .managed_policy_arns = policy_arn_rule,
+        .path = path_rule,
+        .description = description_rule,
+        .max_session_duration = Rule{ .range = limits.role_session_duration_seconds },
+        .permissions_boundary_arn = policy_arn_rule,
     };
 
     pub const key: Key = .{ .fields = &.{"name"}, .ignores_case = true };
 
     pub fn check(role: IamRole, scope: Scope) Error!void {
         try check_role_tags(scope, role.tags);
-        try role.check_trust(scope);
+        if (role.description) |text| if (!is_latin_1(text)) return scope.refuse("description", "\"{s}\" has a character that is not in Latin-1", .{text});
+        try trust_policy.check(scope, role.account, role.assume_role_policy);
         var characters: usize = 0;
         for (role.policies.entries) |policy| {
             try dique.check_name(scope, "policies", policy.key, limits.iam_name_characters_max, name_characters);
             if (policy.value.len == 0) return scope.refuse("policies", "the policy {s} needs a statement", .{policy.key});
             try check_statements(scope, "policies", policy.key, policy.value);
-            characters += policy_document.count_characters(policy.value);
+            characters += policy_document.count(scope.resources, policy.value).characters;
         }
-        try check_size(scope, "policies", characters, limits.role_policies_characters_max);
+        try policy_document.check_characters(scope, "policies", characters, limits.role_policies_characters_max);
         try role.check_managed_policies(scope);
+        try role.check_boundary(scope);
+    }
+
+    fn check_boundary(role: IamRole, scope: Scope) Error!void {
+        if (role.permissions_boundary != null and role.permissions_boundary_arn != null) return scope.fail("the role takes only one of permissions_boundary and permissions_boundary_arn", .{});
+        if (role.permissions_boundary) |handle| try scope.check_same_location(role, "permissions_boundary", handle);
+        if (role.permissions_boundary_arn) |arn| try role.check_policy_account(scope, "permissions_boundary_arn", arn);
+    }
+
+    /// Refuses a policy of another account, which the role cannot have.
+    fn check_policy_account(role: IamRole, scope: Scope, parameter: ?[]const u8, arn: []const u8) Error!void {
+        const account = account_of_policy(arn).?;
+        const own_account = scope.resources.get(role.account).id;
+        if (std.mem.eql(u8, account, "aws") or std.mem.eql(u8, account, own_account)) return;
+        return scope.refuse(parameter, "{s} is not a policy of AWS or of the account {s}", .{ arn, own_account });
     }
 
     fn check_managed_policies(role: IamRole, scope: Scope) Error!void {
@@ -102,22 +128,8 @@ pub const IamRole = struct {
         try scope.check_unique("managed_policies", role.managed_policies);
         try scope.check_unique("managed_policy_arns", role.managed_policy_arns);
         for (role.managed_policy_arns, 0..) |arn, index| {
-            const element = scope.at(.{ .list = "managed_policy_arns", .index = index });
-            const account = account_of_policy(arn).?;
-            const own_account = scope.resources.get(role.account).id;
-            if (std.mem.eql(u8, account, "aws") or std.mem.eql(u8, account, own_account)) continue;
-            return element.fail("{s} is not a policy of AWS or of the account {s}", .{ arn, own_account });
+            try role.check_policy_account(scope.at(.{ .list = "managed_policy_arns", .index = index }), null, arn);
         }
-    }
-
-    fn check_trust(role: IamRole, scope: Scope) Error!void {
-        for (role.assume_role_policy, 0..) |statement, index| {
-            const element = scope.at(.{ .list = "assume_role_policy", .index = index });
-            try check_trust_actions(element, statement);
-            if (statement.principal_service == null) return element.fail("the statement needs principal_service", .{});
-            if (statement.resources.len > 0) return element.fail("the statement takes no resources", .{});
-        }
-        try check_size(scope, "assume_role_policy", policy_document.count_characters(role.assume_role_policy), limits.assume_role_policy_characters_max);
     }
 };
 
@@ -125,47 +137,59 @@ pub const IamRole = struct {
 pub const IamInstanceProfile = struct {
     name: []const u8,
     role: Handle(IamRole),
+    /// Null leaves the path as AWS has it, which is `/`.
+    path: ?[]const u8 = null,
 
     pub const rules = .{
         .name = Rule{ .text = .{ .characters_max = limits.iam_name_characters_max, .other_characters = name_characters } },
+        .path = path_rule,
     };
 
     pub const key: Key = .{ .fields = &.{"name"}, .ignores_case = true };
     pub const parent = "role";
 };
 
-/// For a role, `Team` and `team` are one key. IAM keeps `aws:` for itself in the values too.
+/// For a role, `Team` and `team` are one key.
 fn check_role_tags(scope: Scope, tags: Tags) Error!void {
+    try scope.check_iam_tag_values(tags);
     for (tags.entries, 0..) |tag, index| {
-        if (std.ascii.startsWithIgnoreCase(tag.value, "aws:")) return scope.refuse("tags", "the value of {s} starts with aws:, which AWS keeps for itself", .{tag.key});
         for (tags.entries[0..index]) |earlier| {
             if (std.ascii.eqlIgnoreCase(tag.key, earlier.key)) return scope.refuse("tags", "{s} and {s} are one key for a role", .{ earlier.key, tag.key });
         }
     }
 }
 
-fn check_size(scope: Scope, parameter: []const u8, characters: usize, characters_max: usize) Error!void {
-    if (characters > characters_max) return scope.refuse(parameter, "the JSON has {d} characters in total, without white space, and the limit is {d}", .{ characters, characters_max });
-}
-
-/// Checks the statements of a policy. A failure names the parameter `list`, and `key` when that is a dict.
+/// Checks the statements of a policy that says what its role may do. A failure names the parameter `list`, and `key` when
+/// that is a dict.
 fn check_statements(scope: Scope, list: []const u8, key: ?[]const u8, statements: []const Statement) Error!void {
     for (statements, 0..) |statement, index| {
         const element = scope.at(.{ .list = list, .key = key, .index = index });
-        try check_actions(element, statement);
         if (statement.principal_service != null) return element.fail("the statement takes no principal_service", .{});
-        if (statement.resources.len == 0) return element.fail("the statement needs resources", .{});
+        if (statement.principals.len > 0) return element.fail("the statement takes no principals", .{});
+        try statement.check(element, statements[0..index]);
+        try statement.check_resources(element);
     }
 }
 
-/// Whether the text has the form `<service>.amazonaws.com`. China has `amazonaws.com.cn`.
-fn is_service(text: []const u8) bool {
-    const name = std.mem.cutSuffix(u8, text, ".amazonaws.com") orelse std.mem.cutSuffix(u8, text, ".amazonaws.com.cn") orelse return false;
-    return name.len > 0 and text_module.has_only(name, text_module.is_lower_or_digit, ".-");
+/// Whether the text is `/`, or starts and ends with `/` and has only printable characters between.
+fn is_path(text: []const u8) bool {
+    if (text.len == 0 or text.len > limits.iam_path_characters_max) return false;
+    return text[0] == '/' and text[text.len - 1] == '/' and text_module.has_only(text, std.ascii.isGraphical, "");
 }
 
-fn is_resource(text: []const u8) bool {
-    return std.mem.eql(u8, text, "*") or is_arn(text);
+/// For a managed policy, AWS takes fewer characters in a path, and no two slashes together.
+fn is_policy_path(text: []const u8) bool {
+    return is_path(text) and std.mem.find(u8, text, "//") == null and text_module.has_only(text, std.ascii.isAlphanumeric, name_characters ++ "/");
+}
+
+/// Whether each character is in the table Latin-1, the only ones that AWS takes in the description of a role.
+fn is_latin_1(text: []const u8) bool {
+    const view = std.unicode.Utf8View.init(text) catch return false;
+    var characters = view.iterator();
+    while (characters.nextCodepoint()) |character| {
+        if (character == no_break_space or character > std.math.maxInt(u8)) return false;
+    }
+    return true;
 }
 
 fn is_policy_arn(text: []const u8) bool {
@@ -173,47 +197,18 @@ fn is_policy_arn(text: []const u8) bool {
 }
 
 /// The account of a policy, or null when the text is no ARN of a policy. It is `aws` for the policies of AWS.
-fn account_of_policy(arn: []const u8) ?[]const u8 {
-    const partition, const rest = std.mem.cut(u8, arn, ":iam::") orelse return null;
-    const account, const name = std.mem.cut(u8, rest, ":policy/") orelse return null;
-    const partition_name = std.mem.cutPrefix(u8, partition, "arn:") orelse return null;
-    const is_partition = std.meta.stringToEnum(aws_region.Partition, partition_name) != null;
+fn account_of_policy(text: []const u8) ?[]const u8 {
+    const arn = Arn.parse_exact(text) orelse return null;
+    if (!std.mem.eql(u8, arn.service, "iam") or arn.region.len > 0) return null;
+    const name = std.mem.cutPrefix(u8, arn.resource, "policy/") orelse return null;
     // A policy can have a path before its name, such as `service-role/`.
     const is_name = name.len > 0 and name[name.len - 1] != '/' and text_module.has_only(name, std.ascii.isAlphanumeric, name_characters ++ "/");
-    return if (is_partition and is_name) account else null;
+    return if (is_name) arn.account else null;
 }
 
-/// Whether the text has the six fields of an ARN, `arn:<partition>:<service>:<region>:<account>:<resource>`. The region
-/// and the account can be empty. AWS completes a shorter ARN with `*`, which can allow more than a person expects, so
-/// castor refuses it. AWS allows no wildcard in the partition and in the service. The text must be UTF-8 without control
-/// characters, because it goes into JSON.
-fn is_arn(text: []const u8) bool {
-    if (text_module.count_characters(text) == null) return false;
-    var fields = std.mem.splitScalar(u8, text, ':');
-    if (!std.mem.eql(u8, fields.first(), "arn")) return false;
-    for ([_]bool{ true, true, false, false }) |is_needed| {
-        const field = fields.next() orelse return false;
-        if (is_needed and (field.len == 0 or std.mem.findAny(u8, field, "*?") != null)) return false;
-    }
-    return fields.rest().len > 0;
-}
-
-/// Whether the text is `*` or has the form `<service>:<action>`. The action can have `*` and `?` for other characters.
-fn is_action(text: []const u8) bool {
-    if (std.mem.eql(u8, text, "*")) return true;
-    const service, const action = std.mem.cut(u8, text, ":") orelse return false;
-    if (service.len == 0 or action.len == 0) return false;
-    return text_module.has_only(service, std.ascii.isAlphanumeric, "-") and text_module.has_only(action, std.ascii.isAlphanumeric, "*?");
-}
-
-/// AWS takes only the actions of its Security Token Service in `assume_role_policy`.
-fn check_trust_actions(scope: Scope, statement: Statement) Error!void {
-    try check_actions(scope, statement);
-    for (statement.actions) |action| {
-        if (!std.mem.startsWith(u8, action, "sts:")) return scope.refuse("actions", "\"{s}\" does not start with sts:, as in sts:AssumeRole", .{action});
-    }
-}
-
-fn check_actions(scope: Scope, statement: Statement) Error!void {
-    if (statement.actions.len == 0) return scope.fail("the statement needs actions", .{});
+test "the paths of IAM" {
+    const longest = "/" ++ "a" ** 510 ++ "/";
+    for ([_][]const u8{ "/", "/teams/", "/teams/storage/", longest }) |text| try std.testing.expect(is_path(text) and is_policy_path(text));
+    for ([_][]const u8{ "/a*/", "//", "/a\"/" }) |text| try std.testing.expect(is_path(text) and !is_policy_path(text));
+    for ([_][]const u8{ "", "teams", "/teams", "teams/", "/a b/", "/\u{e9}/", "/a" ++ longest }) |text| try std.testing.expect(!is_path(text) and !is_policy_path(text));
 }

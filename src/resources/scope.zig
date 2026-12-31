@@ -111,6 +111,13 @@ pub const Scope = struct {
         if (characters > limits.tag_value_characters_max) return scope.refuse(parameter, "the value of {s} has {d} characters, and the limit is {d}", .{ tag.key, characters, limits.tag_value_characters_max });
     }
 
+    /// IAM keeps `aws:` for itself in the values too.
+    pub fn check_iam_tag_values(scope: Scope, tags: Tags) Error!void {
+        for (tags.entries) |tag| {
+            if (std.ascii.startsWithIgnoreCase(tag.value, "aws:")) return scope.refuse("tags", "the value of {s} starts with aws:, which AWS keeps for itself", .{tag.key});
+        }
+    }
+
     pub fn check_block(scope: Scope, parameter: []const u8, text: []const u8) Error!Ipv4Block {
         return Ipv4Block.parse(text) catch |err| switch (err) {
             error.InvalidBlock => scope.refuse(parameter, "\"{s}\" is not an IPv4 CIDR block such as 10.0.0.0/16", .{text}),

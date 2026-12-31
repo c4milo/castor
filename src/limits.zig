@@ -92,6 +92,11 @@ pub const network_interface_device_index: Range = .{ .min = 0, .max = (1 << 31) 
 /// Before the encoding in base 64.
 pub const user_data_bytes_max: usize = 16 << 10;
 pub const role_name_characters_max: usize = 64;
+/// For the path of a role, a managed policy or an instance profile.
+pub const iam_path_characters_max: usize = 512;
+/// For a role and for a managed policy.
+pub const iam_description_characters_max: usize = 1000;
+pub const role_session_duration_seconds: Range = .{ .min = 3_600, .max = 43_200 };
 /// The most that AWS allows on request. An account starts with less.
 pub const role_managed_policies_max: usize = 25;
 /// The size of a policy counts its JSON text without white space.
@@ -102,6 +107,15 @@ pub const role_policies_characters_max: usize = 10_240;
 pub const assume_role_policy_characters_max: usize = 8_192;
 /// For the names of instance profiles, managed policies and inline policies.
 pub const iam_name_characters_max: usize = 128;
+pub const oidc_provider_url_characters_max: usize = 255;
+pub const oidc_client_id_characters_max: usize = 255;
+pub const oidc_client_ids_max: usize = 100;
+pub const oidc_thumbprints_max: usize = 5;
+/// The hexadecimal digits of a SHA-1 hash.
+pub const oidc_thumbprint_characters: usize = 40;
+pub const saml_provider_name_characters_max: usize = 128;
+/// AWS allows 10,000,000 characters. A file of castor cannot hold so many.
+pub const saml_metadata_document_characters: Range = .{ .min = 1_000, .max = source_bytes_max };
 pub const bucket_name_characters_min: usize = 3;
 pub const bucket_name_characters_max: usize = 63;
 /// For the ID of a lifecycle rule, of a CORS rule and of a replication rule. A bucket can have 1,000 rules for its lifecycle and
@@ -123,6 +137,8 @@ pub const object_key_bytes_max: usize = 1024;
 pub const object_tags_max: usize = 10;
 pub const object_lock_years: Range = .{ .min = 1, .max = 100 };
 pub const object_lock_days: Range = .{ .min = 1, .max = 36_500 };
+/// AWS says 20 KB.
+pub const bucket_policy_bytes_max: usize = 20 << 10;
 /// For a VPC and for a subnet. The shortest prefix is that of the largest network.
 pub const network_prefix_length_min: u6 = 16;
 pub const network_prefix_length_max: u6 = 28;

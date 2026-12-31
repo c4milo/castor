@@ -44,6 +44,18 @@ test "an empty account" {
     try testing.expectEqual(0, self.comparison.undeclared.items.len);
 }
 
+test "castor does not compare the resources of IAM and the policy of a bucket" {
+    const self = try Test.start(vpc_source ++
+        \\github = aws_iam_oidc_provider(name = "github", account = production, url = "https://token.actions.githubusercontent.com")
+        \\aws_iam_saml_provider(name = "okta", account = production, saml_metadata_document = "<" * 1000)
+        \\bucket = aws_s3_bucket(name = "castor-test", region = region)
+        \\aws_s3_bucket_policy(bucket = bucket, statements = [Statement(principals = [Principal(account = production)], actions = ["s3:*"], resources = ["arn:aws:s3:::castor-test"])])
+    );
+    defer self.end();
+    try self.compare();
+    for (self.states()[1..]) |state| try testing.expectEqual(.not_compared, std.meta.activeTag(state));
+}
+
 test "AWS has what the file declares" {
     const self = try Test.start(network_source);
     defer self.end();
