@@ -71,7 +71,7 @@ test "a public database needs an internet gateway and DNS" {
     const call = "aws_db_instance(name = 'x', engine = 'mysql', engine_version = '8.4.4', db_instance_class = 'db.m7g.large', allocated_storage = 20, db_subnet_group = aws_db_subnet_group(name = 'x', description = 'x', subnets = far_subnets), vpc_security_groups = [far_group], master_username = 'owner', publicly_accessible = ";
     const attachment = "aws_vpc_gateway_attachment(vpc = far, internet_gateway = aws_internet_gateway(name = 'far', region = virginia))\n";
     try expect_failures(&.{
-        .{ start ++ call ++ "True)", "aws_db_instance: for parameter publicly_accessible: the VPC far needs an earlier call of aws_vpc_gateway_attachment" },
+        .{ start ++ call ++ "True)", "aws_db_instance: for parameter publicly_accessible: the VPC far needs an earlier call of aws_vpc_gateway_attachment with an internet_gateway" },
         refused("allocated_storage = 20, publicly_accessible = True", "for parameter publicly_accessible: the VPC a needs enable_dns_support and enable_dns_hostnames = True"),
     });
     try expect_success(start ++ call ++ "False)");

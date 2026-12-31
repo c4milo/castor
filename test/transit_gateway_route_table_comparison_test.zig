@@ -34,7 +34,7 @@ const source = support.vpc_source ++
     \\aws_transit_gateway_route_table_propagation(transit_gateway_route_table = table, vpn_connection = link)
     \\aws_transit_gateway_route(transit_gateway_route_table = table, destination_cidr_block = "10.8.0.0/16", transit_gateway_attachment = attachment)
     \\aws_transit_gateway_route(transit_gateway_route_table = table, destination_cidr_block = "0.0.0.0/0", vpn_connection = link)
-    \\aws_transit_gateway_route(transit_gateway_route_table = table, destination_cidr_block = "2001:db8::/32", blackhole = True)
+    \\aws_transit_gateway_route(transit_gateway_route_table = table, destination_cidr_block = "2001:DB8:0::/32", blackhole = True)
     \\
 ;
 

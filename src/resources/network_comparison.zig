@@ -152,17 +152,14 @@ fn compare_attachments(reader: anytype) !void {
     }
 }
 
-/// A type of gateway that a VPC has at most one of: the field in the files, and the names in the request and in its answer.
+/// A type of gateway that a VPC has at most one of. `field` is the one in the files, and `attachments` the one in the answer.
 const GatewayType = struct {
     field: []const u8,
     Describe: type,
-    ids: []const u8,
-    list: []const u8,
-    id: []const u8,
     attachments: []const u8,
 };
-const internet_gateway_type: GatewayType = .{ .field = "internet_gateway", .Describe = ec2.DescribeInternetGateways, .ids = "internet_gateway_ids", .list = "internet_gateways", .id = "internet_gateway_id", .attachments = "attachments" };
-const vpn_gateway_type: GatewayType = .{ .field = "vpn_gateway", .Describe = ec2.DescribeVpnGateways, .ids = "vpn_gateway_ids", .list = "vpn_gateways", .id = "vpn_gateway_id", .attachments = "vpc_attachments" };
+const internet_gateway_type: GatewayType = .{ .field = "internet_gateway", .Describe = ec2.DescribeInternetGateways, .attachments = "attachments" };
+const vpn_gateway_type: GatewayType = .{ .field = "vpn_gateway", .Describe = ec2.DescribeVpnGateways, .attachments = "vpc_attachments" };
 
 fn compare_attachment(reader: anytype, differences: Differences, declared: network.VpcGatewayAttachment) !bool {
     if (declared.internet_gateway != null) return compare_gateway(reader, differences, declared, internet_gateway_type);
@@ -184,12 +181,12 @@ fn compare_attached_gateway(reader: anytype, differences: Differences, declared:
     const output = try reader.call(reader.region_of(declared), gateway_type.Describe{
         .filters = &.{.{ .name = "attachment.vpc-id", .values = &.{vpc_id} }},
     }, reader.comparison.resource_answer);
-    for (@field(output, gateway_type.list)) |gateway| {
+    for (@field(output, gateway_type.field ++ "s")) |gateway| {
         // A gateway can have an older attachment to another VPC.
         const attached = attached_vpc_id(@field(gateway, gateway_type.attachments)) orelse continue;
         if (!std.mem.eql(u8, attached, vpc_id)) continue;
         // CloudFormation calls this an update, but no request of EC2 changes an attachment.
-        try differences.check_id(gateway_type.field, reader.id_of(@field(declared, gateway_type.field).?), @field(gateway, gateway_type.id), .replacement);
+        try differences.check_id(gateway_type.field, reader.id_of(@field(declared, gateway_type.field).?), @field(gateway, gateway_type.field ++ "_id"), .replacement);
         return true;
     }
     return false;
@@ -199,9 +196,9 @@ fn compare_attached_gateway(reader: anytype, differences: Differences, declared:
 fn compare_attached_vpc(reader: anytype, differences: Differences, declared: network.VpcGatewayAttachment, comptime gateway_type: GatewayType) !bool {
     const gateway_id = reader.id_of(@field(declared, gateway_type.field).?) orelse return false;
     var request: gateway_type.Describe = .{};
-    @field(request, gateway_type.ids) = &.{gateway_id};
+    @field(request, gateway_type.field ++ "_ids") = &.{gateway_id};
     const output = try reader.call(reader.region_of(declared), request, reader.comparison.resource_answer);
-    const gateways = @field(output, gateway_type.list);
+    const gateways = @field(output, gateway_type.field ++ "s");
     // AWS refuses an ID that it does not have.
     if (gateways.len == 0) return error.IncompleteAnswer;
     const vpc_id = attached_vpc_id(@field(gateways[0], gateway_type.attachments)) orelse return false;

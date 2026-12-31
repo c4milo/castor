@@ -185,7 +185,7 @@ test "a connection that has only the defaults" {
     try testing.expectEqual(.none, std.meta.activeTag(differences[0].actual));
     try expect_text("tunnel_bandwidth", "standard", .in_place, differences[4]);
     try expect_text("remote_ipv6_network_cidr", "::/0", .in_place, differences[5]);
-    try expect_text("pre_shared_key_storage", "Standard", .replacement, differences[6]);
+    try expect_text("pre_shared_key_storage", "Standard", .in_place, differences[6]);
 }
 
 test "a connection without options has the defaults" {
@@ -222,6 +222,19 @@ test "the tunnels of a connection in the other order" {
     try testing.expectEqual(0, self.differences(hub_link_index).len);
 }
 
+test "the tunnels in the other order, and one with another option" {
+    const self = try Test.start(source);
+    defer self.end();
+    const session = self.client.virginia;
+    const ids = try make_all(session);
+    const changed_tunnel = "<item><tunnelInsideCidr>169.254.10.4/30</tunnelInsideCidr><tunnelInsideIpv6Cidr>fd00::/126</tunnelInsideIpv6Cidr><replayWindowSize>1024</replayWindowSize><enableTunnelLifecycleControl>true</enableTunnelLifecycleControl></item>";
+    try change_xml(session, ids.hub_link, hub_link_xml, .{ ids.far, ids.hub, changed_tunnel ++ first_tunnel });
+    try self.compare();
+    const options = self.differences(hub_link_index)[0].actual.ids;
+    try testing.expectEqual(1, options.len);
+    try testing.expectEqualStrings("[1].replay_window_size = 1024", options[0]);
+}
+
 test "tunnels with other options" {
     const self = try Test.start(source);
     defer self.end();
@@ -235,9 +248,28 @@ test "tunnels with other options" {
     const difference = self.differences(hub_link_index)[0];
     try testing.expectEqualStrings("vpn_tunnel_options_specifications", difference.field);
     try testing.expectEqual(.in_place, difference.change);
-    const options = [_][]const u8{ "[0].ike_versions =", "[0].phase1_dh_group_numbers = 2 20", "[0].startup_action = add", "[1].tunnel_inside_ipv6_cidr = fd00::4/126", "[1].replay_window_size = None", "[1].enable_tunnel_lifecycle_control = false" };
+    const options = [_][]const u8{ "[0].ike_versions =", "[0].phase1_dh_group_numbers = 2 20", "[0].startup_action = add", "[1].tunnel_inside_ipv6_cidr = fd00::4/126", "[1].replay_window_size = 1024", "[1].enable_tunnel_lifecycle_control = false" };
     try testing.expectEqual(options.len, difference.actual.ids.len);
     for (options, difference.actual.ids) |option, actual| try testing.expectEqualStrings(option, actual);
+}
+
+test "a tunnel option that AWS leaves out has the default" {
+    const self = try Test.start(support.vpc_source ++
+        \\office = aws_customer_gateway(name = "office", region = region, ip_address = "192.0.2.1")
+        \\side = aws_vpn_gateway(name = "web", region = region)
+        \\tunnel = VpnTunnelOptionsSpecification(startup_action = "add", dpd_timeout_action = "clear", phase1_lifetime_seconds = 28800, rekey_fuzz_percentage = 99)
+        \\aws_vpn_connection(name = "office", customer_gateway = office, vpn_gateway = side, vpn_tunnel_options_specifications = [tunnel])
+        \\
+    );
+    defer self.end();
+    const session = self.client.virginia;
+    const office = try make_connection(session, .@"customer-gateway", "office", office_xml, .{ "192.0.2.1", 65000, "" });
+    const side = try make_connection(session, .@"vpn-gateway", "web", side_xml, .{ 64512, "detached", "vpc-old" });
+    _ = try make_connection(session, .@"vpn-connection", "office", "<state>available</state><customerGatewayId>{s}</customerGatewayId><vpnGatewayId>{s}</vpnGatewayId><options><tunnelOptionSet><item/><item/></tunnelOptionSet></options>", .{ office, side });
+    try self.compare();
+    const options = self.differences(3)[0].actual.ids;
+    try testing.expectEqual(1, options.len);
+    try testing.expectEqualStrings("[0].rekey_fuzz_percentage = 100", options[0]);
 }
 
 test "a route to another virtual private gateway" {

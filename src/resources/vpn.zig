@@ -21,7 +21,7 @@ const VpnTunnelOptionsSpecification = vpn_tunnel_options.VpnTunnelOptionsSpecifi
 
 /// The addresses that a device on the internet cannot have: those of RFC 1918 and RFC 6598, this network, and the
 /// loopback, link-local and multicast addresses.
-const private_blocks = [_][]const u8{ "10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16", "100.64.0.0/10", "0.0.0.0/8", "127.0.0.0/8", "169.254.0.0/16", "224.0.0.0/3" };
+const non_public_blocks = [_][]const u8{ "10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16", "100.64.0.0/10", "0.0.0.0/8", "127.0.0.0/8", "169.254.0.0/16", "224.0.0.0/3" };
 
 /// The numbers of autonomous systems that AWS keeps for itself. Without a region, it is in all of them.
 const reserved_asns = [_]struct { number: u32, region: ?[]const u8 = null }{
@@ -31,11 +31,11 @@ const reserved_asns = [_]struct { number: u32, region: ?[]const u8 = null }{
     .{ .number = 17943, .region = "ap-southeast-1" },
 };
 
-/// AWS::EC2::CustomerGateway. Nobody can change it: AWS needs a new one.
+/// AWS::EC2::CustomerGateway. A change of any argument but the tags needs a new gateway.
 pub const CustomerGateway = struct {
     name: []const u8,
     region: Handle(location.Region),
-    /// The public address of the device, which does not change.
+    /// The static public address of the device.
     ip_address: []const u8,
     /// The number of the network for BGP. This default is AWS's.
     bgp_asn: u32 = 65_000,
@@ -53,7 +53,7 @@ pub const CustomerGateway = struct {
 
     pub fn check(gateway: CustomerGateway, scope: Scope) Error!void {
         const own_address = cidr.Address.parse(gateway.ip_address) orelse return scope.refuse("ip_address", "\"{s}\" is not an IP address such as 192.0.2.1", .{gateway.ip_address});
-        if (is_private(own_address)) return scope.refuse("ip_address", "{s} is not a public address. AWS takes a private one only for a VPN over AWS Direct Connect, which castor does not have", .{gateway.ip_address});
+        if (!is_public(own_address)) return scope.refuse("ip_address", "{s} is not a public address. AWS takes a private one only for a VPN over AWS Direct Connect, which castor does not have", .{gateway.ip_address});
         const region = scope.region_name_of(gateway);
         for (reserved_asns) |reserved| {
             if (reserved.number == gateway.bgp_asn and std.mem.eql(u8, reserved.region orelse region, region)) return scope.refuse("bgp_asn", "AWS keeps {d} for itself in {s}", .{ gateway.bgp_asn, region });
@@ -61,7 +61,7 @@ pub const CustomerGateway = struct {
         var gateways = scope.resources.all(CustomerGateway);
         while (gateways.next()) |other| {
             if (other.region.index != gateway.region.index or other.bgp_asn != gateway.bgp_asn or !std.meta.eql(other.address(), own_address)) continue;
-            if (std.mem.eql(u8, other.device_name orelse "", gateway.device_name orelse "")) return scope.refuse("device_name", "{s} has the same address, number and device name, and AWS would make no second gateway", .{other.name});
+            if (std.mem.eql(u8, other.device_name orelse "", gateway.device_name orelse "")) return scope.refuse("device_name", "the customer gateway {s} has the same ip_address, bgp_asn and device_name. Use that one, or give this one another device_name", .{other.name});
         }
     }
 
@@ -71,14 +71,14 @@ pub const CustomerGateway = struct {
     }
 };
 
-fn is_private(address: cidr.Address) bool {
+fn is_public(address: cidr.Address) bool {
     // Only the block 2000::/3 has public addresses of IPv6.
-    if (address.family == .ipv6) return address.number >> 125 != 1;
+    if (address.family == .ipv6) return address.number >> 125 == 1;
     const block: cidr.Block = .{ .first_address = address, .prefix_length = 32 };
-    for (private_blocks) |text| {
-        if ((cidr.Block.parse(text) catch unreachable).contains(block)) return true;
+    for (non_public_blocks) |text| {
+        if ((cidr.Block.parse(text) catch unreachable).contains(block)) return false;
     }
-    return false;
+    return true;
 }
 
 /// AWS::EC2::VPNGateway, a virtual private gateway.
@@ -86,7 +86,7 @@ pub const VpnGateway = struct {
     name: []const u8,
     region: Handle(location.Region),
     /// The private number of the gateway for BGP. This default is AWS's.
-    amazon_side_asn: u32 = limits.transit_gateway_asn_16_bits.min,
+    amazon_side_asn: u32 = limits.amazon_side_asn_16_bits.min,
     tags: Tags = scope_module.no_tags,
 
     pub const rules = .{
@@ -145,6 +145,7 @@ pub const VpnConnection = struct {
         if (connection.vpn_gateway) |handle| {
             try scope.check_same_location(connection, "vpn_gateway", handle);
             try connection.check_virtual_private_gateway(scope);
+            try connection.check_numbers(scope, scope.resources.get(handle));
         }
         if (connection.transit_gateway) |handle| try scope.check_same_location(connection, "transit_gateway", handle);
         if (connection.enable_acceleration and connection.tunnel_bandwidth == .large) return scope.refuse("tunnel_bandwidth", "a connection with enable_acceleration takes only standard", .{});
@@ -155,11 +156,18 @@ pub const VpnConnection = struct {
 
     /// Refuses what only a transit gateway has.
     fn check_virtual_private_gateway(connection: VpnConnection, scope: Scope) Error!void {
-        const reason = "a connection to a virtual private gateway does not have it. Use a transit_gateway";
+        const reason = "a connection to a virtual private gateway takes only the default. Use a transit_gateway for another value";
         if (connection.enable_acceleration) return scope.refuse("enable_acceleration", reason, .{});
         if (connection.outside_ip_address_type == .Ipv6) return scope.refuse("outside_ip_address_type", reason, .{});
         if (connection.tunnel_inside_ip_version == .ipv6) return scope.refuse("tunnel_inside_ip_version", reason, .{});
         if (connection.tunnel_bandwidth == .large) return scope.refuse("tunnel_bandwidth", reason, .{});
+    }
+
+    /// BGP needs a number of its own at each end.
+    fn check_numbers(connection: VpnConnection, scope: Scope, gateway: VpnGateway) Error!void {
+        const device = scope.resources.get(connection.customer_gateway);
+        if (connection.static_routes_only or device.bgp_asn != gateway.amazon_side_asn) return;
+        return scope.refuse("vpn_gateway", "{s} and the customer gateway {s} both have the number {d}, and BGP needs two different ones", .{ gateway.name, device.name, device.bgp_asn });
     }
 
     fn check_outside_address(connection: VpnConnection, scope: Scope) Error!void {
@@ -177,7 +185,7 @@ pub const VpnConnection = struct {
         inline for (.{ "local_ipv4_network_cidr", "remote_ipv4_network_cidr" }) |field| {
             if (@field(connection, field)) |text| {
                 _ = try scope.check_block(field, text);
-                if (version != .ipv4) return scope.refuse(field, "the tunnels have only IPv6 traffic", .{});
+                if (version != .ipv4) return scope.refuse(field, "it needs tunnel_inside_ip_version = \"ipv4\"", .{});
             }
         }
         inline for (.{ "local_ipv6_network_cidr", "remote_ipv6_network_cidr" }) |field| {
@@ -253,7 +261,7 @@ pub const VpnConnectionRoute = struct {
     pub fn check(route: VpnConnectionRoute, scope: Scope) Error!void {
         _ = try scope.check_block("destination_cidr_block", route.destination_cidr_block);
         const connection = scope.resources.get(route.vpn_connection);
-        if (connection.vpn_gateway == null) return scope.refuse("vpn_connection", "{s} leads to a transit gateway, whose routes are those of its route tables", .{connection.name});
+        if (connection.vpn_gateway == null) return scope.refuse("vpn_connection", "{s} leads to a transit gateway. Use aws_transit_gateway_route instead", .{connection.name});
         if (!connection.static_routes_only) return scope.refuse("vpn_connection", "{s} needs static_routes_only = True, because it gets its routes from BGP otherwise", .{connection.name});
         var count: usize = 1;
         var routes = scope.resources.all(VpnConnectionRoute);

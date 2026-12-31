@@ -65,7 +65,7 @@ const VpnConnection = struct {
         if (declared.transit_gateway) |handle| try differences.check_optional_id("transit_gateway", reader.id_of(handle), actual.transit_gateway_id, .in_place);
         try compare_options(differences, declared, options);
         const storage: vpn.PreSharedKeyStorage = if (actual.pre_shared_key_arn == null) .Standard else .SecretsManager;
-        try differences.check_text("pre_shared_key_storage", @tagName(declared.pre_shared_key_storage), @tagName(storage), .replacement);
+        try differences.check_text("pre_shared_key_storage", @tagName(declared.pre_shared_key_storage), @tagName(storage), .in_place);
         try compare_tunnels(differences, declared.vpn_tunnel_options_specifications, options.tunnel_options);
     }
 
@@ -113,33 +113,47 @@ fn compare_network(differences: Differences, field: []const u8, declared: ?[]con
 }
 
 /// Compares only the options that the files give. AWS does not say which of its tunnels is the first one in the request, so
-/// the declared ones can be in either order.
+/// castor takes the order with fewer differences.
 fn compare_tunnels(differences: Differences, declared: []const VpnTunnelOptionsSpecification, actual: anytype) !void {
+    const parameter = "vpn_tunnel_options_specifications";
     if (declared.len == 0) return;
-    if (actual.len < declared.len) return differences.add("vpn_tunnel_options_specifications", .none, .in_place);
-    if (has_tunnels(declared, actual, 0) or has_tunnels(declared, actual, 1)) return;
+    if (actual.len < declared.len) return differences.add(parameter, .none, .in_place);
+    const count = count_differences(declared, actual, 0);
+    const other_count = count_differences(declared, actual, 1);
+    if (count == 0 or other_count == 0) return;
+    const offset: usize = if (other_count < count) 1 else 0;
     const results = differences.comparison;
     const start = results.ids.items.len;
-    for (declared, 0..) |tunnel, index| {
-        inline for (@typeInfo(VpnTunnelOptionsSpecification).@"struct".fields) |field| {
-            const value = @field(actual[index], field.name);
-            if (!has_option(@field(tunnel, field.name), value)) {
-                results.ids.appendBounded(try copy_option(results, index, field.name, value)) catch return error.TooManyResults;
-            }
-        }
-    }
-    try differences.add("vpn_tunnel_options_specifications", .{ .ids = results.ids.items[start..] }, .in_place);
+    for (declared, 0..) |tunnel, index| try add_options(results, index, tunnel, actual[(index + offset) % actual.len]);
+    try differences.add(parameter, .{ .ids = results.ids.items[start..] }, .in_place);
 }
 
-/// Whether each declared tunnel is the one of AWS that is `offset` places after it.
-fn has_tunnels(declared: []const VpnTunnelOptionsSpecification, actual: anytype, offset: usize) bool {
+/// Adds the text of each option of AWS that differs from the declared one.
+fn add_options(results: *comparison.Comparison, index: usize, declared: VpnTunnelOptionsSpecification, actual: anytype) !void {
+    inline for (@typeInfo(VpnTunnelOptionsSpecification).@"struct".fields) |field| {
+        const value = option_of(actual, field.name);
+        if (!has_option(@field(declared, field.name), value)) {
+            results.ids.appendBounded(try copy_option(results, index, field.name, value)) catch return error.TooManyResults;
+        }
+    }
+}
+
+/// How many declared options differ when each declared tunnel is the one of AWS that is `offset` places after it.
+fn count_differences(declared: []const VpnTunnelOptionsSpecification, actual: anytype, offset: usize) usize {
+    var count: usize = 0;
     for (declared, 0..) |tunnel, index| {
         const tunnel_of_aws = actual[(index + offset) % actual.len];
         inline for (@typeInfo(VpnTunnelOptionsSpecification).@"struct".fields) |field| {
-            if (!has_option(@field(tunnel, field.name), @field(tunnel_of_aws, field.name))) return false;
+            count += @intFromBool(!has_option(@field(tunnel, field.name), option_of(tunnel_of_aws, field.name)));
         }
     }
-    return true;
+    return count;
+}
+
+/// An option of a tunnel at AWS. When AWS leaves it out, it has AWS's default.
+fn option_of(tunnel: anytype, comptime name: []const u8) @FieldType(@TypeOf(tunnel), name) {
+    const value = @field(tunnel, name);
+    return if (@hasField(@TypeOf(vpn_tunnel_options.defaults), name)) value orelse @field(vpn_tunnel_options.defaults, name) else value;
 }
 
 /// Whether AWS has the value of an option, or the files give none.

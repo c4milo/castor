@@ -27,8 +27,8 @@ test "private hosted zones" {
         .{ networks ++ zone(", vpcs = [web]") ++ zone(", vpcs = [web]"), "aws_route53_hosted_zone: for parameter vpcs[0]: the VPC web has a private zone with the name example.com already" },
         .{ networks ++ zone(", vpcs = [web]") ++ zone(", vpcs = [far, web]"), "aws_route53_hosted_zone: for parameter vpcs[1]: the VPC web has a private zone with the name example.com already" },
         .{ zone("") ++ zone(""), "aws_route53_hosted_zone: a.star:22:24 already declares one with the same name" },
-        .{ networks ++ "aws_route53_hosted_zone(name = 'com', account = production, vpcs = [web])", "aws_route53_hosted_zone: for parameter name: com is a top-level domain, which cannot be a zone at AWS" },
     });
+    try expect_success(networks ++ "aws_route53_hosted_zone(name = 'tutorial', account = production, vpcs = [web])");
     try expect_success(networks ++ zone("") ++ zone(", vpcs = [web]") ++ zone(", vpcs = [far]"));
     try expect_success(networks ++ zone(", vpcs = [web, far]") ++ "aws_route53_hosted_zone(name = 'db.example.com', account = production, vpcs = [web])");
 }
@@ -37,7 +37,7 @@ test "the number of VPCs in a hosted zone" {
     const many = "networks = [aws_vpc(name = 'n%d' % i, region = virginia, cidr_block = '10.2.0.0/16', enable_dns_hostnames = True) for i in range({d})]\n" ++
         "aws_route53_hosted_zone(name = 'example.com', account = production, vpcs = networks)";
     try expect_success(std.fmt.comptimePrint(many, .{300}));
-    try support.expect_failure(std.fmt.comptimePrint(many, .{301}), "aws_route53_hosted_zone: for parameter vpcs: 301 VPCs are more than 300");
+    try support.expect_failure(std.fmt.comptimePrint(many, .{301}), "aws_route53_hosted_zone: for parameter vpcs: 301 elements are more than 300");
 }
 
 test "a reference to a private zone names its VPCs" {

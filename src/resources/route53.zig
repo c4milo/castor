@@ -33,11 +33,14 @@ pub const Route53HostedZone = struct {
 
     /// A public zone and private zones can have one name. The check refuses two private ones that share a VPC.
     pub const key: Key = .{ .fields = &.{ "name", "vpcs" } };
+    /// What castor writes after the name of a zone in a reference to it.
+    pub const reference_list = "vpcs";
 
     pub fn check(zone: Route53HostedZone, scope: Scope) Error!void {
         try check_domain_name(scope, zone.name, zone.name);
-        if (std.mem.findScalar(u8, zone.name, '.') == null) return scope.refuse("name", "{s} is a top-level domain, which cannot be a zone at AWS", .{zone.name});
-        if (zone.vpcs.len > limits.hosted_zone_vpcs_max) return scope.refuse("vpcs", "{d} VPCs are more than {d}", .{ zone.vpcs.len, limits.hosted_zone_vpcs_max });
+        // A private zone can have one label, such as `tutorial`.
+        if (zone.vpcs.len == 0 and std.mem.findScalar(u8, zone.name, '.') == null) return scope.refuse("name", "{s} is a top-level domain, which cannot be a zone at AWS", .{zone.name});
+        try dique.check_count(scope, "vpcs", zone.vpcs.len, limits.hosted_zone_vpcs_max);
         for (zone.vpcs, 0..) |handle, index| try zone.check_vpc(scope.at(.{ .list = "vpcs", .index = index }), handle);
         try scope.check_unique("vpcs", zone.vpcs);
     }

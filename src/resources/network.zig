@@ -173,7 +173,7 @@ pub const VpcGatewayAttachment = struct {
         // A VPC can have one gateway of each type, so the VPC and the type identify the attachment.
         for (scope.resources.entries.items) |*entry| {
             const other = entry.as(VpcGatewayAttachment) orelse continue;
-            if (other.vpc.index == attachment.vpc.index and @field(other, field) != null) return entry.refuse_same(scope, "vpc", .{}, null);
+            if (other.vpc.index == attachment.vpc.index and @field(other, field) != null) return entry.refuse_same(scope, "vpc", .{}, "A VPC can have one " ++ field);
         }
     }
 
@@ -187,13 +187,13 @@ pub const VpcGatewayAttachment = struct {
         return null;
     }
 
-    /// The gateway in `field` that an earlier call attaches to the VPC, or null.
-    fn attached_gateway(scope: Scope, comptime field: []const u8, vpc: Handle(Vpc)) @FieldType(VpcGatewayAttachment, field) {
+    /// Whether an earlier call attaches an internet gateway to the VPC.
+    fn has_internet_gateway(scope: Scope, vpc: Handle(Vpc)) bool {
         var attachments = scope.resources.all(VpcGatewayAttachment);
         while (attachments.next()) |attachment| {
-            if (attachment.vpc.index == vpc.index and @field(attachment, field) != null) return @field(attachment, field);
+            if (attachment.vpc.index == vpc.index and attachment.internet_gateway != null) return true;
         }
-        return null;
+        return false;
     }
 };
 
@@ -237,6 +237,6 @@ pub fn check_one_subnet_per_zone(scope: Scope, list: []const u8, subnets: []cons
 /// Refuses a resource with a public address in a VPC that no earlier call attaches to an internet gateway.
 pub fn check_internet(scope: Scope, parameter: []const u8, declared: anytype) Error!void {
     const vpc = scope.resources.vpc_of(declared);
-    if (VpcGatewayAttachment.attached_gateway(scope, "internet_gateway", vpc) != null) return;
-    return scope.refuse(parameter, "the VPC {s} needs an earlier call of aws_vpc_gateway_attachment", .{scope.resources.get(vpc).name});
+    if (VpcGatewayAttachment.has_internet_gateway(scope, vpc)) return;
+    return scope.refuse(parameter, "the VPC {s} needs an earlier call of aws_vpc_gateway_attachment with an internet_gateway", .{scope.resources.get(vpc).name});
 }

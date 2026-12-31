@@ -5,6 +5,7 @@
 const std = @import("std");
 const alondra = @import("alondra");
 const aws = @import("aws");
+const cidr = @import("../builtin/cidr.zig");
 const comparison = @import("comparison.zig");
 const location = @import("location.zig");
 const route_table = @import("transit_gateway_route_table.zig");
@@ -72,7 +73,7 @@ fn compare_associations(reader: anytype) !void {
 
 fn compare_association(reader: anytype, declared: anytype, actual: anytype, state: *State) !void {
     const association = actual.association orelse return;
-    if (!is_active(association.state, &.{ "associating", "associated" })) return;
+    if (!comparison.is_in_use(actual.association)) return;
     const differences = reader.comparison.new_differences();
     try differences.check_optional_id("transit_gateway_route_table", reader.id_of(declared.transit_gateway_route_table), association.transit_gateway_route_table_id, .replacement);
     state.* = .{ .found = .{ .id = null, .differences = differences.all() } };
@@ -108,10 +109,13 @@ fn compare_routes(reader: anytype) !void {
     for (reader.resources.entries.items, reader.comparison.states.items) |*entry, *state| {
         const declared = entry.as(Declared) orelse continue;
         const table = reader.id_of(declared.transit_gateway_route_table) orelse continue;
+        // AWS writes an IPv6 block in its own way.
+        var buffer: [64]u8 = undefined;
+        const destination = std.fmt.bufPrint(&buffer, "{f}", .{cidr.Block.parse(declared.destination_cidr_block) catch unreachable}) catch unreachable;
         // A propagated route can have the same destination.
         const request: ec2.SearchTransitGatewayRoutes = .{ .transit_gateway_route_table_id = table, .filters = &.{
             .{ .name = "type", .values = &.{"static"} },
-            .{ .name = "route-search.exact-match", .values = &.{declared.destination_cidr_block} },
+            .{ .name = "route-search.exact-match", .values = &.{destination} },
         } };
         const output = try reader.call(reader.region_of(declared), request, reader.comparison.resource_answer);
         for (output.routes) |actual| {

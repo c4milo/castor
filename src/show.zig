@@ -275,10 +275,10 @@ pub const Printer = struct {
         const has_location = comptime resource_list.has_account(@TypeOf(target)) or resource_list.has_zone(@TypeOf(target));
         if (!has_location or printer.has_unique_name(target)) return;
         try printer.write_location(target);
-        if (comptime resource_list.key_list(@TypeOf(target))) |list| try printer.write_key_list(list, @field(target, list));
+        if (@hasDecl(@TypeOf(target), "reference_list")) try printer.write_reference_list(@TypeOf(target).reference_list, @field(target, @TypeOf(target).reference_list));
     }
 
-    fn write_key_list(printer: Printer, name: []const u8, items: anytype) Error!void {
+    fn write_reference_list(printer: Printer, name: []const u8, items: anytype) Error!void {
         if (items.len == 0) return;
         try printer.canvas.print(.quiet, " with {s} = ", .{name});
         try printer.write_value(items);

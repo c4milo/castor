@@ -81,17 +81,29 @@ pub const VpnTunnelOptionsSpecification = struct {
 
     /// Phase 2 is shorter than phase 1, and its new keys come in its second half.
     fn check_times(tunnel: VpnTunnelOptionsSpecification, scope: Scope) Error!void {
-        const phase1 = tunnel.phase1_lifetime_seconds orelse limits.vpn_phase1_lifetime_seconds.max;
-        const phase2 = tunnel.phase2_lifetime_seconds orelse limits.vpn_phase2_lifetime_seconds.max;
-        if (phase2 >= phase1) return scope.refuse("phase2_lifetime_seconds", "{d} is not less than {d}, the seconds of phase 1", .{ phase2, phase1 });
-        const margin = tunnel.rekey_margin_time_seconds orelse default_rekey_margin_seconds;
+        const phase1 = tunnel.phase1_lifetime_seconds orelse defaults.phase1_lifetime_seconds;
+        const phase2 = tunnel.phase2_lifetime_seconds orelse defaults.phase2_lifetime_seconds;
+        if (phase2 >= phase1) {
+            if (tunnel.phase2_lifetime_seconds == null) return scope.refuse("phase2_lifetime_seconds", "it needs a value less than {d}, the phase1_lifetime_seconds, because the default of AWS is {d}", .{ phase1, phase2 });
+            return scope.refuse("phase2_lifetime_seconds", "{d} is not less than {d}, the phase1_lifetime_seconds", .{ phase2, phase1 });
+        }
+        const margin = tunnel.rekey_margin_time_seconds orelse defaults.rekey_margin_time_seconds;
         if (margin >= limits.vpn_rekey_margin_time_seconds_min and margin <= phase2 / 2) return;
         return scope.refuse("rekey_margin_time_seconds", "{d} is not between {d} and {d}, half of the seconds of phase 2", .{ margin, limits.vpn_rekey_margin_time_seconds_min, phase2 / 2 });
     }
 };
 
-/// AWS's default for `rekey_margin_time_seconds`. Half of the shortest phase 2 is longer.
-const default_rekey_margin_seconds = 270;
+/// AWS's defaults. `dpd_timeout_seconds` is not here, because one document of AWS says 30 and another one 40. Half of the
+/// shortest phase 2 is longer than this margin.
+pub const defaults = .{
+    .phase1_lifetime_seconds = limits.vpn_phase1_lifetime_seconds.max,
+    .phase2_lifetime_seconds = limits.vpn_phase2_lifetime_seconds.max,
+    .rekey_margin_time_seconds = 270,
+    .rekey_fuzz_percentage = 100,
+    .replay_window_size = 1024,
+    .dpd_timeout_action = "clear",
+    .startup_action = "add",
+};
 
 /// The fields that AWS takes in any order.
 pub const set_fields = .{
@@ -106,7 +118,7 @@ pub const set_fields = .{
 
 fn check_groups(scope: Scope, list: []const u8, groups: []const u16, allowed: []const u16) Error!void {
     for (groups, 0..) |group, index| {
-        if (std.mem.findScalar(u16, allowed, group) == null) return scope.at(.{ .list = list, .index = index }).fail("{d} is not a Diffie-Hellman group that AWS takes in this phase", .{group});
+        if (std.mem.findScalar(u16, allowed, group) == null) return scope.at(.{ .list = list, .index = index }).fail("AWS does not take the Diffie-Hellman group {d} in this phase. It takes {any}", .{ group, allowed });
     }
 }
 

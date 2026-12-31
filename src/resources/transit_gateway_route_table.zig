@@ -34,7 +34,6 @@ pub const TransitGatewayRouteTable = struct {
 pub const TransitGatewayRouteTableAssociation = struct {
     transit_gateway_route_table: Handle(TransitGatewayRouteTable),
     transit_gateway_attachment: ?Handle(TransitGatewayAttachment) = null,
-    /// A VPN connection to the gateway, which is an attachment too.
     vpn_connection: ?Handle(vpn.VpnConnection) = null,
 
     /// AWS allows one table for each attachment.
@@ -54,7 +53,6 @@ pub const TransitGatewayRouteTableAssociation = struct {
 pub const TransitGatewayRouteTablePropagation = struct {
     transit_gateway_route_table: Handle(TransitGatewayRouteTable),
     transit_gateway_attachment: ?Handle(TransitGatewayAttachment) = null,
-    /// A VPN connection to the gateway, which is an attachment too.
     vpn_connection: ?Handle(vpn.VpnConnection) = null,
 
     pub const key: Key = .{ .fields = &.{ "transit_gateway_route_table", "transit_gateway_attachment", "vpn_connection" } };
@@ -72,7 +70,6 @@ pub const TransitGatewayRoute = struct {
     /// A block of IPv4 or of IPv6.
     destination_cidr_block: []const u8,
     transit_gateway_attachment: ?Handle(TransitGatewayAttachment) = null,
-    /// A VPN connection to the gateway, which is an attachment too.
     vpn_connection: ?Handle(vpn.VpnConnection) = null,
     /// Whether the gateway drops the traffic to this destination.
     blackhole: bool = false,
@@ -105,7 +102,7 @@ pub const TransitGatewayRoute = struct {
     }
 };
 
-/// The fields that name an attachment.
+/// The fields that name an attachment. AWS makes the one of a VPN connection together with the connection.
 const attachments = .{ "transit_gateway_attachment", "vpn_connection" };
 
 /// Refuses an attachment of another transit gateway than that of the route table.

@@ -109,10 +109,10 @@ pub const icmp_number_max: u32 = 255;
 pub const prefix_list_characters_max: usize = 255;
 /// The most that AWS allows without a request for more.
 pub const prefix_list_max_entries: Range = .{ .min = 1, .max = 1000 };
-/// The private numbers of autonomous systems with 16 bits, for a transit gateway and for a virtual private gateway.
-pub const transit_gateway_asn_16_bits: Range = .{ .min = 64_512, .max = 65_534 };
+/// The private numbers of autonomous systems with 16 bits, for a gateway of AWS.
+pub const amazon_side_asn_16_bits: Range = .{ .min = 64_512, .max = 65_534 };
 /// The private numbers of autonomous systems with 32 bits.
-pub const transit_gateway_asn_32_bits: Range = .{ .min = 4_200_000_000, .max = 4_294_967_294 };
+pub const amazon_side_asn_32_bits: Range = .{ .min = 4_200_000_000, .max = 4_294_967_294 };
 /// For a customer gateway. CloudFormation has the numbers above 2,147,483,647 in `BgpAsnExtended`.
 pub const customer_gateway_bgp_asn: Range = .{ .min = 1, .max = 4_294_967_294 };
 pub const customer_gateway_device_name_characters_max: usize = 255;

@@ -874,9 +874,7 @@ pub const SecurityGroup = struct {
 
 pub const TransitGatewayAttachment = struct {
     transit_gateway_attachment_id: []const u8,
-    transit_gateway_id: ?[]const u8 = null,
     resource_id: ?[]const u8 = null,
-    state: []const u8,
     association: ?TransitGatewayAttachmentAssociation = null,
 
     pub const xml_name_style = .camel_case;
@@ -1005,9 +1003,7 @@ pub const TransitGatewayRouteTablePropagation = struct {
 };
 
 pub const TransitGatewayRoute = struct {
-    destination_cidr_block: ?[]const u8 = null,
     transit_gateway_attachments: []const TransitGatewayRouteAttachment = &.{},
-    type: ?[]const u8 = null,
     state: []const u8,
 
     pub const xml_name_style = .camel_case;

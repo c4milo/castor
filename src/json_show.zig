@@ -239,7 +239,7 @@ fn write_reference(line: *Line, resources: *const ResourceList, handle: anytype)
         else => {
             try write_location(line, resources, target);
             if (comptime resource_list.name_field(Target) == null) try write_key(line, resources, target);
-            if (comptime resource_list.key_list(Target)) |list| try write_key_list(line, resources, list, @field(target, list));
+            if (@hasDecl(Target, "reference_list")) try write_reference_list(line, resources, Target.reference_list, @field(target, Target.reference_list));
         },
     }
     try line.json.endObject();
@@ -254,7 +254,7 @@ fn write_key(line: *Line, resources: *const ResourceList, target: anytype) Error
 }
 
 /// Writes the VPCs of a private hosted zone, because a public zone can have the same name.
-fn write_key_list(line: *Line, resources: *const ResourceList, name: []const u8, items: anytype) Error!void {
+fn write_reference_list(line: *Line, resources: *const ResourceList, name: []const u8, items: anytype) Error!void {
     if (items.len == 0) return;
     try line.name(name);
     try write_argument(line, resources, items);

@@ -49,9 +49,11 @@ test "customer gateways" {
         .{ customer("ip_address = '192.0.2.2', bgp_asn = 4294967295"), "aws_customer_gateway: for parameter bgp_asn: 4294967295 is not between 1 and 4294967294" },
         .{ customer("ip_address = '192.0.2.2', bgp_asn = 7224"), "aws_customer_gateway: for parameter bgp_asn: AWS keeps 7224 for itself in us-east-1" },
         .{ "aws_customer_gateway(name = 'a', region = ireland, ip_address = '192.0.2.2', bgp_asn = 9059)", "aws_customer_gateway: for parameter bgp_asn: AWS keeps 9059 for itself in eu-west-1" },
+        .{ "aws_customer_gateway(name = 'a', region = aws_region(account = production, name = 'ap-northeast-1'), ip_address = '192.0.2.2', bgp_asn = 10124)", "aws_customer_gateway: for parameter bgp_asn: AWS keeps 10124 for itself in ap-northeast-1" },
+        .{ "aws_customer_gateway(name = 'a', region = aws_region(account = production, name = 'ap-southeast-1'), ip_address = '192.0.2.2', bgp_asn = 17943)", "aws_customer_gateway: for parameter bgp_asn: AWS keeps 17943 for itself in ap-southeast-1" },
         .{ customer("ip_address = '192.0.2.2', device_name = ''"), "aws_customer_gateway: for parameter device_name: the text is empty" },
         .{ customer("ip_address = '192.0.2.2', device_name = 'x' * 256"), "aws_customer_gateway: for parameter device_name: the text has 256 characters, and the limit is 255" },
-        .{ customer("ip_address = '192.0.2.1'"), "aws_customer_gateway: for parameter device_name: office has the same address, number and device name, and AWS would make no second gateway" },
+        .{ customer("ip_address = '192.0.2.1'"), "aws_customer_gateway: for parameter device_name: the customer gateway office has the same ip_address, bgp_asn and device_name. Use that one, or give this one another device_name" },
         .{ names ++ "aws_customer_gateway(name = 'office', region = virginia, ip_address = '192.0.2.2')", "aws_customer_gateway: a.star:22:30 already declares one with the same name" },
     });
     inline for (.{ "bgp_asn = 1", "bgp_asn = 4294967294", "bgp_asn = 9059", "device_name = 'x' * 255" }) |rest| try expect_success(customer("ip_address = '192.0.2.1', " ++ rest));
@@ -77,11 +79,11 @@ test "attachments of gateways to a VPC" {
         .{ "aws_vpc_gateway_attachment(vpc = other_vpc)", one_gateway },
         .{ names ++ "aws_vpc_gateway_attachment(vpc = other_vpc, internet_gateway = aws_internet_gateway(name = 'b', region = virginia), vpn_gateway = side)", one_gateway },
         .{ attachment ++ "aws_vpc_gateway_attachment(vpc = other_vpc, vpn_gateway = side)", "aws_vpc_gateway_attachment: for parameter vpn_gateway: it is attached to the VPC a already" },
-        .{ attachment ++ "aws_vpc_gateway_attachment(vpc = vpc, vpn_gateway = aws_vpn_gateway(name = 'b', region = virginia))", "aws_vpc_gateway_attachment: a.star:25:27 already declares one with the same vpc" },
-        .{ "aws_vpc_gateway_attachment(vpc = vpc, internet_gateway = aws_internet_gateway(name = 'b', region = virginia))", "aws_vpc_gateway_attachment: a.star:21:27 already declares one with the same vpc" },
+        .{ attachment ++ "aws_vpc_gateway_attachment(vpc = vpc, vpn_gateway = aws_vpn_gateway(name = 'b', region = virginia))", "aws_vpc_gateway_attachment: a.star:25:27 already declares one with the same vpc. A VPC can have one vpn_gateway" },
+        .{ "aws_vpc_gateway_attachment(vpc = vpc, internet_gateway = aws_internet_gateway(name = 'b', region = virginia))", "aws_vpc_gateway_attachment: a.star:21:27 already declares one with the same vpc. A VPC can have one internet_gateway" },
         .{ "aws_vpc_gateway_attachment(vpc = vpc, vpn_gateway = aws_vpn_gateway(name = 'b', region = ireland))", "aws_vpc_gateway_attachment: for parameter vpn_gateway: b is in another account or region" },
         // A virtual private gateway does not lead to the internet.
-        .{ names ++ "aws_vpc_gateway_attachment(vpc = other_vpc, vpn_gateway = side)\nother_subnet = aws_subnet(name = 'b', vpc = other_vpc, cidr_block = '10.1.0.0/24', availability_zone = 'us-east-1b')\naws_nat_gateway(name = 'b', subnet = other_subnet, eip = aws_eip(name = 'b', region = virginia))", "aws_nat_gateway: for parameter subnet: the VPC b needs an earlier call of aws_vpc_gateway_attachment" },
+        .{ names ++ "aws_vpc_gateway_attachment(vpc = other_vpc, vpn_gateway = side)\nother_subnet = aws_subnet(name = 'b', vpc = other_vpc, cidr_block = '10.1.0.0/24', availability_zone = 'us-east-1b')\naws_nat_gateway(name = 'b', subnet = other_subnet, eip = aws_eip(name = 'b', region = virginia))", "aws_nat_gateway: for parameter subnet: the VPC b needs an earlier call of aws_vpc_gateway_attachment with an internet_gateway" },
     });
     // The VPC has an internet gateway too.
     try expect_success(attachment);
@@ -108,10 +110,13 @@ test "the two ends of a connection" {
     });
     try expect_success(to_side(""));
     try expect_success(to_hub(""));
+    const same_number = names ++ "near = aws_customer_gateway(name = 'near', region = virginia, ip_address = '192.0.2.2', bgp_asn = 64512)\naws_vpn_connection(name = 'a', customer_gateway = near, vpn_gateway = side";
+    try expect_failure(same_number ++ ")", "aws_vpn_connection: for parameter vpn_gateway: side and the customer gateway near both have the number 64512, and BGP needs two different ones");
+    try expect_success(same_number ++ ", static_routes_only = True)");
 }
 
 test "what only a transit gateway has" {
-    const reason = "a connection to a virtual private gateway does not have it. Use a transit_gateway";
+    const reason = "a connection to a virtual private gateway takes only the default. Use a transit_gateway for another value";
     try expect_failures(&.{
         .{ to_side(", enable_acceleration = True"), "aws_vpn_connection: for parameter enable_acceleration: " ++ reason },
         .{ to_side(", outside_ip_address_type = 'Ipv6'"), "aws_vpn_connection: for parameter outside_ip_address_type: " ++ reason },
@@ -137,7 +142,7 @@ test "the networks that can use the tunnels" {
     try expect_failures(&.{
         .{ to_side(", local_ipv4_network_cidr = '192.168.0.1/16'"), "aws_vpn_connection: for parameter local_ipv4_network_cidr: 192.168.0.1/16 does not start at the first address of its block" },
         .{ to_side(", remote_ipv4_network_cidr = '::/0'"), "aws_vpn_connection: for parameter remote_ipv4_network_cidr: \"::/0\" is not an IPv4 CIDR block such as 10.0.0.0/16" },
-        .{ to_hub(ipv6 ++ ", local_ipv4_network_cidr = '192.168.0.0/16'"), "aws_vpn_connection: for parameter local_ipv4_network_cidr: the tunnels have only IPv6 traffic" },
+        .{ to_hub(ipv6 ++ ", local_ipv4_network_cidr = '192.168.0.0/16'"), "aws_vpn_connection: for parameter local_ipv4_network_cidr: it needs tunnel_inside_ip_version = \"ipv4\"" },
         .{ to_hub(ipv6 ++ ", local_ipv6_network_cidr = '10.0.0.0/8'"), "aws_vpn_connection: for parameter local_ipv6_network_cidr: \"10.0.0.0/8\" is not an IPv6 CIDR block such as 2001:db8::/32" },
         .{ to_hub(", remote_ipv6_network_cidr = '2001:db8::/32'"), "aws_vpn_connection: for parameter remote_ipv6_network_cidr: it needs tunnel_inside_ip_version = \"ipv6\"" },
     });
@@ -180,8 +185,8 @@ test "one inside block for two tunnels" {
 
 test "the encryption of a tunnel" {
     try expect_failures(&.{
-        .{ to_side(tunnel("phase1_dh_group_numbers = [14, 5]")), in_tunnel ++ "phase1_dh_group_numbers[1]: 5 is not a Diffie-Hellman group that AWS takes in this phase" },
-        .{ to_side(tunnel("phase2_dh_group_numbers = [25]")), in_tunnel ++ "phase2_dh_group_numbers[0]: 25 is not a Diffie-Hellman group that AWS takes in this phase" },
+        .{ to_side(tunnel("phase1_dh_group_numbers = [14, 5]")), in_tunnel ++ "phase1_dh_group_numbers[1]: AWS does not take the Diffie-Hellman group 5 in this phase. It takes { 2, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 35 }" },
+        .{ to_side(tunnel("phase2_dh_group_numbers = [25]")), in_tunnel ++ "phase2_dh_group_numbers[0]: AWS does not take the Diffie-Hellman group 25 in this phase. It takes { 2, 5, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 35, 36, 37 }" },
         .{ to_side(tunnel("phase2_dh_group_numbers = [14, 14]")), in_tunnel ++ "phase2_dh_group_numbers[1]: the list has it already" },
         .{ to_side(tunnel("ike_versions = ['ikev2', 'ikev2']")), in_tunnel ++ "ike_versions[1]: the list has it already" },
         .{ to_side(tunnel("phase1_encryption_algorithms = ['AES512']")), "\"AES512\" is not a EncryptionAlgorithm (did you mean \"AES128\"?)" },
@@ -196,7 +201,8 @@ test "the times of a tunnel" {
         .{ to_side(tunnel("phase1_lifetime_seconds = 28801")), in_tunnel ++ "phase1_lifetime_seconds: 28801 is not between 900 and 28800" },
         .{ to_side(tunnel("phase2_lifetime_seconds = 899")), in_tunnel ++ "phase2_lifetime_seconds: 899 is not between 900 and 3600" },
         // Without a value, phase 2 has the 3,600 seconds of AWS.
-        .{ to_side(tunnel("phase1_lifetime_seconds = 3600")), in_tunnel ++ "phase2_lifetime_seconds: 3600 is not less than 3600, the seconds of phase 1" },
+        .{ to_side(tunnel("phase1_lifetime_seconds = 3600")), in_tunnel ++ "phase2_lifetime_seconds: it needs a value less than 3600, the phase1_lifetime_seconds, because the default of AWS is 3600" },
+        .{ to_side(tunnel("phase1_lifetime_seconds = 1000, phase2_lifetime_seconds = 1000")), in_tunnel ++ "phase2_lifetime_seconds: 1000 is not less than 1000, the phase1_lifetime_seconds" },
         .{ to_side(tunnel("rekey_margin_time_seconds = 59")), in_tunnel ++ "rekey_margin_time_seconds: 59 is not between 60 and 1800, half of the seconds of phase 2" },
         .{ to_side(tunnel("phase2_lifetime_seconds = 1000, rekey_margin_time_seconds = 501")), in_tunnel ++ "rekey_margin_time_seconds: 501 is not between 60 and 500, half of the seconds of phase 2" },
         .{ to_side(tunnel("rekey_fuzz_percentage = 101")), in_tunnel ++ "rekey_fuzz_percentage: 101 is not between 0 and 100" },
@@ -227,7 +233,7 @@ test "static routes of a connection" {
     try expect_failures(&.{
         .{ to_side(static) ++ "aws_vpn_connection_route(vpn_connection = link, destination_cidr_block = 'office')", "aws_vpn_connection_route: for parameter destination_cidr_block: \"office\" is not an IPv4 CIDR block such as 10.0.0.0/16" },
         .{ to_side("") ++ route, "aws_vpn_connection_route: for parameter vpn_connection: a needs static_routes_only = True, because it gets its routes from BGP otherwise" },
-        .{ to_hub(static) ++ route, "aws_vpn_connection_route: for parameter vpn_connection: a leads to a transit gateway, whose routes are those of its route tables" },
+        .{ to_hub(static) ++ route, "aws_vpn_connection_route: for parameter vpn_connection: a leads to a transit gateway. Use aws_transit_gateway_route instead" },
         .{ to_side(static) ++ route ++ route, "aws_vpn_connection_route: a.star:26:25 already declares one with the same vpn_connection and destination_cidr_block" },
         .{ to_side(static) ++ many ++ "101)]", "aws_vpn_connection_route: for parameter vpn_connection: a has more than 100 static routes" },
     });

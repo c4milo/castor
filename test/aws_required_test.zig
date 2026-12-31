@@ -65,11 +65,11 @@ const requests = .{
     .aws_transit_gateway_route_table_association = no_request,
     .aws_transit_gateway_route_table_propagation = no_request,
     .aws_transit_gateway_route = no_request,
-    // castor has the request of a gateway endpoint only. Other endpoints have no route table, so `check` demands it.
     .aws_customer_gateway = no_request,
     .aws_vpn_gateway = no_request,
     .aws_vpn_connection = no_request,
     .aws_vpn_connection_route = no_request,
+    // castor has the request of a gateway endpoint only. Other endpoints have no route table, so `check` demands it.
     .aws_vpc_endpoint = .{.{ ec2.CreateVpcEndpoint, .{
         .vpc_id = argument("vpc"),
         .service_name = .check,

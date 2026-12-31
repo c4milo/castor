@@ -28,7 +28,7 @@ tunnel = VpnTunnelOptionsSpecification(
     phase2_dh_group_numbers = [20],
     startup_action          = "start",
 )
-link = aws_vpn_connection(
+office_vpn = aws_vpn_connection(
     name                              = "lisbon",
     customer_gateway                  = office,
     transit_gateway                   = hub,
@@ -41,11 +41,11 @@ from_office = aws_transit_gateway_route_table(name = "from-office", transit_gate
 from_vpcs = aws_transit_gateway_route_table(name = "from-vpcs", transit_gateway = hub)
 aws_transit_gateway_route_table_association(
     transit_gateway_route_table = from_office,
-    vpn_connection              = link,
+    vpn_connection              = office_vpn,
 )
 aws_transit_gateway_route_table_propagation(
     transit_gateway_route_table = from_vpcs,
-    vpn_connection              = link,
+    vpn_connection              = office_vpn,
 )
 
 # This block has the addresses of both VPCs. Without this route, the traffic from one to the other would go to the office,

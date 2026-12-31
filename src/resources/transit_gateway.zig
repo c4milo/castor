@@ -24,7 +24,7 @@ pub const TransitGateway = struct {
     region: Handle(location.Region),
     description: ?[]const u8 = null,
     /// The private number of the gateway for BGP, the protocol that a VPN uses to exchange routes. This default is AWS's.
-    amazon_side_asn: u32 = limits.transit_gateway_asn_16_bits.min,
+    amazon_side_asn: u32 = limits.amazon_side_asn_16_bits.min,
     /// `enable` makes each attachment follow the routes of the default route table.
     default_route_table_association: DefaultRouteTableValue = .enable,
     /// `enable` puts the routes to each attachment in the default route table.
@@ -46,8 +46,8 @@ pub const TransitGateway = struct {
 
 /// Refuses a public number for a gateway of AWS.
 pub fn check_amazon_side_asn(scope: Scope, number: u32) Error!void {
-    const short = limits.transit_gateway_asn_16_bits;
-    const long = limits.transit_gateway_asn_32_bits;
+    const short = limits.amazon_side_asn_16_bits;
+    const long = limits.amazon_side_asn_32_bits;
     for ([_]Range{ short, long }) |range| {
         if (number >= range.min and number <= range.max) return;
     }

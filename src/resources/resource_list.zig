@@ -241,17 +241,6 @@ fn KeyNames(comptime Type: type) type {
     };
 }
 
-/// The list in the key of a type whose name alone does not identify a resource, or null. Only a hosted zone has one: the VPCs
-/// of a private zone.
-pub fn key_list(comptime Type: type) ?[]const u8 {
-    if (name_field(Type) == null) return null;
-    for (Type.key.fields) |name| {
-        const Field = @FieldType(Type, name);
-        if (@typeInfo(Field) == .pointer and Field != []const u8) return name;
-    }
-    return null;
-}
-
 /// The type of what the field `parent` of a type names: a resource, or a record that names one.
 fn Parent(comptime Type: type) type {
     const Field = @FieldType(Type, Type.parent);

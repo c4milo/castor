@@ -178,8 +178,10 @@ To let a role read the secret, give its ARN to a statement. AWS adds a hyphen an
 
 castor prints asterisks for some strings and comments in the lines that it shows with a mistake:
 
-- All of them, in a statement that has `password`, `secret_string`, `secret_access_key`, `credentials` or `api_key` in it,
-  an argument or a key `passwd` or `token`, or a name of a secret in cloud-init, such as `ssh_keys` or `http_proxy`.
+- All of them, in a statement that has `password`, `secret_string`, `secret_access_key`, `credentials`, `api_key` or
+  `pre_shared_key` in it, an argument or a key `passwd` or `token`, or a name of a secret in cloud-init, such as `ssh_keys`
+  or `http_proxy`. Except for `passwd` and `token`, castor also finds a name in another spelling, such as `PreSharedKey`.
+  `pre_shared_key_storage` does not count, because its value is no secret.
 - Those on a line with `user_data`, `cloud_config` or `cloud_init`, or with a name that ends with `token`, `secret`, `credential`, their plurals,
   `passphrase`, `apikey`, `_key` or `-key`. When the value goes on in the next lines, castor hides the strings there too. It
   also hides all comments of that statement. A name that ends with `kms_key` or `public_key` hides nothing.
@@ -214,7 +216,8 @@ castor keeps these defaults of AWS, which are weak for production:
 
 - `aws_db_instance` has `deletion_protection = False` and `backup_retention_period = 1`.
 - `aws_vpn_connection` has `pre_shared_key_storage = "Standard"`, and its tunnels also accept old algorithms, such as
-  SHA-1. [VPN connections](#vpn-connections) shows how to choose others.
+  SHA-1. Set the algorithms in [`VpnTunnelOptionsSpecification`](#options-of-a-vpn-connection), and the storage as in
+  [Pre-shared keys](#pre-shared-keys).
 
 ## Names
 
@@ -233,7 +236,8 @@ For security groups, RDS, and the roles, managed policies and instance profiles 
 
 ## Order of the calls
 
-Seven things need an earlier call of `aws_vpc_gateway_attachment` for their VPC, because AWS refuses them without it:
+Six things need an earlier call of `aws_vpc_gateway_attachment` with an `internet_gateway` for their VPC, because AWS
+refuses them without it:
 
 - a NAT gateway
 - a public load balancer
@@ -241,10 +245,10 @@ Seven things need an earlier call of `aws_vpc_gateway_attachment` for their VPC,
 - an `aws_eip` with an `instance`
 - an `aws_eip_association`
 - a route to an internet gateway
-- a route to a virtual private gateway
 
 These also need an earlier call:
 
+- A route to a virtual private gateway needs the `aws_vpc_gateway_attachment` with that `vpn_gateway`.
 - A route to a transit gateway needs the `aws_transit_gateway_attachment` of its VPC.
 - A route to a part of its own VPC needs the `aws_subnet` with exactly that block.
 - A subnet with `ipv6_cidr_block_index` needs the `aws_vpc_cidr_block` with the IPv6 block of its VPC.
@@ -312,7 +316,7 @@ It also has exactly one of these targets:
 | `vpc_peering_connection` | To the other VPC of the connection |
 | `transit_gateway` | To the VPCs and the VPN connections that are attached to the gateway |
 | `vpc_endpoint` | To the firewall behind an endpoint of the type `"GatewayLoadBalancer"`. AWS allows no prefix list as the destination |
-| `vpn_gateway` | To the network behind a [VPN connection](#vpn-connections), through a virtual private gateway that is attached to the VPC |
+| `vpn_gateway` | To the network behind a [VPN connection](#vpn-connections), through a virtual private gateway that is attached to the VPC. Such a connection carries only IPv4 traffic |
 
 These rules apply to `destination_cidr_block`:
 
@@ -377,7 +381,7 @@ aws_transit_gateway_route_table_association(
 )
 aws_transit_gateway_route_table_propagation(
     transit_gateway_route_table = table,
-    vpn_connection              = link,
+    vpn_connection              = office_vpn,
 )
 aws_transit_gateway_route(
     transit_gateway_route_table = table,
@@ -389,6 +393,7 @@ aws_transit_gateway_route(
 - An association says which table the traffic from an attachment follows. An attachment has one table at most. Without a
   table, the transit gateway drops its traffic.
 - A propagation adds a route to each network behind the attachment. An attachment can have propagations to many tables.
+  A VPN connection with `static_routes_only = True` propagates nothing, so it needs an `aws_transit_gateway_route`.
 - `aws_transit_gateway_route` is a static route to an IPv4 or an IPv6 block. With `blackhole = True`, the transit gateway
   drops the traffic to that block. When a static route and a propagated one have the same block, AWS uses the static one.
 - An association needs `default_route_table_association = "disable"` in the transit gateway. Without it, AWS puts each
@@ -411,28 +416,30 @@ each end:
 
 ```python
 office = aws_customer_gateway(name = "lisbon", region = virginia, ip_address = "192.0.2.1", bgp_asn = 65010)
-side = aws_vpn_gateway(name = "app", region = virginia)
-aws_vpc_gateway_attachment(vpc = app, vpn_gateway = side)
-link = aws_vpn_connection(
+app_gateway = aws_vpn_gateway(name = "app", region = virginia)
+aws_vpc_gateway_attachment(vpc = app, vpn_gateway = app_gateway)
+office_vpn = aws_vpn_connection(
     name                   = "lisbon",
     customer_gateway       = office,
-    vpn_gateway            = side,
+    vpn_gateway            = app_gateway,
     static_routes_only     = True,
     pre_shared_key_storage = "SecretsManager",
 )
-aws_vpn_connection_route(vpn_connection = link, destination_cidr_block = "192.168.0.0/16")
-aws_route(route_table = app_routes, destination_cidr_block = "192.168.0.0/16", vpn_gateway = side)
+aws_vpn_connection_route(vpn_connection = office_vpn, destination_cidr_block = "192.168.0.0/16")
+aws_route(route_table = app_routes, destination_cidr_block = "192.168.0.0/16", vpn_gateway = app_gateway)
 ```
 
 [examples/office_vpn.star](../examples/office_vpn.star) uses a transit gateway with its own route tables. These rules
 apply:
 
-- A device that uses BGP tells AWS which networks are behind it. For a device without BGP, set
-  `static_routes_only = True`. Then give a virtual private gateway one `aws_vpn_connection_route` for each network, and a
-  transit gateway one `aws_transit_gateway_route`.
-- A connection can have 100 static routes. AWS can raise this quota, but castor does not know it.
-- `bgp_asn` identifies the device in BGP. The default is 65000, as at AWS. AWS keeps a few numbers for itself in some
-  regions, and castor refuses them there.
+- BGP is a protocol in which two networks tell each other their routes. A device that uses it tells AWS which networks
+  are behind it. For a device without BGP, set `static_routes_only = True`. Then give a virtual private gateway one
+  `aws_vpn_connection_route` for each network, and a transit gateway one `aws_transit_gateway_route`.
+- A connection to a virtual private gateway can have 100 static routes. AWS does not raise this quota.
+- `castor compare` does not print an `aws_vpn_connection_route` that no file declares, because these routes have no tags.
+- `bgp_asn` identifies the device in BGP. The default is 65000, as at AWS. castor refuses the numbers that AWS keeps
+  for itself: 7224 in every region, 9059 in `eu-west-1`, 10124 in `ap-northeast-1` and 17943 in `ap-southeast-1`.
+  With BGP, it must differ from the `amazon_side_asn` of the virtual private gateway.
 - AWS makes no second customer gateway with the same `ip_address`, `bgp_asn` and `device_name` in one region.
 - A VPC can have one internet gateway and one virtual private gateway.
 - castor has no function for a route propagation from a virtual private gateway to the route table of a VPC. Declare an
@@ -457,16 +464,27 @@ With `"Standard"`, the default, each person who can read the VPN connections of 
 | `outside_ip_address_type` | `"PublicIpv4"`, or `"Ipv6"` when the customer gateway has an IPv6 address | `"PublicIpv4"` |
 | `tunnel_inside_ip_version` | `"ipv4"` or `"ipv6"`, for the traffic in the tunnels | `"ipv4"` |
 | `tunnel_bandwidth` | `"standard"` or `"large"` | `"standard"` |
-| `local_ipv4_network_cidr`, `local_ipv6_network_cidr` | The block at the end of the device that can use the tunnels | All addresses |
-| `remote_ipv4_network_cidr`, `remote_ipv6_network_cidr` | The block at the end of AWS that can use the tunnels | All addresses |
+| `local_ipv4_network_cidr`, `local_ipv6_network_cidr` | The block at the end of the device, which the two ends agree on. For IPv4, it does not restrict the traffic | All addresses |
+| `remote_ipv4_network_cidr`, `remote_ipv6_network_cidr` | The block at the end of AWS. For IPv4, it does not restrict the traffic | All addresses |
 | `pre_shared_key_storage` | `"Standard"` or `"SecretsManager"` | `"Standard"` |
 | `vpn_tunnel_options_specifications` | A list with one or two `VpnTunnelOptionsSpecification` | None |
 
-A connection to a virtual private gateway cannot have `enable_acceleration`, `"Ipv6"`, `"ipv6"` or `"large"`.
+A connection to a virtual private gateway cannot have `enable_acceleration = True`, `outside_ip_address_type = "Ipv6"`,
+`tunnel_inside_ip_version = "ipv6"` or `tunnel_bandwidth = "large"`.
+
+Some regions, such as `ca-west-1`, do not have `tunnel_bandwidth = "large"`, and in some others AWS cannot change the
+bandwidth of a connection that exists. castor does not check this. The user guide of AWS lists
+[the regions without it](https://docs.aws.amazon.com/vpn/latest/s2svpn/VPNTunnels.html) and
+[the regions that can change it](https://docs.aws.amazon.com/vpn/latest/s2svpn/modify-vpn-connection-options.html).
 
 `VpnTunnelOptionsSpecification` has these arguments. AWS chooses a value for each one that the file does not give, and
 `castor compare` does not compare that one. AWS does not say which tunnel is the first one, so castor accepts them in
-either order.
+either order. Give two elements to set the options of both tunnels: with one, the other tunnel keeps the defaults of AWS.
+
+The two ends set up a tunnel with IKE (Internet Key Exchange), in two phases. Phase 1 protects the negotiation, and phase
+2 protects the traffic. In each phase, the ends agree on a key through a Diffie-Hellman group, and replace the key (a
+rekey) before its lifetime ends. DPD (dead peer detection) finds a device that does not answer. The replay window is the
+number of packets in which an end looks for a repeated one.
 
 | Argument | Value |
 | --- | --- |
@@ -477,13 +495,13 @@ either order.
 | `phase1_encryption_algorithms`, `phase2_encryption_algorithms` | A list of `"AES128"`, `"AES256"`, `"AES128-GCM-16"` and `"AES256-GCM-16"` |
 | `phase1_integrity_algorithms`, `phase2_integrity_algorithms` | A list of `"SHA1"`, `"SHA2-256"`, `"SHA2-384"` and `"SHA2-512"` |
 | `phase1_lifetime_seconds` | From 900 to 28800 |
-| `phase2_lifetime_seconds` | From 900 to 3600, and less than `phase1_lifetime_seconds` |
+| `phase2_lifetime_seconds` | From 900 to 3600, and less than `phase1_lifetime_seconds`. The default of AWS is 3600, so give both when phase 1 is 3600 or less |
 | `rekey_margin_time_seconds` | From 60 to half of `phase2_lifetime_seconds` |
 | `rekey_fuzz_percentage` | From 0 to 100 |
 | `replay_window_size` | From 64 to 2048 |
 | `dpd_timeout_action` | `"clear"`, `"none"` or `"restart"`, for a device that does not answer |
 | `dpd_timeout_seconds` | 30 or more |
-| `startup_action` | `"add"` when the device starts the tunnel, or `"start"` when AWS does |
+| `startup_action` | `"add"` when the device starts the tunnel, or `"start"` when AWS does. `"start"` needs `"ikev2"`, and a connection without `enable_acceleration` |
 | `enable_tunnel_lifecycle_control` | Whether you choose when AWS replaces the end of the tunnel |
 
 ## VPC endpoints
@@ -1287,8 +1305,8 @@ every seven days. RDS chooses the name of that secret, which starts with `rds!db
 
 ## Hosted zones
 
-A public hosted zone answers the whole internet. A zone with `vpcs` is private: it answers only the resources in those
-VPCs.
+A hosted zone holds the DNS records of one domain. A public zone answers the whole internet. A zone with `vpcs` is
+private: it answers only the resources in those VPCs.
 
 ```python
 aws_route53_hosted_zone(name = "example.com", account = production)
@@ -1299,7 +1317,7 @@ aws_route53_hosted_zone(name = "corp.example.com", account = production, vpcs = 
   `enable_dns_hostnames = True`.
 - castor takes only VPCs of the zone's own account. For another account, AWS needs an authorization, which castor does not
   have.
-- A private zone has 300 VPCs at most.
+- A private zone has 300 VPCs at most. Its name can have one label, such as `internal`.
 - A VPC cannot have two private zones with the same name.
 - In a VPC with a private zone, the zone hides the public zone of the same name. A name that only the public zone has then
   gets no answer.
