@@ -57,6 +57,7 @@ pub const DhcpOptions = struct {
         if (options.netbios_node_type) |node_type| {
             if (std.mem.findScalar(u16, &.{ 1, 2, 4, 8 }, node_type) == null) return scope.refuse("netbios_node_type", "{d} is not 1, 2, 4 or 8", .{node_type});
         }
+        if (options.netbios_name_servers.len > 0 and options.netbios_node_type == null) return scope.fail("missing argument for netbios_node_type, which netbios_name_servers needs", .{});
         if (options.is_empty()) return scope.fail("the call needs an option, such as domain_name_servers", .{});
     }
 

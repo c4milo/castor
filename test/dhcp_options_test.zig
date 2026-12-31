@@ -27,6 +27,7 @@ test "servers" {
 
 test "other options" {
     try expect_failures(&.{
+        .{ options(", netbios_name_servers = ['10.0.0.1']"), "aws_dhcp_options: missing argument for netbios_node_type, which netbios_name_servers needs" },
         .{ options(", domain_name = 'example..com'"), "aws_dhcp_options: for parameter domain_name: \"example..com\" is not a domain name such as example.com" },
         .{ options(", domain_name = 'a.example b.example'"), "aws_dhcp_options: for parameter domain_name: \"a.example b.example\" is not a domain name such as example.com" },
         .{ options(", netbios_node_type = 3"), "aws_dhcp_options: for parameter netbios_node_type: 3 is not 1, 2, 4 or 8" },
@@ -35,6 +36,7 @@ test "other options" {
     });
     try expect_success(options(", domain_name = 'example.com'"));
     try expect_success(options(", netbios_node_type = 2"));
+    try expect_success(options(", netbios_node_type = 8, netbios_name_servers = ['10.0.0.1']"));
     try expect_success(options(", ipv6_address_preferred_lease_time = 140"));
     try expect_success(options(", ipv6_address_preferred_lease_time = 2147483647"));
 }

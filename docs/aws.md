@@ -56,6 +56,12 @@ Most names are those of the resource types of AWS CloudFormation, with underscor
 | `aws_vpc_endpoint_service_permissions` | `service`, `allowed_principals` |
 | `aws_security_group` * | `name`, `vpc`, `description`, [`ingress`, `egress`](#security-group-rules) |
 | [`aws_prefix_list`](#prefix-lists) * | `name`, `region`, `address_family`, `max_entries`, `entries` |
+| [`aws_network_acl`](#network-acls) * | `name`, `vpc` |
+| [`aws_network_acl_entry`](#network-acls) | `network_acl`, `rule_number`, `protocol`, `rule_action`, `egress?`, either `cidr_block` or `ipv6_cidr_block`, `from_port?`, `to_port?` |
+| `aws_subnet_network_acl_association` | `subnet`, `network_acl` |
+| [`aws_dhcp_options`](#dhcp-options) * | `name`, `region`, and at least one of `domain_name?`, `domain_name_servers?`, `ntp_servers?`, `netbios_name_servers?`, `netbios_node_type?`, `ipv6_address_preferred_lease_time?` |
+| `aws_vpc_dhcp_options_association` | `vpc`, `dhcp_options` |
+| [`aws_flow_log`](#flow-logs) * | `name`, one source, `traffic_type?`, one destination, `max_aggregation_interval?` |
 
 ### Instances and volumes
 
@@ -425,6 +431,81 @@ Ingress(from_port = 443, to_port = 443, source_prefix_list = offices)
 - `entries` has at most `max_entries` entries, and no block twice. The `description` of an entry is optional.
 - The list must be in the account and the region of each security group and each route table that uses it.
 - The `name` cannot start with `com.amazonaws`.
+
+## Network ACLs
+
+A network ACL filters the traffic of whole subnets. A security group filters that of single network interfaces.
+
+```python
+acl = aws_network_acl(name = "servers", vpc = vpc)
+aws_subnet_network_acl_association(subnet = subnet, network_acl = acl)
+aws_network_acl_entry(
+    network_acl = acl,
+    rule_number = 100,
+    protocol    = "tcp",
+    rule_action = "allow",
+    cidr_block  = "10.0.0.0/16",
+    from_port   = 443,
+    to_port     = 443,
+)
+```
+
+[examples/network_controls.star](../examples/network_controls.star) uses an ACL with DHCP options and flow logs.
+
+- An ACL denies all traffic that no entry allows. A subnet without an association has the default ACL of the VPC, which
+  allows all traffic unless somebody changed it.
+- An ACL does not remember connections. The answers need an entry in the other direction, often for the ports from 1024
+  to 65535.
+- An ACL does not filter the traffic to the DNS server of Amazon. It filters that to other DNS servers.
+- `egress = True` is for the traffic that leaves the subnet. Without it, the entry is for the traffic that arrives.
+- `rule_number` is from 1 to 32766. AWS starts with the lowest number, and the first entry that fits the traffic decides.
+  The two directions have their own numbers.
+- `protocol` is `"tcp"`, `"udp"`, `"icmp"`, `"icmpv6"`, or `"-1"` for all traffic. An entry with `"-1"` takes no ports, and
+  the others need both. For ICMP, they are the type and the code, as in a [security group rule](#security-group-rules).
+- `"icmpv6"` needs `ipv6_cidr_block`.
+- An ACL can have 40 entries for each direction. AWS allows 20, until you ask it for more.
+- `castor compare` does not show an entry that no file declares.
+
+## DHCP options
+
+A set of DHCP options tells the instances of a VPC which servers to use for names and for the time:
+
+```python
+options = aws_dhcp_options(
+    name                = "company",
+    region              = virginia,
+    domain_name         = "corp.example.com",
+    domain_name_servers = ["10.0.8.2", "10.0.8.3"],
+)
+aws_vpc_dhcp_options_association(vpc = vpc, dhcp_options = options)
+```
+
+- `domain_name_servers`, `ntp_servers` and `netbios_name_servers` have at most four IPv4 addresses each. The order counts.
+- `domain_name_servers = ["AmazonProvidedDNS"]` is the DNS server of Amazon. No other server can be beside it.
+- castor does not take the IPv6 addresses that AWS allows for `ntp_servers`, or several names in `domain_name`.
+- `netbios_name_servers` needs `netbios_node_type`, which is 1, 2, 4 or 8. AWS recommends 2.
+- `ipv6_address_preferred_lease_time` is from 140 to 2147483647 seconds.
+- A VPC has one set. AWS cannot change a set, so another value means a new set.
+
+## Flow logs
+
+A flow log records which addresses sent traffic to which, and whether AWS let it through:
+
+```python
+aws_flow_log(name = "web", vpc = vpc, traffic_type = "ALL", log_destination = bucket)
+```
+
+- The source is one of `vpc`, `subnet`, `network_interface`, `transit_gateway` and `transit_gateway_attachment`.
+- `traffic_type` is `"ACCEPT"`, `"REJECT"` or `"ALL"`. A transit gateway or its attachment takes no `traffic_type`.
+- The destination is either a bucket, in `log_destination`, or a group of CloudWatch Logs, in `log_group_name`. The group
+  needs `deliver_logs_permission`, a role that `vpc-flow-logs.amazonaws.com` can assume. AWS makes the group if it does
+  not exist.
+- `max_aggregation_interval` is 60 or 600 seconds. The default is 600, and for a transit gateway only 60 is possible.
+- AWS cannot change a flow log, so another value means a new one.
+
+> [!WARNING]
+> When a flow log writes to a bucket, AWS can replace the policy of the bucket with its own. It does so when the caller
+> owns the bucket and can change its policy. Do not use a bucket that has an `aws_s3_bucket_policy`.
 
 ## IAM policies
 
