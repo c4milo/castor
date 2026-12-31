@@ -30,6 +30,10 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Install Zig
         run: tools/install_zig.sh "$RUNNER_TEMP/zig" >> "$GITHUB_PATH"
+      # The first step that builds, so that it finds a build that works only after Zig has fetched alondra.
+      - name: Run the program that uses castor as a library
+        run: (cd examples/network_service && zig build run | diff -u expected.txt -)
+        shell: bash
       - name: Test and lint
         run: zig build test --summary all
       - name: Test in ReleaseSafe

@@ -22,7 +22,7 @@ pub const Location = struct {
 };
 
 /// The index of a handle is a position in one of these lists. The strings and slices of the entries belong to the
-/// evaluator, and stay valid as long as it does.
+/// evaluator, and stay valid until its `reset` or `deinit`.
 pub const ResourceList = struct {
     accounts: std.ArrayList(Account),
     regions: std.ArrayList(Region),
@@ -53,6 +53,13 @@ pub const ResourceList = struct {
         list.regions.deinit(gpa);
         list.entries.deinit(gpa);
         list.* = undefined;
+    }
+
+    /// Forgets what the files declared, and keeps the memory.
+    pub fn clear(list: *ResourceList) void {
+        list.accounts.clearRetainingCapacity();
+        list.regions.clearRetainingCapacity();
+        list.entries.clearRetainingCapacity();
     }
 
     /// Adds a resource, and returns its position.

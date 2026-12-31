@@ -312,6 +312,29 @@ cell(
 
 [Alondra](https://github.com/c4milo/alondra) runs the files. Its README describes the language.
 
+## Give each environment its own values
+
+Production and staging often have the same resources with different values, such as the account and the number of zones.
+Put the resources in a function, and give each environment a small file that calls it.
+[examples/environments/staging.star](examples/environments/staging.star) has only the values of staging:
+
+```python
+load("network.star", "main")
+
+main(
+    environment = "staging",
+    account_id  = "333333333333",
+    region      = "us-east-1",
+    cidr_block  = "10.1.0.0/16",
+    zones       = ["a"],
+)
+```
+
+`castor show examples/environments/staging.star` shows staging. A value that is missing or has the wrong type is an error
+before any code runs, with its position. Put no secret in such a file.
+
+A Zig program can call the same function with its own values. [Use castor from a Zig program](docs/library.md) explains how.
+
 ## Contributing
 
 [CONTRIBUTING.md](CONTRIBUTING.md) explains how to check a change and how to add a resource. Report a vulnerability in

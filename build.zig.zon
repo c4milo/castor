@@ -4,10 +4,10 @@
     .fingerprint = 0xedec2a2cea4b5f67,
     .minimum_zig_version = "0.16.0",
     .dependencies = .{
-        // The interpreter of the Starlark files, for castor's own build alone.
+        // The interpreter of the Starlark files, for castor's own build and for a project that sets the option `starlark`.
         .alondra = .{
-            .url = "git+https://github.com/c4milo/alondra#8e322383a598b6d4f9ce37acb71a435ab29623d3",
-            .hash = "alondra-0.1.0-ZFmVPauBDgAOWwIr75WAzCoJX_UeDddUQj72N1IUTWSv",
+            .url = "git+https://github.com/c4milo/alondra#59ca6cc3c6a3e78ef0e898bb4c941744905be2c2",
+            .hash = "alondra-0.1.0-ZFmVPS4NDwC9GB6nEBrt86C-iKVYoof3rGlP-9xssp5m",
             .lazy = true,
         },
         // Writes and signs the requests to AWS, for the library `aws` and its tests.

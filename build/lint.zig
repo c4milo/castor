@@ -7,6 +7,8 @@ const std = @import("std");
 /// Never raise it: split the function.
 const cognitive_complexity_max = "15";
 const source_paths = [_][]const u8{ "build", "src", "test", "tools" };
+/// Not the whole folder of the program, because Zig puts the packages of the program there.
+const example_paths = [_][]const u8{ "examples/network_service/build.zig", "examples/network_service/build.zig.zon", "examples/network_service/src" };
 const document_paths = [_][]const u8{
     "README.md",
     "CONTRIBUTING.md",
@@ -59,7 +61,7 @@ pub fn add(b: *std.Build, pepegrillo: *std.Build.Module) Tools {
     const step = b.step("lint", "Check the complexity, the rules, the documents and the format");
     add_complexity(b, step, tool(b, pepegrillo, "tools/cognitive_complexity.zig"));
     add_rules(b, step, tool(b, pepegrillo, "tools/lint.zig"));
-    step.dependOn(&b.addFmt(.{ .paths = &(source_paths ++ .{ "build.zig", "build.zig.zon" }), .check = true }).step);
+    step.dependOn(&b.addFmt(.{ .paths = &(source_paths ++ example_paths ++ .{ "build.zig", "build.zig.zon" }), .check = true }).step);
     const commit_lint = b.addExecutable(.{ .name = "commit_lint", .root_module = tool(b, pepegrillo, "tools/commit_lint.zig") });
     // A clone with no `origin/main` cannot run this tool, so the lint at least compiles it.
     step.dependOn(&commit_lint.step);

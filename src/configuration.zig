@@ -1,4 +1,4 @@
-//! Runs the files of a configuration, and keeps what they declare.
+//! Runs the files of a configuration, and keeps what they declare. docs/library.md shows how a program uses it.
 const std = @import("std");
 const alondra = @import("alondra");
 const aws = @import("resources/aws.zig");
@@ -22,6 +22,10 @@ pub const Configuration = struct {
         file_reader: ?oci_image.FileReader = null,
         /// Takes what the files print.
         printer: ?alondra.Printer = null,
+        /// The memory for the values and the compiled code of all the files of a run. More than 0.
+        heap_bytes: usize = limits.heap_bytes,
+        /// The steps of all the files of a run.
+        steps_max: u64 = limits.steps_max,
     };
 
     pub fn init(configuration: *Configuration, gpa: Allocator, options: Options) Allocator.Error!void {
@@ -30,8 +34,8 @@ pub const Configuration = struct {
         configuration.images = try .init(gpa, options.file_reader);
         errdefer configuration.images.deinit(gpa);
         try configuration.evaluator.init(gpa, .{
-            .heap_bytes = limits.heap_bytes,
-            .steps_max = limits.steps_max,
+            .heap_bytes = options.heap_bytes,
+            .steps_max = options.steps_max,
             .dialect = .{ .types = .required },
             .loader = options.loader,
             .printer = options.printer,
@@ -45,12 +49,39 @@ pub const Configuration = struct {
         configuration.* = undefined;
     }
 
-    /// Runs the first file, and the files that it loads. The configuration must not move after this. Call it once.
+    /// Lets the files use a struct or an enum of the program by its name in Zig. The configuration must not move after this.
+    pub fn define_type(configuration: *Configuration, comptime Type: type) error{Failed}!void {
+        configuration.evaluator.define_type(Type) catch |err| return configuration.evaluator.explain(err);
+    }
+
+    /// Runs the first file, and the files that it loads. The configuration must not move after this. `source`, and each source
+    /// that the loader gives, must stay valid until `reset` or `deinit`. Call `reset` before the next run.
     pub fn run(configuration: *Configuration, file_name: []const u8, source: []const u8) error{Failed}!void {
+        try configuration.start();
+        _ = try configuration.evaluator.evaluate(file_name, source);
+    }
+
+    /// Runs the files as `run` does, and then calls a function of the first one. The fields of the struct `arguments` are the
+    /// arguments of the function. When one is missing, unknown or of the wrong type, no code runs, and the kind of the
+    /// failure is `arguments`.
+    pub fn call(configuration: *Configuration, file_name: []const u8, source: []const u8, function: []const u8, arguments: anytype) error{Failed}!void {
+        try configuration.start();
+        _ = try configuration.evaluator.evaluate_and_call(file_name, source, function, arguments);
+    }
+
+    /// Forgets the last run, and keeps the memory for the next one. No text or slice from the last run is valid after this.
+    /// This also forgets each type that the program gave to `define_type`.
+    pub fn reset(configuration: *Configuration) void {
+        configuration.evaluator.reset();
+        configuration.resources.clear();
+        configuration.images.clear();
+    }
+
+    fn start(configuration: *Configuration) error{Failed}!void {
         std.debug.assert(configuration.resources.entries.items.len == 0);
-        const evaluator = &configuration.evaluator;
-        configuration.define() catch |err| return evaluator.explain(err);
-        _ = evaluator.evaluate(file_name, source) catch return error.Failed;
+        std.debug.assert(configuration.resources.accounts.items.len == 0);
+        std.debug.assert(configuration.images.entries.items.len == 0);
+        configuration.define() catch |err| return configuration.evaluator.explain(err);
     }
 
     fn define(configuration: *Configuration) alondra.Error!void {

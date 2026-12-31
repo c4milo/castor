@@ -1,0 +1,8 @@
+.{
+    .name = .network_service,
+    .version = "0.1.0",
+    .fingerprint = 0x452e4db8bd867ad4,
+    .minimum_zig_version = "0.16.0",
+    .dependencies = .{ .castor = .{ .path = "../.." } },
+    .paths = .{ "build.zig", "build.zig.zon", "src", "network.star", "requests.jsonl" },
+}

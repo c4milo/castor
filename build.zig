@@ -26,8 +26,11 @@ pub fn build(b: *std.Build) void {
     aws.addImport("colibri", colibri.module("colibri"));
     aws.addImport("region", region);
     aws.addImport("stdx", stdx);
-    // Another project gets only `aws`, and does not fetch alondra.
-    if (b.pkg_hash.len != 0) return;
+    // Another project gets only `aws`, and does not fetch alondra, unless it asks for the module that runs files.
+    const is_dependency = b.pkg_hash.len != 0;
+    if (is_dependency and !(b.option(bool, "starlark", "Export the module castor, which runs Starlark files") orelse false)) return;
+    // Before the first return for a lazy dependency. The build of the other project needs the module while Zig has not fetched alondra yet.
+    const castor = b.addModule("castor", .{ .root_source_file = b.path("src/castor.zig"), .target = target, .optimize = optimize });
     const alondra_package = b.lazyDependency("alondra", .{ .target = target, .optimize = optimize }) orelse return;
     const alondra = alondra_package.module("alondra");
     alondra.addImport("stdx", stdx);
@@ -37,13 +40,13 @@ pub fn build(b: *std.Build) void {
     // A module of its own, because it knows nothing about castor.
     const uikit = b.createModule(.{ .root_source_file = b.path("src/uikit/uikit.zig"), .target = target, .optimize = optimize });
     uikit.addImport("dique", dique);
-    const castor = b.createModule(.{ .root_source_file = b.path("src/castor.zig"), .target = target, .optimize = optimize });
     castor.addImport("alondra", alondra);
     castor.addImport("aws", aws);
     castor.addImport("dique", dique);
     castor.addImport("oci", oci);
     castor.addImport("stdx", stdx);
     castor.addImport("uikit", uikit);
+    if (is_dependency) return;
     const io = b.createModule(.{ .root_source_file = b.path("src/io/io.zig"), .target = target, .optimize = optimize });
     io.addImport("alondra", alondra);
     io.addImport("aws", aws);
@@ -79,6 +82,8 @@ pub fn build(b: *std.Build) void {
     images.addImport("castor", castor);
     images.addImport("oci", oci);
     images.addImport("stdx", stdx);
+    const library = b.createModule(.{ .root_source_file = b.path("test/library_test.zig"), .target = target, .optimize = optimize });
+    library.addImport("castor", castor);
     const comparisons = b.createModule(.{ .root_source_file = b.path("test/comparison_test.zig"), .target = target, .optimize = optimize });
     comparisons.addImport("aws", aws);
     comparisons.addImport("castor", castor);
@@ -93,7 +98,7 @@ pub fn build(b: *std.Build) void {
     aws_required.addImport("aws", aws);
     aws_required.addImport("castor", castor);
     const filters = b.option([]const []const u8, "test-filter", "Run only the tests whose name has this text") orelse &.{};
-    for ([_]*std.Build.Module{ castor, io, program, failures, outputs, images, dique, uikit, oci, region, aws, aws_limits, aws_required, calls, fake, comparisons }) |module| {
+    for ([_]*std.Build.Module{ castor, io, program, failures, outputs, images, library, dique, uikit, oci, region, aws, aws_limits, aws_required, calls, fake, comparisons }) |module| {
         test_step.dependOn(&b.addRunArtifact(b.addTest(.{ .root_module = module, .filters = filters })).step);
     }
     add_example_checks(b, test_step, executable);
@@ -151,7 +156,7 @@ fn add_example_checks(b: *std.Build, step: *std.Build.Step, executable: *std.Bui
     // The build does not see the files in the folder.
     format_check.has_side_effects = true;
     step.dependOn(&format_check.step);
-    for ([_][]const u8{ "instance", "network_interface", "database", "bucket", "bucket_names", "subnets", "networks", "connected_vpcs", "ipv6_network", "private_link", "web_application", "network_controls", "github_deploy", "saml_login", "cells", "coreweave", "coreweave_inference", "coreweave_sandbox" }) |name| {
+    for ([_][]const u8{ "instance", "network_interface", "database", "bucket", "bucket_names", "subnets", "networks", "connected_vpcs", "ipv6_network", "private_link", "web_application", "network_controls", "github_deploy", "saml_login", "cells", "coreweave", "coreweave_inference", "coreweave_sandbox", "environments/production", "environments/staging" }) |name| {
         const run = b.addRunArtifact(executable);
         run.addArg("show");
         run.addFileArg(b.path(b.fmt("examples/{s}.star", .{name})));

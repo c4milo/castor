@@ -1,9 +1,12 @@
 //! castor: reads Starlark files that declare the resources of a cloud account, and OCI images.
 //!
-//! This is the library under the program of `main.zig`. It does no I/O: `src/io/` does it.
+//! This is the library under the program of `main.zig`. Other programs can use it too, as docs/library.md explains. It does
+//! no I/O: `src/io/` does it.
 const std = @import("std");
 const oci_image = @import("oci_image.zig");
 
+/// The interpreter of the files. A program needs it to name a type, such as `alondra.Failure`.
+pub const alondra = @import("alondra");
 /// The resources of AWS. Each field has the name of the function that declares it.
 pub const AwsResource = @import("resources/aws.zig").Resource;
 pub const comparison = @import("resources/comparison.zig");
@@ -24,6 +27,11 @@ pub const show = @import("show.zig").show;
 pub const show_comparison = @import("show_comparison.zig").show_comparison;
 pub const show_same_name = @import("show_comparison.zig").show_same_name;
 pub const VisibleText = @import("uikit").VisibleText;
+
+/// The type of the resources that a function declares, such as `ResourceType("aws_subnet")`.
+pub fn ResourceType(comptime function: []const u8) type {
+    return @FieldType(@import("resources/resource.zig").Resource, function);
+}
 
 comptime {
     // stdx's C code links only together with its Zig part. No code of castor uses that part until it sends requests, so
