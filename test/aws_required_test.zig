@@ -240,3 +240,8 @@ test "each kind of mistake" {
     };
     inline for (cases) |case| try std.testing.expectEqualDeep(@as(?[]const u8, case[1]), comptime find_mistake(Resource, Request, case[0]));
 }
+
+test {
+    // `-Dtest-filter` can leave out every test that uses castor, and castor names what stdx needs to link.
+    _ = castor;
+}
