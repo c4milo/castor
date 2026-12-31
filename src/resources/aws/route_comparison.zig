@@ -18,11 +18,13 @@ pub fn compare(reader: anytype) !void {
     try compare_associations(reader);
 }
 
-const NatGateway = struct {
+pub const NatGateway = struct {
     pub const Declared = route.NatGateway;
     pub const Describe = ec2.DescribeNatGateways;
     pub const list = "nat_gateways";
     pub const id = "nat_gateway_id";
+    pub const id_filter = "nat-gateway-id";
+    pub const vpc_filter = "vpc-id";
     pub const failed_states: []const []const u8 = &.{"failed"};
 
     pub fn compare(reader: anytype, differences: Differences, declared: route.NatGateway, actual: anytype) !void {
@@ -40,11 +42,13 @@ fn find_primary_address(addresses: anytype) ?[]const u8 {
     return null;
 }
 
-const RouteTable = struct {
+pub const RouteTable = struct {
     pub const Declared = route.RouteTable;
     pub const Describe = ec2.DescribeRouteTables;
     pub const list = "route_tables";
     pub const id = "route_table_id";
+    pub const id_filter = "route-table-id";
+    pub const vpc_filter = "vpc-id";
 
     pub fn compare(reader: anytype, differences: Differences, declared: route.RouteTable, actual: anytype) !void {
         try differences.check_id("vpc", reader.id_of(declared.vpc), actual.vpc_id, .replacement);

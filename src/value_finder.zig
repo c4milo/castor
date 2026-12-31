@@ -63,15 +63,17 @@ pub fn find_loaded_file(source: []const u8, offset: usize) ?Range {
     return (find_item(source, arguments, .{ .index = 0 }) orelse return null).value;
 }
 
-/// The parenthesis of the innermost call of `function` around `offset`, or the one at `offset`.
+/// The parenthesis of the innermost call of `function` around `offset`, or the one at `offset`. Of a name with dots, such as
+/// `aws.data.vpc`, this finds the last part, because a file can keep `aws.data` in a variable.
 pub fn find_call(source: []const u8, offset: usize, function: []const u8) ?usize {
     var tokens: Tokens = .{ .source = source };
     var previous: ?Token = null;
     var call: ?usize = null;
+    const name = function[if (std.mem.findScalarLast(u8, function, '.')) |dot| dot + 1 else 0..];
     while (tokens.next()) |token| : (previous = token) {
         if (token.start > offset) break;
         const before = previous orelse continue;
-        if (token.kind != .open or !before.is_name(source, function)) continue;
+        if (token.kind != .open or !before.is_name(source, name)) continue;
         const group = group_at(source, token.start) orelse continue;
         if (group.end > offset) call = token.start;
     }

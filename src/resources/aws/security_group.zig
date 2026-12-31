@@ -1,6 +1,7 @@
 //! Security groups: `aws_security_group`, and its rules `Ingress` and `Egress`.
 const checks = @import("checks.zig");
 const cidr = @import("../../builtin/cidr.zig");
+const data_source = @import("data_source.zig");
 const std = @import("std");
 const alondra = @import("alondra");
 const dique = @import("dique");
@@ -96,6 +97,7 @@ pub const SecurityGroup = struct {
     egress: []const Egress,
     tags: Tags = scope_module.no_tags,
 
+    pub const Known = data_source.KnownSecurityGroup;
     pub const rules = .{
         .name = description_rule,
         .description = description_rule,
@@ -138,12 +140,19 @@ pub const SecurityGroup = struct {
     /// Refuses a group of another VPC, but not when a peering connection joins the two VPCs in one region.
     fn check_peer(group: SecurityGroup, scope: Scope, parameter: []const u8, handle: Handle(SecurityGroup)) Error!void {
         const other = scope.resources.get(handle);
-        if (other.vpc.index == group.vpc.index) return;
+        const is_same = data_source.is_same_vpc(scope.resources, group.vpc, other.vpc) orelse return data_source.wait_for_vpc(scope, parameter, group.vpc, other.vpc);
+        if (is_same) return;
         const vpc = scope.resources.get(group.vpc);
         const other_vpc = scope.resources.get(other.vpc);
-        _ = try scope.need(VpcPeeringConnection.find(scope, group.vpc, other.vpc), parameter, "{s} is in the VPC {s}, and the rule needs an earlier call of aws_vpc_peering_connection between {s} and {s}", .{ other.name, other_vpc.name, vpc.name, other_vpc.name });
         const region = location.region_name_of(scope, group);
         const other_region = location.region_name_of(scope, other);
+        const position = data_source.position_of(other.vpc) orelse data_source.position_of(group.vpc);
+        if (VpcPeeringConnection.find(scope, group.vpc, other.vpc)) |connection| {
+            scope.depend_on(connection);
+        } else if (position == null or std.mem.eql(u8, region, other_region)) {
+            if (position) |known| return scope.leave_unchecked(parameter, known, "vpc_peering_connection", .not_read);
+            return scope.refuse(parameter, "{s} is in the VPC {s}, and the rule needs an earlier call of aws_vpc_peering_connection between {s} and {s}", .{ other.name, other_vpc.name, vpc.name, other_vpc.name });
+        }
         if (!std.mem.eql(u8, region, other_region)) return scope.refuse(parameter, "{s} is in {s}, and a rule can name a group of a peer VPC only in {s}, the region of its own group", .{ other.name, other_region, region });
     }
 };

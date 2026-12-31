@@ -2,6 +2,7 @@
 //! endpoints and the internet gateway. AWS starts an instance without them, but then the first commands of the instance can
 //! fail, because they have no network.
 const std = @import("std");
+const data_source = @import("data_source.zig");
 const limits = @import("../../limits.zig");
 const network = @import("network.zig");
 const network_acl = @import("network_acl.zig");
@@ -21,8 +22,10 @@ pub fn depend_on_network(scope: Scope, handles: []const Handle(network.Subnet)) 
     var subnets: Positions = .initEmpty();
     var has_public_subnet = false;
     for (handles) |handle| {
+        // No file can change the network of a subnet that castor only reads.
+        if (data_source.position_of(handle) != null) continue;
         subnets.set(handle.index);
-        has_public_subnet = has_public_subnet or scope.resources.get(handle).map_public_ip_on_launch;
+        has_public_subnet = has_public_subnet or scope.resources.declared(handle).map_public_ip_on_launch;
     }
     // CloudFormation asks for this too, in "DependsOn attribute".
     if (has_public_subnet) {
@@ -47,7 +50,8 @@ fn add_nat_gateway_subnets(scope: Scope, subnets: *Positions) void {
     var routes = scope.resources.all(route.Route);
     while (routes.next()) |declared| {
         const gateway = declared.nat_gateway orelse continue;
-        if (tables.isSet(declared.route_table.index)) subnets.set(scope.resources.get(gateway).subnet.index);
+        const subnet = scope.resources.get(gateway).subnet;
+        if (tables.isSet(declared.route_table.index) and data_source.position_of(subnet) == null) subnets.set(subnet.index);
     }
 }
 

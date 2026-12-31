@@ -162,6 +162,24 @@ aws_instance(name = "web", subnet = subnet, image = image, instance_type = "m7a.
 """
 
 
+# castor only reads the VPC, the subnet and the first group. It declares the others in them.
+DATA_SOURCES_FILE = """
+account = aws_account(name = "production", id = "123456789012")
+stockholm = aws_region(account = account, name = "eu-north-1")
+shared = aws.data.vpc(region = stockholm, tags = {"Name": "shared"}, cidr_block = "%s")
+private = aws.data.subnet(region = stockholm, id = "%s", vpc = shared)
+office = aws.data.security_group(region = stockholm, id = "%s")
+aws_subnet(name = "web-a", vpc = shared, cidr_block = "%s", availability_zone = "eu-north-1a")
+aws_security_group(
+    name = "web",
+    vpc = shared,
+    description = "The web servers",
+    ingress = [Ingress(from_port = 443, to_port = 443, source_security_group = office)],
+    egress = [],
+)
+"""
+
+
 class Emulator:
     def __init__(self):
         logging.getLogger("werkzeug").setLevel(logging.ERROR)
@@ -512,7 +530,7 @@ def run(program, folder):
         )
 
         lines = castor.compare_as_json()
-        assert lines[-1] == {"type": "summary", "create": 1, "change": 3, "replace": 0, "same": 8, "different": 3, "missing": 1, "not_compared": 0, "undeclared": 1}, lines
+        assert lines[-1] == {"type": "summary", "create": 1, "change": 3, "replace": 0, "same": 8, "different": 3, "missing": 1, "not_compared": 0, "undeclared": 1, "data_sources": 0, "unchecked": 0}, lines
         subnet = next(line for line in lines if line.get("function") == "aws_subnet")
         assert subnet["id"] == ids["subnet"], subnet
         assert subnet["differences"] == [{"field": "map_public_ip_on_launch", "declared": False, "actual": True, "change": "in_place"}], subnet
@@ -520,6 +538,7 @@ def run(program, folder):
         clients = [emulator.client(service, credentials, "eu-west-1") for service in ("ec2", "elbv2")]
         compare_connections(castor, *clients)
         compare_ipv6(castor, emulator.client("ec2", credentials, "us-west-2"))
+        compare_data_sources(castor, emulator.client("ec2", credentials, "eu-north-1"))
         compare_controls(castor, emulator.client("ec2", credentials, "ap-southeast-2"))
         compare_vpn(castor, emulator.client("ec2", credentials, "us-east-2"))
         compare_images(castor, emulator.client("ec2", credentials, "eu-central-1"))
@@ -612,6 +631,32 @@ def compare_images(castor, ec2):
         'replace, after aws_image "web"',
         "0 to create, 0 to change, 2 to replace, 3 the same, 0 not compared, 0 not declared",
     )
+
+
+def compare_data_sources(castor, ec2):
+    """Declares parts of a VPC that castor only reads."""
+    vpc = ec2.create_vpc(CidrBlock="10.0.0.0/16", TagSpecifications=[named("vpc", "shared")])["Vpc"]["VpcId"]
+    subnet = ec2.create_subnet(VpcId=vpc, CidrBlock="10.0.1.0/24", AvailabilityZone="eu-north-1b")["Subnet"]["SubnetId"]
+    office = ec2.create_security_group(GroupName="office", Description="The office", VpcId=vpc)["GroupId"]
+    declare = lambda *values: (castor.folder / "web.star").write_text(DATA_SOURCES_FILE % values)
+
+    declare("10.0.0.0/16", subnet, office, "10.0.2.0/24")
+    castor.expect(0, vpc, subnet, office, "2 to create, 0 to change, 0 to replace, 0 the same", "3 data sources read, 1 check not done")
+
+    # The file is right until castor knows the block of the VPC.
+    declare("10.0.0.0/16", subnet, office, "10.9.2.0/24")
+    castor.expect(1, "10.9.2.0/24")
+
+    declare("10.1.0.0/16", "subnet-0a1b2c3d4e5f60718", office, "10.1.2.0/24")
+    castor.expect(1, "has 10.0.0.0/16, and not 10.1.0.0/16", "No subnet has the ID subnet-0a1b2c3d4e5f60718")
+
+    ec2.create_vpc(CidrBlock="10.2.0.0/16", TagSpecifications=[named("vpc", "shared")])
+    declare("10.0.0.0/16", subnet, office, "10.0.2.0/24")
+    castor.expect(1, vpc, "2 VPCs")
+
+
+def named(kind, name):
+    return {"ResourceType": kind, "Tags": [{"Key": "Name", "Value": name}]}
 
 
 def compare_controls(castor, ec2):

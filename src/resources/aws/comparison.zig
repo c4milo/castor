@@ -7,6 +7,7 @@ const std = @import("std");
 const alondra = @import("alondra");
 const checks = @import("checks.zig");
 const connection_comparison = @import("connection_comparison.zig");
+const data_source = @import("data_source.zig");
 const dhcp_options_comparison = @import("dhcp_options_comparison.zig");
 const differences_module = @import("differences.zig");
 const flow_log_comparison = @import("flow_log_comparison.zig");
@@ -21,6 +22,7 @@ const network_interface_comparison = @import("network_interface_comparison.zig")
 const prefix_list = @import("prefix_list.zig");
 const prefix_list_comparison = @import("prefix_list_comparison.zig");
 const resource_list = @import("../resource_list.zig");
+const resource_reader = @import("resource_reader.zig");
 const route_comparison = @import("route_comparison.zig");
 const scope = @import("../scope.zig");
 const security_group_comparison = @import("security_group_comparison.zig");
@@ -177,6 +179,8 @@ pub const Comparison = struct {
         SameNameTwice,
         /// A list takes more pages than `limits.answer_pages_max`.
         TooManyPages,
+        /// The files use data sources, and this is their first run. `castor.DataSourceReader.read` reads them.
+        DataSourcesNotRead,
         /// AWS left out a value that it always gives.
         IncompleteAnswer,
         /// The results exceed a limit of limits.zig, such as `limits.differences_max`.
@@ -243,6 +247,7 @@ pub const Comparison = struct {
     ///
     /// `fn call(client: *Client, account: Account, region: []const u8, operation: anytype, answer: []u8) !@TypeOf(operation).Output`
     pub fn run(comparison: *Comparison, resources: *const ResourceList, client: anytype) !void {
+        if (resources.providers.aws.data_sources.items.len > 0 and resources.providers.aws.answers == null) return error.DataSourcesNotRead;
         comparison.skip(resources);
         const reader: Reader(@TypeOf(client)) = .{ .comparison = comparison, .resources = resources, .client = client };
         // The answer about a VPC has the ID of its DHCP options.
@@ -338,7 +343,16 @@ fn Reader(comptime Client: type) type {
 
         /// Asks for each page of a list, and gives it to `context.take(output)`. Some lists of AWS have no pages.
         pub fn each_page(reader: Self, region: Handle(Region), operation: anytype, context: anytype) !void {
-            return read_pages(reader, region, operation, context);
+            return resource_reader.each_page(reader, region, operation, context);
+        }
+
+        /// The memory for one page, as resource_reader.zig needs it.
+        pub fn page_memory(reader: Self) []u8 {
+            return reader.comparison.page_answer;
+        }
+
+        pub fn keep(reader: Self, text: []const u8) error{TooManyResults}![]const u8 {
+            return reader.comparison.copy(text);
         }
 
         /// The one resource of type `Part` whose field `parent` has the resource at `index`, or null when the files declare none.
@@ -352,30 +366,19 @@ fn Reader(comptime Client: type) type {
 
         /// The ID of a declared resource, or null when AWS does not have the resource.
         pub fn id_of(reader: Self, handle: anytype) ?[]const u8 {
-            return switch (reader.comparison.states.items[handle.index]) {
-                .found => |found| found.id,
-                .missing => null,
-                // The comparison of its type runs first.
-                .not_compared => unreachable,
-            };
+            return find_id(reader.comparison, reader.resources, handle);
         }
     };
 }
 
-fn read_pages(reader: anytype, region: Handle(Region), operation: anytype, context: anytype) !void {
-    if (!@hasField(@TypeOf(operation), "max_results")) return context.take(try reader.call(region, operation, reader.comparison.page_answer));
-    var request = operation;
-    request.max_results = limits.page_resources_max;
-    for (0..limits.answer_pages_max) |_| {
-        const output = try reader.call(region, request, reader.comparison.page_answer);
-        try context.take(output);
-        const token = output.next_token orelse return;
-        // Some operations end the last page with an empty token.
-        if (token.len == 0) return;
-        // The next page replaces this one in memory.
-        request.next_token = try reader.comparison.copy(token);
-    }
-    return error.TooManyPages;
+fn find_id(comparison: *const Comparison, resources: *const ResourceList, handle: anytype) ?[]const u8 {
+    if (data_source.find(resources, handle)) |source| return source.answer.?.id;
+    return switch (comparison.states.items[handle.index]) {
+        .found => |found| found.id,
+        .missing => null,
+        // The comparison of its type runs first.
+        .not_compared => unreachable,
+    };
 }
 
 fn compare_region(reader: anytype, comptime Kind: type, region: Handle(Region)) !void {
@@ -392,19 +395,16 @@ fn compare_region(reader: anytype, comptime Kind: type, region: Handle(Region)) 
             for (list) |actual| try compare_one(page.reader, Kind, page.region, actual);
         }
     };
-    var request: Kind.Describe = if (@hasDecl(Kind, "request")) Kind.request else .{};
-    if (@hasDecl(Kind, "has_tag_filter")) return reader.each_page(region, request, Page{ .reader = reader, .region = region });
-    // AWS names this parameter in the singular for NAT gateways.
-    const parameter = comptime if (@hasField(Kind.Describe, "filters")) "filters" else "filter";
-    @field(request, parameter) = &.{.{ .name = "tag-key", .values = &.{checks.castor_name_tag} }};
-    try reader.each_page(region, request, Page{ .reader = reader, .region = region });
+    const page: Page = .{ .reader = reader, .region = region };
+    if (@hasDecl(Kind, "has_tag_filter")) return reader.each_page(region, resource_reader.request_of(Kind), page);
+    try reader.each_page(region, resource_reader.filtered(Kind, &.{.{ .name = "tag-key", .values = &.{checks.castor_name_tag} }}), page);
 }
 
 fn compare_one(reader: anytype, comptime Kind: type, region: Handle(Region), actual: anytype) !void {
     const comparison = reader.comparison;
     if (is_gone(Kind, actual)) return;
-    const tags = @field(actual, if (@hasDecl(Kind, "tags")) Kind.tags else "tags");
-    const name = differences_module.find_tag(tags, checks.castor_name_tag) orelse return if (@hasDecl(Kind, "has_tag_filter")) {} else error.IncompleteAnswer;
+    const tags = resource_reader.tags_of(Kind, actual);
+    const name = resource_reader.find_tag(tags, checks.castor_name_tag) orelse return if (@hasDecl(Kind, "has_tag_filter")) {} else error.IncompleteAnswer;
     const id = try comparison.copy(@field(actual, Kind.id));
     const index = find_declared(reader, Kind.Declared, region, name) orelse {
         const function = comptime resource_list.function_of(Kind.Declared);

@@ -77,7 +77,7 @@ The program is `zig-out/bin/castor`. The other examples call it `castor`, as if 
 
 | Command | What it does |
 | --- | --- |
-| `castor show [--json] [--arguments <values.json>] <file>` | Checks the file, and prints each image and then each resource that it declares |
+| `castor show [--json] [--arguments <values.json>] <file>` | Checks the file, and prints each image, each data source and each resource in it. It reads nothing from AWS |
 | `castor build [--arguments <values.json>] [--secure-boot-key <key file>] <file> <folder>` | Checks the file, and writes each image that it declares into the folder. An ISO image, and a disk image with a certificate, need the private key of the certificate |
 | `castor apply --dry-run [--json] [--arguments <values.json>] <file>` | Checks the file, and prints what castor would create, change or replace in an emulator of AWS, and in which order |
 | `castor fmt <path>...` | Formats each file, and each `.star` file in a folder |
@@ -156,7 +156,7 @@ export AWS_SHARED_CREDENTIALS_FILE=credentials
 castor apply --dry-run examples/instance.star
 ```
 
-In an empty emulator, castor prints `create` for each resource. castor reads these variables:
+In an empty emulator, castor prints `create` for each resource. castor uses these variables:
 
 | Variable | Value |
 | --- | --- |
@@ -207,6 +207,9 @@ castor compares the functions of the rows "Networks" and "Instances and volumes"
 emulator for a file that has only those. It can compare only files that name one AWS account. A difference does not
 change the exit status.
 
+When a file has [data sources](docs/aws.md#data-sources), castor reads them first. It then runs the file again with their
+values, and does the checks that need them. It prints each data source with its ID before the differences.
+
 ### Read the output with a program
 
 With `--json`, `castor show` and `castor apply --dry-run` print one JSON object on each line, for a script or an AI
@@ -233,6 +236,7 @@ The last line of a complete output is always a summary. [JSON output](docs/json.
 | Area | Functions |
 | --- | --- |
 | Location | `aws_account`, `aws_region` |
+| [Data sources](docs/aws.md#data-sources): resources that castor only reads | `aws.data.vpc`, `aws.data.subnet`, `aws.data.security_group` |
 | Networks | `aws_vpc`, `aws_vpc_cidr_block`, `aws_subnet`, `aws_internet_gateway`, `aws_egress_only_internet_gateway`, `aws_vpc_gateway_attachment`, `aws_nat_gateway`, `aws_route_table`, `aws_route`, `aws_subnet_route_table_association`, `aws_vpc_peering_connection`, `aws_transit_gateway`, `aws_transit_gateway_attachment`, `aws_transit_gateway_route_table`, `aws_transit_gateway_route_table_association`, `aws_transit_gateway_route_table_propagation`, `aws_transit_gateway_route`, `aws_customer_gateway`, `aws_vpn_gateway`, `aws_vpn_connection`, `aws_vpn_connection_route`, `aws_vpc_endpoint`, `aws_vpc_endpoint_service`, `aws_vpc_endpoint_service_permissions`, `aws_security_group`, `aws_prefix_list`, `aws_network_acl`, `aws_network_acl_entry`, `aws_subnet_network_acl_association`, `aws_dhcp_options`, `aws_vpc_dhcp_options_association`, `aws_flow_log` |
 | Instances and volumes | `aws_image`, `aws_instance`, `aws_eip`, `aws_eip_association`, `aws_network_interface`, `aws_network_interface_attachment`, `aws_volume`, `aws_volume_attachment`, `aws_launch_template`, `aws_auto_scaling_group` |
 | Load balancers and DNS | `aws_load_balancer`, `aws_target_group`, `aws_listener`, `aws_listener_rule`, `aws_route53_hosted_zone`, `aws_route53_record_set` |
@@ -255,6 +259,7 @@ in git. [Keep a value out of the output](docs/functions.md#keep-a-value-out-of-t
 
 [AWS resources](docs/aws.md) has the arguments, the defaults and the rules of each `aws_` function, and
 [CoreWeave resources](docs/coreweave.md) has those of each `coreweave_` function.
+[examples/shared_network.star](examples/shared_network.star) puts servers into a VPC that another team owns.
 [examples/bucket.star](examples/bucket.star) declares a bucket with encryption, lifecycle rules and a copy in another region.
 [OCI images](docs/images.md) explains `oci_image`, and how to run an image with Podman or Docker.
 [ISO images](docs/iso_images.md) explains `iso_image`, and how to install an image on a computer with it.

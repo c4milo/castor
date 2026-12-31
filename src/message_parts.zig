@@ -104,7 +104,8 @@ fn split_function(message: []const u8) ?struct { []const u8, []const u8 } {
     // alondra writes the names of the mistakes in the same way as those of the functions.
     if (std.mem.eql(u8, function, "undefined")) return null;
     for (function) |byte| {
-        if (!std.ascii.isAlphanumeric(byte) and byte != '_') return null;
+        // The function can be in a module, as in `aws.data.vpc`.
+        if (!std.ascii.isAlphanumeric(byte) and byte != '_' and byte != '.') return null;
     }
     return if (function.len > 0) .{ function, rest } else null;
 }

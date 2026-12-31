@@ -26,6 +26,10 @@ pub const kms_ciphertext_bytes_max: usize = 6144;
 pub const kms_ciphertext_bytes_min: usize = 64;
 /// The bytes of a key's ID, ARN or alias (AWS KMS API Reference, "Decrypt").
 pub const kms_key_id_bytes_max: usize = 2048;
+/// The bytes of the path to an element that the program does not know, such as `blockPublicAccessStates.internetGatewayBlockMode`.
+pub const unknown_path_bytes_max: usize = 256;
+/// The bytes that the search keeps of the value of such an element. A longer value is cut.
+pub const unknown_value_bytes_max: usize = 256;
 /// What the XML of an answer may have. AWS's own answers use no attribute but `xmlns`, and no document type.
 pub const response_xml: xml.Limits = .{
     .token_len = 0,

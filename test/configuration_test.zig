@@ -320,7 +320,7 @@ test "auto scaling" {
         .{ template_with("name = 'web', security_groups = []"), "aws_launch_template: for parameter security_groups: an instance needs a security group" },
         .{ template_with("name = 'web', security_groups = [group, other_group]"), "aws_launch_template: for parameter security_groups[1]: b is in the VPC b, and not in a" },
         .{ template_with("name = 'web', security_groups = [group], iam_instance_profile = test_profile"), "aws_launch_template: for parameter iam_instance_profile: a is in another account" },
-        .{ "aws_launch_template(name = 'web', region = ireland, image_id = 'ami-0123456789abcdef0', instance_type = 'm7a.large', security_groups = [group])", "aws_launch_template: for parameter security_groups: a is in another account or region" },
+        .{ "aws_launch_template(name = 'web', region = ireland, image_id = 'ami-0123456789abcdef0', instance_type = 'm7a.large', security_groups = [group])", "aws_launch_template: for parameter security_groups[0]: a is in another account or region" },
         .{ scaling_group_with("name = 'a:b', subnets = [subnet], min_size = 1, max_size = 1"), "aws_auto_scaling_group: for parameter name: \"a:b\" can have only ASCII characters, without spaces or colons" },
         .{ scaling_group_with("name = 'a', subnets = [], min_size = 1, max_size = 1"), "aws_auto_scaling_group: for parameter subnets: the group needs a subnet" },
         .{ scaling_group_with("name = 'a', subnets = [subnet] * 201, min_size = 1, max_size = 1"), "aws_auto_scaling_group: for parameter subnets: 201 subnets are more than 200" },

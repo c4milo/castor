@@ -5,6 +5,7 @@ const comparison_module = @import("resources/aws/comparison.zig");
 const ec2_image = @import("resources/aws/ec2_image.zig");
 const plan = @import("plan.zig");
 const show = @import("show.zig");
+const show_data_source = @import("show_data_source.zig");
 const uikit = @import("uikit");
 
 const Comparison = comparison_module.Comparison;
@@ -20,9 +21,11 @@ const Writer = std.Io.Writer;
 /// `comparison` is the result of a run with the resources of `configuration`.
 pub fn show_comparison(configuration: *const Configuration, comparison: *const Comparison, writer: *Writer) Error!void {
     const printer: Printer = .{ .resources = &configuration.resources, .canvas = .plain(writer) };
+    const resources = &configuration.resources;
     const states = comparison.states.items;
-    for (configuration.resources.entries.items, states) |*entry, state| {
-        if (state.outcome() == .same) continue;
+    try show_data_source.write_all(printer);
+    for (resources.entries.items, states, 0..) |*entry, state, index| {
+        if (state.outcome() == .same and !show_data_source.has_unchecked(resources, index)) continue;
         switch (entry.resource) {
             inline else => |declared, tag| {
                 try show.write_heading(printer.canvas, @tagName(tag), declared, &entry.trace);
@@ -30,6 +33,8 @@ pub fn show_comparison(configuration: *const Configuration, comparison: *const C
                 try write_state(printer, declared, state);
             },
         }
+        if (state.outcome() == .same) try writer.writeAll("    the same\n");
+        try show_data_source.write_unchecked(printer, index);
         try writer.writeByte('\n');
     }
     for (comparison.undeclared.items) |undeclared| {
@@ -44,6 +49,7 @@ pub fn show_comparison(configuration: *const Configuration, comparison: *const C
     try writer.print("{d} to create, {d} to change, {d} to replace, {d} the same, {d} not compared, {d} not declared\n", .{
         actions.get(.create), actions.get(.change), actions.get(.replace), counts.get(.same), counts.get(.not_compared), comparison.undeclared.items.len,
     });
+    try show_data_source.write_read(printer);
 }
 
 /// Writes which resource AWS has twice, after `error.SameNameTwice`.

@@ -12,8 +12,31 @@ const scope_module = @import("scope.zig");
 const Allocator = std.mem.Allocator;
 const Handle = alondra.Handle;
 const Providers = resource_module.Providers;
-const Resource = resource_module.Resource;
+pub const Resource = resource_module.Resource;
 const Scope = scope_module.Scope;
+
+/// The index of the first data source in a handle. A smaller index is a position in `entries`.
+pub const first_data_source: u32 = limits.resources_max;
+
+/// A check that castor cannot do, because it needs a value of a data source.
+pub const Unchecked = struct {
+    /// The position of the resource in `entries`.
+    resource: u32,
+    /// The parameter that the check is about.
+    parameter: []const u8,
+    /// The position of the data source in the list of its provider.
+    data_source: u32,
+    /// The field of the data source that the check needs, or what AWS has around it, such as `internet_gateway`.
+    needs: []const u8,
+    reason: Reason,
+
+    pub const Reason = enum {
+        /// castor does the check after it has read the data sources.
+        after_read,
+        /// castor does not read it, so only AWS finds a mistake.
+        not_read,
+    };
+};
 
 /// The index of a handle is a position in one of these lists. The strings and slices of the entries belong to the
 /// evaluator, and stay valid until its `reset` or `deinit`.
@@ -21,6 +44,7 @@ pub const ResourceList = struct {
     providers: Providers,
     entries: std.ArrayList(Entry),
     dependencies: DependencyList,
+    unchecked: std.ArrayList(Unchecked),
     /// What the files gave to `mask`.
     masked_texts: MaskedTexts,
     /// The disk images that the resources can name.
@@ -58,13 +82,16 @@ pub const ResourceList = struct {
         errdefer masked_texts.deinit(gpa);
         var dependencies: DependencyList = try .init(gpa);
         errdefer dependencies.deinit(gpa);
-        return .{ .providers = providers, .entries = try .initCapacity(gpa, limits.resources_max), .dependencies = dependencies, .masked_texts = masked_texts, .disks = disks };
+        var unchecked: std.ArrayList(Unchecked) = try .initCapacity(gpa, limits.unchecked_max);
+        errdefer unchecked.deinit(gpa);
+        return .{ .providers = providers, .entries = try .initCapacity(gpa, limits.resources_max), .dependencies = dependencies, .unchecked = unchecked, .masked_texts = masked_texts, .disks = disks };
     }
 
     pub fn deinit(list: *ResourceList, gpa: Allocator) void {
         list.providers.deinit(gpa);
         list.entries.deinit(gpa);
         list.dependencies.deinit(gpa);
+        list.unchecked.deinit(gpa);
         list.masked_texts.deinit(gpa);
         list.* = undefined;
     }
@@ -74,6 +101,7 @@ pub const ResourceList = struct {
         list.providers.clear();
         list.entries.clearRetainingCapacity();
         list.dependencies.clear();
+        list.unchecked.clearRetainingCapacity();
         list.masked_texts.texts.clearRetainingCapacity();
         list.mistake = .{};
     }
@@ -84,7 +112,7 @@ pub const ResourceList = struct {
         try list.refuse_duplicate(scope, resource);
         if (list.entries.items.len == limits.resources_max) return scope.fail("the files declare more than {d} resources", .{limits.resources_max});
         switch (resource) {
-            inline else => |declared| list.dependencies.add_handles(declared),
+            inline else => |value| list.dependencies.add_handles(value),
         }
         const dependencies = list.dependencies.finish() orelse return scope.fail("the resources of the files have more than {d} dependencies in total", .{limits.dependencies_max});
         list.entries.appendAssumeCapacity(.{ .resource = resource, .trace = try scope.evaluator.capture_trace(), .dependencies = dependencies });
@@ -92,10 +120,26 @@ pub const ResourceList = struct {
     }
 
     /// What a handle of a file stands for: a resource, or what a provider keeps besides them, such as an account of AWS.
-    pub fn get(list: *const ResourceList, handle: anytype) Target(@TypeOf(handle)) {
+    /// For a type that can be a data source, this gives what castor knows of it.
+    pub fn get(list: *const ResourceList, handle: anytype) Known(Target(@TypeOf(handle))) {
         const Type = Target(@TypeOf(handle));
-        if (comptime !resource_module.is_resource(Type)) return list.providers.get(Type, handle.index);
-        return @field(list.entries.items[handle.index].resource, function_of(Type));
+        if (comptime Known(Type) == Type) return list.target_of(handle);
+        if (handle.index >= first_data_source) return list.providers.get_data_source(list, Known(Type), handle.index - first_data_source);
+        const from_file = list.declared(handle);
+        var known: Known(Type) = undefined;
+        inline for (@typeInfo(Known(Type)).@"struct".fields) |field| @field(known, field.name) = @field(from_file, field.name);
+        return known;
+    }
+
+    /// What a handle that is no data source stands for, with all its values.
+    pub fn target_of(list: *const ResourceList, handle: anytype) Target(@TypeOf(handle)) {
+        const Type = Target(@TypeOf(handle));
+        return if (comptime resource_module.is_resource(Type)) list.declared(handle) else list.providers.get(Type, handle.index);
+    }
+
+    /// The resource of a handle that is no data source.
+    pub fn declared(list: *const ResourceList, handle: anytype) Target(@TypeOf(handle)) {
+        return @field(list.entries.items[handle.index].resource, function_of(Target(@TypeOf(handle))));
     }
 
     /// The resources of one type, in the order of the calls. The check of a resource sees only those before it.
@@ -112,7 +156,7 @@ pub const ResourceList = struct {
                 while (iterator.index < iterator.entries.len) {
                     const entry = &iterator.entries[iterator.index];
                     iterator.index += 1;
-                    if (entry.as(Type)) |declared| return declared;
+                    if (entry.as(Type)) |found| return found;
                 }
                 return null;
             }
@@ -126,8 +170,8 @@ pub const ResourceList = struct {
 
     /// What the field `parent` of the type names. The first element of a list is enough: all of them have the same
     /// account and region, and the same VPC when a check needs it.
-    pub fn parent_of(list: *const ResourceList, declared: anytype) Parent(@TypeOf(declared)) {
-        const value = @field(declared, @TypeOf(declared).parent);
+    pub fn parent_of(list: *const ResourceList, child: anytype) Parent(@TypeOf(child)) {
+        const value = @field(child, @TypeOf(child).parent);
         const parent = if (@typeInfo(@TypeOf(value)) == .pointer) value[0] else value;
         return if (@hasDecl(@TypeOf(parent), "is_handle")) list.get(parent) else parent;
     }
@@ -135,11 +179,11 @@ pub const ResourceList = struct {
     /// castor could not tell two such resources apart at the provider.
     fn refuse_duplicate(list: *const ResourceList, scope: Scope, resource: Resource) alondra.Error!void {
         switch (resource) {
-            inline else => |declared, tag| for (list.entries.items) |*entry| {
+            inline else => |added, tag| for (list.entries.items) |*entry| {
                 if (entry.resource != tag) continue;
-                if (!list.has_same_key(declared, @field(entry.resource, @tagName(tag)))) continue;
-                const Type = @TypeOf(declared);
-                return entry.refuse_same(scope, "{f}", .{KeyNames(Type){ .declared = declared }}, if (Type.key.ignores_case) comptime resource_module.provider_of(Type).title() ++ " ignores case" else null);
+                if (!list.has_same_key(added, @field(entry.resource, @tagName(tag)))) continue;
+                const Type = @TypeOf(added);
+                return entry.refuse_same(scope, "{f}", .{KeyNames(Type){ .declared = added }}, if (Type.key.ignores_case) comptime resource_module.provider_of(Type).title() ++ " ignores case" else null);
             },
         }
     }
@@ -205,7 +249,13 @@ fn KeyNames(comptime Type: type) type {
 pub fn Parent(comptime Type: type) type {
     const Field = @FieldType(Type, Type.parent);
     const Element = if (@typeInfo(Field) == .pointer) std.meta.Child(Field) else Field;
-    return if (@hasDecl(Element, "is_handle")) Target(Element) else Element;
+    return if (@hasDecl(Element, "is_handle")) Known(Target(Element)) else Element;
+}
+
+/// What castor knows of a resource of this type. It is another type when the resource can be a data source, whose values
+/// castor can have unread.
+pub fn Known(comptime Type: type) type {
+    return if (@hasDecl(Type, "Known")) Type.Known else Type;
 }
 
 /// The type that an `alondra.Handle` stands for.

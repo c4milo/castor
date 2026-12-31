@@ -323,6 +323,7 @@ pub const Call = struct {
     }
 
     fn has_value(call: Call, resource: *const Resource, name: []const u8, value: []const u8) bool {
+        if (is_filter(resource.type.id_filter(), name)) return std.mem.eql(u8, value, resource.id.slice());
         if (std.mem.eql(u8, name, "tag-key")) return resource.tag_value(value) != null;
         if (std.mem.eql(u8, name, "association.subnet-id")) return if (resource.type == .@"network-acl") ec2_connections.has_subnet(resource, value) else call.ec2.routes.has_subnet(call.index_of(resource), &call.ec2.resources, value);
         if (ec2_connections.element_of(resource.type, name)) |element| return ec2_connections.xml_has(resource.xml.slice(), element, value);
@@ -332,7 +333,6 @@ pub const Call = struct {
     /// The text of a resource that a filter compares.
     fn filtered(call: Call, resource: *const Resource, name: []const u8) ?[]const u8 {
         if (std.mem.cutPrefix(u8, name, "tag:")) |key| return resource.tag_value(key);
-        if (resource.type == .vpc) return resource.id.slice();
         return call.ec2.resources[resource.vpc orelse return null].id.slice();
     }
 
@@ -342,12 +342,16 @@ pub const Call = struct {
             const name = call.form.get(&buffer, "Filter.{d}.Name", .{filter}) orelse return true;
             if (ec2_connections.element_of(resource_type, name) != null) continue;
             if (!ec2_connections.has_tag_filter(resource_type)) return false;
-            const vpc_filter = if (resource_type == .@"internet-gateway") "attachment.vpc-id" else "vpc-id";
-            const is_known = std.mem.startsWith(u8, name, "tag:") or std.mem.eql(u8, name, "tag-key") or std.mem.eql(u8, name, vpc_filter);
+            const is_tag = std.mem.startsWith(u8, name, "tag:") or std.mem.eql(u8, name, "tag-key");
+            const is_id = is_filter(resource_type.id_filter(), name) or is_filter(resource_type.vpc_filter(), name);
             const is_association = (resource_type == .@"route-table" or resource_type == .@"network-acl") and std.mem.eql(u8, name, "association.subnet-id");
-            if (!is_known and !is_association) return false;
+            if (!is_tag and !is_id and !is_association) return false;
         }
         return true;
+    }
+
+    fn is_filter(filter: ?[]const u8, name: []const u8) bool {
+        return std.mem.eql(u8, filter orelse return false, name);
     }
 
     pub fn write(call: Call, resource: *const Resource) Writer.Error!void {

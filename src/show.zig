@@ -3,6 +3,7 @@
 const std = @import("std");
 const alondra = @import("alondra");
 const aws = @import("resources/aws/aws.zig");
+const data_source = @import("resources/aws/data_source.zig");
 const disk_image = @import("disk_image.zig");
 const ec2_image = @import("resources/aws/ec2_image.zig");
 const iso_image = @import("iso_image.zig");
@@ -10,6 +11,7 @@ const mask = @import("builtin/mask.zig");
 const oci_image = @import("oci_image.zig");
 const resource = @import("resources/resource.zig");
 const resource_list = @import("resources/resource_list.zig");
+const show_data_source = @import("show_data_source.zig");
 const uikit = @import("uikit");
 
 const Canvas = uikit.Canvas;
@@ -24,18 +26,33 @@ const line_columns = 100;
 pub fn show(configuration: *const Configuration, terminal: std.Io.Terminal) Error!void {
     const printer: Printer = .{ .resources = &configuration.resources, .canvas = .{ .terminal = terminal } };
     for (configuration.images.entries.items) |*image| try printer.write_image(image);
-    for (configuration.isos.entries.items) |*iso| try printer.write_declaration(iso_image.function, iso.declaration, &iso.trace);
-    for (configuration.disks.entries.items) |*disk| try printer.write_declaration(disk_image.function, disk.declaration, &disk.trace);
-    for (configuration.resources.entries.items) |entry| {
+    for (configuration.isos.entries.items) |*iso| {
+        try printer.write_declaration(iso_image.function, iso.declaration, &iso.trace);
+        try printer.canvas.end_line();
+    }
+    for (configuration.disks.entries.items) |*disk| {
+        try printer.write_declaration(disk_image.function, disk.declaration, &disk.trace);
+        try printer.canvas.end_line();
+    }
+    try show_data_source.write_all(printer);
+    for (configuration.resources.entries.items, 0..) |entry, index| {
         switch (entry.resource) {
             inline else => |declared, tag| try printer.write_declaration(@tagName(tag), declared, &entry.trace),
         }
+        try show_data_source.write_unchecked(printer, index);
+        try printer.canvas.end_line();
     }
     const images = configuration.images_count();
     const resources = configuration.resources.entries.items.len;
-    const counts = [_]uikit.Count{ .{ .count = resources, .noun = "resource" }, .{ .count = images, .noun = "image" } };
-    const summary: uikit.Summary = .{ .counts = if (images == 0) counts[0..1] else if (resources == 0) counts[1..] else &counts };
-    try summary.write(printer.canvas);
+    const data_sources = show_data_source.count_named(printer.resources);
+    var buffer: [3]uikit.Count = undefined;
+    var counts: std.ArrayList(uikit.Count) = .initBuffer(&buffer);
+    for ([_]uikit.Count{ .{ .count = resources, .noun = "resource" }, .{ .count = data_sources, .noun = "data source" }, .{ .count = images, .noun = "image" } }) |count| {
+        if (count.count > 0) counts.appendAssumeCapacity(count);
+    }
+    const nothing = [_]uikit.Count{.{ .count = 0, .noun = "resource" }};
+    try (uikit.Summary{ .counts = if (counts.items.len == 0) &nothing else counts.items }).write(printer.canvas);
+    try show_data_source.write_not_read(printer);
 }
 
 /// Writes the title, and where the files declare it.
@@ -93,7 +110,6 @@ pub const Printer = struct {
         try printer.write_fields(declared);
         // A person needs this name to register the AMI.
         if (@TypeOf(declared) == ec2_image.Image) try printer.write_field("ami_name", "disk_image".len, declared.ami_name(printer.resources).slice());
-        try printer.canvas.end_line();
     }
 
     /// Writes a line for each field that has a value. The values start in one column.
@@ -108,7 +124,7 @@ pub const Printer = struct {
         }
     }
 
-    fn write_field(printer: Printer, name: []const u8, columns: usize, value: anytype) Error!void {
+    pub fn write_field(printer: Printer, name: []const u8, columns: usize, value: anytype) Error!void {
         try printer.canvas.start_line(1);
         try printer.write_key_value(name, columns, value, 1);
         try printer.canvas.end_line();
@@ -281,7 +297,8 @@ pub const Printer = struct {
     /// When another account, region or zone has a resource with the same type and name, that place follows the name. So do the
     /// VPCs of a private hosted zone.
     fn write_reference(printer: Printer, handle: anytype) Error!void {
-        const target = printer.resources.get(handle);
+        if (data_source.find(printer.resources, handle)) |source| return show_data_source.write_reference(printer, source);
+        const target = printer.resources.target_of(handle);
         if (@TypeOf(target) == aws.Account) {
             try printer.write_reference_title("aws_account", target);
             return printer.canvas.print(.quiet, " ({s})", .{target.id});

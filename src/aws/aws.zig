@@ -21,6 +21,7 @@ pub const ServiceError = @import("service_error.zig").ServiceError;
 pub const Answer = @import("response.zig").Answer;
 pub const Request = @import("request.zig").Request;
 pub const Response = @import("response.zig").Response;
+pub const unknown_elements = @import("unknown_elements.zig");
 
 test {
     // colibri's C code links only together with its Zig part. `-Dtest-filter` can leave out every test that signs, so this
@@ -46,4 +47,5 @@ test {
     _ = @import("response.zig");
     _ = @import("response_test.zig");
     _ = @import("service_error.zig");
+    _ = unknown_elements;
 }

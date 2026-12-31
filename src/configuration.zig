@@ -1,6 +1,7 @@
 //! Runs the files of a configuration, and keeps what they declare. docs/library.md shows how a program uses it.
 const std = @import("std");
 const alondra = @import("alondra");
+const Answer = @import("resources/aws/data_source.zig").Answer;
 const aws = @import("resources/aws/aws.zig");
 const cidr_functions = @import("builtin/cidr_functions.zig");
 const cloud_config = @import("builtin/cloud_init/cloud_config.zig");
@@ -107,6 +108,13 @@ pub const Configuration = struct {
     /// The number of all images that the files declared: OCI images, ISO images and disk images.
     pub fn images_count(configuration: *const Configuration) usize {
         return configuration.images.entries.items.len + configuration.isos.entries.items.len + configuration.disks.entries.items.len;
+    }
+
+    /// Forgets the last run as `reset` does, and gives the next one what AWS has for the data sources. That run must have the
+    /// same files and the same arguments. `answers` must stay valid until the next `reset`.
+    pub fn reset_with_answers(configuration: *Configuration, answers: []const Answer) void {
+        configuration.reset();
+        configuration.resources.providers.aws.answers = answers;
     }
 
     fn start(configuration: *Configuration) error{Failed}!void {

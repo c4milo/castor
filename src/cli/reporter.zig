@@ -52,6 +52,22 @@ pub const Reporter = struct {
         return false;
     }
 
+    /// Prints what is wrong with the data sources.
+    pub fn refuse_data_sources(reporter: Reporter, configuration: *const Configuration, reader: *const castor.DataSourceReader, files: *const SourceFiles) !bool {
+        var arena: std.heap.ArenaAllocator = .init(reporter.gpa);
+        defer arena.deinit();
+        const report: castor.LookupReport = .{ .configuration = configuration, .reader = reader, .sources = files.sources.items };
+        if (reporter.json) |json| {
+            try json.show_lookup_problems(report, arena.allocator());
+            return false;
+        }
+        var buffer: [4096]u8 = undefined;
+        var stderr = Io.File.stderr().writerStreaming(reporter.io, &buffer);
+        try report.write(arena.allocator(), .{ .terminal = .{ .writer = &stderr.interface, .mode = reporter.stderr_mode } }, reporter.stderr_columns);
+        try stderr.interface.flush();
+        return false;
+    }
+
     /// Reports a file that castor cannot use. The path `-` is the standard input.
     pub fn refuse_file(reporter: Reporter, path: []const u8, reason: []const u8) !bool {
         const name = if (std.mem.eql(u8, path, "-")) "the standard input" else path;

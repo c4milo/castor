@@ -3,6 +3,7 @@
 const std = @import("std");
 const alondra = @import("alondra");
 const aws = @import("resources/aws/aws.zig");
+const data_source = @import("resources/aws/data_source.zig");
 const comparison_module = @import("resources/aws/comparison.zig");
 const FailureReport = @import("failure_report.zig").FailureReport;
 const disk_image = @import("disk_image.zig");
@@ -10,11 +11,13 @@ const ec2_image = @import("resources/aws/ec2_image.zig");
 const iso_image = @import("iso_image.zig");
 const json_lines = @import("json_lines.zig");
 const mask = @import("builtin/mask.zig");
+const LookupReport = @import("lookup_report.zig").LookupReport;
 const oci_image = @import("oci_image.zig");
 const plan = @import("plan.zig");
 const resource = @import("resources/resource.zig");
 const resource_list = @import("resources/resource_list.zig");
 const show = @import("show.zig");
+const show_data_source = @import("show_data_source.zig");
 const uikit = @import("uikit");
 
 const Comparison = comparison_module.Comparison;
@@ -42,7 +45,8 @@ pub const JsonShow = struct {
         }
         for (configuration.isos.entries.items) |*iso| try json.show_image(resources, iso_image.function, iso);
         for (configuration.disks.entries.items) |*disk| try json.show_image(resources, disk_image.function, disk);
-        for (resources.entries.items) |entry| {
+        try json.show_data_sources(resources);
+        for (resources.entries.items, 0..) |entry, index| {
             var line: Line = try .start(json.writer, "resource");
             switch (entry.resource) {
                 inline else => |declared, tag| {
@@ -52,11 +56,14 @@ pub const JsonShow = struct {
                     if (@TypeOf(declared) == ec2_image.Image) try line.member("ami_name", declared.ami_name(resources).slice());
                 },
             }
+            try show_data_source.write_json_unchecked(&line, resources, index);
             try line.end();
         }
         var line: Line = try .start(json.writer, "summary");
         try line.member("resources", resources.entries.items.len);
         try line.member("images", configuration.images_count());
+        try line.member("data_sources", show_data_source.count_named(resources));
+        try line.member("unchecked", resources.unchecked.items.len);
         try line.end();
     }
 
@@ -68,13 +75,26 @@ pub const JsonShow = struct {
         try line.end();
     }
 
+    /// Writes a line for each data source that the files name.
+    fn show_data_sources(json: JsonShow, resources: *const ResourceList) Error!void {
+        for (resources.providers.aws.data_sources.items) |*source| {
+            if (!show_data_source.is_named(source)) continue;
+            var line: Line = try .start(json.writer, "data_source");
+            try line.member("function", source.known.function());
+            try json.write_position(&line, source.trace.call(0).position);
+            try show_data_source.write_json(&line, resources, source);
+            try line.end();
+        }
+    }
+
     /// Writes a line for each resource that is not the same at AWS, and then the summary.
     pub fn show_comparison(json: JsonShow, configuration: *const Configuration, comparison: *const Comparison) Error!void {
         const resources = &configuration.resources;
         const states = comparison.states.items;
-        for (resources.entries.items, states) |*entry, state| {
+        try json.show_data_sources(resources);
+        for (resources.entries.items, states, 0..) |*entry, state, index| {
             const outcome = state.outcome();
-            if (outcome == .same) continue;
+            if (outcome == .same and !show_data_source.has_unchecked(resources, index)) continue;
             var line: Line = try .start(json.writer, "resource");
             switch (entry.resource) {
                 inline else => |declared, tag| {
@@ -86,6 +106,7 @@ pub const JsonShow = struct {
                     if (state == .found) try write_found(&line, resources, declared, state.found);
                 },
             }
+            try show_data_source.write_json_unchecked(&line, resources, index);
             try line.end();
         }
         for (comparison.undeclared.items) |undeclared| {
@@ -104,6 +125,8 @@ pub const JsonShow = struct {
         const counts = comparison.count_outcomes();
         inline for (std.meta.fields(comparison_module.Outcome)) |outcome| try line.member(outcome.name, counts.get(@enumFromInt(outcome.value)));
         try line.member("undeclared", comparison.undeclared.items.len);
+        try line.member("data_sources", show_data_source.count_named(resources));
+        try line.member("unchecked", resources.unchecked.items.len);
         try line.end();
     }
 
@@ -111,7 +134,7 @@ pub const JsonShow = struct {
     pub fn show_failure(json: JsonShow, report: FailureReport, arena: std.mem.Allocator) FailureReport.Error!void {
         const failure = report.failure;
         for (try report.find_mistakes(arena)) |found| {
-            var line = try json.start_mistake(failure.kind, found);
+            var line = try json.start_mistake(@tagName(failure.kind), found);
             if (report.refused_load) |refused| try line.member("reason", refused.reason);
             // The checks of the types come before the run, so a type error has no calls.
             try json.write_calls(&line, failure.calls());
@@ -123,6 +146,20 @@ pub const JsonShow = struct {
         try line.end();
     }
 
+    /// Writes a line for each data source that castor cannot use. `arena` keeps the parts of the messages.
+    pub fn show_lookup_problems(json: JsonShow, report: LookupReport, arena: std.mem.Allocator) FailureReport.Error!void {
+        for (try report.find_problems(arena)) |problem| {
+            var line = try json.start_mistake("lookup", problem.found);
+            try line.member("reason", problem.reason);
+            if (problem.reason == .several_matches) {
+                try line.name("matches");
+                try line.json.write(problem.matches);
+            }
+            try json.write_calls(&line, problem.calls);
+            try line.end();
+        }
+    }
+
     /// Writes why castor cannot do what the person asked, when no line of a file is wrong.
     pub fn show_refusal(json: JsonShow, kind: []const u8, message: []const u8, path: ?[]const u8) Error!void {
         var line: Line = try .start(json.writer, "error");
@@ -132,7 +169,7 @@ pub const JsonShow = struct {
         try line.end();
     }
 
-    fn start_mistake(json: JsonShow, kind: @FieldType(alondra.Failure, "kind"), found: FailureReport.Found) Error!Line {
+    fn start_mistake(json: JsonShow, kind: []const u8, found: FailureReport.Found) Error!Line {
         var line: Line = try .start(json.writer, "error");
         try line.member("kind", kind);
         try line.member("message", found.text);
@@ -263,7 +300,8 @@ fn write_record(line: *Line, resources: *const ResourceList, record: anytype) Er
 /// Writes what a handle stands for. The account and the region, or the zone, are always there, because two of them can have
 /// a resource with the same name.
 fn write_reference(line: *Line, resources: *const ResourceList, handle: anytype) Error!void {
-    const target = resources.get(handle);
+    if (data_source.find(resources, handle)) |source| return show_data_source.write_json_reference(line, resources, source);
+    const target = resources.target_of(handle);
     const Target = @TypeOf(target);
     try line.json.beginObject();
     try line.member("ref", switch (Target) {

@@ -2,6 +2,7 @@
 const std = @import("std");
 const alondra = @import("alondra");
 const checks = @import("checks.zig");
+const data_source = @import("data_source.zig");
 const dique = @import("dique");
 const ec2_instance = @import("ec2_instance.zig");
 const limits = @import("../../limits.zig");
@@ -127,9 +128,11 @@ pub const LoadBalancer = struct {
         if (balancer.scheme == .@"internet-facing") try network.check_internet(scope, "scheme", balancer);
         for (balancer.subnet_mappings, 0..) |mapping, index| try balancer.check_mapping(scope, mapping, index);
         // One subnet is enough in a local zone.
-        const first = scope.resources.get(balancer.subnet_mappings[0].subnet);
-        if (balancer.type == .application and balancer.subnet_mappings.len < limits.application_load_balancer_subnets_min and network.is_in_availability_zone(scope, first)) {
-            return scope.refuse("subnet_mappings", "an application load balancer needs subnets in {d} availability zones or more", .{limits.application_load_balancer_subnets_min});
+        if (balancer.type == .application and balancer.subnet_mappings.len < limits.application_load_balancer_subnets_min) {
+            const first = balancer.subnet_mappings[0].subnet;
+            if (try data_source.value_of(scope, "subnet_mappings", first, "availability_zone")) |zone| {
+                if (network.is_in_availability_zone(scope, scope.resources.get(first), zone)) return scope.refuse("subnet_mappings", "an application load balancer needs subnets in {d} availability zones or more", .{limits.application_load_balancer_subnets_min});
+            }
         }
         try checks.check_list_in_vpc(scope, balancer, "security_groups", balancer.security_groups);
     }
@@ -137,15 +140,7 @@ pub const LoadBalancer = struct {
     fn check_mapping(balancer: LoadBalancer, scope: Scope, mapping: SubnetMapping, index: usize) Error!void {
         const element = scope.at(.{ .list = "subnet_mappings", .index = index });
         try checks.check_same_vpc(element, balancer, "subnet", mapping.subnet);
-        const subnet = scope.resources.get(mapping.subnet);
-        for (balancer.subnet_mappings[0..index]) |earlier| {
-            const other = scope.resources.get(earlier.subnet);
-            if (std.mem.eql(u8, other.availability_zone, subnet.availability_zone)) return element.refuse("subnet", "{s} and {s} are both in {s}", .{ other.name, subnet.name, subnet.availability_zone });
-        }
-        try balancer.check_zone_type(element, subnet);
-        if (balancer.type == .application and network.is_in_availability_zone(scope, subnet) and subnet.block().prefix_length > limits.application_load_balancer_prefix_length_max) {
-            return element.refuse("subnet", "{s} has the block {s}, and an application load balancer needs /{d} or a larger one", .{ subnet.name, subnet.cidr_block, limits.application_load_balancer_prefix_length_max });
-        }
+        if (try data_source.value_of(element, "subnet", mapping.subnet, "availability_zone")) |zone| try balancer.check_zone(element, mapping.subnet, zone, index);
         const address = mapping.eip orelse return;
         if (balancer.type == .application) return element.refuse("eip", "only a network load balancer takes one", .{});
         if (balancer.scheme == .internal) return element.refuse("eip", "an internal load balancer has no public address", .{});
@@ -158,15 +153,31 @@ pub const LoadBalancer = struct {
         }
     }
 
-    fn check_zone_type(balancer: LoadBalancer, element: Scope, subnet: network.Subnet) Error!void {
-        const zone_type = network.zone_type_of(element, subnet);
+    fn check_zone(balancer: LoadBalancer, element: Scope, handle: Handle(network.Subnet), zone: []const u8, index: usize) Error!void {
+        const subnet = element.resources.get(handle);
+        for (balancer.subnet_mappings[0..index]) |earlier| {
+            const other = element.resources.get(earlier.subnet);
+            if (std.mem.eql(u8, other.availability_zone orelse continue, zone)) return element.refuse("subnet", "{s} and {s} are both in {s}", .{ other.name, subnet.name, zone });
+        }
+        try balancer.check_zone_type(element, handle, zone);
+        if (balancer.type == .network or !network.is_in_availability_zone(element, subnet, zone)) return;
+        const block = try data_source.value_of(element, "subnet", handle, "cidr_block") orelse return;
+        if (network.parse_checked(block).prefix_length > limits.application_load_balancer_prefix_length_max) {
+            return element.refuse("subnet", "{s} has the block {s}, and an application load balancer needs /{d} or a larger one", .{ subnet.name, block, limits.application_load_balancer_prefix_length_max });
+        }
+    }
+
+    fn check_zone_type(balancer: LoadBalancer, element: Scope, handle: Handle(network.Subnet), zone: []const u8) Error!void {
+        const subnet = element.resources.get(handle);
+        const zone_type = network.zone_type_of(element, subnet, zone);
         if (balancer.type == .network) {
-            if (zone_type == .availability_zone or std.mem.eql(u8, subnet.availability_zone, network_load_balancer_local_zone)) return;
-            return element.refuse("subnet", "{s} is in {s}, and a network load balancer takes only availability zones and the local zone {s}", .{ subnet.name, subnet.availability_zone, network_load_balancer_local_zone });
+            if (zone_type == .availability_zone or std.mem.eql(u8, zone, network_load_balancer_local_zone)) return;
+            return element.refuse("subnet", "{s} is in {s}, and a network load balancer takes only availability zones and the local zone {s}", .{ subnet.name, zone, network_load_balancer_local_zone });
         }
         const first = element.resources.get(balancer.subnet_mappings[0].subnet);
-        if (network.zone_type_of(element, first) != zone_type) {
-            return element.refuse("subnet", "{s} is in {s} and {s} in {s}, and the zones of an application load balancer must have one type: availability zones, local zones or Wavelength zones", .{ first.name, first.availability_zone, subnet.name, subnet.availability_zone });
+        const first_zone = first.availability_zone orelse return;
+        if (network.zone_type_of(element, first, first_zone) != zone_type) {
+            return element.refuse("subnet", "{s} is in {s} and {s} in {s}, and the zones of an application load balancer must have one type: availability zones, local zones or Wavelength zones", .{ first.name, first_zone, subnet.name, zone });
         }
     }
 
