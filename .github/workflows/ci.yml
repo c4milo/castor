@@ -42,7 +42,7 @@ jobs:
         run: zig build test --summary all
       - name: Test in ReleaseSafe
         if: matrix.mode == 'ReleaseSafe'
-        run: zig build test --release=safe
+        run: zig build test --release=safe --summary all
 
   boot:
     name: Install from an ISO image
