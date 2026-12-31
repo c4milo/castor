@@ -3,15 +3,18 @@
 //! mistake stays as it is, so it can have the value of a variable.
 const std = @import("std");
 const has_lost_quote = @import("long_quotes.zig").has_lost_quote;
+const masked_calls = @import("masked_calls.zig");
 const secret_names = @import("secret_names.zig");
 const source_tokens = @import("source_tokens.zig");
+const wrong_quotes = @import("wrong_quotes.zig");
 
 const Allocator = std.mem.Allocator;
 const Token = source_tokens.Token;
 const Tokens = source_tokens.Tokens;
-const is_number = source_tokens.is_number;
 const has_secret_end = secret_names.has_secret_end;
 const has_secret_name = secret_names.has_secret_name;
+const has_wrong_quote = wrong_quotes.has_wrong_quote;
+const is_unclosed = wrong_quotes.is_unclosed;
 
 /// An argument that can have a secret among other text. castor hides the strings of its lines.
 const script_argument = "user_data";
@@ -20,12 +23,8 @@ const script_function = "cloud_config";
 const script_module = "cloud_init";
 /// A shorter number is no secret, as in `max_tokens = 4096`.
 const secret_digits_min = 8;
-/// Quotes that a text editor can write, and that Starlark does not have.
-const curly_quotes = [_][]const u8{ "\u{2018}", "\u{2019}", "\u{201c}", "\u{201d}" };
-/// The bytes of those quotes. A name that castor looks for has none of them.
+/// The bytes of the quotes that a text editor can write. A name that castor looks for has none of them.
 const curly_quote_bytes = "\xe2\x80\x98\x99\x9c\x9d";
-/// The words of Starlark that can be beside a string.
-const keywords = [_][]const u8{ "and", "elif", "else", "for", "if", "in", "not", "or", "return" };
 
 /// Copies of the files, without the strings that could have a secret. Each place in a file stays the same.
 pub fn hide_in_sources(arena: Allocator, sources: []const []const u8) Allocator.Error![]const []const u8 {
@@ -48,7 +47,9 @@ fn hide_in_source(arena: Allocator, source: []const u8) Allocator.Error![]const 
         const is_secret = has_secret_name(source[statement.start..statement.end]);
         hide_in_statement(hidden, source, statement, is_secret);
     }
-    if (has_lost_quote(source)) hide_from_private_line(source, hidden);
+    const is_quote_lost = has_lost_quote(source);
+    if (is_quote_lost) hide_from_private_line(source, hidden);
+    masked_calls.hide_masked_calls(source, hidden, is_quote_lost);
     return hidden;
 }
 
@@ -130,10 +131,7 @@ const Line = struct {
         if (is_private_name(source, token)) {
             if (token.kind == .comment) line.has_private_comment = true else line.is_private = true;
         }
-        if (is_unclosed(source, token) or is_stray(source, token) or line.is_unquoted_secret(source, token)) line.is_broken = true;
-        if (previous) |before| {
-            if (touches(source, before, token)) line.is_broken = true;
-        }
+        if (has_wrong_quote(source, previous, token) or line.is_unquoted_secret(source, token)) line.is_broken = true;
         if (token.kind == .comment) return;
         line.needs_next = line.goes_on_after(source, token);
         line.is_after_name = if (line.last) |last| is_private_name(source, last) or has_secret_name(last.text(source)) else false;
@@ -231,46 +229,6 @@ fn is_resource_function(name: []const u8) bool {
     return std.mem.startsWith(u8, name, "aws_") or std.mem.startsWith(u8, name, "coreweave_");
 }
 
-/// Whether the string ends without its quote.
-fn is_unclosed(source: []const u8, token: Token) bool {
-    if (token.kind != .string) return false;
-    const text = std.mem.trimStart(u8, token.text(source), "rRbB");
-    return text.len < 2 or text[text.len - 1] != text[0];
-}
-
-/// Whether the token is a character that Starlark does not have outside a string, or a comment with a quote. That one can be
-/// the end of a string without its first quote, as in `password = a#b"`.
-fn is_stray(source: []const u8, token: Token) bool {
-    const text = token.text(source);
-    if (token.kind == .comment) return std.mem.findAny(u8, text, "\"'") != null;
-    if (token.kind == .name) {
-        for (curly_quotes) |quote| {
-            if (std.mem.find(u8, text, quote) != null) return true;
-        }
-    }
-    if (token.kind != .other) return false;
-    if (std.mem.eql(u8, text, "!=")) return false;
-    if (std.ascii.isDigit(text[0])) return !is_number(text);
-    return std.mem.findNone(u8, text, "+-*/%&|^<>=~.;") != null;
-}
-
-/// Whether a string has another string or a word beside it, without an operator between them.
-fn touches(source: []const u8, before: Token, token: Token) bool {
-    if (before.kind != .string and token.kind != .string) return false;
-    return is_operand(source, before) and is_operand(source, token);
-}
-
-fn is_operand(source: []const u8, token: Token) bool {
-    return switch (token.kind) {
-        .string => true,
-        .name => for (keywords) |word| {
-            if (token.is_name(source, word)) break false;
-        } else true,
-        .other => std.ascii.isDigit(source[token.start]),
-        else => false,
-    };
-}
-
 /// Hides all of a broken line, because castor cannot tell which part is the secret. In `name = value`, the name stays.
 fn hide_line(line: []const u8, hidden: []u8) void {
     var tokens: Tokens = .{ .source = line };
@@ -280,14 +238,14 @@ fn hide_line(line: []const u8, hidden: []u8) void {
     hide_text(hidden[start..]);
 }
 
-fn hide_text(hidden: []u8) void {
+pub fn hide_text(hidden: []u8) void {
     for (hidden) |*byte| {
         if (std.mem.findScalar(u8, " \t\r\n", byte.*) == null) byte.* = '*';
     }
 }
 
 /// Keeps the quotes, the number sign and the line ends.
-fn hide_token(text: []const u8, hidden: []u8) void {
+pub fn hide_token(text: []const u8, hidden: []u8) void {
     const quote = std.mem.findAny(u8, text, "\"'#").?;
     const mark = text[quote];
     const start = std.mem.findNonePos(u8, text, quote, &.{mark}) orelse return;

@@ -331,4 +331,5 @@ test {
     _ = @import("failure_report_test.zig");
     _ = @import("headline_test.zig");
     _ = @import("json_show_test.zig");
+    _ = @import("mask_test.zig");
 }

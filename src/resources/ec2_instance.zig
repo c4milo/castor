@@ -6,6 +6,7 @@ const iam = @import("iam.zig");
 const limits = @import("../limits.zig");
 const load_balancer = @import("load_balancer.zig");
 const location = @import("location.zig");
+const MaskableText = @import("../builtin/mask.zig").MaskableText;
 const network = @import("network.zig");
 const network_interface = @import("network_interface.zig");
 const route = @import("route.zig");
@@ -26,7 +27,6 @@ pub const image_id_rule: Rule = .{ .format = .{ .is_valid = is_image_id, .descri
 pub const instance_type_rule: Rule = .{ .format = .{ .is_valid = is_instance_type, .description = "a type such as m7a.large" } };
 /// AWS would use the default group of the VPC, which no file shows.
 pub const security_groups_rule: Rule = .{ .non_empty = "an instance needs a security group" };
-pub const user_data_rule: Rule = .{ .bytes_max = limits.user_data_bytes_max };
 
 /// AWS::EC2::Instance
 pub const Instance = struct {
@@ -36,8 +36,8 @@ pub const Instance = struct {
     instance_type: []const u8,
     security_groups: []const Handle(security_group.SecurityGroup),
     iam_instance_profile: ?Handle(iam.IamInstanceProfile) = null,
-    /// Anybody who may describe the instance can read it, so it must hold no secret.
-    user_data: ?[]const u8 = null,
+    /// Anybody who may describe the instance can read it, also when the file masks it, so it must hold no secret.
+    user_data: ?MaskableText = null,
     disable_api_termination: bool = false,
     tags: Tags = scope_module.no_tags,
 
@@ -46,7 +46,7 @@ pub const Instance = struct {
         .image_id = image_id_rule,
         .instance_type = instance_type_rule,
         .security_groups = security_groups_rule,
-        .user_data = user_data_rule,
+        .user_data = Rule.custom,
     };
 
     pub const key: Key = .{ .fields = &.{"name"} };
@@ -66,10 +66,12 @@ pub fn check_instance_profile(scope: Scope, declared: anytype) Error!void {
     if (scope.resources.location_of(profile).account.index != account.index) return scope.refuse("iam_instance_profile", "{s} is in another account", .{profile.name});
 }
 
-/// Refuses a first line that cloud-init ignores, or that Linux cannot run.
-pub fn check_user_data(scope: Scope, user_data: ?[]const u8) Error!void {
-    const mistake = user_data_module.first_line_mistake(user_data orelse return) orelse return;
-    return switch (mistake) {
+/// Refuses a text that is too long, and a first line that cloud-init ignores or that Linux cannot run. No message has the
+/// text in it, because the file can mask it.
+pub fn check_user_data(scope: Scope, user_data: ?MaskableText) Error!void {
+    const text = try scope.check_maskable("user_data", user_data orelse return);
+    if (text.len > limits.user_data_bytes_max) return scope.refuse("user_data", "{d} bytes are more than {d}", .{ text.len, limits.user_data_bytes_max });
+    return switch (user_data_module.first_line_mistake(text) orelse return) {
         .space_before_script => scope.refuse("user_data", "the text has white space or a line break before \"#!\", so Linux cannot run the script. Start the text with \"#!\", directly after the opening quotes", .{}),
         .space_after_number_sign => scope.refuse("user_data", "the first line has white space after the \"#\", so cloud-init ignores the whole text. Write \"#cloud-config\"", .{}),
     };

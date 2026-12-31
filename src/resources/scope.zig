@@ -6,6 +6,7 @@ const aws_region = @import("aws").region;
 const dique = @import("dique");
 const ipv4_block = @import("ipv4_block.zig");
 const limits = @import("../limits.zig");
+const MaskableText = @import("../builtin/mask.zig").MaskableText;
 const Mistake = @import("../mistake.zig").Mistake;
 const resource_list = @import("resource_list.zig");
 
@@ -129,6 +130,16 @@ pub const Scope = struct {
     pub fn fail_as_repeated(scope: Scope) Error {
         scope.mistake.headline.print("The list has this value twice", .{});
         return scope.fail("the list has it already", .{});
+    }
+
+    /// The real text of a parameter that takes a string or the result of `mask`. Null as `parameter` means the element
+    /// itself. A message must not have the text in it.
+    pub fn check_maskable(scope: Scope, parameter: ?[]const u8, value: MaskableText) Error![]const u8 {
+        const text = scope.resources.masked_texts.text_of(value);
+        // `str` and `repr` write this for a masked value, and the provider would get it in place of the real text.
+        if (std.mem.find(u8, text, "<Masked>") == null) return text;
+        scope.mistake.help.print("Make the whole text first, and then mask it, as in mask(\"TOKEN=\" + token)", .{});
+        return scope.refuse(parameter, "the text has <Masked> in place of a masked value", .{});
     }
 
     fn keep_mistake(scope: Scope, parameter: ?[]const u8, comptime format: []const u8, arguments: anytype) void {

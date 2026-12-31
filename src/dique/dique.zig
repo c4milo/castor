@@ -95,7 +95,7 @@ fn assert_fields_exist(comptime Type: type) void {
 fn needs_rule(comptime Type: type) bool {
     if (Type == []const u8) return true;
     return switch (@typeInfo(Type)) {
-        .int => true,
+        .int, .@"union" => true,
         .optional => |optional| needs_rule(optional.child),
         .pointer => |pointer| needs_rule(pointer.child),
         else => false,
@@ -137,7 +137,7 @@ fn check_dict(scope: anytype, name: []const u8, dict: anytype) @TypeOf(scope).Er
             try check_count(scope, name, entry.value.len, @TypeOf(scope).list_elements_max);
         } else if (@typeInfo(Item) == .@"struct") {
             try check(scope.at(.{ .list = name, .key = entry.key }), entry.value);
-        } else if (Item != []const u8) try check_list(scope, name, entry.key, null, entry.value);
+        } else if (@typeInfo(Item) == .pointer and Item != []const u8) try check_list(scope, name, entry.key, null, entry.value);
     }
 }
 
@@ -167,10 +167,11 @@ pub fn check_count(scope: anytype, name: []const u8, count: usize, count_max: us
     if (count > count_max) return scope.refuse(name, "{d} elements are more than {d}", .{ count, count_max });
 }
 
-/// Whether every value of the type is valid here. False means a struct with fields to check.
+/// Whether nothing is left to check here. False means a struct with fields to check. The resource checks a union, whose rule
+/// is `custom`.
 fn has_only_valid_values(comptime Type: type) bool {
     return switch (@typeInfo(Type)) {
-        .@"enum", .bool, .int => true,
+        .@"enum", .bool, .int, .@"union" => true,
         .@"struct" => @hasDecl(Type, "is_handle"),
         else => @compileError("there is no check for a " ++ @typeName(Type) ++ " here"),
     };

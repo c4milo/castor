@@ -76,6 +76,45 @@ test "a resource of CoreWeave beside those of AWS is not compared" {
     );
 }
 
+test "masked user data that differs" {
+    const self = try Test.start(support.vpc_source ++
+        \\subnet = aws_subnet(name = "web-a", vpc = web, cidr_block = "10.0.0.0/24", availability_zone = "us-east-1a")
+        \\group = aws_security_group(name = "server", vpc = web, description = "Test", ingress = [], egress = [])
+        \\server = aws_instance(name = "server", subnet = subnet, image_id = "ami-0123456789abcdef0", instance_type = "m7a.large", security_groups = [group], user_data = mask("hunter2"), disable_api_termination = True)
+    );
+    defer self.end();
+    const session = self.client.virginia;
+    const vpc_id = try support.make_vpc(session, "10.0.0.0/16");
+    const subnet_id = try support.make_subnet(session, vpc_id);
+    const group_id = try support.make_group(session, vpc_id, "server", "Test", &support.named("server"));
+    _ = try support.make_instance(session, subnet_id, &.{group_id});
+    try self.compare();
+    var output: std.Io.Writer.Allocating = .init(testing.allocator);
+    defer output.deinit();
+    try castor.show_comparison(&self.configuration, &self.comparison, &output.writer);
+    const json: castor.JsonShow = .{ .writer = &output.writer, .folder_path = "." };
+    try json.show_comparison(&self.configuration, &self.comparison);
+    const written = output.written();
+    try testing.expect(std.mem.find(u8, written, "    user_data: AWS can change it while the instance is stopped\n") != null);
+    try testing.expect(std.mem.find(u8, written, "{\"field\":\"user_data\",\"change\":\"while_stopped\"}") != null);
+    // Neither the text of the file nor that of the instance, `#!/bin/sh` and `echo hi`.
+    for ([_][]const u8{ "hunter2", "aHVudGVyMg", "/bin/sh", "echo", "IyEvYmlu" }) |text| try testing.expectEqual(null, std.mem.find(u8, written, text));
+}
+
+test "a masked value of a resource that castor cannot compare" {
+    const self = try Test.start(support.vpc_source ++
+        \\group = aws_security_group(name = "server", vpc = web, description = "Test", ingress = [], egress = [])
+        \\aws_launch_template(name = "server", region = region, image_id = "ami-0123456789abcdef0", instance_type = "m7a.large", security_groups = [group], user_data = mask("hunter2"))
+    );
+    defer self.end();
+    try self.compare();
+    var output: std.Io.Writer.Allocating = .init(testing.allocator);
+    defer output.deinit();
+    const json: castor.JsonShow = .{ .writer = &output.writer, .folder_path = "." };
+    try json.show_comparison(&self.configuration, &self.comparison);
+    try testing.expectEqual(null, std.mem.find(u8, output.written(), "hunter2"));
+}
+
 test "each kind of value that differs" {
     const self = try Test.start(support.vpc_source ++
         \\subnet = aws_subnet(name = "web-a", vpc = web, cidr_block = "10.0.0.0/24", availability_zone = "us-east-1a")

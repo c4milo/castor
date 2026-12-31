@@ -98,10 +98,13 @@ pub fn check_blocks(scope: Scope, field: []const u8, texts: []const []const u8, 
 
 /// Checks a dict from a name to a text, such as the annotations of a Pod. A value can have several lines.
 pub fn check_texts(scope: Scope, field: []const u8, texts: scope_module.Tags) Error!void {
-    for (texts.entries) |entry| {
-        try check_key(scope, field, entry.key);
-        if (!std.unicode.utf8ValidateSlice(entry.value)) return scope.refuse(field, "the value of {s} is not UTF-8", .{entry.key});
-    }
+    for (texts.entries) |entry| try check_text(scope, field, entry.key, entry.value);
+}
+
+/// Checks one key of the dict `field`, and its value.
+pub fn check_text(scope: Scope, field: []const u8, key: []const u8, value: []const u8) Error!void {
+    try check_key(scope, field, key);
+    if (!std.unicode.utf8ValidateSlice(value)) return scope.refuse(field, "the value of {s} is not UTF-8", .{key});
 }
 
 pub fn check_key(scope: Scope, field: []const u8, key: []const u8) Error!void {

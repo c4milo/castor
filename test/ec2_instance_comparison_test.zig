@@ -75,6 +75,24 @@ test "AWS has what the file declares" {
     try testing.expectEqualStrings(ids.address, self.states()[address_index].found.id.?);
 }
 
+test "castor compares the real text of masked user data" {
+    const user_data = "user_data = \"#!/bin/sh\\necho hi\"";
+    const before, const after = comptime std.mem.cut(u8, source, user_data).?;
+    const Case = struct { source: []const u8, is_same: bool };
+    for ([_]Case{
+        .{ .source = before ++ "user_data = mask(\"#!/bin/sh\\necho hi\")" ++ after, .is_same = true },
+        .{ .source = before ++ "user_data = mask(\"#!/bin/sh\\necho hunter2\")" ++ after, .is_same = false },
+    }) |case| {
+        const self = try Test.start(case.source);
+        defer self.end();
+        _ = try make_server(self.client.virginia);
+        try self.compare();
+        const differences = self.differences(instance_index);
+        try testing.expectEqual(@intFromBool(!case.is_same), differences.len);
+        if (!case.is_same) try testing.expectEqualStrings("user_data", differences[0].field);
+    }
+}
+
 test "an empty account" {
     const self = try Test.start(source);
     defer self.end();

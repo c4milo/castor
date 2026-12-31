@@ -3,6 +3,7 @@ const std = @import("std");
 const alondra = @import("alondra");
 const aws = @import("resources/aws.zig");
 const iso_image = @import("iso_image.zig");
+const mask = @import("builtin/mask.zig");
 const oci_image = @import("oci_image.zig");
 const resource_list = @import("resources/resource_list.zig");
 const uikit = @import("uikit");
@@ -58,6 +59,14 @@ pub fn title_of(function: []const u8, declared: anytype) uikit.Title {
 pub fn name_of(declared: anytype) ?[]const u8 {
     const field = comptime resource_list.name_field(@TypeOf(declared));
     return if (field) |name| @field(declared, name) else null;
+}
+
+fn write_maskable(canvas: Canvas, value: mask.MaskableText) Error!void {
+    switch (value) {
+        .plain => |text| try canvas.write_quoted(.string, text),
+        // The parentheses have no quotes, so the words cannot be a string of the file.
+        .masked => try canvas.write(.literal, "(masked)"),
+    }
 }
 
 /// Writes the values of the resources. A reference needs the list, to name what it stands for.
@@ -210,6 +219,7 @@ pub const Printer = struct {
         const Type = @TypeOf(value);
         if (Type == []const u8) return canvas.write_quoted(.string, value);
         if (Type == oci_image.OciImage) return (uikit.Title{ .kind = oci_image.function, .name = value.name, .is_reference = true }).write(canvas);
+        if (Type == mask.MaskableText) return write_maskable(canvas, value);
         switch (@typeInfo(Type)) {
             .bool => try canvas.write(.literal, if (value) "True" else "False"),
             .int => try canvas.print(.literal, "{d}", .{value}),

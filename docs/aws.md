@@ -103,6 +103,10 @@ starts a script, and `#cloud-config` starts settings in YAML. castor refuses two
 
 castor accepts every other first line, because some images take another format, such as TOML on Bottlerocket.
 
+`castor show` prints the text in full. With `user_data = mask("...")`, it prints `(masked)`. The text is still in the
+file, in git and at AWS, so this does not make `user_data` a safe place for a secret.
+[Keep a value out of the output](functions.md#keep-a-value-out-of-the-output) explains `mask`.
+
 AWS makes the first network interface of an instance, with the `device_index` 0. An `aws_network_interface` is one more:
 
 ```python
@@ -190,6 +194,8 @@ castor prints asterisks for some strings and comments in the lines that it shows
 - All lines from the first one with such a name, when three quotes are missing in the file. castor knows this from a text
   with no end, from what is before and after its last quotes, or from a line such as `#!/bin/sh` outside a text. A text that
   ends with a character such as `=` or `,` hides these lines too.
+- Those between the parentheses of [`mask(...)`](functions.md#keep-a-value-out-of-the-output). When a quote is missing or
+  left over there, castor hides the rest of the line, or the rest of the file.
 
 The message itself can still have a wrong value, so keep secrets out of the files.
 

@@ -64,13 +64,23 @@ A function or a loop can declare several resources without a name on one line of
 apart.
 
 > [!CAUTION]
-> `castor show` prints the full `user_data`, with `--json` and without it. Put no secret in it, because each program
-> that reads the output gets it.
+> `castor show` prints the full `user_data`, with `--json` and without it. `castor show` and `castor compare --json` print
+> each value of `engine_env`. Put no secret in them. [`mask`](functions.md#keep-a-value-out-of-the-output) hides a value
+> from this output, but the value is still in the file and in git.
 
-The `summary` of `show` counts them:
+The `summary` of `show` counts the resources and the images:
 
 ```json
 {"type":"summary","resources":10,"images":0}
+```
+
+### Masked values
+
+A value that the file gives to `mask` is the object `{"masked": true}`, and not a string:
+
+```console
+$ castor show --json examples/masked_values.star | jq -c 'select(.function == "aws_instance") | .arguments.user_data'
+{"masked":true}
 ```
 
 ## Differences

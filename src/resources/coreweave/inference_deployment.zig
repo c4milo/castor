@@ -5,6 +5,7 @@ const checks = @import("checks.zig");
 const dique = @import("dique");
 const inference = @import("inference.zig");
 const limits = @import("../../limits.zig");
+const MaskableText = @import("../../builtin/mask.zig").MaskableText;
 const object_storage = @import("object_storage.zig");
 const rules_module = @import("rules.zig");
 const scope_module = @import("../scope.zig");
@@ -30,7 +31,7 @@ pub const InferenceRuntime = struct {
     version: ?[]const u8 = null,
     engine_config: Tags = scope_module.no_tags,
     /// The environment variables of the engine.
-    engine_env: Tags = scope_module.no_tags,
+    engine_env: alondra.Dict([]const u8, MaskableText) = .{ .entries = &.{} },
 
     pub const rules = .{
         .engine = rules_module.not_empty,
@@ -39,7 +40,10 @@ pub const InferenceRuntime = struct {
 
     fn check(runtime: InferenceRuntime, scope: Scope) Error!void {
         try checks.check_texts(scope, "engine_config", runtime.engine_config);
-        try checks.check_texts(scope, "engine_env", runtime.engine_env);
+        for (runtime.engine_env.entries) |entry| {
+            const value = try scope.at(.{ .list = "engine_env", .key = entry.key }).check_maskable(null, entry.value);
+            try checks.check_text(scope, "engine_env", entry.key, value);
+        }
     }
 };
 

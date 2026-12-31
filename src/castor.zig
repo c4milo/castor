@@ -50,6 +50,8 @@ test {
     _ = @import("hidden_strings.zig");
     _ = @import("json_lines.zig");
     _ = @import("long_quotes.zig");
+    _ = @import("masked_calls.zig");
+    _ = @import("masked_messages.zig");
     _ = @import("secret_names.zig");
     _ = @import("source_tokens.zig");
     _ = @import("value_finder.zig");

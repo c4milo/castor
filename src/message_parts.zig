@@ -1,5 +1,6 @@
 //! Splits a message into its parts, such as `aws_vpc: for parameter cidr_block: got int, want str`.
 const std = @import("std");
+const masked_messages = @import("masked_messages.zig");
 const mistake_module = @import("mistake.zig");
 
 const find_sentence_end = mistake_module.find_sentence_end;
@@ -29,7 +30,10 @@ pub const MessageParts = struct {
 
     /// `mistake` is what a check of castor kept. Without it, alondra wrote the message.
     pub fn split(arena: Allocator, message: []const u8, mistake: ?*const Mistake) Allocator.Error!MessageParts {
-        const kept = mistake orelse return split_alondra(arena, message);
+        const kept = mistake orelse {
+            const parts = try split_alondra(arena, message);
+            return masked_messages.explain(parts, message) orelse parts;
+        };
         // alondra cuts a message that is too long.
         const path_end = @min(kept.path_start + kept.path_len, message.len);
         const parameter: ?[]const u8 = if (kept.path_len > 0) message[@min(kept.path_start, path_end)..path_end] else null;

@@ -99,6 +99,27 @@ test "reset forgets the last run" {
     }
 }
 
+test "a program reads a masked text, and reset forgets it" {
+    const source =
+        \\def main(script: str) -> None:
+        \\    region = aws_region(account = aws_account(name = "production", id = "222222222222"), name = "us-east-1")
+        \\    vpc = aws_vpc(name = "web", region = region, cidr_block = "10.0.0.0/16")
+        \\    group = aws_security_group(name = "web", vpc = vpc, description = "web", ingress = [], egress = [])
+        \\    aws_launch_template(name = "web", region = region, image_id = "ami-0123456789abcdef0", instance_type = "m7a.large", security_groups = [group], user_data = mask(script))
+    ;
+    var fixture: Fixture = .{};
+    const configuration = try fixture.init(.{});
+    defer fixture.deinit();
+    for ([_][]const u8{ "#!/bin/sh\necho first", "#!/bin/sh\necho second" }) |script| {
+        configuration.reset();
+        try configuration.call("web.star", source, "main", .{ .script = script });
+        const resources = &configuration.resources;
+        try expect_equal(1, resources.masked_texts.texts.items.len);
+        var templates = resources.all(castor.ResourceType("aws_launch_template"));
+        try expect_string(script, resources.masked_texts.text_of(templates.next().?.user_data.?));
+    }
+}
+
 test "a run after a failure" {
     var fixture: Fixture = .{};
     const configuration = try fixture.init(.{});

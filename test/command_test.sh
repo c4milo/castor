@@ -62,6 +62,22 @@ shown=$("$castor" show app/main.star --arguments values.json)
 [[ $("$castor" show --arguments - app/main.star < values.json) == "$shown" ]] || exit 1
 [[ $("$castor" compare --arguments values.json app/main.star) == *'1 not compared, 0 not declared' ]] || exit 1
 expect 1 'castor: app/main.star declares no image. Declare one with oci_image' build --arguments values.json app/main.star out
+# castor hides a value that main gives to mask, also when the text has a mistake.
+cat > app/masked.star <<'STAR'
+def main(script: str, is_wrong: bool = False) -> None:
+    region = aws_region(account = aws_account(name = "a", id = "222222222222"), name = "us-east-1")
+    vpc = aws_vpc(name = "a", region = region, cidr_block = "10.0.0.0/16")
+    group = aws_security_group(name = "a", vpc = vpc, description = "a", ingress = [], egress = [])
+    aws_launch_template(name = "web", region = region, image_id = "ami-0123456789abcdef0", instance_type = "m7a.large", security_groups = [group], user_data = mask(script.format() if is_wrong else script))
+STAR
+echo '{"script": "#!/bin/sh\necho {hunter2}"}' > masked.json
+echo '{"script": "#!/bin/sh\necho {hunter2}", "is_wrong": true}' > masked_wrong.json
+for option in '' --json; do
+    shown=$("$castor" show $option --arguments masked.json app/masked.star 2>&1)
+    [[ $shown == *masked* && $shown != *hunter2* ]] || exit 1
+    shown=$("$castor" show $option --arguments masked_wrong.json app/masked.star 2>&1) && exit 1
+    [[ $shown == *'The text in mask() has a mistake'* && $shown != *hunter2* ]] || exit 1
+done
 # Without the option, castor says that it did not call main.
 skipped='castor: app/main.star declares nothing. It has a function main, which castor calls only with --arguments <values.json>'
 expect 0 "$skipped"$'\n0 resources' show app/main.star
