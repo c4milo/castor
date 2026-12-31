@@ -25,6 +25,8 @@ pub const ImageContent = oci_image.ImageContent;
 pub const Iso = @import("iso_image.zig").Iso;
 /// A disk image that a file declares.
 pub const Disk = @import("disk_image.zig").Disk;
+/// The files for a container that compiles a kernel.
+pub const KernelRecipe = @import("linux_kernel/linux_kernel.zig").Recipe;
 /// Writes the declared resources, a comparison or a failure as JSON Lines.
 pub const JsonShow = @import("json_show.zig").JsonShow;
 /// The systems of an ISO image or a disk image.

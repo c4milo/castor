@@ -3,6 +3,7 @@ const std = @import("std");
 const boot = @import("boot");
 const castor = @import("castor");
 const oci = @import("oci");
+const KernelCache = @import("kernel_cache.zig").KernelCache;
 const LayerFiles = @import("layer_files.zig").LayerFiles;
 
 const Io = std.Io;
@@ -48,10 +49,18 @@ pub const Signature = struct {
     }
 };
 
+/// Reads the kernel at `path`, and refuses it when castor checked another one before.
+fn read_same_kernel(files: *LayerFiles, arena: std.mem.Allocator, path: []const u8, digest: oci.Digest) ![]u8 {
+    const kernel = try files.read_file(arena, path, castor.limits.kernel_bytes_max);
+    return if (std.meta.eql(oci.Descriptor.of(files.crypto, kernel).digest, digest)) kernel else error.KernelChanged;
+}
+
 /// Reads the files of each system.
 pub const Source = struct {
     files: *LayerFiles,
     systems: castor.Systems,
+    /// Null when castor compiled no kernel of the systems.
+    kernels: ?*const KernelCache = null,
 
     /// Checks the files again, because they can change after castor ran the file that names them.
     pub fn read_parts(source: Source, arena: std.mem.Allocator, architecture: oci.Architecture) !boot.unified_kernel.Parts {
@@ -63,9 +72,10 @@ pub const Source = struct {
         // A file that changes after this gives another initramfs when castor writes it.
         const layer = try files.write(system.image.declaration.content(), &discarding.writer);
         if (!std.meta.eql(layer, system.image.layer)) return error.FilesChanged;
-        const kernel = try files.read_file(arena, system.kernel, castor.limits.kernel_bytes_max);
-        const digest = oci.Descriptor.of(files.crypto, kernel).digest;
-        if (!std.meta.eql(digest, system.kernel_digest)) return error.KernelChanged;
+        const kernel = switch (system.kernel) {
+            .path => |path| try read_same_kernel(files, arena, path, system.kernel_digest.?),
+            .linux_kernel => |kernel| try source.kernels.?.read(arena, .{ .kernel = kernel, .architecture = architecture }),
+        };
         // The header can have changed between its check and the digest.
         if (boot.pe.check_kernel(kernel, kernel.len, architecture) != null) return error.KernelChanged;
         return .{ .architecture = architecture, .stub = programs_for(architecture).stub, .kernel = kernel, .initramfs = initramfs };

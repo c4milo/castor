@@ -163,6 +163,7 @@ test "only some arguments take a masked value" {
 
 test "the help for a masked value in the wrong place" {
     try expect_parts("x = cidr_address(cidr_block = " ++ masked ++ ", index = 1)", .{ .headline = "cidr_block has the wrong type", .note = "got Masked, want str", .help = "Only user_data and the values of engine_env take a masked value" });
+    try expect_parts("x = linux_kernel(version = " ++ masked ++ ")", .{ .headline = "version has the wrong type", .note = "got Masked, want str | None", .help = "Only user_data and the values of engine_env take a masked value" });
     try expect_parts("x = ''.join([" ++ masked ++ "])", .{ .headline = "An element has the wrong type", .note = "got Masked, want str", .help = "Only user_data and the values of engine_env take a masked value. Make the whole text first, and then mask it, as in mask(cloud_config(...))" });
     try expect_parts("x = mask(" ++ masked ++ ")", .{ .headline = "text has the wrong type", .note = "got Masked, want str", .help = "The text is masked already. Call mask once" });
     try expect_parts("x = len(" ++ masked ++ ")", .{ .headline = "1 has the wrong type", .note = "got Masked, want str | bytes | typing.Iterable", .help = "Use the text before you mask it" });

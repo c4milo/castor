@@ -7,6 +7,7 @@ const FileRun = @import("cli/file_run.zig").FileRun;
 const standard_input = @import("cli/arguments_file.zig").standard_input;
 const build_images = @import("cli/build_images.zig");
 const format_files = @import("cli/format_files.zig");
+const kernel_cache = @import("io").kernel_cache;
 const source_files = @import("io").source_files;
 const stdx = @import("stdx");
 
@@ -26,10 +27,11 @@ const usage =
     \\
     \\Usage:
     \\  castor show [--json] <file>    Check the file, and print each resource and image that it declares
-    \\  castor build [--secure-boot-key <key file>] <file> <folder>
+    \\  castor build [--secure-boot-key <key file>] [--container-program <docker or podman>] <file> <folder>
     \\                                 Write each image that the file declares into the folder. An ISO image, and a
     \\                                 disk image with a certificate, need the private key of the certificate, a
-    \\                                 PEM file
+    \\                                 PEM file. castor compiles a kernel of linux_kernel with Docker, or with
+    \\                                 Podman when there is no Docker
     \\  castor apply --dry-run [--json] <file>
     \\                                 Print what castor would create, change or replace in an AWS emulator, and
     \\                                 in which order. It changes nothing.
@@ -91,6 +93,7 @@ const json_option = "--json";
 const dry_run_option = "--dry-run";
 const arguments_option = "--arguments";
 const key_option = build_images.key_option;
+const container_option = "--container-program";
 
 /// The arguments of `castor fmt`, or an error after it has printed what is wrong with them.
 fn parse_format(arguments: []const [:0]const u8) error{Usage}![]const [:0]const u8 {
@@ -157,6 +160,7 @@ const CommandLine = struct {
     paths_len: usize = 0,
     arguments_path: ?[]const u8 = null,
     key_path: ?[]const u8 = null,
+    container_program: ?kernel_cache.ContainerProgram = null,
     is_json: bool = false,
     is_dry_run: bool = false,
 
@@ -170,6 +174,7 @@ const CommandLine = struct {
         const argument = arguments[0];
         if (std.mem.eql(u8, argument, arguments_option)) return line.take_arguments_path(arguments[1..]);
         if (line.action == .build and std.mem.eql(u8, argument, key_option)) return line.take_key_path(arguments[1..]);
+        if (line.action == .build and std.mem.eql(u8, argument, container_option)) return line.take_container_program(arguments[1..]);
         if (line.action != .build and std.mem.eql(u8, argument, json_option)) {
             line.is_json = true;
             return 1;
@@ -203,6 +208,13 @@ const CommandLine = struct {
         line.key_path = rest[0];
         return 2;
     }
+
+    fn take_container_program(line: *CommandLine, rest: []const []const u8) error{Usage}!usize {
+        if (line.container_program != null) return refuse_usage("Give --container-program only once", "");
+        if (rest.len == 0 or std.mem.startsWith(u8, rest[0], "-")) return refuse_usage("--container-program needs docker or podman", "");
+        line.container_program = std.meta.stringToEnum(kernel_cache.ContainerProgram, rest[0]) orelse return refuse_usage("--container-program takes docker or podman, and not ", rest[0]);
+        return 2;
+    }
 };
 
 fn parse_command(arguments: []const []const u8) error{Usage}!Command {
@@ -217,7 +229,7 @@ fn parse_command(arguments: []const []const u8) error{Usage}!Command {
     return .{ .path = line.paths[0], .is_json = line.is_json, .arguments_path = line.arguments_path, .action = switch (action) {
         .show => .show,
         .apply => .apply,
-        .build => .{ .build = .{ .folder = line.paths[1], .key = line.key_path } },
+        .build => .{ .build = .{ .folder = line.paths[1], .key = line.key_path, .container_program = line.container_program } },
     } };
 }
 
@@ -281,7 +293,7 @@ fn run_file(init: std.process.Init, command: Command, output: *Io.Writer) !bool 
         .show => try reporter.show(&configuration),
         .apply => return compare(init, &file_run, layers.crypto, reporter),
         .build => |options| {
-            if (configuration.images.entries.items.len > 0) return build_images.build(.{ .gpa = init.gpa, .layers = &layers, .options = options, .output = output }, &configuration);
+            if (configuration.images.entries.items.len > 0) return build_images.build(.{ .gpa = init.gpa, .layers = &layers, .environment = init.environ_map, .options = options, .output = output }, &configuration);
             if (!skips_main) std.debug.print("castor: {f} declares no image. Declare one with oci_image\n", .{castor.VisibleText{ .text = command.path }});
             return false;
         },

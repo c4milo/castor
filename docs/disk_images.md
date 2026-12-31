@@ -115,7 +115,8 @@ On an instance, these points are also important:
 
 ### The kernel
 
-[The kernel](iso_images.md#the-kernel) says which kernels castor accepts, and how to copy one. On AWS, the kernel itself, and
+`disk_image` takes the path of a finished kernel. It does not take the result of `linux_kernel`.
+[A finished kernel](iso_images.md#a-finished-kernel) says which kernels castor accepts, and how to copy one. On AWS, the kernel itself, and
 not a module, also needs these options:
 
 | Option | Why |

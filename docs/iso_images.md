@@ -2,8 +2,8 @@
 
 A computer without an operating system needs a medium to install one from. `iso_image` declares such a medium: an ISO image that
 installs an [OCI image](images.md) and a Linux kernel on the disk of a computer. `castor build` makes it on Linux and on
-macOS, without root and without Docker. For an AMI, or a virtual machine that starts without an installation, make a
-[disk image](disk_images.md) instead.
+macOS, without root. It can also compile the kernel, and only that needs Docker or Podman. For an AMI, or a virtual machine
+that starts without an installation, make a [disk image](disk_images.md) instead.
 
 The ISO image works in three places:
 
@@ -22,7 +22,9 @@ You need:
 
 - The program to run, and the other files of its OCI image. They must not need a shared library that the image does not
   have. For a system with packages, such as systemd, use [a root file system](images.md#start-from-a-root-file-system).
-- A Linux kernel for the architecture of each image. [The kernel](#the-kernel) says which ones work, and how to copy one.
+- A Linux kernel for the architecture of each image. castor can compile one, which needs [Docker](https://docs.docker.com/get-started/get-docker/)
+  or [Podman](https://podman.io/docs/installation). You can also give the file of a finished kernel. [The kernel](#the-kernel)
+  explains both.
 - A private key and its certificate. Make them once, in the folder of your Starlark file, and use them for all your
   computers:
 
@@ -48,7 +50,7 @@ system = oci_image(
 iso_image(
     name        = "web",
     images      = [system],
-    kernels     = {"amd64": "build/vmlinuz"},
+    kernels     = {"amd64": linux_kernel()},
     cmdline     = "console=ttyS0 panic=10",
     certificate = "secure_boot.pem",
 )
@@ -58,7 +60,7 @@ iso_image(
 | --- | --- |
 | `name` | The name of the file, without `.iso`. It has the rules of the name of an OCI image |
 | `images` | A list with the results of calls of `oci_image`: one, or one for each architecture |
-| `kernels` | A dict from each architecture, `"amd64"` or `"arm64"`, to the path of its Linux kernel on this computer |
+| `kernels` | A dict from each architecture, `"amd64"` or `"arm64"`, to its Linux kernel: the result of `linux_kernel`, or the path of a finished kernel on this computer |
 | `cmdline` | The command line, which has the options of Linux: 2047 printable ASCII characters at most. The default is empty |
 | `certificate` | The path of the certificate on this computer, a PEM file. All ISO images and disk images of one run need the same key |
 
@@ -88,11 +90,13 @@ same command line. Linux ignores a console that the computer does not have.
 
 ```console
 $ castor build --secure-boot-key secure_boot.key web.star out
+castor: compiling Linux 7.3.11 for amd64 with docker. The first build can take more than half an hour. The next build uses the same kernel again
+...
 sha256:ba921ee27b3b5a84571c6e4a58e96b08c9ba091779a6d376432e72be69b707a2  out/web
 sha256:c06645e46e26379352b0cca1803e7c6c599fde3e9a7c1e4ecbc33e627443ecfd  out/web.iso
 ```
 
-The second digest is that of the file. The same version of castor, the same files and the same key give the same ISO
+The last digest is that of the ISO image. The same version of castor, the same files and the same key give the same ISO
 image on each computer. `castor show` needs no key.
 
 ## Install
@@ -182,7 +186,7 @@ start, Linux unpacks the files into memory and does not use the disk again:
   as root and as process 1. The image cannot have a file at `/init`, or in `/.castor`, `/dev`, `/proc` or `/sys`. The name `/TRAILER!!!` marks the
   end of the files for Linux, so castor refuses it too.
 - castor configures no network, loads no kernel module and starts no other service. Your program does that. A kernel with
-  `CONFIG_IP_PNP` can also set its address, with `ip=` in `cmdline`.
+  `CONFIG_IP_PNP`, such as that of `linux_kernel`, can also set its address, with `ip=` in `cmdline`.
 - When the `entrypoint` ends, Linux stops with a kernel panic. With `panic=10` in `cmdline`, the computer starts again
   after 10 seconds.
 - Without `console=`, Linux chooses where its messages go. For the console of a BMC, it is often `console=ttyS0` on
@@ -190,8 +194,87 @@ start, Linux unpacks the files into memory and does not use the disk again:
 
 ## The kernel
 
-castor does not build or download a kernel. It takes one that UEFI can start (`CONFIG_EFI_STUB`), of version 5.8 or later,
-and for the architecture of its image. The kernel needs no signature.
+The kernel is the main program of Linux. It starts first, and it has a driver for each disk, network card and other device of
+the computer. A driver is in the kernel itself, or in a separate file, which is a module. Each architecture in `kernels` has
+one of these:
+
+- `linux_kernel()`, for a kernel that castor compiles. Use this when you have no kernel yet, or when you want to choose its
+  options. It needs Docker or Podman, and time for the first build.
+- The path of a finished kernel, such as that of a Linux distribution.
+
+### A kernel that castor compiles
+
+A kernel of `linux_kernel` has no modules: all its drivers are in the kernel itself.
+
+```python
+iso_image(
+    name        = "gateway",
+    images      = [gateway],
+    kernels     = {"amd64": linux_kernel(config = {"CONFIG_WIREGUARD": "y"})},
+    cmdline     = "console=ttyS0 panic=10 ip=dhcp",
+    certificate = "secure_boot.pem",
+)
+```
+
+[examples/compiled_kernel.star](../examples/compiled_kernel.star) is a complete file with such a kernel.
+
+| Argument | Value |
+| --- | --- |
+| `version` | A version of Linux from kernel.org, 6.12 or later, such as `"7.3.11"`. The default is a version that castor names, and `castor show` prints it. castor does not compile release candidates |
+| `sha256` | The SHA-256 of `linux-<version>.tar.xz`. Give it together with `version`. For Linux 7, copy it from [sha256sums.asc](https://cdn.kernel.org/pub/linux/kernel/v7.x/sha256sums.asc). For Linux 6, the folder is `v6.x`. The kernel developers sign this file with PGP, and castor does not check that signature |
+| `config` | A dict from the name of an option to its value, as in the file `.config` of Linux: `"y"`, `"n"`, a number, or a text with its own quotes such as `'"text"'`. A text can have letters, digits, spaces and `_-+.,:/=@%` |
+
+**What the kernel supports.** The virtual machines of QEMU, KVM, VMware, EC2 (Nitro) and Google Cloud, those of Hyper-V on amd64,
+and common servers. The tests of castor start the kernel only in QEMU.
+
+- Disks: NVMe, SATA, virtio, USB sticks, and the RAID controllers of Broadcom and Microchip. On amd64, also the disks of
+  Hyper-V and the PVSCSI disks of VMware.
+- Network cards: virtio, ENA, gVNIC, VMXNET3, Intel, Broadcom, NVIDIA (Mellanox) and Realtek. On amd64, also those of Hyper-V.
+- The network: `ip=` in `cmdline`, IPv6, VLANs, bonds, bridges and nftables.
+- File systems: ext4, XFS, FAT, overlayfs and ISO 9660.
+- What containers need: cgroups, namespaces and seccomp. A program without root can make a user namespace. To forbid that,
+  give `"CONFIG_USER_NS": "n"`.
+
+**The options.** [common.config](../src/linux_kernel/common.config),
+[hardening.config](../src/linux_kernel/hardening.config), [amd64.config](../src/linux_kernel/amd64.config) and
+[arm64.config](../src/linux_kernel/arm64.config) have the options of castor. Linux gives each other option its default.
+`config` adds an option, or replaces one of castor's, with these limits:
+
+- `"m"` is not possible, because castor builds no modules.
+- `CONFIG_BINFMT_ELF`, `CONFIG_BLK_DEV_INITRD`, `CONFIG_DEVTMPFS`, `CONFIG_EFI_STUB`, `CONFIG_PROC_FS` and `CONFIG_SYSFS` must be
+  `"y"`, because the system cannot start without them.
+
+Linux leaves out an option without a message when it does not know it, or when another option is missing. For an option of
+`config`, of `hardening.config` or of the list above, castor stops the build and names it. For the other options of castor,
+castor prints a line with `castor: note:` after the build. Look for these lines when you choose another `version`, or turn off
+an option such as `CONFIG_PCI`.
+
+**How castor compiles it.** castor runs `docker build` and `docker run`, or the same commands of Podman when the computer has no
+Docker. Docker needs Buildx, which Docker Desktop and the packages of Docker have. The program must be running: castor does not try Podman when Docker is installed and stopped. To use Podman
+then, give `--container-program podman`. In the container, a compiler from Debian compiles the source from kernel.org.
+The steps are in [`src/linux_kernel/Dockerfile`](../src/linux_kernel/Dockerfile).
+castor pins the source by its SHA-256, the Debian image by its digest, and the packages by a date. So each computer makes the
+same kernel, also an arm64 computer for amd64. The container needs the internet: Docker Hub, snapshot.debian.org and
+cdn.kernel.org.
+
+**How long it takes.** The first build can take more than half an hour. castor keeps the kernel in its cache, so the next
+build needs no container. castor compiles again when `version`, `sha256` or `config` changes, or when a new version of castor
+changes its own options or its compiler.
+
+**The cache.** It is the folder `castor/kernels` in `$XDG_CACHE_HOME`, in `~/Library/Caches` on macOS, or in `~/.cache` on Linux.
+castor signs the kernels in it, so only your user can have access to the folder. castor deletes no kernel, so delete the
+folder when it is too large. When you stop a build with Ctrl-C, a folder `build-...` stays in it, which you can delete too.
+
+Docker also keeps the compiler and the source. `docker builder prune` and `docker image prune` delete them, and also what your other
+projects left in the cache of Docker.
+
+**Security fixes.** You do not need a new version of castor for a newer Linux: give the newer `version` and its `sha256`. Then build
+the ISO image again, and install it.
+
+### A finished kernel
+
+A path in `kernels` names the file of a finished kernel. This needs no container. castor takes a kernel that UEFI can start
+(`CONFIG_EFI_STUB`), of version 5.8 or later, and for the architecture of its image. The kernel needs no signature.
 One that you build yourself also needs `CONFIG_BLK_DEV_INITRD`, `CONFIG_BINFMT_ELF`, `CONFIG_PROC_FS`, `CONFIG_SYSFS` and
 `CONFIG_DEVTMPFS`. The kernels of distributions have them.
 
@@ -237,6 +320,8 @@ the kernel, the command line and each file of the image. The signature does not 
 - **A large quantum computer.** It could make a false signature, because the signature is RSA and not post-quantum. castor
   cannot use a post-quantum signature yet: the [UEFI specification 2.11](https://uefi.org/specs/UEFI/2.11/32_Secure_Boot_and_Driver_Signing.html)
   of December 2024 has none for the programs that firmware starts.
+- **A program that runs as root in the system.** Linux lets root change parts of the running kernel. With a kernel of
+  `linux_kernel`, `lockdown=integrity` in `cmdline` forbids most of that.
 - **Readers.** The files are signed but not encrypted.
 
 > [!CAUTION]
@@ -246,6 +331,7 @@ the kernel, the command line and each file of the image. The signature does not 
 
 - Two images for one architecture, an image without a kernel for its architecture, and a kernel without an image.
 - For each architecture, a kernel of more than 128 MiB, or a kernel and files of more than 1 GiB together.
+  castor knows the size of a kernel of `linux_kernel` only after `castor build` has compiled it.
 - An OCI image `web.iso` next to an ISO image `web`, because both would be `out/web.iso`.
 - A key that does not belong to the certificate, that is not RSA, or that a password protects. For a key in the older form
   `BEGIN RSA PRIVATE KEY`, castor prints the command that converts it.

@@ -9,6 +9,7 @@ const coreweave = @import("resources/coreweave/coreweave.zig");
 const disk_image = @import("disk_image.zig");
 const iso_image = @import("iso_image.zig");
 const limits = @import("limits.zig");
+const linux_kernel = @import("linux_kernel/linux_kernel.zig");
 const Mistake = @import("mistake.zig").Mistake;
 const oci_image = @import("oci_image.zig");
 
@@ -27,6 +28,8 @@ pub const Configuration = struct {
     defines_main: bool,
     isos: iso_image.IsoList,
     disks: disk_image.DiskList,
+    /// What `linux_kernel` knows about a wrong argument.
+    linux_kernel_mistake: Mistake,
 
     pub const Options = struct {
         /// Gives the files that `load` names.
@@ -59,6 +62,7 @@ pub const Configuration = struct {
         });
         configuration.defines_main = false;
         configuration.cloud_config_mistake = .{};
+        configuration.linux_kernel_mistake = .{};
     }
 
     pub fn deinit(configuration: *Configuration, gpa: Allocator) void {
@@ -99,6 +103,7 @@ pub const Configuration = struct {
         configuration.evaluator.reset();
         configuration.defines_main = false;
         configuration.cloud_config_mistake = .{};
+        configuration.linux_kernel_mistake = .{};
         configuration.resources.clear();
         configuration.images.clear();
         configuration.isos.clear();
@@ -128,7 +133,7 @@ pub const Configuration = struct {
 
     /// What the check of castor that refused the files knows about the mistake. Null when the failure comes from alondra.
     pub fn mistake(configuration: *const Configuration) ?*const Mistake {
-        for ([_]*const Mistake{ &configuration.resources.mistake, &configuration.images.mistake, &configuration.isos.mistake, &configuration.disks.mistake, &configuration.cloud_config_mistake }) |kept| {
+        for ([_]*const Mistake{ &configuration.resources.mistake, &configuration.images.mistake, &configuration.isos.mistake, &configuration.disks.mistake, &configuration.cloud_config_mistake, &configuration.linux_kernel_mistake }) |kept| {
             if (kept.function.len > 0) return kept;
         }
         return null;
@@ -143,6 +148,7 @@ pub const Configuration = struct {
         try cloud_config.define(evaluator, &configuration.cloud_config_mistake);
         try configuration.resources.masked_texts.define(evaluator);
         try configuration.images.define(evaluator);
+        try linux_kernel.define(evaluator, &configuration.linux_kernel_mistake);
         try configuration.isos.define(evaluator);
         try configuration.disks.define(evaluator);
         // `aws_image` takes the type of a disk image.

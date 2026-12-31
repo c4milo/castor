@@ -3,6 +3,7 @@ const std = @import("std");
 const alondra = @import("alondra");
 const boot = @import("boot");
 const limits = @import("limits.zig");
+const LinuxKernel = @import("linux_kernel/linux_kernel.zig").LinuxKernel;
 const oci = @import("oci");
 const oci_image = @import("oci_image.zig");
 
@@ -11,13 +12,20 @@ const FileReader = oci_image.FileReader;
 const Image = oci_image.Image;
 const Scope = @import("image_scope.zig").Scope;
 
+pub const Kernel = union(enum) {
+    /// The path of a finished kernel on this computer.
+    path: []const u8,
+    /// A kernel that castor compiles.
+    linux_kernel: LinuxKernel,
+};
+
 /// A Linux kernel, and the image whose files it starts with.
 pub const System = struct {
     image: *const Image,
-    /// The path of its kernel on this computer.
-    kernel: []const u8,
-    /// The digest of the kernel when castor checked it. `castor build` refuses a kernel with another one.
-    kernel_digest: oci.Digest,
+    kernel: Kernel,
+    /// The digest of the kernel when castor checked it. `castor build` refuses a kernel with another one. Null for a kernel
+    /// that castor compiles, because it does not exist yet.
+    kernel_digest: ?oci.Digest = null,
 };
 
 pub const Systems = std.EnumMap(oci.Architecture, System);
@@ -52,12 +60,20 @@ pub fn check_same_key(scope: Scope, certificate: []const u8, public_key: oci.Dig
     return scope.refuse("certificate", "{s} and {s}, the certificate of the {s} {s}, are for different private keys. Use certificates for the same key, or put the images in different files", .{ certificate, other.certificate, other.kind, other.name });
 }
 
-/// Returns the system of an image and the kernel at `path`. Refuses one that castor cannot start.
-pub fn check_system(scope: Scope, reader: FileReader, image: *const Image, path: []const u8, parameters: Parameters) Error!System {
+/// Returns the system of an image and a kernel. Refuses one that castor cannot start.
+pub fn check_system(scope: Scope, reader: FileReader, image: *const Image, kernel: Kernel, parameters: Parameters) Error!System {
     try check_files(scope, image, parameters.image);
+    const path = switch (kernel) {
+        .path => |path| path,
+        .linux_kernel => {
+            // `castor build` checks the kernel after it compiled it.
+            try check_size(scope, 0, image, parameters.image);
+            return .{ .image = image, .kernel = kernel };
+        },
+    };
     try check_kernel(scope, reader, image, path, parameters);
     return switch (reader.hash_file(reader.context, path)) {
-        .descriptor => |kernel| .{ .image = image, .kernel = path, .kernel_digest = kernel.digest },
+        .descriptor => |file| .{ .image = image, .kernel = kernel, .kernel_digest = file.digest },
         .refused => |refusal| refuse_kernel_file(scope, parameters.kernel, path, refusal),
     };
 }
@@ -87,8 +103,12 @@ fn check_kernel(scope: Scope, reader: FileReader, image: *const Image, path: []c
         .incomplete => return refuse_kernel(scope, parameter, path, "{s} is not complete: its end is missing. Copy it again", .{file.path}),
     };
     if (file.size > limits.kernel_bytes_max) return refuse_kernel(scope, parameter, path, "{s} has more than {d} MiB", .{ file.path, limits.kernel_bytes_max >> 20 });
+    try check_size(scope, file.size, image, parameters.image);
+}
+
+fn check_size(scope: Scope, kernel_bytes: u64, image: *const Image, parameter: []const u8) Error!void {
     // The files take a little less space in the system than in the layer of the image.
-    if (file.size + image.layer.size > limits.system_bytes_max) return scope.refuse(parameters.image, "the files of {s} and its kernel have more than {d} MiB together, and the system must fit in memory", .{ image.declaration.name, limits.system_bytes_max >> 20 });
+    if (kernel_bytes + image.layer.size > limits.system_bytes_max) return scope.refuse(parameter, "the files of {s} and its kernel have more than {d} MiB together, and the system must fit in memory", .{ image.declaration.name, limits.system_bytes_max >> 20 });
 }
 
 fn refuse_kernel_file(scope: Scope, parameter: []const u8, path: []const u8, refusal: FileReader.Refusal) Error {

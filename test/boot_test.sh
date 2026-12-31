@@ -1,7 +1,8 @@
 #!/bin/bash
 # Builds ISO images and disk images for amd64 and arm64 with castor, and starts them in virtual machines of both
 # architectures. With Secure Boot, the firmware must start what castor signed, and refuse all the rest. A disk without a
-# signature starts with Secure Boot off. It needs Linux, and the packages that .github/workflows/ci.yml installs.
+# signature starts with Secure Boot off. It needs Linux, and the packages that .github/workflows/ci.yml installs. castor
+# compiles a kernel for each architecture, which takes a long time when its cache does not have them.
 # Usage: boot_test.sh <castor> <folder that boot_files.sh filled>
 set -euo pipefail
 
@@ -25,6 +26,7 @@ cat > app/greet.sh <<'SH'
 echo "started: $1, process $$, $(busybox uname -m)"
 echo "command line: $(busybox cat /proc/cmdline)"
 [ -d /sys/firmware/efi ] && [ -c /dev/null ] && echo 'file systems: right'
+echo "address: $(busybox ip -4 -o address show dev eth0 2> /dev/null | busybox awk '{ print $4 }')"
 busybox poweroff -f
 SH
 cat > app/image.star <<'STAR'
@@ -43,6 +45,13 @@ iso_image(
     images      = systems,
     kernels     = {"amd64": "vmlinuz-amd64", "arm64": "vmlinuz-arm64"},
     cmdline     = "console=ttyS0 console=ttyAMA0 panic=1",
+    certificate = "certificate.pem",
+)
+iso_image(
+    name        = "compiled",
+    images      = systems,
+    kernels     = {"amd64": linux_kernel(), "arm64": linux_kernel()},
+    cmdline     = "console=ttyS0 console=ttyAMA0 panic=1 ip=dhcp",
     certificate = "certificate.pem",
 )
 # This kernel for arm64 is not compressed. Without a command line, Linux has no console here.
@@ -74,10 +83,10 @@ LC_ALL=C sed 's/file systems: right/file systems: wrong/' "$iso" > damaged.iso
 owner=77fa9abd-0359-4d32-bd60-28f4e78f784b
 
 # start <name> <keys of the firmware> <medium: cd, usb or none> <text that ends the test> <disk>...
-# Writes what the computer prints into <name>.log, and how QEMU ends into <name>.status. The variable `iso` is the ISO image. A
-# disk with 4096 in its name has blocks of 4096 bytes.
+# Writes what the computer prints into <name>.log, and how QEMU ends into <name>.status. The variable `iso` is the ISO image, and
+# `network` is the network card, if any. A disk with 4096 in its name has blocks of 4096 bytes.
 start() {
-  local name=$1 keys=$2 medium=$3 last=$4 disk options index=0 devices=() machine_id status=0
+  local name=$1 keys=$2 medium=$3 last=$4 disk options index=0 devices=(${network:+-nic "user,model=$network"}) machine_id status=0
   shift 4
   cp "$keys" "$name.fd"
   : > "$name.log"
@@ -145,7 +154,7 @@ test_architecture() {
   pushd "$architecture" > /dev/null
   virt-fw-vars -i "$variables" -o own_keys.fd --set-pk $owner "$folder/certificate.pem" --add-kek $owner "$folder/certificate.pem" --add-db $owner "$folder/certificate.pem" --sb > keys.log 2>&1 || fail 'cannot write the keys of the firmware'
   greeting=("started: a b, process 1, $name" 'command line: console=ttyS0 console=ttyAMA0 panic=1' 'file systems: right')
-  truncate -s 128M empty.img second.img foreign.img middle.img damaged.img plain.img data.img
+  truncate -s 128M empty.img second.img foreign.img middle.img damaged.img plain.img compiled.img data.img
   truncate -s 400M empty4096.img
   truncate -s 16M small.img
   mkfs.ext4 -q data.img
@@ -154,8 +163,9 @@ test_architecture() {
   for disk in second foreign data small; do cp --sparse=always $disk.img $disk.img.before; done
 
   local refused='the firmware goes on|castor: installed'
-  start install own_keys.fd cd 'file systems:|the firmware goes on' empty.img &
+  start install own_keys.fd cd 'address:|the firmware goes on' empty.img &
   start install4096 own_keys.fd usb 'file systems:|the firmware goes on' empty4096.img &
+  network=virtio-net-pci iso=$folder/out/compiled.iso start compiled own_keys.fd cd 'address:|the firmware goes on|Kernel panic' compiled.img &
   iso=$folder/out/plain.iso start plain own_keys.fd cd 'the firmware goes on' plain.img &
   start data own_keys.fd usb "$refused" data.img &
   start middle own_keys.fd cd "$refused" middle.img &
@@ -169,6 +179,9 @@ test_architecture() {
   for disk in install install4096; do
     expect $disk 'castor: installed. The computer starts again' 'castor: the disk has this system already, so castor starts it' "${greeting[@]}"
   done
+  # QEMU gives this address with DHCP. The kernel of castor asks for it before the program starts.
+  expect compiled 'castor: installed. The computer starts again' 'castor: the disk has this system already, so castor starts it' \
+    "started: a b, process 1, $name" 'file systems: right' 'address: 10.0.2.15/24'
   expect plain 'castor: installed. The computer starts again' 'castor: starting Linux'
   [[ $(< plain.status) == 0 ]] || fail 'the system without a command line did not turn the computer off'
   expect data 'castor: this disk has data' 'castor: nothing changed on the disk'
@@ -203,7 +216,7 @@ test_architecture() {
   start unsigned_refused own_keys.fd none 'file systems:|Access Denied|Security Violation|No bootable' unsigned_refused.img &
   start signed_refused "${variables%.fd}.ms.fd" none 'file systems:|Access Denied|Security Violation|No bootable' signed_refused.img &
   start disk own_keys.fd none 'file systems:' empty.img &
-  start stopped own_keys.fd cd 'file systems:|the firmware goes on' stopped.img &
+  start stopped own_keys.fd cd 'address:|the firmware goes on' stopped.img &
   start changed own_keys.fd cd 'file systems:|the firmware goes on' changed.img &
   wait
   expect disk "${greeting[@]}"

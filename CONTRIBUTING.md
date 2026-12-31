@@ -55,6 +55,21 @@ test/boot_test.sh zig-out/bin/castor boot
 Such a change, a new stdx or a new release of Zig can change the digests of the ISO image and the disk
 images. Then update `iso_digest`, `disk_digest` and `signed_disk_digest` in `test/command_test.sh`.
 
+The test also needs Docker or Podman, because one of its systems has kernels that castor compiles. The first time, that takes
+more than half an hour.
+
+After a change to `src/linux_kernel/`, compile the default kernel for both architectures. `test/kernel_digests.txt` has the
+digests, and each computer must give the same. Write new ones into it when your change gives others, and CI then checks them on
+Linux for amd64 and arm64, with Docker and with Podman:
+
+```sh
+zig build
+test/kernel_test.sh zig-out/bin/castor amd64
+test/kernel_test.sh zig-out/bin/castor arm64
+```
+
+To take a newer Linux, change `default_version` and `default_sha256` in `src/linux_kernel/linux_kernel.zig`, and do the same.
+
 ## Add a resource
 
 1. Write a struct with the arguments of the function. For AWS, put it in `src/resources/aws/`, and use the names of the
@@ -155,6 +170,8 @@ explains how to take a newer schema, and how to refuse a key.
 | [src/system_checks.zig](src/system_checks.zig) | The checks that ISO images and disk images share: the kernel, the files and the certificate |
 | [src/io/system_files.zig](src/io/system_files.zig) | The part that reads the kernels and the certificate of ISO images and disk images, and checks their private key |
 | [src/io/iso_file.zig](src/io/iso_file.zig), [src/io/disk_file.zig](src/io/disk_file.zig) | The parts that write an ISO image and a disk image |
+| [src/linux_kernel/](src/linux_kernel) | `linux_kernel`, its checks, the options of the kernel, and what the container runs |
+| [src/io/kernel_cache.zig](src/io/kernel_cache.zig) and [src/cli/kernel_builds.zig](src/cli/kernel_builds.zig) | The part that compiles a kernel in a container, and keeps it |
 | [src/io/boot_programs/](src/io/boot_programs) | The programs that run on the computer that an ISO image starts: the installer, the start of a unified kernel image, and the first program under Linux. A disk image has the last two |
 | [src/io/aws_client.zig](src/io/aws_client.zig) | The part that sends signed requests to an emulator of AWS |
 | [src/configuration.zig](src/configuration.zig) | The run of the files |
