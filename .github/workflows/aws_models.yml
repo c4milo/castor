@@ -1,4 +1,4 @@
-# Compares the types and the regions of lib/aws with the newest ones of AWS each Monday, and opens an issue when they
+# Compares the types and the regions of src/aws with the newest ones of AWS each Monday, and opens an issue when they
 # differ. While that issue is open, a later run writes the new differences in it.
 name: AWS models
 

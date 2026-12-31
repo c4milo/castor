@@ -7,9 +7,10 @@ const rules = lint.rules;
 
 const library: lint.Scope = .{
     .extensions = &.{".zig"},
-    .include_directories = &.{ "lib", "src" },
+    .include_directories = &.{"src"},
     // The program reads, formats and runs the files, reads the command line, writes the images, and sends the requests.
-    .exclude_paths = &.{ "src/main.zig", "src/source_files.zig", "src/layer_files.zig", "src/layer_files_test.zig", "src/image_layout.zig", "src/aws_client.zig", "src/format_files.zig" },
+    .exclude_directories = &.{ "src/cli", "src/io" },
+    .exclude_paths = &.{"src/main.zig"},
 };
 
 const heap_names = [_][]const u8{"std.heap"};
@@ -57,7 +58,7 @@ const unbounded_loop = rules.unbounded_loop.Rule(.{
 
 // A tool writes each types.zig and each outputs.zig whole.
 const file_length = rules.file_length.Rule(.{
-    .scope = .{ .extensions = &.{".zig"}, .include_directories = &.{ "build", "lib", "src", "test", "tools" }, .exclude_basenames = &.{ "types.zig", "outputs.zig" } },
+    .scope = .{ .extensions = &.{".zig"}, .include_directories = &.{ "build", "src", "test", "tools" }, .exclude_basenames = &.{ "types.zig", "outputs.zig" } },
     .lines_max = 500,
     .message_suffix = "; split the file",
 });

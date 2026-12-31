@@ -16,7 +16,7 @@ virginia = aws_region(account = production, name = "us-east-1")
 - One account cannot have regions of two partitions, such as `us-east-1` and `cn-north-1`.
 
 castor knows the regions and the last availability zone of each one from the table in
-[lib/aws/region.zig](../lib/aws/region.zig), and refuses any other. When AWS opens a region or a zone, add it to the table.
+[src/aws/region.zig](../src/aws/region.zig), and refuses any other. When AWS opens a region or a zone, add it to the table.
 castor checks less in two cases:
 
 - Some regions, such as those of China and GovCloud, have no last zone in the table. castor then accepts every letter
@@ -32,7 +32,7 @@ A resource can have 48 tags. A file cannot set the tag `Name`, or a key that sta
 An argument that names another resource takes the result of its function, and not an ID.
 
 Most names are those of the resource types of AWS CloudFormation, with underscores: `MapPublicIpOnLaunch` is
-`map_public_ip_on_launch`. [src/aws/aws.zig](../src/aws/aws.zig) lists the names that differ.
+`map_public_ip_on_launch`. [src/resources/aws.zig](../src/resources/aws.zig) lists the names that differ.
 
 ### Networks
 

@@ -1,10 +1,10 @@
 //! castor: reads Starlark files that declare the resources of a cloud account, and OCI images.
 //!
-//! This is the library under the program of `main.zig`. It does no I/O.
+//! This is the library under the program of `main.zig`. It does no I/O: `src/io/` does it.
 const std = @import("std");
 const oci_image = @import("oci_image.zig");
 
-pub const comparison = @import("aws/comparison.zig");
+pub const comparison = @import("resources/comparison.zig");
 pub const Comparison = comparison.Comparison;
 pub const Configuration = @import("configuration.zig").Configuration;
 pub const FileReader = oci_image.FileReader;

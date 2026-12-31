@@ -2,7 +2,7 @@
 const std = @import("std");
 const alondra = @import("alondra");
 const castor = @import("castor");
-const source_files = @import("source_files.zig");
+const source_files = @import("io").source_files;
 
 const Allocator = std.mem.Allocator;
 const Io = std.Io;

@@ -1,15 +1,15 @@
 //! The program `castor`.
 const std = @import("std");
-const aws_client = @import("aws_client.zig");
+const aws_client = @import("io").aws_client;
 const alondra = @import("alondra");
 const castor = @import("castor");
-const format_files = @import("format_files.zig");
-const image_layout = @import("image_layout.zig");
-const source_files = @import("source_files.zig");
+const format_files = @import("cli/format_files.zig");
+const image_layout = @import("io").image_layout;
+const source_files = @import("io").source_files;
 const stdx = @import("stdx");
 
 const Io = std.Io;
-const LayerFiles = @import("layer_files.zig").LayerFiles;
+const LayerFiles = @import("io").LayerFiles;
 
 const usage =
     \\castor formats Starlark files, shows the AWS resources that a file declares, builds its OCI
@@ -280,9 +280,5 @@ fn print(_: ?*anyopaque, line: []const u8) void {
 
 test {
     // `-Dtest-filter` can leave out every test that uses castor, and castor names what stdx needs to link.
-    _ = aws_client;
     _ = castor;
-    _ = image_layout;
-    _ = source_files;
-    _ = @import("layer_files_test.zig");
 }

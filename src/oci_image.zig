@@ -5,7 +5,7 @@ const alondra = @import("alondra");
 const dique = @import("dique");
 const limits = @import("limits.zig");
 const oci = @import("oci");
-const Element = @import("aws/scope.zig").Scope.Element;
+const Element = @import("resources/scope.zig").Scope.Element;
 const path_module = @import("path.zig");
 const stdx = @import("stdx");
 
