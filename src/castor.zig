@@ -46,3 +46,11 @@ test {
     _ = @import("json_lines.zig");
     _ = @import("resources/policy_document.zig");
 }
+
+test "a file can use each type of cloud-init" {
+    const types = @import("builtin/cloud_init/types.zig");
+    var evaluator: alondra.Evaluator = undefined;
+    try evaluator.init(std.testing.allocator, .{ .heap_bytes = limits.heap_bytes, .steps_max = limits.steps_max });
+    defer evaluator.deinit(std.testing.allocator);
+    try evaluator.define_module("cloud_init", types.module_types);
+}
