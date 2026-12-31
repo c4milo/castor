@@ -87,7 +87,7 @@ fn format(init: std.process.Init, arguments: []const [:0]const u8, output: *Io.W
         if (std.mem.eql(u8, argument, check_option)) is_check = true;
     }
     var evaluator: alondra.Evaluator = undefined;
-    try evaluator.init(init.gpa, .{ .heap_bytes = castor.limits.heap_bytes });
+    try evaluator.init(init.gpa, .{ .heap_bytes = castor.limits.heap_bytes, .steps_max = castor.limits.steps_max });
     defer evaluator.deinit(init.gpa);
     const formatted = try init.arena.allocator().create([castor.limits.source_bytes_max]u8);
     var buffer: [4096]u8 = undefined;
