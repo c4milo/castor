@@ -117,8 +117,10 @@ of the second one. To look for one address, write it as a block: `10.0.1.10/32`,
 
 Every function takes both. An IPv4 block and an IPv6 block have no address in common. `cidr_subnet` and `cidr_address`
 write an IPv6 address in its shortest form, in lowercase letters, such as `2001:db8::/64`. `cidr_overlaps` returns each
-block as you wrote it. castor compares an IPv4 address that is written as IPv6, such as `::ffff:a00:1`, as IPv6. The
-`aws_` functions do not take IPv6 blocks yet.
+block as you wrote it. castor compares an IPv4 address that is written as IPv6, such as `::ffff:a00:1`, as IPv6.
+
+The rules of a [security group](aws.md#security-group-rules) and the entries of a [prefix list](aws.md#prefix-lists) take IPv6
+blocks. A VPC, a subnet and a route take only IPv4 blocks.
 
 ## What castor refuses
 
