@@ -7,6 +7,7 @@ const limits = @import("../limits.zig");
 const load_balancer = @import("load_balancer.zig");
 const location = @import("location.zig");
 const network = @import("network.zig");
+const network_interface = @import("network_interface.zig");
 const route = @import("route.zig");
 const scope_module = @import("scope.zig");
 const security_group = @import("security_group.zig");
@@ -79,19 +80,25 @@ pub const Eip = struct {
     pub fn check(address: Eip, scope: Scope) Error!void {
         const handle = address.instance orelse return;
         try scope.check_same_location(address, "instance", handle);
-        try network.check_internet(scope, "instance", scope.resources.get(handle));
+        const instance = scope.resources.get(handle);
+        try network.check_internet(scope, "instance", instance);
+        try network.check_address_zone(scope, "instance", instance.subnet);
         var addresses = scope.resources.all(Eip);
         while (addresses.next()) |other| {
             const known = other.instance orelse continue;
-            if (known.index == handle.index) return scope.refuse("instance", "the instance {s} has the address {s} already", .{ scope.resources.get(handle).name, other.name });
+            if (known.index == handle.index) return scope.refuse("instance", "the instance {s} has the address {s} already", .{ instance.name, other.name });
         }
     }
 };
 
-/// Refuses an address that an instance, a NAT gateway or a load balancer has already.
+/// Refuses an address that an instance, a network interface, a NAT gateway or a load balancer has already.
 pub fn check_free_address(scope: Scope, parameter: []const u8, handle: Handle(Eip)) Error!void {
     const address = scope.resources.get(handle);
     if (address.instance) |instance| return scope.refuse(parameter, "{s} is the address of the instance {s}", .{ address.name, scope.resources.get(instance).name });
+    var associations = scope.resources.all(network_interface.EipAssociation);
+    while (associations.next()) |association| {
+        if (association.eip.index == handle.index) return scope.refuse(parameter, "{s} is the address of the network interface {s}", .{ address.name, scope.resources.get(association.network_interface).name });
+    }
     var gateways = scope.resources.all(route.NatGateway);
     while (gateways.next()) |gateway| {
         if (gateway.eip.index == handle.index) return scope.refuse(parameter, "{s} is the address of the NAT gateway {s}", .{ address.name, gateway.name });

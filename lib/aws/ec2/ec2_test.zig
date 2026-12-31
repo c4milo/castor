@@ -148,6 +148,55 @@ test "tags" {
     );
 }
 
+test "network interfaces" {
+    try expect_body(
+        &.{
+            .{ .name = "Action", .value = "CreateNetworkInterface" },
+            .{ .name = "Version", .value = "2016-11-15" },
+            .{ .name = "TagSpecification.1.ResourceType", .value = "network-interface" },
+            .{ .name = "TagSpecification.1.Tag.1.Key", .value = "Name" },
+            .{ .name = "TagSpecification.1.Tag.1.Value", .value = "web" },
+            .{ .name = "ClientToken", .value = "t1" },
+            .{ .name = "SubnetId", .value = "subnet-1" },
+            .{ .name = "Description", .value = "Router" },
+            .{ .name = "PrivateIpAddress", .value = "10.0.0.10" },
+            .{ .name = "SecurityGroupId.1", .value = "sg-1" },
+            .{ .name = "SecurityGroupId.2", .value = "sg-2" },
+        },
+        ec2.CreateNetworkInterface{ .subnet_id = "subnet-1", .groups = &.{ "sg-1", "sg-2" }, .description = "Router", .private_ip_address = "10.0.0.10", .client_token = "t1", .tag_specifications = &.{.{ .resource_type = .@"network-interface", .tags = name_tag }} },
+    );
+    try expect_body(
+        &.{
+            .{ .name = "Action", .value = "AttachNetworkInterface" },
+            .{ .name = "Version", .value = "2016-11-15" },
+            .{ .name = "NetworkInterfaceId", .value = "eni-1" },
+            .{ .name = "InstanceId", .value = "i-1" },
+            .{ .name = "DeviceIndex", .value = "1" },
+        },
+        ec2.AttachNetworkInterface{ .network_interface_id = "eni-1", .instance_id = "i-1", .device_index = 1 },
+    );
+    try expect_body(
+        &.{
+            .{ .name = "Action", .value = "DescribeNetworkInterfaces" },
+            .{ .name = "Version", .value = "2016-11-15" },
+            .{ .name = "NetworkInterfaceId.1", .value = "eni-1" },
+            .{ .name = "Filter.1.Name", .value = "tag:Name" },
+            .{ .name = "Filter.1.Value.1", .value = "web" },
+        },
+        ec2.DescribeNetworkInterfaces{ .network_interface_ids = &.{"eni-1"}, .filters = &.{.{ .name = "tag:Name", .values = &.{"web"} }} },
+    );
+    try expect_body(
+        &.{
+            .{ .name = "Action", .value = "AssociateAddress" },
+            .{ .name = "Version", .value = "2016-11-15" },
+            .{ .name = "AllocationId", .value = "eipalloc-1" },
+            .{ .name = "AllowReassociation", .value = "false" },
+            .{ .name = "NetworkInterfaceId", .value = "eni-1" },
+        },
+        ec2.AssociateAddress{ .allocation_id = "eipalloc-1", .target = .{ .network_interface_id = "eni-1" }, .allow_reassociation = false },
+    );
+}
+
 test "Elastic IP addresses and NAT gateways" {
     try expect_body(
         &.{
@@ -164,10 +213,10 @@ test "Elastic IP addresses and NAT gateways" {
             .{ .name = "Action", .value = "AssociateAddress" },
             .{ .name = "Version", .value = "2016-11-15" },
             .{ .name = "AllocationId", .value = "eipalloc-1" },
-            .{ .name = "InstanceId", .value = "i-1" },
             .{ .name = "AllowReassociation", .value = "false" },
+            .{ .name = "InstanceId", .value = "i-1" },
         },
-        ec2.AssociateAddress{ .allocation_id = "eipalloc-1", .instance_id = "i-1", .allow_reassociation = false },
+        ec2.AssociateAddress{ .allocation_id = "eipalloc-1", .target = .{ .instance_id = "i-1" }, .allow_reassociation = false },
     );
     try expect_body(
         &.{

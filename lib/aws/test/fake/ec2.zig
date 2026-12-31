@@ -1,10 +1,12 @@
-//! A fake EC2 for tests: the networks, security groups, instances, elastic IPs and volumes of one region, in memory.
+//! A fake EC2 for tests: the networks, security groups, instances, elastic IPs, network interfaces and volumes of one
+//! region, in memory.
 //!
 //! It responds in the form of EC2's API reference, and refuses some of what the real one refuses: a wrong block, an
 //! overlap, an unknown ID, tags for another type of resource. It ignores most parameters that it does not know,
 //! and checks neither the signature itself nor the name of a zone.
 const std = @import("std");
 const ec2_instances = @import("ec2_instances.zig");
+const ec2_network_interfaces = @import("ec2_network_interfaces.zig");
 const ec2_routes = @import("ec2_routes.zig");
 const ec2_security_groups = @import("ec2_security_groups.zig");
 const ec2_volumes = @import("ec2_volumes.zig");
@@ -31,9 +33,10 @@ pub const Ec2 = struct {
     region: []const u8,
     resources: [limits.resources_max]Resource = undefined,
     resources_len: usize = 0,
-    /// Each instance, volume and NAT gateway has the index of its resource in `resources`.
+    /// Each instance, volume, network interface and NAT gateway has the index of its resource in `resources`.
     instances: [limits.resources_max]ec2_instances.Instance = undefined,
     volumes: [limits.resources_max]ec2_volumes.Volume = undefined,
+    network_interfaces: [limits.resources_max]ec2_network_interfaces.NetworkInterface = undefined,
     nat_gateways: [limits.resources_max]ec2_routes.NatGateway = undefined,
     routes: ec2_routes.Routes = .{},
     rules: ec2_security_groups.Rules = .{},
@@ -108,6 +111,9 @@ pub const Ec2 = struct {
             .{ "AllocateAddress", ec2_instances.allocate_address },
             .{ "AssociateAddress", ec2_instances.associate_address },
             .{ "DescribeAddresses", ec2_instances.describe_addresses },
+            .{ "CreateNetworkInterface", ec2_network_interfaces.create_network_interface },
+            .{ "AttachNetworkInterface", ec2_network_interfaces.attach_network_interface },
+            .{ "DescribeNetworkInterfaces", ec2_network_interfaces.describe_network_interfaces },
             .{ "CreateVolume", ec2_volumes.create_volume },
             .{ "AttachVolume", ec2_volumes.attach_volume },
             .{ "DescribeVolumes", ec2_volumes.describe_volumes },
@@ -333,6 +339,7 @@ pub const Call = struct {
             .instance => return ec2_instances.write_reservation(call, resource),
             .@"elastic-ip" => try ec2_instances.write_address(call, resource),
             .natgateway => try ec2_routes.write_nat_gateway(call, resource),
+            .@"network-interface" => try ec2_network_interfaces.write_network_interface(call, resource),
             .volume => try ec2_volumes.write_volume(call, resource),
             .@"security-group" => try ec2_security_groups.write_group(call.writer, resource, vpc.?),
             else => try xml.write_network(call.writer, resource, vpc),

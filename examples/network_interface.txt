@@ -1,0 +1,71 @@
+aws_vpc "logs"  # network_interface.star:7
+    region = aws_region "us-east-1" in aws_account "production" (222222222222)
+    cidr_block = "10.0.0.0/16"
+    enable_dns_support = True
+    enable_dns_hostnames = False
+
+aws_subnet "servers"  # network_interface.star:8
+    vpc = aws_vpc "logs"
+    cidr_block = "10.0.0.0/24"
+    availability_zone = "us-east-1a"
+    map_public_ip_on_launch = False
+
+aws_subnet "addresses"  # network_interface.star:9
+    vpc = aws_vpc "logs"
+    cidr_block = "10.0.1.0/24"
+    availability_zone = "us-east-1a"
+    map_public_ip_on_launch = False
+
+aws_internet_gateway "logs"  # network_interface.star:12
+    region = aws_region "us-east-1" in aws_account "production" (222222222222)
+
+aws_vpc_gateway_attachment  # network_interface.star:13
+    vpc = aws_vpc "logs"
+    internet_gateway = aws_internet_gateway "logs"
+
+aws_route_table "addresses"  # network_interface.star:14
+    vpc = aws_vpc "logs"
+
+aws_route  # network_interface.star:15
+    route_table = aws_route_table "addresses"
+    destination_cidr_block = "0.0.0.0/0"
+    internet_gateway = aws_internet_gateway "logs"
+
+aws_subnet_route_table_association  # network_interface.star:16
+    subnet = aws_subnet "addresses"
+    route_table = aws_route_table "addresses"
+
+aws_security_group "logs"  # network_interface.star:19
+    vpc = aws_vpc "logs"
+    description = "Lets the office send logs"
+    ingress = [Ingress(from_port = 6514, to_port = 6514, cidr_ip = "203.0.113.0/24")]
+    egress = []
+
+aws_instance "logs-1"  # network_interface.star:28
+    subnet = aws_subnet "servers"
+    image_id = "ami-0123456789abcdef0"
+    instance_type = "m7a.large"
+    security_groups = [aws_security_group "logs"]
+    disable_api_termination = False
+
+aws_network_interface "logs"  # network_interface.star:37
+    subnet = aws_subnet "addresses"
+    security_groups = [aws_security_group "logs"]
+    description = "The addresses of the log server"
+    private_ip_address = "10.0.1.10"
+    source_dest_check = True
+
+aws_eip "logs"  # network_interface.star:44
+    region = aws_region "us-east-1" in aws_account "production" (222222222222)
+
+aws_eip_association  # network_interface.star:45
+    eip = aws_eip "logs"
+    network_interface = aws_network_interface "logs"
+
+aws_network_interface_attachment  # network_interface.star:48
+    network_interface = aws_network_interface "logs"
+    instance = aws_instance "logs-1"
+    device_index = 1
+    delete_on_termination = False
+
+14 resources

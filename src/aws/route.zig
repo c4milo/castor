@@ -36,6 +36,7 @@ pub const NatGateway = struct {
         try network.check_internet(scope, "subnet", gateway);
         try scope.check_same_location(gateway, "eip", gateway.eip);
         try ec2_instance.check_free_address(scope, "eip", gateway.eip);
+        try network.check_address_zone(scope, "eip", gateway.subnet);
     }
 };
 

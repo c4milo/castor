@@ -1,66 +1,11 @@
 //! The message for each mistake of a file, and the files that are right at the edge of a rule. show_test.zig has the output.
 const std = @import("std");
 const castor = @import("castor");
+const support = @import("mistake_support.zig");
 
-/// The names that most of the files below use. A mistake is on the line after them.
-const preamble =
-    \\production = aws_account(name = "production", id = "222222222222")
-    \\test = aws_account(name = "test", id = "333333333333")
-    \\virginia = aws_region(account = production, name = "us-east-1")
-    \\ireland = aws_region(account = production, name = "eu-west-1")
-    \\vpc = aws_vpc(name = "a", region = virginia, cidr_block = "10.0.0.0/16")
-    \\other_vpc = aws_vpc(name = "b", region = virginia, cidr_block = "10.1.0.0/16")
-    \\subnet = aws_subnet(name = "a", vpc = vpc, cidr_block = "10.0.0.0/24", availability_zone = "us-east-1a")
-    \\gateway = aws_internet_gateway(name = "a", region = virginia)
-    \\far_gateway = aws_internet_gateway(name = "a", region = ireland)
-    \\routes = aws_route_table(name = "a", vpc = vpc)
-    \\other_routes = aws_route_table(name = "b", vpc = other_vpc)
-    \\group = aws_security_group(name = "a", vpc = vpc, description = "a", ingress = [], egress = [])
-    \\other_group = aws_security_group(name = "b", vpc = other_vpc, description = "b", ingress = [], egress = [])
-    \\trust = [Statement(actions = ["sts:AssumeRole"], principal_service = "ec2.amazonaws.com")]
-    \\role = aws_iam_role(name = "a", account = production, assume_role_policy = trust)
-    \\test_role = aws_iam_role(name = "a", account = test, assume_role_policy = trust)
-    \\test_profile = aws_iam_instance_profile(name = "a", role = test_role)
-    \\instance = aws_instance(name = "a", subnet = subnet, image_id = "ami-0123456789abcdef0", instance_type = "m7a.large", security_groups = [group])
-    \\volume = aws_volume(name = "a", region = virginia, availability_zone = "us-east-1a", size = 1)
-    \\far_volume = aws_volume(name = "b", region = virginia, availability_zone = "us-east-1b", size = 1)
-    \\aws_vpc_gateway_attachment(vpc = vpc, internet_gateway = gateway)
-    \\
-;
-
-const Case = struct { []const u8, []const u8 };
-
-/// Runs the source after the preamble. Returns the failure's message, which the caller frees, or null when it has none.
-fn failure_of(source: []const u8) !?[]const u8 {
-    const gpa = std.testing.allocator;
-    var configuration: castor.Configuration = undefined;
-    try configuration.init(gpa, .{});
-    defer configuration.deinit(gpa);
-    const whole = try std.mem.concat(gpa, u8, &.{ preamble, source });
-    defer gpa.free(whole);
-    configuration.run("a.star", whole) catch return try gpa.dupe(u8, configuration.evaluator.failure.message());
-    return null;
-}
-
-fn expect_failure(source: []const u8, expected: []const u8) !void {
-    const message = try failure_of(source) orelse {
-        std.debug.print("no failure for: {s}\n", .{source});
-        return error.TestExpectedFailure;
-    };
-    defer std.testing.allocator.free(message);
-    try std.testing.expectEqualStrings(expected, message);
-}
-
-fn expect_success(source: []const u8) !void {
-    const message = try failure_of(source) orelse return;
-    defer std.testing.allocator.free(message);
-    std.debug.print("{s}\nfor: {s}\n", .{ message, source });
-    return error.TestUnexpectedFailure;
-}
-
-fn expect_failures(cases: []const Case) !void {
-    for (cases) |case| try expect_failure(case[0], case[1]);
-}
+const expect_failure = support.expect_failure;
+const expect_failures = support.expect_failures;
+const expect_success = support.expect_success;
 
 test "accounts and regions" {
     const nine_regions = "['us-east-1', 'us-east-2', 'us-west-1', 'us-west-2', 'eu-west-1', 'eu-west-2', 'eu-west-3', 'eu-north-1', 'sa-east-1']";
@@ -497,4 +442,5 @@ test "what is right at the edge of a rule" {
 
 test {
     _ = castor; // For the reason in comparison_test.zig.
+    _ = @import("network_interface_test.zig");
 }

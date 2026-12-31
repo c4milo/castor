@@ -49,12 +49,6 @@ fn attach(session: *fake.Session, volume_id: []const u8, instance_id: []const u8
     _ = try session.call(ec2.AttachVolume{ .volume_id = volume_id, .instance_id = instance_id, .device = device });
 }
 
-fn make_other_instance(session: *fake.Session, ids: Ids) ![]const u8 {
-    const instance_id = try support.make_instance(session, ids.subnet, &.{ids.group});
-    try session.call(ec2.CreateTags{ .resources = &.{instance_id}, .tags = &.{.{ .key = "castor:name", .value = "other" }} });
-    return instance_id;
-}
-
 test "AWS has what the file declares" {
     const self = try Test.start(source);
     defer self.end();
@@ -128,7 +122,7 @@ test "a volume with another instance and another device" {
     defer self.end();
     const session = self.client.virginia;
     const ids = try make_volume(session);
-    const other_instance = try make_other_instance(session, ids);
+    const other_instance = try support.make_other_instance(session, ids.subnet, ids.group);
     try attach(session, ids.volume, other_instance, "/dev/sdg");
     try self.compare();
     try testing.expectEqual(2, self.differences(attachment_index).len);
@@ -172,7 +166,7 @@ test "a volume that two instances have" {
     defer self.end();
     const session = self.client.virginia;
     const ids = try make_volume(session);
-    const other_instance = try make_other_instance(session, ids);
+    const other_instance = try support.make_other_instance(session, ids.subnet, ids.group);
     try attach(session, ids.volume, ids.instance, "/dev/sdf");
     session.service.volumes[place_of(session, ids.volume)].other_instance = place_of(session, other_instance);
     try self.compare();

@@ -33,6 +33,8 @@ general tool: it names no organization that uses it.
 - The prose of documents and comments is Simplified Technical English: short sentences, the active voice, no metaphor.
 - A commit message is a Conventional Commit, with a subject of 72 columns or fewer and a body of 100 words or fewer
   that says why. It names no AI tool.
+- A pull request that adds or changes a resource has an example of its use: a file in `examples/` for a real purpose, and
+  the main lines of it in the description. An example that has the resource already is enough when it shows the change.
 - Run `zig build test` before each commit.
 
 ## Ask before

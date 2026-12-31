@@ -120,6 +120,13 @@ pub fn make_instance(session: *fake.Session, subnet_id: []const u8, group_ids: [
     return lasting(session, output.instances[0].instance_id);
 }
 
+/// Makes an instance as `make_instance` does, with the name `other`.
+pub fn make_other_instance(session: *fake.Session, subnet_id: []const u8, group_id: []const u8) ![]const u8 {
+    const instance_id = try make_instance(session, subnet_id, &.{group_id});
+    try session.call(ec2.CreateTags{ .resources = &.{instance_id}, .tags = &.{.{ .key = "castor:name", .value = "other" }} });
+    return instance_id;
+}
+
 /// The place of a resource in the memory of the service.
 pub fn place_of(session: *fake.Session, id: []const u8) usize {
     const resource = session.service.find(id).?;

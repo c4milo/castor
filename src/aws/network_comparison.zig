@@ -112,7 +112,7 @@ fn compare_attached_vpc(reader: anytype, differences: Differences, declared: net
 fn attached_vpc_id(gateway: anytype) ?[]const u8 {
     for (gateway.attachments) |attachment| {
         const state = attachment.state orelse continue;
-        if (!std.mem.eql(u8, state, "detaching") and !std.mem.eql(u8, state, "detached")) return attachment.vpc_id;
+        if (!comparison.is_detached(state)) return attachment.vpc_id;
     }
     return null;
 }

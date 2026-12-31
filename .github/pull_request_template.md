@@ -2,6 +2,10 @@
 
 <!-- The reason for the change. Link the issue, when there is one. -->
 
+## Example
+
+<!-- For a new or changed resource: the lines that a person writes to use it, from a file in examples/. Else, delete this part. -->
+
 ## Checks
 
 - [ ] `zig build test` passes.

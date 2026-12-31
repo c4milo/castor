@@ -89,6 +89,7 @@ pub const LoadBalancer = struct {
         if (balancer.scheme == .internal) return element.refuse("eip", "an internal load balancer has no public address", .{});
         try element.check_same_location(balancer, "eip", address);
         try ec2_instance.check_free_address(element, "eip", address);
+        try network.check_address_zone(element, "eip", mapping.subnet);
         for (balancer.subnet_mappings[0..index]) |earlier| {
             const other = earlier.eip orelse continue;
             if (other.index == address.index) return element.refuse("eip", "{s} is the address of another subnet", .{scope.resources.get(address).name});

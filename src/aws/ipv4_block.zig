@@ -27,6 +27,10 @@ pub const Ipv4Block = struct {
         return inner.prefix_length >= block.prefix_length and inner.address & block.mask() == block.address;
     }
 
+    pub fn last_address(block: Ipv4Block) u32 {
+        return block.address | ~block.mask();
+    }
+
     fn mask(block: Ipv4Block) u32 {
         std.debug.assert(block.prefix_length <= 32);
         return @truncate(@as(u64, std.math.maxInt(u32)) << (32 - block.prefix_length));
@@ -38,7 +42,8 @@ pub fn is_address(text: []const u8) bool {
     return parse_address(text) != null;
 }
 
-fn parse_address(text: []const u8) ?u32 {
+/// Reads one address, such as `192.0.2.1`.
+pub fn parse_address(text: []const u8) ?u32 {
     var parts = std.mem.splitScalar(u8, text, '.');
     var address: u32 = 0;
     for (0..4) |_| address = address << 8 | (text_module.parse_number(parts.next() orelse return null, 255) orelse return null);
@@ -62,4 +67,10 @@ test "a block contains itself and its parts" {
     const outer = try Ipv4Block.parse("10.16.0.0/16");
     for ([_][]const u8{ "10.16.0.0/16", "10.16.0.0/24", "10.16.255.0/24" }) |text| try std.testing.expect(outer.contains(try .parse(text)));
     for ([_][]const u8{ "10.17.0.0/24", "10.0.0.0/8", "0.0.0.0/0" }) |text| try std.testing.expect(!outer.contains(try .parse(text)));
+}
+
+test "the last address of a block" {
+    for ([_][2][]const u8{ .{ "10.16.0.0/16", "10.16.255.255" }, .{ "10.0.0.16/28", "10.0.0.31" }, .{ "0.0.0.0/0", "255.255.255.255" }, .{ "192.0.2.1/32", "192.0.2.1" } }) |case| {
+        try std.testing.expectEqual(parse_address(case[1]).?, (try Ipv4Block.parse(case[0])).last_address());
+    }
 }

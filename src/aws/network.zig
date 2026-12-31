@@ -65,16 +65,21 @@ pub const Subnet = struct {
     pub const parent = "vpc";
 
     pub fn check(subnet: Subnet, scope: Scope) Error!void {
-        const block = try scope.check_network_block("cidr_block", subnet.cidr_block);
+        const own_block = try scope.check_network_block("cidr_block", subnet.cidr_block);
         const vpc = scope.resources.get(subnet.vpc);
-        if (!vpc.block().contains(block)) return scope.refuse("cidr_block", "{s} is outside {s}, the block of the VPC {s}", .{ subnet.cidr_block, vpc.cidr_block, vpc.name });
+        if (!vpc.block().contains(own_block)) return scope.refuse("cidr_block", "{s} is outside {s}, the block of the VPC {s}", .{ subnet.cidr_block, vpc.cidr_block, vpc.name });
         try scope.check_zone(subnet, subnet.availability_zone);
         var subnets = scope.resources.all(Subnet);
         while (subnets.next()) |other| {
             if (other.vpc.index != subnet.vpc.index) continue;
-            const other_block = parse_checked(other.cidr_block);
-            if (block.contains(other_block) or other_block.contains(block)) return scope.refuse("cidr_block", "{s} overlaps {s}, the block of the subnet {s}", .{ subnet.cidr_block, other.cidr_block, other.name });
+            const other_block = other.block();
+            if (own_block.contains(other_block) or other_block.contains(own_block)) return scope.refuse("cidr_block", "{s} overlaps {s}, the block of the subnet {s}", .{ subnet.cidr_block, other.cidr_block, other.name });
         }
+    }
+
+    /// The block of a subnet that passed its check.
+    pub fn block(subnet: Subnet) Ipv4Block {
+        return parse_checked(subnet.cidr_block);
     }
 };
 
@@ -119,6 +124,16 @@ pub const VpcGatewayAttachment = struct {
 /// Reads a block that a check has parsed before.
 fn parse_checked(text: []const u8) Ipv4Block {
     return Ipv4Block.parse(text) catch unreachable;
+}
+
+/// Refuses an elastic IP in a local zone or a Wavelength zone. An address works only in the zones of one network border
+/// group. castor names no group, and then AWS takes the one with the usual zones of the region.
+pub fn check_address_zone(scope: Scope, parameter: []const u8, handle: Handle(Subnet)) Error!void {
+    const subnet = scope.resources.get(handle);
+    const region = scope.resources.get(scope.resources.location_of(subnet).region.?);
+    // A usual zone adds one letter to the name of its region.
+    if (subnet.availability_zone.len == region.name.len + 1) return;
+    return scope.refuse(parameter, "the subnet {s} is in {s}, and castor has no elastic IPs for a local zone or a Wavelength zone yet", .{ subnet.name, subnet.availability_zone });
 }
 
 /// Refuses a resource with a public address in a VPC that no earlier call attaches to an internet gateway.

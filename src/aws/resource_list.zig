@@ -122,7 +122,8 @@ pub const ResourceList = struct {
         }
     }
 
-    fn has_same_key(list: *const ResourceList, a: anytype, b: @TypeOf(a)) bool {
+    /// Whether two resources of one type are the same one for castor and at AWS.
+    pub fn has_same_key(list: *const ResourceList, a: anytype, b: @TypeOf(a)) bool {
         const key = @TypeOf(a).key;
         inline for (key.fields) |name| {
             if (!is_equal(@field(a, name), @field(b, name), key.ignores_case)) return false;

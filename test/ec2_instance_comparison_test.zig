@@ -59,7 +59,7 @@ fn make_server(session: *fake.Session) !Ids {
 }
 
 fn give_address(session: *fake.Session, address_id: []const u8, instance_id: []const u8) !void {
-    _ = try session.call(ec2.AssociateAddress{ .allocation_id = address_id, .instance_id = instance_id, .allow_reassociation = false });
+    _ = try session.call(ec2.AssociateAddress{ .allocation_id = address_id, .target = .{ .instance_id = instance_id }, .allow_reassociation = false });
 }
 
 test "AWS has what the file declares" {

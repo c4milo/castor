@@ -26,9 +26,12 @@ pub const AllocateAddress = struct {
 
 pub const AssociateAddress = struct {
     allocation_id: []const u8,
-    instance_id: []const u8,
     dry_run: ?bool = null,
     allow_reassociation: bool,
+    target: union(enum) {
+        instance_id: []const u8,
+        network_interface_id: []const u8,
+    },
 
     pub const service = service_metadata;
     pub const action = "AssociateAddress";
@@ -53,6 +56,17 @@ pub const AttachInternetGateway = struct {
     pub const service = service_metadata;
     pub const action = "AttachInternetGateway";
     pub const Output = void;
+};
+
+pub const AttachNetworkInterface = struct {
+    dry_run: ?bool = null,
+    network_interface_id: []const u8,
+    instance_id: []const u8,
+    device_index: i32,
+
+    pub const service = service_metadata;
+    pub const action = "AttachNetworkInterface";
+    pub const Output = outputs.AttachNetworkInterfaceResult;
 };
 
 pub const AttachVolume = struct {
@@ -140,6 +154,25 @@ pub const CreateNatGateway = struct {
     pub const service = service_metadata;
     pub const action = "CreateNatGateway";
     pub const Output = outputs.CreateNatGatewayResult;
+};
+
+pub const CreateNetworkInterface = struct {
+    tag_specifications: []const TagSpecification = &.{},
+    client_token: []const u8,
+    subnet_id: []const u8,
+    description: ?[]const u8 = null,
+    private_ip_address: ?[]const u8 = null,
+    groups: []const []const u8,
+    dry_run: ?bool = null,
+
+    pub const query_names = .{
+        .tag_specifications = "TagSpecification",
+        .groups = "SecurityGroupId",
+    };
+
+    pub const service = service_metadata;
+    pub const action = "CreateNetworkInterface";
+    pub const Output = outputs.CreateNetworkInterfaceResult;
 };
 
 pub const CreateRoute = struct {
@@ -509,6 +542,28 @@ pub const DescribeNatGateways = struct {
     pub const service = service_metadata;
     pub const action = "DescribeNatGateways";
     pub const Output = outputs.DescribeNatGatewaysResult;
+};
+
+pub const DescribeNetworkInterfaces = struct {
+    next_token: ?[]const u8 = null,
+    max_results: ?i32 = null,
+    include_managed_resources: ?bool = null,
+    dry_run: ?bool = null,
+    network_interface_ids: []const []const u8 = &.{},
+    filters: []const Filter = &.{},
+
+    pub const query_names = .{
+        .network_interface_ids = "NetworkInterfaceId",
+        .filters = "Filter",
+    };
+
+    pub const constraints = .{
+        .max_results = .{ .min = 5, .max = 1000 },
+    };
+
+    pub const service = service_metadata;
+    pub const action = "DescribeNetworkInterfaces";
+    pub const Output = outputs.DescribeNetworkInterfacesResult;
 };
 
 pub const DescribeRouteTables = struct {

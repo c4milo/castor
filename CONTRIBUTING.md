@@ -16,7 +16,7 @@ zig build test --release=safe
 ```
 
 The first command runs the tests, the lint and the format check. It also compares what `castor show` prints for
-`examples/instance.star` and `examples/cells.star` with the `.txt` file beside each one. For a new example, add its
+each `.star` file directly in `examples/` with the `.txt` file beside it. For a new example, add its
 name to `add_example_checks` in [build.zig](build.zig). After a change that alters the output on purpose, write the
 file again:
 
@@ -47,8 +47,10 @@ uv run test/emulator_test.py zig-out/bin/castor
 4. Add a field to `Resource` in [src/aws/aws.zig](src/aws/aws.zig). The name of the field is the name of the
    function. Add each new record or enum that a file uses to `value_types` there.
 5. Add each new limit to [src/limits.zig](src/limits.zig), and each mistake to
-   [test/configuration_test.zig](test/configuration_test.zig). Add the function to the table in the
+   [test/configuration_test.zig](test/configuration_test.zig), or to a test that it imports. Add the function to the table in the
    README, and its arguments to [docs/aws.md](docs/aws.md).
+6. Show how a person uses the resource. Add a file to [examples/](examples) for a real purpose, or add the resource to a
+   file there. Put the main lines in the description of the pull request. Do this for a changed resource too.
 
 ## Add a request to AWS
 

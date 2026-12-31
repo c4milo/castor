@@ -11,7 +11,7 @@
 //!   AWS has no name for the resource, it becomes the tags `Name` and `castor:name`.
 //! - EC2: `description` of a security group is `GroupDescription`, and `ingress` and `egress` are `SecurityGroupIngress`
 //!   and `SecurityGroupEgress`. castor adds `self`. `internet_gateway` of a route is `GatewayId`, and `eip` is
-//!   `AllocationId`. `tags` of a launch template is `TagSpecifications`.
+//!   `AllocationId`. `security_groups` of a network interface is `GroupSet`. `tags` of a launch template is `TagSpecifications`.
 //! - Auto scaling: `subnets` of a group is `VPCZoneIdentifier`.
 //! - Load balancing: `target_group` of a listener is the one action in `DefaultActions`.
 //! - S3: `versioning` is `Status` in `VersioningConfiguration`.
@@ -29,6 +29,7 @@ const iam = @import("iam.zig");
 const load_balancer = @import("load_balancer.zig");
 const location = @import("location.zig");
 const network = @import("network.zig");
+const network_interface = @import("network_interface.zig");
 const resource_list = @import("resource_list.zig");
 const route = @import("route.zig");
 const route53 = @import("route53.zig");
@@ -61,6 +62,9 @@ pub const Resource = union(enum) {
     aws_security_group: security_group.SecurityGroup,
     aws_instance: ec2_instance.Instance,
     aws_eip: ec2_instance.Eip,
+    aws_network_interface: network_interface.NetworkInterface,
+    aws_network_interface_attachment: network_interface.NetworkInterfaceAttachment,
+    aws_eip_association: network_interface.EipAssociation,
     aws_launch_template: auto_scaling.LaunchTemplate,
     aws_auto_scaling_group: auto_scaling.AutoScalingGroup,
     aws_load_balancer: load_balancer.LoadBalancer,

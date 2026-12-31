@@ -108,9 +108,12 @@ pub fn allocate_address(call: Call) Call.Result {
 
 pub fn associate_address(call: Call) Call.Result {
     const address = call.find("AllocationId", .@"elastic-ip") orelse return ResourceType.@"elastic-ip".not_found_code();
-    const instance = call.find("InstanceId", .instance) orelse return ResourceType.instance.not_found_code();
-    if (address.instance != null and !(call.flag("AllowReassociation") orelse true)) return "Resource.AlreadyAssociated";
-    address.instance = call.index_of(instance);
+    const instance = call.find("InstanceId", .instance);
+    const interface = call.find("NetworkInterfaceId", .@"network-interface");
+    if ((instance == null) == (interface == null)) return "InvalidParameterCombination";
+    if ((address.instance != null or address.network_interface != null) and !(call.flag("AllowReassociation") orelse true)) return "Resource.AlreadyAssociated";
+    address.instance = if (instance) |resource| call.index_of(resource) else null;
+    address.network_interface = if (interface) |resource| call.index_of(resource) else null;
     try call.writer.writeAll("<return>true</return><associationId>eipassoc-1</associationId>");
     return null;
 }
@@ -124,7 +127,10 @@ pub fn describe_addresses(call: Call) Call.Result {
 /// Writes what an elastic IP has besides its tags.
 pub fn write_address(call: Call, address: *const Resource) Writer.Error!void {
     try call.writer.print("<publicIp>198.51.100.1</publicIp><allocationId>{s}</allocationId><domain>vpc</domain>", .{address.id.slice()});
-    if (address.instance) |instance| {
-        try call.writer.print("<instanceId>{s}</instanceId><associationId>eipassoc-1</associationId>", .{call.ec2.resources[instance].id.slice()});
-    } else try call.writer.writeAll("<instanceId/>");
+    const resources = &call.ec2.resources;
+    const instance = if (address.network_interface) |interface| resources[interface].instance else address.instance;
+    if (instance) |index| try call.writer.print("<instanceId>{s}</instanceId>", .{resources[index].id.slice()}) else try call.writer.writeAll("<instanceId/>");
+    if (address.instance == null and address.network_interface == null) return;
+    const interface_id = if (address.network_interface) |interface| resources[interface].id.slice() else "eni-first";
+    try call.writer.print("<networkInterfaceId>{s}</networkInterfaceId><associationId>eipassoc-1</associationId>", .{interface_id});
 }
