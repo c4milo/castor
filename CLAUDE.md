@@ -22,6 +22,19 @@ general tool: it names no organization that uses it.
 5. **No I/O, no clock and no random number in `src/`,** except in `src/main.zig`, `src/cli/` and `src/io/`.
    The lint rules `io` and `determinism` check it.
 6. **Each list has a limit in `src/limits.zig`,** and its memory is allocated in `init`.
+7. **castor uses only post-quantum cryptography, from `stdx.crypto`.** SHA-256 and HMAC are allowed.
+   - Each TLS client sets `require_pq`, which refuses every key exchange except X25519MLKEM768.
+   - castor makes no RSA, P-256 or Ed25519 signature. `stdx.crypto` cannot sign a file with ML-DSA yet, so a new kind of
+     signature needs that first.
+   - The certificate of a server can be RSA or ECDSA, because the owner of the server chooses it.
+   - The lint rules `cryptography` and `classical-keys` refuse `std.crypto`, and the RSA and P-256 keys of `stdx.crypto`.
+     They cannot see `require_pq`. They skip `src/io/boot_programs/`, for programs that run in the firmware, where
+     `stdx.crypto` does not build. Such a program takes only SHA-256 from `std.crypto`.
+
+   The owner agreed to two exceptions, for features that are not on `main` yet:
+   - The signature of an ISO image for Secure Boot is RSA, because the firmware of today checks RSA. Only
+     `src/boot/PrivateKey.zig` makes it.
+   - A file can name one BMC that may use another TLS 1.3 key exchange. The output of castor must then say so.
 
 ## Conventions
 
@@ -41,4 +54,5 @@ general tool: it names no organization that uses it.
 
 - You change a function that files call, or a limit.
 - You add a dependency.
+- You add an exception to the rule of post-quantum cryptography.
 - You weaken an assertion or a test.
