@@ -30,6 +30,7 @@ test {
     _ = @import("auto_scaling/auto_scaling_test.zig");
     _ = ec2;
     _ = @import("ec2/ec2_instance_test.zig");
+    _ = @import("ec2/ec2_connection_test.zig");
     _ = @import("ec2/ec2_test.zig");
     _ = endpoint;
     _ = elastic_load_balancing_v2;

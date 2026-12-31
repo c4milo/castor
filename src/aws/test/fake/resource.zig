@@ -24,6 +24,10 @@ pub const ResourceType = enum {
     @"network-acl",
     @"dhcp-options",
     @"vpc-flow-log",
+    @"customer-gateway",
+    @"vpn-gateway",
+    @"vpn-connection",
+    @"transit-gateway-route-table",
 
     /// What each ID starts with.
     pub fn prefix(resource_type: ResourceType) []const u8 {
@@ -48,6 +52,10 @@ pub const ResourceType = enum {
             .@"network-acl" => "acl-",
             .@"dhcp-options" => "dopt-",
             .@"vpc-flow-log" => "fl-",
+            .@"customer-gateway" => "cgw-",
+            .@"vpn-gateway" => "vgw-",
+            .@"vpn-connection" => "vpn-",
+            .@"transit-gateway-route-table" => "tgw-rtb-",
         };
     }
 
@@ -74,6 +82,10 @@ pub const ResourceType = enum {
             .@"network-acl" => "InvalidNetworkAclID.NotFound",
             .@"dhcp-options" => "InvalidDhcpOptionID.NotFound",
             .@"vpc-flow-log" => "InvalidFlowLogId.NotFound",
+            .@"customer-gateway" => "InvalidCustomerGatewayID.NotFound",
+            .@"vpn-gateway" => "InvalidVpnGatewayID.NotFound",
+            .@"vpn-connection" => "InvalidVpnConnectionID.NotFound",
+            .@"transit-gateway-route-table" => "InvalidRouteTableID.NotFound",
         };
     }
 };

@@ -85,9 +85,11 @@ aws_route  # connected_vpcs.star:38
     vpc_peering_connection = aws_vpc_peering_connection "app-database"
 
 aws_transit_gateway "hub"  # connected_vpcs.star:46
-    region          = aws_region "us-east-1" in aws_account "production" (222222222222)
-    description     = "Connects the monitoring VPC with the others"
-    amazon_side_asn = 64512
+    region                          = aws_region "us-east-1" in aws_account "production" (222222222222)
+    description                     = "Connects the monitoring VPC with the others"
+    amazon_side_asn                 = 64512
+    default_route_table_association = "enable"
+    default_route_table_propagation = "enable"
 
 aws_transit_gateway_attachment "app"  # connected_vpcs.star:53
     transit_gateway = aws_transit_gateway "hub"

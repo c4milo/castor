@@ -19,7 +19,14 @@ pub const actions = [_]Action{
     .{ "DescribeEgressOnlyInternetGateways", describe_egress_only_gateways },
     .{ "DescribeVpcPeeringConnections", describe_peering_connections },
     .{ "DescribeTransitGateways", describe_transit_gateways },
-    .{ "DescribeTransitGatewayVpcAttachments", describe_attachments },
+    .{ "DescribeTransitGatewayVpcAttachments", describe_vpc_attachments },
+    .{ "DescribeTransitGatewayAttachments", describe_attachments },
+    .{ "DescribeTransitGatewayRouteTables", describe_transit_gateway_route_tables },
+    .{ "GetTransitGatewayRouteTablePropagations", get_propagations },
+    .{ "SearchTransitGatewayRoutes", search_routes },
+    .{ "DescribeCustomerGateways", describe_customer_gateways },
+    .{ "DescribeVpnGateways", describe_vpn_gateways },
+    .{ "DescribeVpnConnections", describe_vpn_connections },
     .{ "DescribeManagedPrefixLists", describe_prefix_lists },
     .{ "GetManagedPrefixListEntries", get_prefix_list_entries },
     .{ "DescribeVpcEndpoints", describe_endpoints },
@@ -27,12 +34,13 @@ pub const actions = [_]Action{
     .{ "DescribeVpcEndpointServicePermissions", describe_permissions },
 };
 
-/// The entries of the prefix lists, and the principals of the endpoint services.
+/// The entries of the prefix lists, the principals of the endpoint services, and the propagations and routes of the route tables
+/// of transit gateways.
 pub const ListMembers = struct {
     items: [limits.resources_max]Member = undefined,
     len: usize = 0,
 
-    /// `resource` is the index of the list or the service in `Ec2.resources`.
+    /// `resource` is the index of the list, the service or the table in `Ec2.resources`.
     const Member = struct { resource: usize, xml: Text };
 
     pub fn add(all: *ListMembers, resource: usize, xml: []const u8) void {
@@ -44,7 +52,7 @@ pub const ListMembers = struct {
 /// Whether the API reference has a filter for the tags of a type. It is not clear about transit gateways.
 pub fn has_tag_filter(resource_type: ResourceType) bool {
     return switch (resource_type) {
-        .@"transit-gateway", .@"transit-gateway-attachment", .@"prefix-list" => false,
+        .@"transit-gateway", .@"transit-gateway-attachment", .@"transit-gateway-route-table", .@"prefix-list" => false,
         else => true,
     };
 }
@@ -61,16 +69,40 @@ pub fn write_connection(writer: *Writer, resource: *const Resource) Writer.Error
         .@"network-acl" => "networkAclId",
         .@"dhcp-options" => "dhcpOptionsId",
         .@"vpc-flow-log" => "flowLogId",
+        .@"customer-gateway" => "customerGatewayId",
+        .@"vpn-gateway" => "vpnGatewayId",
+        .@"vpn-connection" => "vpnConnectionId",
+        .@"transit-gateway-route-table" => "transitGatewayRouteTableId",
         else => unreachable,
     };
     try writer.print("<{s}>{s}</{s}>{s}", .{ element, resource.id.slice(), element, resource.xml.slice() });
 }
 
+/// The filters that look at the XML of a resource or of a member: the type, the name of the filter, and the element.
+const element_filters = [_]struct { ResourceType, []const u8, []const u8 }{
+    .{ .@"vpn-gateway", "attachment.vpc-id", "vpcId" },
+    .{ .@"transit-gateway-route-table", "route-search.exact-match", "destinationCidrBlock" },
+    .{ .@"transit-gateway-route-table", "type", "type" },
+};
+
+/// The element that a filter compares, or null when the filter is not one of `element_filters`.
+pub fn element_of(resource_type: ResourceType, filter: []const u8) ?[]const u8 {
+    for (element_filters) |known| {
+        if (known[0] == resource_type and std.mem.eql(u8, known[1], filter)) return known[2];
+    }
+    return null;
+}
+
+/// Whether the XML has the element with this value.
+pub fn xml_has(xml: []const u8, element: []const u8, value: []const u8) bool {
+    var buffer: [256]u8 = undefined;
+    const text = std.fmt.bufPrint(&buffer, "<{s}>{s}</{s}>", .{ element, value, element }) catch return false;
+    return std.mem.find(u8, xml, text) != null;
+}
+
 /// Whether the ACL has an association with the subnet of this ID, for the filter `association.subnet-id`.
 pub fn has_subnet(acl: *const Resource, subnet_id: []const u8) bool {
-    var buffer: [64]u8 = undefined;
-    const element = std.fmt.bufPrint(&buffer, "<subnetId>{s}</subnetId>", .{subnet_id}) catch return false;
-    return std.mem.find(u8, acl.xml.slice(), element) != null;
+    return xml_has(acl.xml.slice(), "subnetId", subnet_id);
 }
 
 fn describe_network_acls(call: Call) Call.Result {
@@ -97,8 +129,43 @@ fn describe_transit_gateways(call: Call) Call.Result {
     return call.describe(.@"transit-gateway", "transitGatewaySet", "TransitGatewayIds.{d}");
 }
 
-fn describe_attachments(call: Call) Call.Result {
+fn describe_vpc_attachments(call: Call) Call.Result {
     return call.describe(.@"transit-gateway-attachment", "transitGatewayVpcAttachments", "TransitGatewayAttachmentIds.{d}");
+}
+
+fn describe_attachments(call: Call) Call.Result {
+    return call.describe(.@"transit-gateway-attachment", "transitGatewayAttachments", "TransitGatewayAttachmentIds.{d}");
+}
+
+fn describe_transit_gateway_route_tables(call: Call) Call.Result {
+    return call.describe(.@"transit-gateway-route-table", "transitGatewayRouteTables", "TransitGatewayRouteTableIds.{d}");
+}
+
+fn get_propagations(call: Call) Call.Result {
+    return write_members(call, find_table(call) orelse return ResourceType.@"transit-gateway-route-table".not_found_code(), "transitGatewayRouteTablePropagations");
+}
+
+/// AWS refuses a request without a filter.
+fn search_routes(call: Call) Call.Result {
+    var buffer: Call.Buffer = undefined;
+    if (call.form.get(&buffer, "Filter.1.Name", .{}) == null) return "MissingParameter";
+    return write_members(call, find_table(call) orelse return ResourceType.@"transit-gateway-route-table".not_found_code(), "routeSet");
+}
+
+fn find_table(call: Call) ?*const Resource {
+    return call.find("TransitGatewayRouteTableId", .@"transit-gateway-route-table");
+}
+
+fn describe_customer_gateways(call: Call) Call.Result {
+    return call.describe(.@"customer-gateway", "customerGatewaySet", "CustomerGatewayId.{d}");
+}
+
+fn describe_vpn_gateways(call: Call) Call.Result {
+    return call.describe(.@"vpn-gateway", "vpnGatewaySet", "VpnGatewayId.{d}");
+}
+
+fn describe_vpn_connections(call: Call) Call.Result {
+    return call.describe(.@"vpn-connection", "vpnConnectionSet", "VpnConnectionId.{d}");
 }
 
 fn describe_prefix_lists(call: Call) Call.Result {
@@ -131,11 +198,26 @@ fn write_members(call: Call, resource: *const Resource, set: []const u8) Call.Re
     var written: usize = 0;
     try call.writer.print("<{s}>", .{set});
     while (place < all.len and written < max_results) : (place += 1) {
-        if (all.items[place].resource != call.index_of(resource)) continue;
+        if (all.items[place].resource != call.index_of(resource) or !passes_filters(call, resource.type, &all.items[place].xml)) continue;
+        // A table of a transit gateway has two lists.
+        const is_route = std.mem.find(u8, all.items[place].xml.slice(), "<destinationCidrBlock>") != null;
+        if (is_route != std.mem.eql(u8, set, "routeSet")) continue;
         try call.writer.print("<item>{s}</item>", .{all.items[place].xml.slice()});
         written += 1;
     }
     try call.writer.print("</{s}>", .{set});
     if (place < all.len) try call.writer.print("<nextToken>{d}</nextToken>", .{place});
     return null;
+}
+
+/// Whether the member has the value of each filter. A filter that the service does not know lets nothing through.
+fn passes_filters(call: Call, resource_type: ResourceType, member: *const Text) bool {
+    for (1..limits.list_max + 1) |filter| {
+        var name_buffer: Call.Buffer = undefined;
+        var value_buffer: Call.Buffer = undefined;
+        const name = call.form.get(&name_buffer, "Filter.{d}.Name", .{filter}) orelse return true;
+        const value = call.form.get(&value_buffer, "Filter.{d}.Value.1", .{filter}) orelse return false;
+        if (!xml_has(member.slice(), element_of(resource_type, name) orelse return false, value)) return false;
+    }
+    return true;
 }

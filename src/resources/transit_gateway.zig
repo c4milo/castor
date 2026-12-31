@@ -14,13 +14,21 @@ const Rule = dique.Rule;
 const Scope = scope_module.Scope;
 const Tags = scope_module.Tags;
 
-/// AWS::EC2::TransitGateway. AWS makes one route table for it, and puts each attachment and its routes in that table.
+/// Whether AWS uses the default route table of a transit gateway for each new attachment.
+pub const DefaultRouteTableValue = enum { enable, disable };
+
+/// AWS::EC2::TransitGateway. With its defaults, AWS makes one route table for it, and puts each attachment and its routes in
+/// that table.
 pub const TransitGateway = struct {
     name: []const u8,
     region: Handle(location.Region),
     description: ?[]const u8 = null,
     /// The private number of the gateway for BGP, the protocol that a VPN uses to exchange routes. This default is AWS's.
-    amazon_side_asn: u32 = limits.transit_gateway_asn_16_bits.min,
+    amazon_side_asn: u32 = limits.amazon_side_asn_16_bits.min,
+    /// `enable` makes each attachment follow the routes of the default route table.
+    default_route_table_association: DefaultRouteTableValue = .enable,
+    /// `enable` puts the routes to each attachment in the default route table.
+    default_route_table_propagation: DefaultRouteTableValue = .enable,
     tags: Tags = scope_module.no_tags,
 
     pub const rules = .{
@@ -32,14 +40,19 @@ pub const TransitGateway = struct {
     pub const key: Key = .{ .fields = &.{"name"} };
 
     pub fn check(gateway: TransitGateway, scope: Scope) Error!void {
-        const short = limits.transit_gateway_asn_16_bits;
-        const long = limits.transit_gateway_asn_32_bits;
-        for ([_]Range{ short, long }) |range| {
-            if (gateway.amazon_side_asn >= range.min and gateway.amazon_side_asn <= range.max) return;
-        }
-        return scope.refuse("amazon_side_asn", "{d} is not between {d} and {d}, or between {d} and {d}", .{ gateway.amazon_side_asn, short.min, short.max, long.min, long.max });
+        try check_amazon_side_asn(scope, gateway.amazon_side_asn);
     }
 };
+
+/// Refuses a public number for a gateway of AWS.
+pub fn check_amazon_side_asn(scope: Scope, number: u32) Error!void {
+    const short = limits.amazon_side_asn_16_bits;
+    const long = limits.amazon_side_asn_32_bits;
+    for ([_]Range{ short, long }) |range| {
+        if (number >= range.min and number <= range.max) return;
+    }
+    return scope.refuse("amazon_side_asn", "{d} is not between {d} and {d}, or between {d} and {d}", .{ number, short.min, short.max, long.min, long.max });
+}
 
 /// AWS::EC2::TransitGatewayAttachment, of a VPC in the account and the region of the gateway.
 pub const TransitGatewayAttachment = struct {

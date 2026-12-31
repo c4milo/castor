@@ -46,6 +46,9 @@ const TransitGateway = struct {
         try differences.check_text("description", declared.description orelse "", actual.description orelse "", .in_place);
         // AWS changes the number only when the gateway has no attachments.
         try differences.check_number("amazon_side_asn", declared.amazon_side_asn, options.amazon_side_asn, .replacement);
+        inline for (.{ "default_route_table_association", "default_route_table_propagation" }) |field| {
+            try differences.check_text(field, @tagName(@field(declared, field)), @field(options, field), .in_place);
+        }
     }
 };
 

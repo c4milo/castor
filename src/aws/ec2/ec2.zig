@@ -59,6 +59,7 @@ pub const CreateVpcEndpoint = types.CreateVpcEndpoint;
 pub const DescribeAddresses = types.DescribeAddresses;
 /// Lists the zones that the account has in the region.
 pub const DescribeAvailabilityZones = types.DescribeAvailabilityZones;
+pub const DescribeCustomerGateways = types.DescribeCustomerGateways;
 pub const DescribeDhcpOptions = types.DescribeDhcpOptions;
 pub const DescribeEgressOnlyInternetGateways = types.DescribeEgressOnlyInternetGateways;
 pub const DescribeFlowLogs = types.DescribeFlowLogs;
@@ -84,6 +85,10 @@ pub const DescribeRouteTables = types.DescribeRouteTables;
 pub const DescribeSecurityGroupRules = types.DescribeSecurityGroupRules;
 pub const DescribeSecurityGroups = types.DescribeSecurityGroups;
 pub const DescribeSubnets = types.DescribeSubnets;
+/// Lists the attachments of each type, such as those of VPN connections, with the route table of each one.
+pub const DescribeTransitGatewayAttachments = types.DescribeTransitGatewayAttachments;
+/// No filter takes a tag.
+pub const DescribeTransitGatewayRouteTables = types.DescribeTransitGatewayRouteTables;
 /// No filter takes a tag.
 pub const DescribeTransitGatewayVpcAttachments = types.DescribeTransitGatewayVpcAttachments;
 pub const DescribeTransitGateways = types.DescribeTransitGateways;
@@ -96,7 +101,13 @@ pub const DescribeVpcEndpointServicePermissions = types.DescribeVpcEndpointServi
 pub const DescribeVpcEndpoints = types.DescribeVpcEndpoints;
 pub const DescribeVpcPeeringConnections = types.DescribeVpcPeeringConnections;
 pub const DescribeVpcs = types.DescribeVpcs;
+/// The answer of AWS has the keys of the tunnels. The output leaves them out.
+pub const DescribeVpnConnections = types.DescribeVpnConnections;
+pub const DescribeVpnGateways = types.DescribeVpnGateways;
 pub const GetManagedPrefixListEntries = types.GetManagedPrefixListEntries;
+pub const GetTransitGatewayRouteTablePropagations = types.GetTransitGatewayRouteTablePropagations;
 pub const ModifySubnetAttribute = types.ModifySubnetAttribute;
 pub const ModifyVpcAttribute = types.ModifyVpcAttribute;
 pub const RunInstances = types.RunInstances;
+/// Gives the routes of a table of a transit gateway. It needs a filter.
+pub const SearchTransitGatewayRoutes = types.SearchTransitGatewayRoutes;

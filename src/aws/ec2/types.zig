@@ -357,6 +357,21 @@ pub const DescribeAvailabilityZones = struct {
     pub const Output = outputs.DescribeAvailabilityZonesResult;
 };
 
+pub const DescribeCustomerGateways = struct {
+    customer_gateway_ids: []const []const u8 = &.{},
+    filters: []const Filter = &.{},
+    dry_run: ?bool = null,
+
+    pub const query_names = .{
+        .customer_gateway_ids = "CustomerGatewayId",
+        .filters = "Filter",
+    };
+
+    pub const service = service_metadata;
+    pub const action = "DescribeCustomerGateways";
+    pub const Output = outputs.DescribeCustomerGatewaysResult;
+};
+
 pub const DescribeDhcpOptions = struct {
     dhcp_options_ids: []const []const u8 = &.{},
     next_token: ?[]const u8 = null,
@@ -752,6 +767,46 @@ pub const DescribeSubnets = struct {
     pub const Output = outputs.DescribeSubnetsResult;
 };
 
+pub const DescribeTransitGatewayAttachments = struct {
+    transit_gateway_attachment_ids: []const []const u8 = &.{},
+    filters: []const Filter = &.{},
+    max_results: ?i32 = null,
+    next_token: ?[]const u8 = null,
+    dry_run: ?bool = null,
+
+    pub const query_names = .{
+        .filters = "Filter",
+    };
+
+    pub const constraints = .{
+        .max_results = .{ .min = 5, .max = 1000 },
+    };
+
+    pub const service = service_metadata;
+    pub const action = "DescribeTransitGatewayAttachments";
+    pub const Output = outputs.DescribeTransitGatewayAttachmentsResult;
+};
+
+pub const DescribeTransitGatewayRouteTables = struct {
+    transit_gateway_route_table_ids: []const []const u8 = &.{},
+    filters: []const Filter = &.{},
+    max_results: ?i32 = null,
+    next_token: ?[]const u8 = null,
+    dry_run: ?bool = null,
+
+    pub const query_names = .{
+        .filters = "Filter",
+    };
+
+    pub const constraints = .{
+        .max_results = .{ .min = 5, .max = 1000 },
+    };
+
+    pub const service = service_metadata;
+    pub const action = "DescribeTransitGatewayRouteTables";
+    pub const Output = outputs.DescribeTransitGatewayRouteTablesResult;
+};
+
 pub const DescribeTransitGatewayVpcAttachments = struct {
     transit_gateway_attachment_ids: []const []const u8 = &.{},
     filters: []const Filter = &.{},
@@ -912,6 +967,36 @@ pub const DescribeVpcs = struct {
     pub const Output = outputs.DescribeVpcsResult;
 };
 
+pub const DescribeVpnConnections = struct {
+    filters: []const Filter = &.{},
+    vpn_connection_ids: []const []const u8 = &.{},
+    dry_run: ?bool = null,
+
+    pub const query_names = .{
+        .filters = "Filter",
+        .vpn_connection_ids = "VpnConnectionId",
+    };
+
+    pub const service = service_metadata;
+    pub const action = "DescribeVpnConnections";
+    pub const Output = outputs.DescribeVpnConnectionsResult;
+};
+
+pub const DescribeVpnGateways = struct {
+    filters: []const Filter = &.{},
+    vpn_gateway_ids: []const []const u8 = &.{},
+    dry_run: ?bool = null,
+
+    pub const query_names = .{
+        .filters = "Filter",
+        .vpn_gateway_ids = "VpnGatewayId",
+    };
+
+    pub const service = service_metadata;
+    pub const action = "DescribeVpnGateways";
+    pub const Output = outputs.DescribeVpnGatewaysResult;
+};
+
 pub const GetManagedPrefixListEntries = struct {
     dry_run: ?bool = null,
     prefix_list_id: []const u8,
@@ -925,6 +1010,46 @@ pub const GetManagedPrefixListEntries = struct {
     pub const service = service_metadata;
     pub const action = "GetManagedPrefixListEntries";
     pub const Output = outputs.GetManagedPrefixListEntriesResult;
+};
+
+pub const GetTransitGatewayRouteTablePropagations = struct {
+    transit_gateway_route_table_id: []const u8,
+    filters: []const Filter = &.{},
+    max_results: ?i32 = null,
+    next_token: ?[]const u8 = null,
+    dry_run: ?bool = null,
+
+    pub const query_names = .{
+        .filters = "Filter",
+    };
+
+    pub const constraints = .{
+        .max_results = .{ .min = 5, .max = 1000 },
+    };
+
+    pub const service = service_metadata;
+    pub const action = "GetTransitGatewayRouteTablePropagations";
+    pub const Output = outputs.GetTransitGatewayRouteTablePropagationsResult;
+};
+
+pub const SearchTransitGatewayRoutes = struct {
+    transit_gateway_route_table_id: []const u8,
+    filters: []const Filter,
+    max_results: ?i32 = null,
+    dry_run: ?bool = null,
+    next_token: ?[]const u8 = null,
+
+    pub const query_names = .{
+        .filters = "Filter",
+    };
+
+    pub const constraints = .{
+        .max_results = .{ .min = 5, .max = 1000 },
+    };
+
+    pub const service = service_metadata;
+    pub const action = "SearchTransitGatewayRoutes";
+    pub const Output = outputs.SearchTransitGatewayRoutesResult;
 };
 
 pub const RunInstances = struct {

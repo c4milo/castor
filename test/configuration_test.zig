@@ -50,7 +50,7 @@ test "names and tags" {
 test "two resources that castor could not tell apart" {
     try expect_failures(&.{
         .{ "aws_subnet(name = 'a', vpc = other_vpc, cidr_block = '10.1.0.0/24', availability_zone = 'us-east-1a')", "aws_subnet: a.star:7:20 already declares one with the same name" },
-        .{ "aws_vpc_gateway_attachment(vpc = vpc, internet_gateway = aws_internet_gateway(name = 'b', region = virginia))", "aws_vpc_gateway_attachment: a.star:21:27 already declares one with the same vpc" },
+        .{ "aws_vpc_gateway_attachment(vpc = vpc, internet_gateway = aws_internet_gateway(name = 'b', region = virginia))", "aws_vpc_gateway_attachment: a.star:21:27 already declares one with the same vpc. A VPC can have one internet_gateway" },
         .{ "[aws_route(route_table = routes, destination_cidr_block = '0.0.0.0/0', internet_gateway = gateway) for i in range(2)]", "aws_route: a.star:22:11 already declares one with the same route_table and destination_cidr_block" },
         .{ "[aws_s3_bucket(name = 'files', region = region) for region in [virginia, ireland]]", "aws_s3_bucket: a.star:22:15 already declares one with the same name" },
         .{ "aws_iam_role(name = 'A', account = production, assume_role_policy = trust)", "aws_iam_role: a.star:15:20 already declares one with the same name. AWS ignores case" },
@@ -114,14 +114,14 @@ test "routes" {
         .{ whole_subnet ++ "aws_route(route_table = whole_routes, destination_cidr_block = '10.2.0.0/16', nat_gateway = whole_nat)", "aws_route: for parameter destination_cidr_block: 10.2.0.0/16 is the block of the VPC, and each route table has a route for it already" },
         .{ "aws_route(route_table = routes, destination_cidr_block = '0.0.0.0/0', internet_gateway = far_gateway)", "aws_route: for parameter internet_gateway: the route needs an earlier call of aws_vpc_gateway_attachment for this gateway" },
         .{ "aws_route(route_table = other_routes, destination_cidr_block = '0.0.0.0/0', internet_gateway = gateway)", "aws_route: for parameter internet_gateway: it is attached to another VPC than that of the route table b" },
-        .{ "aws_route(route_table = routes, destination_cidr_block = '0.0.0.0/0')", "aws_route: the route needs exactly one of internet_gateway, egress_only_internet_gateway, nat_gateway, network_interface, vpc_peering_connection, transit_gateway and vpc_endpoint" },
-        .{ nat ++ "aws_route(route_table = routes, destination_cidr_block = '0.0.0.0/0', internet_gateway = gateway, nat_gateway = nat)", "aws_route: the route needs exactly one of internet_gateway, egress_only_internet_gateway, nat_gateway, network_interface, vpc_peering_connection, transit_gateway and vpc_endpoint" },
+        .{ "aws_route(route_table = routes, destination_cidr_block = '0.0.0.0/0')", "aws_route: the route needs exactly one of internet_gateway, egress_only_internet_gateway, nat_gateway, network_interface, vpc_peering_connection, transit_gateway, vpc_endpoint and vpn_gateway" },
+        .{ nat ++ "aws_route(route_table = routes, destination_cidr_block = '0.0.0.0/0', internet_gateway = gateway, nat_gateway = nat)", "aws_route: the route needs exactly one of internet_gateway, egress_only_internet_gateway, nat_gateway, network_interface, vpc_peering_connection, transit_gateway, vpc_endpoint and vpn_gateway" },
         .{ nat ++ "aws_route(route_table = other_routes, destination_cidr_block = '0.0.0.0/0', nat_gateway = nat)", "aws_route: for parameter nat_gateway: a is in the VPC a, and not in b" },
         .{ nat ++ other_subnet ++ "aws_route(route_table = other_routes, destination_cidr_block = '10.1.0.0/24', nat_gateway = nat)", "aws_route: for parameter nat_gateway: a is in the VPC a, and not in b" },
         .{ nat ++ "aws_nat_gateway(name = 'b', subnet = subnet, eip = address)", "aws_nat_gateway: for parameter eip: a is the address of the NAT gateway a" },
         .{ "aws_nat_gateway(name = 'b', subnet = subnet, eip = aws_eip(name = 'b', region = virginia, instance = instance))", "aws_nat_gateway: for parameter eip: b is the address of the instance a" },
         .{ "aws_nat_gateway(name = 'b', subnet = subnet, eip = aws_eip(name = 'b', region = ireland))", "aws_nat_gateway: for parameter eip: b is in another account or region" },
-        .{ other_subnet ++ "aws_nat_gateway(name = 'b', subnet = other_subnet, eip = aws_eip(name = 'b', region = virginia))", "aws_nat_gateway: for parameter subnet: the VPC b needs an earlier call of aws_vpc_gateway_attachment" },
+        .{ other_subnet ++ "aws_nat_gateway(name = 'b', subnet = other_subnet, eip = aws_eip(name = 'b', region = virginia))", "aws_nat_gateway: for parameter subnet: the VPC b needs an earlier call of aws_vpc_gateway_attachment with an internet_gateway" },
         .{ "aws_subnet_route_table_association(subnet = subnet, route_table = other_routes)", "aws_subnet_route_table_association: for parameter route_table: b is in the VPC b, and not in a" },
         .{ "aws_vpc_endpoint(name = 'x', vpc = vpc, service_name = 'com.amazonaws.eu-west-1.s3', route_tables = [routes])", "aws_vpc_endpoint: for parameter service_name: \"com.amazonaws.eu-west-1.s3\" is not com.amazonaws.us-east-1.s3, com.amazonaws.us-east-1.s3express or com.amazonaws.us-east-1.dynamodb" },
         .{ "aws_vpc_endpoint(name = 'x', vpc = vpc, service_name = 'com.amazonaws.us-east-1.ec2', route_tables = [routes])", "aws_vpc_endpoint: for parameter service_name: \"com.amazonaws.us-east-1.ec2\" is not com.amazonaws.us-east-1.s3, com.amazonaws.us-east-1.s3express or com.amazonaws.us-east-1.dynamodb" },
@@ -184,7 +184,7 @@ test "instances and addresses" {
         .{ instance_with(image ++ "instance_type = 'm7a.large', security_groups = [group], user_data = 'a' * 16385"), "aws_instance: for parameter user_data: 16385 bytes are more than 16384" },
         .{ "[aws_eip(name = name, region = virginia, instance = instance) for name in ['x', 'y']]", "aws_eip: for parameter instance: the instance a has the address x already" },
         .{ "aws_eip(name = 'x', region = ireland, instance = instance)", "aws_eip: for parameter instance: a is in another account or region" },
-        .{ other_subnet ++ "aws_eip(name = 'x', region = virginia, instance = aws_instance(name = 'x', subnet = other_subnet, " ++ image ++ "instance_type = 'm7a.large', security_groups = [other_group]))", "aws_eip: for parameter instance: the VPC b needs an earlier call of aws_vpc_gateway_attachment" },
+        .{ other_subnet ++ "aws_eip(name = 'x', region = virginia, instance = aws_instance(name = 'x', subnet = other_subnet, " ++ image ++ "instance_type = 'm7a.large', security_groups = [other_group]))", "aws_eip: for parameter instance: the VPC b needs an earlier call of aws_vpc_gateway_attachment with an internet_gateway" },
     });
 }
 
@@ -351,7 +351,7 @@ test "load balancers" {
         .{ balancer_with(plain ++ "name = 'a' * 33, scheme = 'internal', security_groups = [group]"), "aws_load_balancer: for parameter name: the text has 33 characters, and the limit is 32" },
         .{ balancer_with(plain ++ public ++ "security_groups = []"), "aws_load_balancer: for parameter security_groups: the load balancer needs a security group" },
         .{ balancer_with(plain ++ public ++ "security_groups = [other_group]"), "aws_load_balancer: for parameter security_groups[0]: b is in the VPC b, and not in a" },
-        .{ balancer_with("name = 'b', scheme = 'internet-facing', subnet_mappings = [SubnetMapping(subnet = other_subnet)], security_groups = [other_group]"), "aws_load_balancer: for parameter scheme: the VPC b needs an earlier call of aws_vpc_gateway_attachment" },
+        .{ balancer_with("name = 'b', scheme = 'internet-facing', subnet_mappings = [SubnetMapping(subnet = other_subnet)], security_groups = [other_group]"), "aws_load_balancer: for parameter scheme: the VPC b needs an earlier call of aws_vpc_gateway_attachment with an internet_gateway" },
         .{ balancer_with(plain ++ public ++ "security_groups = [group], load_balancer_attributes = {'': 'x'}"), "aws_load_balancer: for parameter load_balancer_attributes: the text is empty" },
         .{ balancer_with(plain ++ public ++ "security_groups = [group], load_balancer_attributes = {str(i): 'x' for i in range(21)}"), "aws_load_balancer: for parameter load_balancer_attributes: 21 attributes are more than 20" },
         .{ balancer_with(public ++ "subnet_mappings = [], security_groups = [group]"), "aws_load_balancer: for parameter subnet_mappings: the load balancer needs a subnet" },

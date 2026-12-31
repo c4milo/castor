@@ -14,6 +14,7 @@ const transit_gateway = @import("transit_gateway.zig");
 const vpc_cidr_block = @import("vpc_cidr_block.zig");
 const vpc_endpoint = @import("vpc_endpoint.zig");
 const vpc_peering_connection = @import("vpc_peering_connection.zig");
+const vpn = @import("vpn.zig");
 
 const Error = alondra.Error;
 const Handle = alondra.Handle;
@@ -68,7 +69,8 @@ pub const RouteTable = struct {
 /// The destinations of a route.
 const destinations = .{ "destination_cidr_block", "destination_ipv6_cidr_block", "destination_prefix_list", "destination_prefix_list_id" };
 
-/// The targets of a route: the field in the files, and that of an answer. An answer has no field of its own for an endpoint.
+/// The targets of a route: the field in the files, and that of an answer. An answer has no field of its own for
+/// an endpoint and for a virtual private gateway.
 pub const targets = .{
     .{ "internet_gateway", "gateway_id" },
     .{ "egress_only_internet_gateway", "egress_only_internet_gateway_id" },
@@ -77,6 +79,7 @@ pub const targets = .{
     .{ "vpc_peering_connection", "vpc_peering_connection_id" },
     .{ "transit_gateway", "transit_gateway_id" },
     .{ "vpc_endpoint", "gateway_id" },
+    .{ "vpn_gateway", "gateway_id" },
 };
 
 /// AWS::EC2::Route. It has exactly one destination, and exactly one of the fields after `destination_prefix_list_id`, which
@@ -97,6 +100,8 @@ pub const Route = struct {
     transit_gateway: ?Handle(transit_gateway.TransitGateway) = null,
     /// An endpoint of the type `GatewayLoadBalancer`. A gateway endpoint adds its routes itself.
     vpc_endpoint: ?Handle(vpc_endpoint.VpcEndpoint) = null,
+    /// A virtual private gateway. It sends the traffic to the network behind a VPN connection.
+    vpn_gateway: ?Handle(vpn.VpnGateway) = null,
 
     pub const rules = .{
         .destination_cidr_block = Rule.custom,
@@ -112,7 +117,7 @@ pub const Route = struct {
         if (route.destination_cidr_block) |text| try route.check_ipv4_destination(scope, text);
         if (route.destination_ipv6_cidr_block) |text| try route.check_ipv6_destination(scope, text);
         if (route.destination_prefix_list) |handle| try route.check_prefix_list(scope, handle);
-        if (route.count_targets() != 1) return scope.fail("the route needs exactly one of internet_gateway, egress_only_internet_gateway, nat_gateway, network_interface, vpc_peering_connection, transit_gateway and vpc_endpoint", .{});
+        if (route.count_targets() != 1) return scope.fail("the route needs exactly one of internet_gateway, egress_only_internet_gateway, nat_gateway, network_interface, vpc_peering_connection, transit_gateway, vpc_endpoint and vpn_gateway", .{});
         try route.check_connection(scope);
         if (route.egress_only_internet_gateway) |handle| try scope.check_same_vpc(route, "egress_only_internet_gateway", handle);
         if (route.nat_gateway) |handle| try scope.check_same_vpc(route, "nat_gateway", handle);
@@ -166,9 +171,8 @@ pub const Route = struct {
     /// Checks that an earlier call connects the VPC of the route table to a gateway or to another VPC.
     fn check_connection(route: Route, scope: Scope) Error!void {
         const table = scope.resources.get(route.route_table);
-        if (route.internet_gateway) |handle| {
-            const attached = network.VpcGatewayAttachment.attached_vpc(scope, handle) orelse return scope.refuse("internet_gateway", "the route needs an earlier call of aws_vpc_gateway_attachment for this gateway", .{});
-            if (attached.index != table.vpc.index) return scope.refuse("internet_gateway", "it is attached to another VPC than that of the route table {s}", .{table.name});
+        inline for (.{ "internet_gateway", "vpn_gateway" }) |field| {
+            if (@field(route, field)) |handle| try check_attached(scope, table, field, handle);
         }
         if (route.vpc_peering_connection) |handle| {
             const connection = scope.resources.get(handle);
@@ -177,6 +181,11 @@ pub const Route = struct {
         if (route.transit_gateway) |handle| {
             if (transit_gateway.TransitGatewayAttachment.find(scope, handle, table.vpc) == null) return scope.refuse("transit_gateway", "the route needs an earlier call of aws_transit_gateway_attachment for this gateway and the VPC {s}", .{scope.resources.get(table.vpc).name});
         }
+    }
+
+    fn check_attached(scope: Scope, table: RouteTable, comptime field: []const u8, gateway: anytype) Error!void {
+        const attached = network.VpcGatewayAttachment.attached_vpc(scope, field, gateway) orelse return scope.refuse(field, "the route needs an earlier call of aws_vpc_gateway_attachment for this gateway", .{});
+        if (attached.index != table.vpc.index) return scope.refuse(field, "it is attached to another VPC than that of the route table {s}", .{table.name});
     }
 
     fn check_network_interface(route: Route, scope: Scope, handle: Handle(network_interface.NetworkInterface)) Error!void {

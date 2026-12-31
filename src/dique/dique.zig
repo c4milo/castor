@@ -156,7 +156,8 @@ fn check_list(scope: anytype, name: []const u8, key: ?[]const u8, comptime rule:
     }
 }
 
-/// Checks the structs of a list. Handles and enum values need no check.
+/// Checks the structs of a list. Handles and enum values need no check. The caller checks integers, because the only rules
+/// for a list of them are `custom` and `any`.
 fn check_elements(scope: anytype, name: []const u8, key: ?[]const u8, list: anytype) @TypeOf(scope).Error!void {
     if (comptime has_only_valid_values(@TypeOf(list[0]))) return;
     for (list, 0..) |element, index| try check(scope.at(.{ .list = name, .key = key, .index = index }), element);
@@ -166,10 +167,10 @@ pub fn check_count(scope: anytype, name: []const u8, count: usize, count_max: us
     if (count > count_max) return scope.refuse(name, "{d} elements are more than {d}", .{ count, count_max });
 }
 
-/// Whether every value of the type is valid. False means a struct with fields to check.
+/// Whether every value of the type is valid here. False means a struct with fields to check.
 fn has_only_valid_values(comptime Type: type) bool {
     return switch (@typeInfo(Type)) {
-        .@"enum", .bool => true,
+        .@"enum", .bool, .int => true,
         .@"struct" => @hasDecl(Type, "is_handle"),
         else => @compileError("there is no check for a " ++ @typeName(Type) ++ " here"),
     };
@@ -247,12 +248,14 @@ test "a struct of any program can have rules" {
         root_disk: ?Disk = null,
         mounts: struct { entries: []const struct { key: []const u8, value: Disk } } = .{ .entries = &.{} },
         modes: []const enum { fast, safe } = &.{.fast},
+        ports: []const u16 = &.{},
         labels: Labels = .{ .entries = &.{} },
         pub const rules = .{
             .name = Rule{ .text = .{ .characters_min = 2, .characters_max = 3, .other_characters = "-" } },
             .label = Rule{ .text = .{ .characters_min = 2, .characters_max = 9 } },
             .zones = Rule{ .text = .{ .characters_max = 1 } },
             .modes = Rule{ .non_empty = "the machine needs a mode" },
+            .ports = Rule.custom,
         };
     };
     for ([_]struct { Machine, []const u8 }{
@@ -268,6 +271,8 @@ test "a struct of any program can have rules" {
         .{ .{ .root_disk = .{ .size = 9 } }, "" },
         .{ .{ .root_disk = .{ .size = 10 } }, "root_disk[null] size: 10 is not between 1 and 9" },
         .{ .{ .mounts = .{ .entries = &.{.{ .key = "a", .value = .{ .size = 0 } }} } }, "mounts[anull] size: 0 is not between 1 and 9" },
+        .{ .{ .ports = &.{ 0, 65535 } }, "" },
+        .{ .{ .ports = &.{ 1, 2, 3 } }, "ports: 3 elements are more than 2" },
         .{ .{ .modes = &.{} }, "modes: the machine needs a mode" },
         .{ .{ .labels = .{ .entries = &.{.{ .key = "a", .value = .{ .entries = &.{ .{}, .{} } } }} } }, "" },
         .{ .{ .labels = .{ .entries = &.{.{ .key = "a", .value = .{ .entries = &.{ .{}, .{}, .{} } } }} } }, "labels: 3 elements are more than 2" },

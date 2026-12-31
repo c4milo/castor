@@ -7,6 +7,7 @@ const limits = @import("../limits.zig");
 const location = @import("location.zig");
 const scope_module = @import("scope.zig");
 const vpc_cidr_block = @import("vpc_cidr_block.zig");
+const vpn = @import("vpn.zig");
 
 const Error = alondra.Error;
 const Handle = alondra.Handle;
@@ -150,28 +151,49 @@ pub const EgressOnlyInternetGateway = struct {
     }
 };
 
-/// AWS::EC2::VPCGatewayAttachment
+/// AWS::EC2::VPCGatewayAttachment. It has exactly one of the two gateways. A VPC has at most one of each type.
 pub const VpcGatewayAttachment = struct {
     vpc: Handle(Vpc),
-    internet_gateway: Handle(InternetGateway),
+    internet_gateway: ?Handle(InternetGateway) = null,
+    vpn_gateway: ?Handle(vpn.VpnGateway) = null,
 
-    /// A VPC has at most one internet gateway.
-    pub const key: Key = .{ .fields = &.{"vpc"} };
+    pub const key: Key = .{ .fields = &.{ "vpc", "internet_gateway", "vpn_gateway" } };
     pub const parent = "vpc";
 
     pub fn check(attachment: VpcGatewayAttachment, scope: Scope) Error!void {
-        try scope.check_same_location(attachment, "internet_gateway", attachment.internet_gateway);
-        const vpc = attached_vpc(scope, attachment.internet_gateway) orelse return;
-        return scope.refuse("internet_gateway", "it is attached to the VPC {s} already", .{scope.resources.get(vpc).name});
+        if ((attachment.internet_gateway == null) == (attachment.vpn_gateway == null)) return scope.fail("the call needs exactly one of internet_gateway and vpn_gateway", .{});
+        inline for (.{ "internet_gateway", "vpn_gateway" }) |field| {
+            if (@field(attachment, field)) |handle| try attachment.check_gateway(scope, field, handle);
+        }
     }
 
-    /// The VPC that a gateway is attached to, or null when no earlier call attaches it.
-    pub fn attached_vpc(scope: Scope, gateway: Handle(InternetGateway)) ?Handle(Vpc) {
+    fn check_gateway(attachment: VpcGatewayAttachment, scope: Scope, comptime field: []const u8, handle: anytype) Error!void {
+        try scope.check_same_location(attachment, field, handle);
+        if (attached_vpc(scope, field, handle)) |vpc| return scope.refuse(field, "it is attached to the VPC {s} already", .{scope.resources.get(vpc).name});
+        // A VPC can have one gateway of each type, so the VPC and the type identify the attachment.
+        for (scope.resources.entries.items) |*entry| {
+            const other = entry.as(VpcGatewayAttachment) orelse continue;
+            if (other.vpc.index == attachment.vpc.index and @field(other, field) != null) return entry.refuse_same(scope, "vpc", .{}, "A VPC can have one " ++ field);
+        }
+    }
+
+    /// The VPC that a gateway is attached to, or null when no earlier call attaches it. `field` is that of the gateway.
+    pub fn attached_vpc(scope: Scope, comptime field: []const u8, gateway: anytype) ?Handle(Vpc) {
         var attachments = scope.resources.all(VpcGatewayAttachment);
         while (attachments.next()) |attachment| {
-            if (attachment.internet_gateway.index == gateway.index) return attachment.vpc;
+            const attached = @field(attachment, field) orelse continue;
+            if (attached.index == gateway.index) return attachment.vpc;
         }
         return null;
+    }
+
+    /// Whether an earlier call attaches an internet gateway to the VPC.
+    fn has_internet_gateway(scope: Scope, vpc: Handle(Vpc)) bool {
+        var attachments = scope.resources.all(VpcGatewayAttachment);
+        while (attachments.next()) |attachment| {
+            if (attachment.vpc.index == vpc.index and attachment.internet_gateway != null) return true;
+        }
+        return false;
     }
 };
 
@@ -215,9 +237,6 @@ pub fn check_one_subnet_per_zone(scope: Scope, list: []const u8, subnets: []cons
 /// Refuses a resource with a public address in a VPC that no earlier call attaches to an internet gateway.
 pub fn check_internet(scope: Scope, parameter: []const u8, declared: anytype) Error!void {
     const vpc = scope.resources.vpc_of(declared);
-    var attachments = scope.resources.all(VpcGatewayAttachment);
-    while (attachments.next()) |attachment| {
-        if (attachment.vpc.index == vpc.index) return;
-    }
-    return scope.refuse(parameter, "the VPC {s} needs an earlier call of aws_vpc_gateway_attachment", .{scope.resources.get(vpc).name});
+    if (VpcGatewayAttachment.has_internet_gateway(scope, vpc)) return;
+    return scope.refuse(parameter, "the VPC {s} needs an earlier call of aws_vpc_gateway_attachment with an internet_gateway", .{scope.resources.get(vpc).name});
 }

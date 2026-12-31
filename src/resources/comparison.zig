@@ -22,8 +22,10 @@ const resource_list = @import("resource_list.zig");
 const route_comparison = @import("route_comparison.zig");
 const scope = @import("scope.zig");
 const security_group_comparison = @import("security_group_comparison.zig");
+const transit_gateway_route_table_comparison = @import("transit_gateway_route_table_comparison.zig");
 const volume_comparison = @import("volume_comparison.zig");
 const vpc_endpoint_comparison = @import("vpc_endpoint_comparison.zig");
+const vpn_comparison = @import("vpn_comparison.zig");
 
 const Allocator = std.mem.Allocator;
 const Handle = alondra.Handle;
@@ -79,8 +81,8 @@ pub const Value = union(enum) {
     tags: Tags,
     /// The ID of another resource, or the ARN of an instance profile.
     id: []const u8,
-    /// The IDs of all resources in a list, such as the security groups of an instance. ARNs for load balancers and principals, and the
-    /// addresses of the servers in DHCP options.
+    /// The IDs of all resources in a list, such as the security groups of an instance. ARNs for load balancers and principals, the
+    /// addresses of the servers in DHCP options, and the options of the tunnels of a VPN connection.
     ids: []const []const u8,
     /// All rules of one direction.
     security_group_rules: []const SecurityGroupRule,
@@ -243,9 +245,13 @@ pub const Comparison = struct {
         const reader: Reader(@TypeOf(client)) = .{ .comparison = comparison, .resources = resources, .client = client };
         // The answer about a VPC has the ID of its DHCP options.
         try dhcp_options_comparison.compare(reader);
+        // The attachments of a VPC name its virtual private gateway.
+        try vpn_comparison.compare_gateways(reader);
         try network_comparison.compare(reader);
         try network_acl_comparison.compare(reader);
         try connection_comparison.compare(reader);
+        try vpn_comparison.compare_connections(reader);
+        try transit_gateway_route_table_comparison.compare(reader);
         try prefix_list_comparison.compare(reader);
         try security_group_comparison.compare(reader);
         try ec2_instance_comparison.compare(reader);

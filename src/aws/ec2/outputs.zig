@@ -165,6 +165,15 @@ pub const DescribeAvailabilityZonesResult = struct {
     };
 };
 
+pub const DescribeCustomerGatewaysResult = struct {
+    customer_gateways: []const CustomerGateway = &.{},
+
+    pub const xml_name_style = .camel_case;
+    pub const xml_fields: xml.Fields(@This()) = .{
+        .customer_gateways = .{ .name = "customerGatewaySet", .item_name = "item" },
+    };
+};
+
 pub const DescribeDhcpOptionsResult = struct {
     next_token: ?[]const u8 = null,
     dhcp_options: []const DhcpOptions = &.{},
@@ -352,6 +361,26 @@ pub const DescribeSubnetsResult = struct {
     };
 };
 
+pub const DescribeTransitGatewayAttachmentsResult = struct {
+    transit_gateway_attachments: []const TransitGatewayAttachment = &.{},
+    next_token: ?[]const u8 = null,
+
+    pub const xml_name_style = .camel_case;
+    pub const xml_fields: xml.Fields(@This()) = .{
+        .transit_gateway_attachments = .{ .item_name = "item" },
+    };
+};
+
+pub const DescribeTransitGatewayRouteTablesResult = struct {
+    transit_gateway_route_tables: []const TransitGatewayRouteTable = &.{},
+    next_token: ?[]const u8 = null,
+
+    pub const xml_name_style = .camel_case;
+    pub const xml_fields: xml.Fields(@This()) = .{
+        .transit_gateway_route_tables = .{ .item_name = "item" },
+    };
+};
+
 pub const DescribeTransitGatewayVpcAttachmentsResult = struct {
     transit_gateway_vpc_attachments: []const TransitGatewayVpcAttachment = &.{},
     next_token: ?[]const u8 = null,
@@ -441,6 +470,24 @@ pub const DescribeVpcsResult = struct {
     };
 };
 
+pub const DescribeVpnConnectionsResult = struct {
+    vpn_connections: []const VpnConnection = &.{},
+
+    pub const xml_name_style = .camel_case;
+    pub const xml_fields: xml.Fields(@This()) = .{
+        .vpn_connections = .{ .name = "vpnConnectionSet", .item_name = "item" },
+    };
+};
+
+pub const DescribeVpnGatewaysResult = struct {
+    vpn_gateways: []const VpnGateway = &.{},
+
+    pub const xml_name_style = .camel_case;
+    pub const xml_fields: xml.Fields(@This()) = .{
+        .vpn_gateways = .{ .name = "vpnGatewaySet", .item_name = "item" },
+    };
+};
+
 pub const GetManagedPrefixListEntriesResult = struct {
     entries: []const PrefixListEntry = &.{},
     next_token: ?[]const u8 = null,
@@ -448,6 +495,27 @@ pub const GetManagedPrefixListEntriesResult = struct {
     pub const xml_name_style = .camel_case;
     pub const xml_fields: xml.Fields(@This()) = .{
         .entries = .{ .name = "entrySet", .item_name = "item" },
+    };
+};
+
+pub const GetTransitGatewayRouteTablePropagationsResult = struct {
+    transit_gateway_route_table_propagations: []const TransitGatewayRouteTablePropagation = &.{},
+    next_token: ?[]const u8 = null,
+
+    pub const xml_name_style = .camel_case;
+    pub const xml_fields: xml.Fields(@This()) = .{
+        .transit_gateway_route_table_propagations = .{ .item_name = "item" },
+    };
+};
+
+pub const SearchTransitGatewayRoutesResult = struct {
+    routes: []const TransitGatewayRoute = &.{},
+    additional_routes_available: ?bool = null,
+    next_token: ?[]const u8 = null,
+
+    pub const xml_name_style = .camel_case;
+    pub const xml_fields: xml.Fields(@This()) = .{
+        .routes = .{ .name = "routeSet", .item_name = "item" },
     };
 };
 
@@ -665,6 +733,21 @@ pub const AvailabilityZone = struct {
     };
 };
 
+pub const CustomerGateway = struct {
+    device_name: ?[]const u8 = null,
+    tags: []const Tag = &.{},
+    bgp_asn_extended: ?[]const u8 = null,
+    customer_gateway_id: []const u8,
+    state: []const u8,
+    ip_address: ?[]const u8 = null,
+    bgp_asn: ?[]const u8 = null,
+
+    pub const xml_name_style = .camel_case;
+    pub const xml_fields: xml.Fields(@This()) = .{
+        .tags = .{ .name = "tagSet", .item_name = "item" },
+    };
+};
+
 pub const DhcpOptions = struct {
     tags: []const Tag = &.{},
     dhcp_options_id: []const u8,
@@ -789,6 +872,26 @@ pub const SecurityGroup = struct {
     };
 };
 
+pub const TransitGatewayAttachment = struct {
+    transit_gateway_attachment_id: []const u8,
+    resource_id: ?[]const u8 = null,
+    association: ?TransitGatewayAttachmentAssociation = null,
+
+    pub const xml_name_style = .camel_case;
+};
+
+pub const TransitGatewayRouteTable = struct {
+    transit_gateway_route_table_id: []const u8,
+    transit_gateway_id: ?[]const u8 = null,
+    state: []const u8,
+    tags: []const Tag = &.{},
+
+    pub const xml_name_style = .camel_case;
+    pub const xml_fields: xml.Fields(@This()) = .{
+        .tags = .{ .name = "tagSet", .item_name = "item" },
+    };
+};
+
 pub const TransitGatewayVpcAttachment = struct {
     transit_gateway_attachment_id: []const u8,
     transit_gateway_id: ?[]const u8 = null,
@@ -852,11 +955,61 @@ pub const VpcPeeringConnection = struct {
     };
 };
 
+pub const VpnConnection = struct {
+    transit_gateway_id: ?[]const u8 = null,
+    options: ?VpnConnectionOptions = null,
+    routes: []const VpnStaticRoute = &.{},
+    tags: []const Tag = &.{},
+    pre_shared_key_arn: ?[]const u8 = null,
+    vpn_connection_id: []const u8,
+    state: []const u8,
+    customer_gateway_id: ?[]const u8 = null,
+    vpn_gateway_id: ?[]const u8 = null,
+
+    pub const xml_name_style = .camel_case;
+    pub const xml_fields: xml.Fields(@This()) = .{
+        .routes = .{ .item_name = "item" },
+        .tags = .{ .name = "tagSet", .item_name = "item" },
+    };
+};
+
+pub const VpnGateway = struct {
+    amazon_side_asn: ?i64 = null,
+    tags: []const Tag = &.{},
+    vpn_gateway_id: []const u8,
+    state: []const u8,
+    vpc_attachments: []const VpcAttachment = &.{},
+
+    pub const xml_name_style = .camel_case;
+    pub const xml_fields: xml.Fields(@This()) = .{
+        .tags = .{ .name = "tagSet", .item_name = "item" },
+        .vpc_attachments = .{ .name = "attachments", .item_name = "item" },
+    };
+};
+
 pub const PrefixListEntry = struct {
     cidr: []const u8,
     description: ?[]const u8 = null,
 
     pub const xml_name_style = .camel_case;
+};
+
+pub const TransitGatewayRouteTablePropagation = struct {
+    transit_gateway_attachment_id: ?[]const u8 = null,
+    resource_id: ?[]const u8 = null,
+    state: []const u8,
+
+    pub const xml_name_style = .camel_case;
+};
+
+pub const TransitGatewayRoute = struct {
+    transit_gateway_attachments: []const TransitGatewayRouteAttachment = &.{},
+    state: []const u8,
+
+    pub const xml_name_style = .camel_case;
+    pub const xml_fields: xml.Fields(@This()) = .{
+        .transit_gateway_attachments = .{ .item_name = "item" },
+    };
 };
 
 pub const Instance = struct {
@@ -1038,8 +1191,17 @@ pub const NetworkAclEntry = struct {
     pub const xml_name_style = .camel_case;
 };
 
+pub const TransitGatewayAttachmentAssociation = struct {
+    transit_gateway_route_table_id: ?[]const u8 = null,
+    state: ?[]const u8 = null,
+
+    pub const xml_name_style = .camel_case;
+};
+
 pub const TransitGatewayOptions = struct {
     amazon_side_asn: ?i64 = null,
+    default_route_table_association: ?[]const u8 = null,
+    default_route_table_propagation: ?[]const u8 = null,
 
     pub const xml_name_style = .camel_case;
 };
@@ -1052,6 +1214,45 @@ pub const VpcPeeringConnectionVpcInfo = struct {
 
 pub const VpcPeeringConnectionStateReason = struct {
     code: []const u8,
+
+    pub const xml_name_style = .camel_case;
+};
+
+pub const VpnConnectionOptions = struct {
+    enable_acceleration: ?bool = null,
+    static_routes_only: ?bool = null,
+    local_ipv4_network_cidr: ?[]const u8 = null,
+    remote_ipv4_network_cidr: ?[]const u8 = null,
+    local_ipv6_network_cidr: ?[]const u8 = null,
+    remote_ipv6_network_cidr: ?[]const u8 = null,
+    outside_ip_address_type: ?[]const u8 = null,
+    tunnel_inside_ip_version: ?[]const u8 = null,
+    tunnel_options: []const TunnelOption = &.{},
+    tunnel_bandwidth: ?[]const u8 = null,
+
+    pub const xml_name_style = .camel_case;
+    pub const xml_fields: xml.Fields(@This()) = .{
+        .tunnel_options = .{ .name = "tunnelOptionSet", .item_name = "item" },
+    };
+};
+
+pub const VpnStaticRoute = struct {
+    destination_cidr_block: ?[]const u8 = null,
+    state: ?[]const u8 = null,
+
+    pub const xml_name_style = .camel_case;
+};
+
+pub const VpcAttachment = struct {
+    vpc_id: []const u8,
+    state: ?[]const u8 = null,
+
+    pub const xml_name_style = .camel_case;
+};
+
+pub const TransitGatewayRouteAttachment = struct {
+    resource_id: ?[]const u8 = null,
+    transit_gateway_attachment_id: ?[]const u8 = null,
 
     pub const xml_name_style = .camel_case;
 };
@@ -1126,6 +1327,80 @@ pub const IcmpTypeCode = struct {
 pub const PortRange = struct {
     from: ?i32 = null,
     to: ?i32 = null,
+
+    pub const xml_name_style = .camel_case;
+};
+
+pub const TunnelOption = struct {
+    tunnel_inside_cidr: ?[]const u8 = null,
+    tunnel_inside_ipv6_cidr: ?[]const u8 = null,
+    phase1_lifetime_seconds: ?i32 = null,
+    phase2_lifetime_seconds: ?i32 = null,
+    rekey_margin_time_seconds: ?i32 = null,
+    rekey_fuzz_percentage: ?i32 = null,
+    replay_window_size: ?i32 = null,
+    dpd_timeout_seconds: ?i32 = null,
+    dpd_timeout_action: ?[]const u8 = null,
+    phase1_encryption_algorithms: []const Phase1EncryptionAlgorithmsListValue = &.{},
+    phase2_encryption_algorithms: []const Phase2EncryptionAlgorithmsListValue = &.{},
+    phase1_integrity_algorithms: []const Phase1IntegrityAlgorithmsListValue = &.{},
+    phase2_integrity_algorithms: []const Phase2IntegrityAlgorithmsListValue = &.{},
+    phase1_dh_group_numbers: []const Phase1DHGroupNumbersListValue = &.{},
+    phase2_dh_group_numbers: []const Phase2DHGroupNumbersListValue = &.{},
+    ike_versions: []const IKEVersionsListValue = &.{},
+    startup_action: ?[]const u8 = null,
+    enable_tunnel_lifecycle_control: ?bool = null,
+
+    pub const xml_name_style = .camel_case;
+    pub const xml_fields: xml.Fields(@This()) = .{
+        .phase1_encryption_algorithms = .{ .name = "phase1EncryptionAlgorithmSet", .item_name = "item" },
+        .phase2_encryption_algorithms = .{ .name = "phase2EncryptionAlgorithmSet", .item_name = "item" },
+        .phase1_integrity_algorithms = .{ .name = "phase1IntegrityAlgorithmSet", .item_name = "item" },
+        .phase2_integrity_algorithms = .{ .name = "phase2IntegrityAlgorithmSet", .item_name = "item" },
+        .phase1_dh_group_numbers = .{ .name = "phase1DHGroupNumberSet", .item_name = "item" },
+        .phase2_dh_group_numbers = .{ .name = "phase2DHGroupNumberSet", .item_name = "item" },
+        .ike_versions = .{ .name = "ikeVersionSet", .item_name = "item" },
+    };
+};
+
+pub const Phase1EncryptionAlgorithmsListValue = struct {
+    value: ?[]const u8 = null,
+
+    pub const xml_name_style = .camel_case;
+};
+
+pub const Phase2EncryptionAlgorithmsListValue = struct {
+    value: ?[]const u8 = null,
+
+    pub const xml_name_style = .camel_case;
+};
+
+pub const Phase1IntegrityAlgorithmsListValue = struct {
+    value: ?[]const u8 = null,
+
+    pub const xml_name_style = .camel_case;
+};
+
+pub const Phase2IntegrityAlgorithmsListValue = struct {
+    value: ?[]const u8 = null,
+
+    pub const xml_name_style = .camel_case;
+};
+
+pub const Phase1DHGroupNumbersListValue = struct {
+    value: ?i32 = null,
+
+    pub const xml_name_style = .camel_case;
+};
+
+pub const Phase2DHGroupNumbersListValue = struct {
+    value: ?i32 = null,
+
+    pub const xml_name_style = .camel_case;
+};
+
+pub const IKEVersionsListValue = struct {
+    value: ?[]const u8 = null,
 
     pub const xml_name_style = .camel_case;
 };

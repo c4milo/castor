@@ -109,10 +109,27 @@ pub const icmp_number_max: u32 = 255;
 pub const prefix_list_characters_max: usize = 255;
 /// The most that AWS allows without a request for more.
 pub const prefix_list_max_entries: Range = .{ .min = 1, .max = 1000 };
-/// The private numbers of autonomous systems with 16 bits.
-pub const transit_gateway_asn_16_bits: Range = .{ .min = 64_512, .max = 65_534 };
+/// The private numbers of autonomous systems with 16 bits, for a gateway of AWS.
+pub const amazon_side_asn_16_bits: Range = .{ .min = 64_512, .max = 65_534 };
 /// The private numbers of autonomous systems with 32 bits.
-pub const transit_gateway_asn_32_bits: Range = .{ .min = 4_200_000_000, .max = 4_294_967_294 };
+pub const amazon_side_asn_32_bits: Range = .{ .min = 4_200_000_000, .max = 4_294_967_294 };
+/// For a customer gateway. CloudFormation has the numbers above 2,147,483,647 in `BgpAsnExtended`.
+pub const customer_gateway_bgp_asn: Range = .{ .min = 1, .max = 4_294_967_294 };
+pub const customer_gateway_device_name_characters_max: usize = 255;
+pub const vpn_tunnels_per_connection: usize = 2;
+/// For one connection to a virtual private gateway. AWS does not raise this quota.
+pub const vpn_static_routes_max: usize = 100;
+/// The largest number of each phase is also the default of AWS.
+pub const vpn_phase1_lifetime_seconds: Range = .{ .min = 900, .max = 28_800 };
+pub const vpn_phase2_lifetime_seconds: Range = .{ .min = 900, .max = 3_600 };
+/// The largest number is half of the seconds of phase 2.
+pub const vpn_rekey_margin_time_seconds_min: u32 = 60;
+pub const vpn_rekey_fuzz_percentage: Range = .{ .min = 0, .max = 100 };
+pub const vpn_replay_window_size: Range = .{ .min = 64, .max = 2_048 };
+/// The documents of AWS give no largest number. This is the largest one that a request can hold.
+pub const vpn_dpd_timeout_seconds: Range = .{ .min = 30, .max = (1 << 31) - 1 };
+/// AWS says that a private zone with more VPCs needs a Route 53 Profile.
+pub const hosted_zone_vpcs_max: usize = 300;
 /// The limit of AWS depends on the instance type. This is the largest number that a request can hold.
 pub const network_interface_device_index: Range = .{ .min = 0, .max = (1 << 31) - 1 };
 /// Before the encoding in base 64.

@@ -37,7 +37,7 @@ const source = support.vpc_source ++
 ;
 
 const peering_xml = "<requesterVpcInfo><vpcId>{s}</vpcId></requesterVpcInfo><accepterVpcInfo><vpcId>{s}</vpcId></accepterVpcInfo><status><code>{s}</code></status>";
-const gateway_xml = "<state>{s}</state><description>The hub</description><options><amazonSideAsn>{d}</amazonSideAsn></options>";
+const gateway_xml = "<state>{s}</state><description>The hub</description><options><amazonSideAsn>{d}</amazonSideAsn><defaultRouteTableAssociation>enable</defaultRouteTableAssociation><defaultRouteTablePropagation>enable</defaultRouteTablePropagation></options>";
 const attachment_xml = "<transitGatewayId>{s}</transitGatewayId><vpcId>{s}</vpcId><state>{s}</state><subnetIds><item>{s}</item></subnetIds>";
 const list_xml = "<addressFamily>IPv4</addressFamily><state>{s}</state><prefixListName>offices</prefixListName><maxEntries>5</maxEntries>";
 
@@ -151,20 +151,22 @@ test "a peering connection with other VPCs" {
     try expect_text("peer_vpc", "vpc-by-hand", .replacement, differences[1]);
 }
 
-test "a transit gateway with another description and another number" {
+test "a transit gateway with other values" {
     const self = try Test.start(source);
     defer self.end();
     const session = self.client.virginia;
     const ids = try make_all(session, .{});
     // AWS can leave out an empty description.
-    try change_xml(session, ids.gateway, "<state>available</state><options><amazonSideAsn>{d}</amazonSideAsn></options>", .{4294967294});
+    try change_xml(session, ids.gateway, "<state>available</state><options><amazonSideAsn>{d}</amazonSideAsn><defaultRouteTableAssociation>disable</defaultRouteTableAssociation><defaultRouteTablePropagation>disable</defaultRouteTablePropagation></options>", .{4294967294});
     try self.compare();
     const differences = self.differences(gateway_index);
-    try testing.expectEqual(2, differences.len);
+    try testing.expectEqual(4, differences.len);
     try expect_text("description", "", .in_place, differences[0]);
     try testing.expectEqualStrings("amazon_side_asn", differences[1].field);
     try testing.expectEqual(.replacement, differences[1].change);
     try testing.expectEqual(4294967294, differences[1].actual.number);
+    try expect_text("default_route_table_association", "disable", .in_place, differences[2]);
+    try expect_text("default_route_table_propagation", "disable", .in_place, differences[3]);
 }
 
 test "an attachment of another VPC to another gateway" {

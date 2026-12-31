@@ -57,7 +57,7 @@ test "elastic IPs of network interfaces" {
         .{ association ++ "aws_nat_gateway(name = 'b', subnet = subnet, eip = address)", "aws_nat_gateway: for parameter eip: a is the address of the network interface a" },
         .{ interface ++ "aws_eip_association(eip = aws_eip(name = 'b', region = virginia, instance = instance), network_interface = interface)", "aws_eip_association: for parameter eip: b is the address of the instance a" },
         .{ interface ++ "aws_eip_association(eip = aws_eip(name = 'b', region = ireland), network_interface = interface)", "aws_eip_association: for parameter network_interface: a is in another account or region" },
-        .{ address ++ "other_subnet = aws_subnet(name = 'b', vpc = other_vpc, cidr_block = '10.1.0.0/24', availability_zone = 'us-east-1a')\naws_eip_association(eip = address, network_interface = aws_network_interface(name = 'x', subnet = other_subnet, security_groups = [other_group]))", "aws_eip_association: for parameter network_interface: the VPC b needs an earlier call of aws_vpc_gateway_attachment" },
+        .{ address ++ "other_subnet = aws_subnet(name = 'b', vpc = other_vpc, cidr_block = '10.1.0.0/24', availability_zone = 'us-east-1a')\naws_eip_association(eip = address, network_interface = aws_network_interface(name = 'x', subnet = other_subnet, security_groups = [other_group]))", "aws_eip_association: for parameter network_interface: the VPC b needs an earlier call of aws_vpc_gateway_attachment with an internet_gateway" },
     });
     try expect_success(association ++ second_interface ++ "aws_eip_association(eip = aws_eip(name = 'b', region = virginia), network_interface = second)");
 }

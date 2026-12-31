@@ -139,6 +139,21 @@ done
 printf 'password = "hunter2" = 1\n' > app/secret.star
 refused=$("$castor" fmt app/secret.star 2>&1) && exit 1
 [[ $refused == *'password = "*******" = 1'* && $refused != *hunter2* ]] || exit 1
+# The key of a VPN tunnel, with the name of the EC2 API and with that of CloudFormation.
+for name in pre_shared_key PreSharedKey; do
+  echo "VpnTunnelOptionsSpecification($name = \"hunter2\")" > app/secret.star
+  refused=$("$castor" show app/secret.star 2>&1) && exit 1
+  [[ $refused == *"$name = \"*******\")"* && $refused != *hunter2* ]] || exit 1
+  echo "VpnTunnelOptionsSpecification($name = \"hunter2\" 5)" > app/secret.star
+  for command in show fmt; do
+    refused=$("$castor" $command app/secret.star 2>&1) && exit 1
+    [[ $refused == *'secret.star:1:'* && $refused != *hunter2* ]] || exit 1
+  done
+done
+# This argument has no secret, so the line stays readable.
+echo 'VpnTunnelOptionsSpecification(pre_shared_key_storage = "Standard")' > app/secret.star
+refused=$("$castor" show app/secret.star 2>&1) && exit 1
+[[ $refused == *'pre_shared_key_storage = "Standard")'* ]] || exit 1
 
 refused=$("$castor" build app/image.star out 2>&1) && exit 1
 [[ $refused == *'✗ app/server: it is not executable'*'help  Run chmod +x on it'* ]] || exit 1
