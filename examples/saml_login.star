@@ -1,5 +1,7 @@
 # A role that the engineers of a company assume in a browser, after they sign in at the SAML provider of the company.
 
+project(name = "saml-login")
+
 production = aws.account(name = "production", id = "222222222222")
 
 # The provider gives this XML. The certificate is public. The one here is not real.

@@ -1,13 +1,13 @@
-aws.s3_bucket "example-website"  # github_deploy.star:6
+aws.s3_bucket "example-website"  # github_deploy.star:8
     region     = aws.region "us-east-1" in aws.account "production" (222222222222)
     versioning = "Enabled"
 
-aws.iam_oidc_provider "github"  # github_deploy.star:9
+aws.iam_oidc_provider "github"  # github_deploy.star:11
     account        = aws.account "production" (222222222222)
     url            = "https://token.actions.githubusercontent.com"
     client_id_list = ["sts.amazonaws.com"]
 
-aws.iam_role "website"  # github_deploy.star:18
+aws.iam_role "website"  # github_deploy.star:20
     account              = aws.account "production" (222222222222)
     assume_role_policy   = [Statement(
         effect     = "Allow",
@@ -38,7 +38,7 @@ aws.iam_role "website"  # github_deploy.star:18
     description          = "GitHub Actions deploys the website with this role"
     max_session_duration = 3600
 
-aws.s3_bucket_policy  # github_deploy.star:49
+aws.s3_bucket_policy  # github_deploy.star:51
     bucket     = aws.s3_bucket "example-website"
     statements = [
         Statement(

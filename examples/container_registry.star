@@ -1,5 +1,7 @@
 # A web server as a container image, in a repository of Amazon ECR in each of two regions.
 
+project(name = "container-registry")
+
 production = aws.account(name = "production", id = "222222222222")
 
 server = oci_image(

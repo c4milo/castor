@@ -12,7 +12,7 @@ const preamble =
 fn expect_report(source: []const u8, expected: []const u8) !void {
     const gpa = std.testing.allocator;
     var configuration: castor.Configuration = undefined;
-    try configuration.init(gpa, .{});
+    try configuration.init(gpa, .{ .needs_project = false });
     defer configuration.deinit(gpa);
     const whole = try std.mem.concat(gpa, u8, &.{ preamble, source });
     defer gpa.free(whole);

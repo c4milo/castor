@@ -43,7 +43,7 @@ test "the number of VPCs in a hosted zone" {
 test "a reference to a private zone names its VPCs" {
     const gpa = std.testing.allocator;
     var configuration: castor.Configuration = undefined;
-    try configuration.init(gpa, .{});
+    try configuration.init(gpa, .{ .needs_project = false });
     defer configuration.deinit(gpa);
     try configuration.run("a.star",
         \\account = aws.account(name = "production", id = "222222222222")

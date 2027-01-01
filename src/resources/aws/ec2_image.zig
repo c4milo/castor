@@ -76,9 +76,12 @@ pub const Image = struct {
     }
 };
 
+/// The length of the hyphen and the digest.
+pub const name_end_len = 1 + oci.Digest.hex_len;
+
 /// The name of an AMI: that of the file, a hyphen, and the digest of what the AMI holds.
 pub const AmiName = struct {
-    memory: [limits.ami_name_prefix_characters_max + 1 + oci.Digest.hex_len]u8 = undefined,
+    memory: [limits.ami_name_prefix_characters_max + name_end_len]u8 = undefined,
     len: usize = 0,
 
     pub fn slice(name: *const AmiName) []const u8 {

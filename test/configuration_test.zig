@@ -43,7 +43,7 @@ test "names and tags" {
         .{ "aws.internet_gateway(name = 'x', region = virginia, tags = {'x': 'a;b'})", "aws.internet_gateway: for parameter tags: \"a;b\" can have only letters, digits, spaces and these characters: _.:/=+-@" },
         .{ "aws.internet_gateway(name = 'x', region = virginia, tags = {'x': '" ++ long ++ "'})", "aws.internet_gateway: for parameter tags: the value of x has 257 characters, and the limit is 256" },
         .{ "aws.internet_gateway(name = 'x', region = virginia, tags = {'x': 'a\\n'})", "aws.internet_gateway: for parameter tags: the value of x has a control character, or is not UTF-8" },
-        .{ "aws.internet_gateway(name = 'x', region = virginia, tags = {str(i): '' for i in range(49)})", "aws.internet_gateway: for parameter tags: 49 tags are more than 48" },
+        .{ "aws.internet_gateway(name = 'x', region = virginia, tags = {str(i): '' for i in range(47)})", "aws.internet_gateway: for parameter tags: 47 tags are more than 46. AWS allows 50, and castor keeps 4" },
     });
 }
 

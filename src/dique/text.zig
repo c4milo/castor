@@ -9,6 +9,11 @@ pub fn has_only(text: []const u8, comptime is_wanted: fn (u8) bool, others: []co
     return true;
 }
 
+/// Whether the byte is a letter, a digit or a space. Takes each byte outside ASCII for a part of a letter.
+pub fn is_letter_digit_or_space(byte: u8) bool {
+    return std.ascii.isAlphanumeric(byte) or byte == ' ' or !std.ascii.isAscii(byte);
+}
+
 pub fn is_lower_or_digit(byte: u8) bool {
     return std.ascii.isLower(byte) or std.ascii.isDigit(byte);
 }

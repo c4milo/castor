@@ -1,4 +1,4 @@
-coreweave.networking_vpc "training"  # coreweave.star:7
+coreweave.networking_vpc "training"  # coreweave.star:9
     zone                    = "US-EAST-04A"
     disable_public_services = True
     disable_public_access   = False
@@ -8,7 +8,7 @@ coreweave.networking_vpc "training"  # coreweave.star:7
         VpcPrefix(name = "load-balancers", value = "10.32.4.0/22", type = "LOAD_BALANCER"),
     ]
 
-coreweave.cks_cluster "training"  # coreweave.star:20
+coreweave.cks_cluster "training"  # coreweave.star:22
     zone                   = "US-EAST-04A"
     vpc                    = coreweave.networking_vpc "training"
     version                = "v1.38"
@@ -23,15 +23,15 @@ coreweave.cks_cluster "training"  # coreweave.star:20
         groups_claim   = "groups",
     )
 
-coreweave.object_storage_bucket "example-training-checkpoints"  # coreweave.star:37
+coreweave.object_storage_bucket "example-training-checkpoints"  # coreweave.star:39
     zone = "US-EAST-04A"
     tags = {"team": "research"}
 
-coreweave.object_storage_bucket_versioning  # coreweave.star:42
+coreweave.object_storage_bucket_versioning  # coreweave.star:44
     bucket = coreweave.object_storage_bucket "example-training-checkpoints"
     status = "Enabled"
 
-coreweave.object_storage_bucket_lifecycle_configuration  # coreweave.star:45
+coreweave.object_storage_bucket_lifecycle_configuration  # coreweave.star:47
     bucket = coreweave.object_storage_bucket "example-training-checkpoints"
     rule   = [
         ObjectStorageLifecycleRule(
@@ -53,7 +53,7 @@ coreweave.object_storage_bucket_lifecycle_configuration  # coreweave.star:45
         ),
     ]
 
-coreweave.object_storage_bucket_policy  # coreweave.star:69
+coreweave.object_storage_bucket_policy  # coreweave.star:71
     bucket    = coreweave.object_storage_bucket "example-training-checkpoints"
     statement = [BucketPolicyStatement(
         sid       = "ReadCheckpoints",
@@ -67,10 +67,10 @@ coreweave.object_storage_bucket_policy  # coreweave.star:69
         condition = {"StringEquals": {"cw:PrincipalOrgID": ["a1b2c3"]}},
     )]
 
-coreweave.object_storage_bucket "example-training-reports"  # coreweave.star:88
+coreweave.object_storage_bucket "example-training-reports"  # coreweave.star:90
     zone = "US-EAST-04A"
 
-coreweave.object_storage_bucket_policy  # coreweave.star:89
+coreweave.object_storage_bucket_policy  # coreweave.star:91
     bucket    = coreweave.object_storage_bucket "example-training-reports"
     statement = [BucketPolicyStatement(
         sid       = "WriteReports",
@@ -80,7 +80,7 @@ coreweave.object_storage_bucket_policy  # coreweave.star:89
         resource  = ["arn:aws:s3:::example-training-reports/*"],
     )]
 
-coreweave.object_storage_bucket_inventory "checkpoints"  # coreweave.star:101
+coreweave.object_storage_bucket_inventory "checkpoints"  # coreweave.star:103
     bucket                   = coreweave.object_storage_bucket "example-training-checkpoints"
     enabled                  = True
     included_object_versions = "All"

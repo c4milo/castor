@@ -1,5 +1,7 @@
 # A shop on the internet, behind an application load balancer. The path of a request says which servers answer it.
 
+project(name = "web-application")
+
 production = aws.account(name = "production", id = "222222222222")
 virginia = aws.region(account = production, name = "us-east-1")
 

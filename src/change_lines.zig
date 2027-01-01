@@ -154,6 +154,7 @@ pub const ChangeLines = struct {
         if (@hasDecl(Type, "computed_field")) if (std.mem.eql(u8, name.field, Type.computed_field)) {
             return changes.write_change(name, difference.actual, declared.computed_text(changes.printer.resources).slice(), need);
         };
+        if (std.mem.eql(u8, name.field, comparison_module.project_field)) return changes.write_change(name, difference.actual, changes.printer.resources.project.?.name, need);
         const parameter = comparison_module.parameter_of(name.field);
         inline for (@typeInfo(@TypeOf(declared)).@"struct".fields) |field| {
             if (std.mem.eql(u8, field.name, parameter)) {

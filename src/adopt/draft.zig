@@ -47,7 +47,7 @@ pub const LeftOut = struct {
 
 /// Why a resource is not in the code.
 pub const Reason = enum {
-    /// It has the tag `castor:name`. The detail is that name.
+    /// It has the tag `castor:project`, `castor:name` or `castor:source`. The detail is its name in the files, and `castor_project` its project.
     managed,
     /// Another tool or service made it and changes it. The detail names that owner.
     other_owner,
@@ -87,6 +87,8 @@ pub const Resource = struct {
     changes_references: bool = false,
     /// The account that owns it, when the answer says it.
     owner: ?[]const u8 = null,
+    /// The value of the tag `castor:project`.
+    castor_project: ?[]const u8 = null,
     /// Null for a type without a name, such as a route.
     name: ?[]const u8 = null,
     /// Whether the provider has the name, so that castor cannot choose another one.

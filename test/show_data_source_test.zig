@@ -18,7 +18,7 @@ const source =
 ;
 
 fn start(configuration: *castor.Configuration) !void {
-    try configuration.init(testing.allocator, .{});
+    try configuration.init(testing.allocator, .{ .needs_project = false });
     errdefer configuration.deinit(testing.allocator);
     configuration.run("a.star", source) catch {
         std.debug.print("{f}", .{configuration.evaluator.failure});
@@ -94,20 +94,20 @@ test "the JSON has each data source and each check that waits" {
     , output.written());
 }
 
-fn expect_comparison(self: *Test, text: []const u8, expected: []const u8) !void {
-    const output = try show_comparison(self, text, .no_color);
+fn expect_comparison(self: *Test, expected: []const u8) !void {
+    const output = try show_comparison(self, .no_color);
     defer testing.allocator.free(output);
     try testing.expectEqualStrings(expected, output);
 }
 
 /// Reads the data sources of the file, runs it again with them, and returns the output of the comparison.
-fn show_comparison(self: *Test, text: []const u8, mode: std.Io.Terminal.Mode) ![]u8 {
+fn show_comparison(self: *Test, mode: std.Io.Terminal.Mode) ![]u8 {
     var reader: castor.DataSourceReader = try .init(testing.allocator);
     defer reader.deinit(testing.allocator);
     try reader.read(&self.configuration.resources, &self.client);
     try testing.expectEqual(0, reader.problems.items.len);
     self.configuration.reset_with_answers(reader.answers.items);
-    try self.configuration.run("a.star", text);
+    try self.configuration.run("a.star", self.source);
     try self.compare();
     var output: std.Io.Writer.Allocating = .init(testing.allocator);
     defer output.deinit();
@@ -133,7 +133,7 @@ test "a comparison has each data source, and a rule can name one" {
     const group = support.place_of(session, try support.make_group(session, vpc_id, "server", "Test", &support.named("server")));
     session.service.rules.remove_egress(group);
     try testing.expect(session.service.rules.add(.{ .group = group, .is_egress = false, .protocol = .from("tcp"), .from_port = 22, .to_port = 22, .peer = .{ .group = .from(office) } }));
-    try expect_comparison(self, text,
+    try expect_comparison(self,
         \\AWS › production 111122223333 › us-east-1
         \\
         \\ ← aws.data.security_group  sg-00000000000000003  {"team": "office"}  a.star:4
@@ -159,7 +159,7 @@ test "each account and region is in the output when all the resources are the sa
     defer self.end();
     _ = try support.make_vpc(self.client.virginia, "10.0.0.0/16");
     _ = try self.client.ireland.call(ec2.CreateVpc{ .cidr_block = "10.1.0.0/16", .tag_specifications = &.{.{ .resource_type = .vpc, .tags = &office_tags }} });
-    try expect_comparison(self, text,
+    try expect_comparison(self,
         \\AWS › production 111122223333 › us-east-1
         \\
         \\AWS › production 111122223333 › eu-west-1
@@ -186,7 +186,7 @@ test "a resource that is the same gets no check mark when castor did not do a ch
     const vpc_id = try testing.allocator.dupe(u8, answer.vpc.vpc_id);
     defer testing.allocator.free(vpc_id);
     _ = try support.make_subnet(session, vpc_id);
-    const output = try show_comparison(self, text, .escape_codes);
+    const output = try show_comparison(self, .escape_codes);
     defer testing.allocator.free(output);
     try testing.expect(std.mem.find(u8, output, "✓") == null);
     try testing.expect(std.mem.find(u8, output, "the same") != null);

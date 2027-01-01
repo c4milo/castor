@@ -1,4 +1,4 @@
-oci_image "web"  # container_registry.star:5
+oci_image "web"  # container_registry.star:7
     files        = {
         "/usr/bin/server": "build/server-arm64",
     }
@@ -6,19 +6,19 @@ oci_image "web"  # container_registry.star:5
     entrypoint   = ["/usr/bin/server"]
     digest       = "sha256:8c386d872a8f14dddfb127ae9b0f497ade37c24960d674f174e7de12c1a59ff9"
 
-aws.ecr_repository "shop/web"  # container_registry.star:14
+aws.ecr_repository "shop/web"  # container_registry.star:16
     region = aws.region "us-east-1" in aws.account "production" (222222222222)
     tags   = {"team": "web"}
 
-aws.ecr_image  # container_registry.star:15
+aws.ecr_image  # container_registry.star:17
     repository = aws.ecr_repository "shop/web" in aws.region "us-east-1" in aws.account "production" (222222222222)
     oci_image  = oci_image "web"
 
-aws.ecr_repository "shop/web"  # container_registry.star:14
+aws.ecr_repository "shop/web"  # container_registry.star:16
     region = aws.region "eu-west-1" in aws.account "production" (222222222222)
     tags   = {"team": "web"}
 
-aws.ecr_image  # container_registry.star:15
+aws.ecr_image  # container_registry.star:17
     repository = aws.ecr_repository "shop/web" in aws.region "eu-west-1" in aws.account "production" (222222222222)
     oci_image  = oci_image "web"
 

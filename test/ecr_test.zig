@@ -39,7 +39,7 @@ test "the mistakes in a repository and its images" {
 test "castor shows a repository and its image, and one image can go to two regions" {
     var reader: Reader = .{};
     var configuration: castor.Configuration = undefined;
-    try configuration.init(testing.allocator, .{ .file_reader = reader.file_reader() });
+    try configuration.init(testing.allocator, .{ .file_reader = reader.file_reader(), .needs_project = false });
     defer configuration.deinit(testing.allocator);
     try configuration.run("a.star", repository ++ image ++ push ++
         \\other = aws.ecr_repository(name = 'shop/web', region = other_region, tags = {'team': 'web'})

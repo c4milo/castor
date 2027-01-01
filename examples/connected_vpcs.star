@@ -1,5 +1,7 @@
 # An application, its database and the monitoring servers of a company, each in a VPC of its own.
 
+project(name = "connected-vpcs")
+
 production = aws.account(name = "production", id = "222222222222")
 virginia = aws.region(account = production, name = "us-east-1")
 

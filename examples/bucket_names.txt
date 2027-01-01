@@ -1,9 +1,9 @@
-aws.s3_bucket "payments-invoices-prod"  # bucket_names.star:14
+aws.s3_bucket "payments-invoices-prod"  # bucket_names.star:16
     region     = aws.region "us-east-1" in aws.account "production" (222222222222)
     versioning = "Enabled"
     tags       = {"team": "payments", "content": "invoices", "environment": "prod"}
 
-aws.s3_bucket "data-platform-click-logs-staging"  # bucket_names.star:14
+aws.s3_bucket "data-platform-click-logs-staging"  # bucket_names.star:16
     region = aws.region "us-east-1" in aws.account "production" (222222222222)
     tags   = {"team": "data-platform", "content": "click-logs", "environment": "staging"}
 

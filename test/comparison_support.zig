@@ -24,6 +24,8 @@ pub const Test = struct {
     configuration: castor.Configuration,
     comparison: castor.Comparison,
     client: Client,
+    /// The file with its project.
+    source: []const u8,
 
     /// Has the fake EC2 of each region.
     const Client = struct {
@@ -53,9 +55,12 @@ pub const Test = struct {
         const gpa = testing.allocator;
         const self = try gpa.create(Test);
         errdefer gpa.destroy(self);
+        // At the end, the line changes no position.
+        self.source = try std.mem.concat(gpa, u8, &.{ source, "\nproject(name = \"shop\")\n" });
+        errdefer gpa.free(self.source);
         try self.configuration.init(gpa, options);
         errdefer self.configuration.deinit(gpa);
-        self.configuration.run("a.star", source) catch {
+        self.configuration.run("a.star", self.source) catch {
             std.debug.print("{f}", .{self.configuration.evaluator.failure});
             return error.TestUnexpectedFailure;
         };
@@ -73,6 +78,7 @@ pub const Test = struct {
         self.client.ireland.end();
         self.comparison.deinit(gpa);
         self.configuration.deinit(gpa);
+        gpa.free(self.source);
         gpa.destroy(self);
     }
 
@@ -102,8 +108,9 @@ pub const Test = struct {
     }
 };
 
-pub fn named(comptime name: []const u8) [1]ec2.Tag {
-    return .{.{ .key = "castor:name", .value = name }};
+/// The tags that castor gives a resource of the project of `Test.start`.
+pub fn named(comptime name: []const u8) [2]ec2.Tag {
+    return .{ .{ .key = "castor:project", .value = "shop" }, .{ .key = "castor:name", .value = name } };
 }
 
 /// Makes the VPC of `vpc_source`. The tags are in another order than in the file.
@@ -153,6 +160,7 @@ pub fn make_connection(session: *fake.Session, resource_type: fake.ResourceType,
     const resource = session.service.add(resource_type).?;
     var buffer: [1024]u8 = undefined;
     resource.xml = .from(try std.fmt.bufPrint(&buffer, format, arguments));
+    try testing.expect(resource.set_tag("castor:project", "shop"));
     try testing.expect(resource.set_tag("castor:name", name));
     return resource.id.slice();
 }

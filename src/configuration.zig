@@ -13,6 +13,7 @@ const limits = @import("limits.zig");
 const linux_kernel = @import("linux_kernel/linux_kernel.zig");
 const Mistake = @import("mistake.zig").Mistake;
 const oci_image = @import("oci_image.zig");
+const project = @import("resources/project.zig");
 const redfish = @import("resources/redfish/redfish.zig");
 const SecretReader = @import("builtin/encrypted_secret.zig").SecretReader;
 
@@ -33,6 +34,7 @@ pub const Configuration = struct {
     disks: disk_image.DiskList,
     /// What `linux_kernel` knows about a wrong argument.
     linux_kernel_mistake: Mistake,
+    needs_project: bool,
 
     pub const Options = struct {
         /// Gives the files that `load` names.
@@ -47,6 +49,9 @@ pub const Configuration = struct {
         heap_bytes: usize = limits.heap_bytes,
         /// The steps of all the files of a run.
         steps_max: u64 = limits.steps_max,
+        /// Whether files that declare resources must name their project. Without one, castor finds only the resources that the
+        /// files adopt.
+        needs_project: bool = true,
     };
 
     pub fn init(configuration: *Configuration, gpa: Allocator, options: Options) Allocator.Error!void {
@@ -69,6 +74,7 @@ pub const Configuration = struct {
         configuration.defines_main = false;
         configuration.cloud_config_mistake = .{};
         configuration.linux_kernel_mistake = .{};
+        configuration.needs_project = options.needs_project;
     }
 
     pub fn deinit(configuration: *Configuration, gpa: Allocator) void {
@@ -90,6 +96,7 @@ pub const Configuration = struct {
     pub fn run(configuration: *Configuration, file_name: []const u8, source: []const u8) error{Failed}!void {
         try configuration.start();
         const module = try configuration.evaluator.evaluate(file_name, source);
+        try configuration.check_project();
         const index = module.find("main") orelse return;
         // A name from `load` is not exported.
         configuration.defines_main = module.is_exported[index] and module.globals[index].as(alondra.object.Function) != null;
@@ -101,6 +108,12 @@ pub const Configuration = struct {
     pub fn call(configuration: *Configuration, file_name: []const u8, source: []const u8, function: []const u8, arguments: anytype) error{Failed}!void {
         try configuration.start();
         _ = try configuration.evaluator.evaluate_and_call(file_name, source, function, arguments);
+        try configuration.check_project();
+    }
+
+    fn check_project(configuration: *Configuration) error{Failed}!void {
+        if (!configuration.needs_project) return;
+        project.check(&configuration.resources, &configuration.evaluator) catch |err| return configuration.evaluator.explain(err);
     }
 
     /// Forgets the last run, and keeps the memory for the next one. No text or slice from the last run is valid after this.
@@ -163,5 +176,6 @@ pub const Configuration = struct {
         try coreweave.define(evaluator, &configuration.resources);
         try redfish.define(evaluator, &configuration.resources);
         try adoption.define(evaluator, &configuration.resources);
+        try project.define(evaluator, &configuration.resources);
     }
 };

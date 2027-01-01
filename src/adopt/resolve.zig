@@ -57,13 +57,13 @@ pub const Resolver = struct {
     }
 
     /// Fills `order` and `lookups`, and the variable of each resource in them. It leaves out each resource that cannot be in the code. Call it
-    /// again after a check has refused a resource. The variables stay valid until then.
-    pub fn run(resolver: *Resolver, draft: *Draft) Error!void {
+    /// again after a check has refused a resource. The variables stay valid until then. `project` is that of the code.
+    pub fn run(resolver: *Resolver, draft: *Draft, project: ?[]const u8) Error!void {
         for (draft.resources.items) |*resource| resource.left_out = resource.refusal;
         leave_out_dependents(draft);
         // This leaves out the cycles, so that none of their resources takes a name from one that can be in the code.
         order_resources(draft);
-        resolver.count_names(draft);
+        resolver.count_names(draft, project);
         // A resource that has lost its name to another one can leave others without it.
         leave_out_dependents(draft);
         order_resources(draft);
@@ -72,12 +72,12 @@ pub const Resolver = struct {
         try resolver.choose_variables(draft);
     }
 
-    fn count_names(resolver: *Resolver, draft: *Draft) void {
+    fn count_names(resolver: *Resolver, draft: *Draft, project: ?[]const u8) void {
         resolver.names.clearRetainingCapacity();
-        // A name that castor has set stays with its resource.
+        // A name that castor has set stays with its resource. Another project can use the same name.
         for (draft.resources.items, 0..) |*resource, index| {
             const left_out = resource.left_out orelse continue;
-            if (left_out.reason == .managed) resolver.use_name(draft, left_out.detail, index);
+            if (left_out.reason == .managed and is_in_project(resource, project)) resolver.use_name(draft, left_out.detail, index);
         }
         for (draft.resources.items, 0..) |*resource, index| {
             if (resource.left_out == null) resolver.use_name(draft, resource.name orelse continue, index);
@@ -87,6 +87,10 @@ pub const Resolver = struct {
             const use = resolver.names.get(key_of(resource, resource.name.?)).?;
             if (use.first != index) resource.left_out = .{ .reason = .same_name, .detail = draft.resources.items[use.first].id };
         }
+    }
+
+    fn is_in_project(resource: *const Resource, project: ?[]const u8) bool {
+        return std.mem.eql(u8, resource.castor_project orelse return false, project orelse return false);
     }
 
     fn use_name(resolver: *Resolver, draft: *const Draft, name: []const u8, index: usize) void {
@@ -319,7 +323,7 @@ const Test = struct {
 
     /// Expects the variables of the code in their order.
     fn expect(self: *Test, expected: []const []const u8) !void {
-        try self.resolver.run(&self.draft);
+        try self.resolver.run(&self.draft, "shop");
         for (self.draft.order.items, 0..) |index, position| {
             if (position < expected.len) try std.testing.expectEqualStrings(expected[position], self.draft.resources.items[index].variable);
         }
@@ -352,7 +356,12 @@ test "a name that castor has set already counts" {
     _ = try self.add("aws.vpc", 0, 0, "vpc-1", "web");
     const managed = try self.add("aws.vpc", 0, 0, "vpc-2", "x");
     managed.leave_out(.managed, "web");
+    managed.castor_project = "shop";
     try self.expect(&.{"web_vpc_1"});
+    // Another project can have the same name.
+    managed.castor_project = "blog";
+    self.draft.resources.items[0].name = "web";
+    try self.expect(&.{"web_vpc"});
 }
 
 test "a resource goes with the one that it needs and that castor cannot look up" {

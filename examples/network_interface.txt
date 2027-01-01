@@ -1,49 +1,49 @@
-aws.vpc "logs"  # network_interface.star:7
+aws.vpc "logs"  # network_interface.star:9
     region               = aws.region "us-east-1" in aws.account "production" (222222222222)
     cidr_block           = "10.0.0.0/16"
     enable_dns_support   = True
     enable_dns_hostnames = False
 
-aws.subnet "servers"  # network_interface.star:8
+aws.subnet "servers"  # network_interface.star:10
     vpc                             = aws.vpc "logs"
     cidr_block                      = "10.0.0.0/24"
     availability_zone               = "us-east-1a"
     map_public_ip_on_launch         = False
     assign_ipv6_address_on_creation = False
 
-aws.subnet "addresses"  # network_interface.star:14
+aws.subnet "addresses"  # network_interface.star:16
     vpc                             = aws.vpc "logs"
     cidr_block                      = "10.0.1.0/24"
     availability_zone               = "us-east-1a"
     map_public_ip_on_launch         = False
     assign_ipv6_address_on_creation = False
 
-aws.internet_gateway "logs"  # network_interface.star:22
+aws.internet_gateway "logs"  # network_interface.star:24
     region = aws.region "us-east-1" in aws.account "production" (222222222222)
 
-aws.vpc_gateway_attachment  # network_interface.star:23
+aws.vpc_gateway_attachment  # network_interface.star:25
     vpc              = aws.vpc "logs"
     internet_gateway = aws.internet_gateway "logs"
 
-aws.route_table "addresses"  # network_interface.star:24
+aws.route_table "addresses"  # network_interface.star:26
     vpc = aws.vpc "logs"
 
-aws.route  # network_interface.star:25
+aws.route  # network_interface.star:27
     route_table            = aws.route_table "addresses"
     destination_cidr_block = "0.0.0.0/0"
     internet_gateway       = aws.internet_gateway "logs"
 
-aws.subnet_route_table_association  # network_interface.star:26
+aws.subnet_route_table_association  # network_interface.star:28
     subnet      = aws.subnet "addresses"
     route_table = aws.route_table "addresses"
 
-aws.security_group "logs"  # network_interface.star:29
+aws.security_group "logs"  # network_interface.star:31
     vpc         = aws.vpc "logs"
     description = "Lets the office send logs"
     ingress     = [Ingress(from_port = 6514, to_port = 6514, cidr_ip = "203.0.113.0/24")]
     egress      = []
 
-aws.instance "logs-1"  # network_interface.star:38
+aws.instance "logs-1"  # network_interface.star:40
     subnet                  = aws.subnet "servers"
     image_id                = "ami-0123456789abcdef0"
     instance_type           = "m7a.large"
@@ -51,21 +51,21 @@ aws.instance "logs-1"  # network_interface.star:38
     user_data               = "#cloud-config\nruncmd:\n  - systemctl enable --now rsyslog\n"
     disable_api_termination = False
 
-aws.network_interface "logs"  # network_interface.star:52
+aws.network_interface "logs"  # network_interface.star:54
     subnet             = aws.subnet "addresses"
     security_groups    = [aws.security_group "logs"]
     description        = "The addresses of the log server"
     private_ip_address = "10.0.1.10"
     source_dest_check  = True
 
-aws.eip "logs"  # network_interface.star:59
+aws.eip "logs"  # network_interface.star:61
     region = aws.region "us-east-1" in aws.account "production" (222222222222)
 
-aws.eip_association  # network_interface.star:60
+aws.eip_association  # network_interface.star:62
     eip               = aws.eip "logs"
     network_interface = aws.network_interface "logs"
 
-aws.network_interface_attachment  # network_interface.star:63
+aws.network_interface_attachment  # network_interface.star:65
     network_interface     = aws.network_interface "logs"
     instance              = aws.instance "logs-1"
     device_index          = 1

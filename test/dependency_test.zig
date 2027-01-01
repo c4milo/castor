@@ -25,7 +25,7 @@ const attachment = "aws.vpc_gateway_attachment(vpc = vpc, internet_gateway = gat
 fn expect_dependencies(source: []const u8, expected: []const []const u8) !void {
     const gpa = testing.allocator;
     var configuration: castor.Configuration = undefined;
-    try configuration.init(gpa, .{});
+    try configuration.init(gpa, .{ .needs_project = false });
     defer configuration.deinit(gpa);
     const whole = try std.mem.concat(gpa, u8, &.{ preamble, source });
     defer gpa.free(whole);
@@ -241,7 +241,7 @@ test "castor waits for no data source, and for what the files add around one" {
 test "a second run starts with no dependencies" {
     const gpa = testing.allocator;
     var configuration: castor.Configuration = undefined;
-    try configuration.init(gpa, .{});
+    try configuration.init(gpa, .{ .needs_project = false });
     defer configuration.deinit(gpa);
     // The check of the NAT gateway finds the attachment, and then refuses the address in use.
     try testing.expectError(error.Failed, configuration.run("a.star", preamble ++ attachment ++ "[aws.nat_gateway(name = name, subnet = subnet, eip = address) for name in ['a', 'b']]"));

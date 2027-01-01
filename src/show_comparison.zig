@@ -421,9 +421,18 @@ pub fn show_same_name(configuration: *const Configuration, same_name: Comparison
     switch (configuration.resources.entries.items[same_name.index].resource) {
         inline else => |declared, tag| try show.title_of(@tagName(tag), declared).write(.plain(writer)),
     }
-    try writer.print(" is two resources at AWS, {f} and {f}. Remove the tag castor:name from one of them", .{
+    try writer.print(" is two resources at AWS, {f} and {f}. Remove the tag castor:project from one of them", .{
         VisibleText{ .text = same_name.ids[0] }, VisibleText{ .text = same_name.ids[1] },
     });
+}
+
+/// Writes which resource of another file has the same project, after `error.OtherFile`. The caller knows the path of this file, and
+/// adds it.
+pub fn show_other_file(configuration: *const Configuration, other: Comparison.OtherFile, writer: *Writer) Error!void {
+    const resources = &configuration.resources;
+    const title: uikit.Title = .{ .kind = other.function, .name = other.name };
+    try title.write(.plain(writer));
+    try writer.print(" {f} in {s} is of the project {s}, but its tag castor:source has the path of another file", .{ VisibleText{ .text = other.id }, resources.get(other.region).name, resources.project.?.name });
 }
 
 /// Writes why castor cannot adopt a resource, after `error.AdoptionRefused`.
@@ -438,7 +447,11 @@ pub fn show_refused_adoption(configuration: *const Configuration, refused: Compa
     }
     switch (refused.reason) {
         .no_resource => try writer.writeAll(", but the region has no such resource with this ID"),
+        .other_account => |owner| try writer.print(", but it belongs to the account {f}, and only that account can manage it", .{VisibleText{ .text = owner }}),
         .other_name => |name| try writer.print(", but its tag castor:name is \"{f}\". Another configuration can manage it", .{VisibleText{ .text = name }}),
-        .other_id => |other| try writer.print(", but {f} has the tag castor:name with this name already", .{VisibleText{ .text = other }}),
+        .other_project => |owner| try writer.print(", but its tag castor:project is \"{f}\", so another project manages it", .{VisibleText{ .text = owner.project }}),
+        .other_declared => |name| try writer.print(", but it is \"{f}\" in the files already, by its name at AWS", .{VisibleText{ .text = name }}),
+        .other_file => try writer.writeAll(", but its tag castor:source has the path of another file"),
+        .other_id => |other| try writer.print(", but {f} has this name in the project already", .{VisibleText{ .text = other }}),
     }
 }
