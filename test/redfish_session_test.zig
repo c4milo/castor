@@ -12,6 +12,11 @@ const url = "https://images.example.com/web-1.iso";
 const other_url = "https://images.example.com/other.iso";
 const right_host: redfish.session.Identity = .{ .serial_number = "EXAMPLE1" };
 
+comptime {
+    // `-Dtest-filter` can leave out every test, and the module must then still link the C code of colibri.
+    _ = redfish;
+}
+
 /// A BMC, and a session that is open.
 const Fixture = struct {
     arena: std.heap.ArenaAllocator,

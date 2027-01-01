@@ -8,6 +8,12 @@ pub const schema = @import("schema.zig");
 pub const session = @import("session.zig");
 pub const Session = session.Session;
 
+comptime {
+    // colibri's C code links only together with its Zig part, and a program with this module can use neither. This line names
+    // a function that uses that part.
+    _ = &@import("colibri").sigv4.Request.sign;
+}
+
 test {
     _ = message;
     _ = schema;
