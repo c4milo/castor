@@ -13,6 +13,15 @@ test {
     // `-Dtest-filter` can leave out every test that uses castor, and castor names what stdx needs to link.
     _ = @import("castor");
     _ = aws_client;
+    _ = @import("aws_client_test.zig");
+    _ = @import("aws_credential_source.zig");
+    _ = @import("aws_endpoint.zig");
+    _ = @import("aws_failure.zig");
+    _ = @import("aws_identity.zig");
+    _ = @import("aws_sessions.zig");
+    _ = @import("credential_process.zig");
+    _ = @import("secret_filter.zig");
+    _ = @import("wiping_allocator.zig");
     _ = disk_file;
     _ = image_layout;
     _ = iso_file;

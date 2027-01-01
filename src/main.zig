@@ -1,9 +1,9 @@
 //! The program `castor`.
 const std = @import("std");
-const aws_client = @import("io").aws_client;
 const alondra = @import("alondra");
 const castor = @import("castor");
 const ArgumentsFile = @import("cli/arguments_file.zig").ArgumentsFile;
+const aws_commands = @import("cli/aws_commands.zig");
 const standard_input = @import("cli/arguments_file.zig").standard_input;
 const build_images = @import("cli/build_images.zig");
 const format_files = @import("cli/format_files.zig");
@@ -30,21 +30,28 @@ const usage =
     \\                                 Write each image that the file declares into the folder. An ISO image, and a
     \\                                 disk image with a certificate, need the private key of the certificate, a
     \\                                 PEM file
-    \\  castor apply --dry-run [--json] <file>
+    \\  castor apply --dry-run [--json] [--locations] <file>
     \\                                 Print what castor would create, change or replace in an AWS emulator, and
     \\                                 in which order. It changes nothing.
+    \\                                 With --locations, also print the file and the line of each resource.
     \\                                 castor cannot change a resource yet, so apply needs this option
+    \\  castor identity [--json] <file>
+    \\                                 Check the credentials for each account and region of the file, and print the
+    \\                                 AWS identity (ARN) that castor uses there
     \\  castor fmt [--check] <path>... Format each file, or each .star file in a folder. With --check, only list them
     \\  castor help                    Print this text
     \\
-    \\show, build and apply also take --arguments <values.json>. castor then calls the function main of the file,
+    \\show, build, apply and identity also take --arguments <values.json>. castor then calls the function main of the file,
     \\with the members of the JSON object in values.json as its arguments. For the standard input, write - as the path.
     \\
-    \\With --json, show and apply print JSON Lines: one JSON object on each line, for a program to read.
+    \\With --json, show, apply and identity print JSON Lines: one JSON object on each line, for a program to read.
     \\
-    \\castor does not call AWS yet. For apply, start an emulator on this computer, and set
-    \\AWS_ENDPOINT_URL to its URL, such as http://127.0.0.1:4566, and AWS_SHARED_CREDENTIALS_FILE to a
-    \\file with temporary credentials. Set AWS_PROFILE to use a profile other than default.
+    \\castor does not call AWS yet. For apply and identity, start an emulator on this computer, and set
+    \\AWS_ENDPOINT_URL to its URL, such as http://127.0.0.1:4566. castor takes temporary credentials from the
+    \\first of these that is set:
+    \\  AWS_ACCESS_KEY_ID, with AWS_SECRET_ACCESS_KEY and AWS_SESSION_TOKEN
+    \\  AWS_WEB_IDENTITY_TOKEN_FILE, with AWS_ROLE_ARN and AWS_ROLE_SESSION_NAME or castor
+    \\  AWS_SHARED_CREDENTIALS_FILE and AWS_CONFIG_FILE, with the profile in AWS_PROFILE or default
     \\
 ;
 
@@ -89,6 +96,7 @@ fn show_usage() u8 {
 const check_option = "--check";
 const json_option = "--json";
 const dry_run_option = "--dry-run";
+const locations_option = "--locations";
 const arguments_option = "--arguments";
 const key_option = build_images.key_option;
 
@@ -141,16 +149,19 @@ const Command = struct {
     arguments_path: ?[]const u8,
     /// Whether to print JSON Lines and not text.
     is_json: bool,
+    /// Whether `apply` prints the file and the line of each resource.
+    shows_locations: bool,
 
     const Action = union(enum) {
         show,
         /// Only a dry run, because castor cannot change a resource yet.
         apply,
+        identity,
         build: build_images.Options,
     };
 };
 
-/// The options and the paths of `show`, `build` and `apply`, in any order.
+/// The options and the paths of each command but `fmt`, in any order.
 const CommandLine = struct {
     action: std.meta.Tag(Command.Action),
     paths: [2][]const u8 = undefined,
@@ -159,6 +170,7 @@ const CommandLine = struct {
     key_path: ?[]const u8 = null,
     is_json: bool = false,
     is_dry_run: bool = false,
+    shows_locations: bool = false,
 
     fn paths_max(line: *const CommandLine) usize {
         return if (line.action == .build) 2 else 1;
@@ -174,10 +186,7 @@ const CommandLine = struct {
             line.is_json = true;
             return 1;
         }
-        if (line.action == .apply and std.mem.eql(u8, argument, dry_run_option)) {
-            line.is_dry_run = true;
-            return 1;
-        }
+        if (line.action == .apply and line.take_apply_option(argument)) return 1;
         if (line.action == .apply and std.mem.startsWith(u8, argument, dry_run_option ++ "=")) return refuse_usage("--dry-run takes no value", "");
         if (std.mem.startsWith(u8, argument, "-")) {
             // The text after the name can be a key, as in --secure-boot-key=<text>.
@@ -187,6 +196,16 @@ const CommandLine = struct {
         line.paths[line.paths_len] = argument;
         line.paths_len += 1;
         return 1;
+    }
+
+    /// Returns whether the argument is an option without a value that only `apply` has.
+    fn take_apply_option(line: *CommandLine, argument: []const u8) bool {
+        if (std.mem.eql(u8, argument, dry_run_option)) {
+            line.is_dry_run = true;
+        } else if (std.mem.eql(u8, argument, locations_option)) {
+            line.shows_locations = true;
+        } else return false;
+        return true;
     }
 
     fn take_arguments_path(line: *CommandLine, rest: []const []const u8) error{Usage}!usize {
@@ -214,9 +233,10 @@ fn parse_command(arguments: []const []const u8) error{Usage}!Command {
     if (action == .apply and !line.is_dry_run) return refuse_usage("apply cannot change a resource yet. Give --dry-run to print what it would do", "");
     if (line.paths_len == 0) return refuse_usage(arguments[0], " needs a file");
     if (line.paths_len < line.paths_max()) return refuse_usage("build needs a folder to write the images into", "");
-    return .{ .path = line.paths[0], .is_json = line.is_json, .arguments_path = line.arguments_path, .action = switch (action) {
+    return .{ .path = line.paths[0], .is_json = line.is_json, .shows_locations = line.shows_locations, .arguments_path = line.arguments_path, .action = switch (action) {
         .show => .show,
         .apply => .apply,
+        .identity => .identity,
         .build => .{ .build = .{ .folder = line.paths[1], .key = line.key_path } },
     } };
 }
@@ -249,8 +269,10 @@ fn run_file(init: std.process.Init, command: Command, output: *Io.Writer) !bool 
         .io = init.io,
         .gpa = init.gpa,
         .output = .{ .writer = output, .mode = try find_mode(init, .stdout()) },
+        .output_columns = if (try Io.File.stdout().isTty(init.io)) terminal_width.find(init.io, .stdout()) else null,
         .stderr_mode = try find_mode(init, .stderr()),
         .stderr_columns = terminal_width.find(init.io, .stderr()),
+        .shows_locations = command.shows_locations,
         .json = if (command.is_json) .{ .writer = output, .folder_path = folder_path } else null,
     };
     var folder = Io.Dir.cwd().openDir(init.io, folder_path, .{}) catch |err| return reporter.refuse_file(command.path, source_files.reason(err));
@@ -270,7 +292,8 @@ fn run_file(init: std.process.Init, command: Command, output: *Io.Writer) !bool 
     if (skips_main) std.debug.print("castor: {f} declares nothing. It has a function main, which castor calls only with --arguments <values.json>\n", .{castor.VisibleText{ .text = command.path }});
     switch (command.action) {
         .show => try reporter.show(&configuration),
-        .apply => return compare(init, &configuration, layers.crypto, reporter),
+        .apply => return aws_commands.compare(init, &configuration, layers.crypto, reporter),
+        .identity => return aws_commands.identity(init, &configuration, layers.crypto, reporter),
         .build => |options| {
             if (configuration.images.entries.items.len > 0) return build_images.build(.{ .gpa = init.gpa, .layers = &layers, .options = options, .output = output }, &configuration);
             if (!skips_main) std.debug.print("castor: {f} declares no image. Declare one with oci_image\n", .{castor.VisibleText{ .text = command.path }});
@@ -297,31 +320,6 @@ fn run_source(init: std.process.Init, command: Command, source: []const u8, conf
         error.OutOfMemory => return err,
     };
     configuration.call(file_name, source, "main", arguments) catch return reporter.refuse_configuration(configuration, files);
-    return true;
-}
-
-/// Compares the resources with those of the emulator, and prints what castor would do. Returns whether castor could compare them.
-fn compare(init: std.process.Init, configuration: *const castor.Configuration, crypto: stdx.crypto.Context, reporter: Reporter) !bool {
-    var comparison: castor.Comparison = try .init(init.gpa);
-    defer comparison.deinit(init.gpa);
-    const resources = &configuration.resources;
-    // Such resources are all of another provider than AWS, so no emulator is necessary.
-    if (resources.providers.aws.accounts.items.len == 0 and resources.entries.items.len > 0) {
-        comparison.skip(resources);
-        try reporter.show_comparison(configuration, &comparison);
-        return true;
-    }
-    const options = aws_client.AwsClient.Options.from_environment(init.environ_map, crypto) catch |err| return reporter.refuse_comparison(aws_client.reason(err));
-    if (resources.providers.aws.accounts.items.len > 1) return reporter.refuse_comparison("the files name more than one account, and castor can compare only one");
-    var client: aws_client.AwsClient = undefined;
-    try client.init(init.gpa, init.io, options);
-    defer client.deinit(init.gpa);
-    comparison.run(resources, &client) catch |err| {
-        if (comparison.same_name) |same_name| return reporter.refuse_same_name(configuration, same_name);
-        if (err != error.ServiceError) return reporter.refuse_comparison(aws_client.reason(err));
-        return reporter.refuse_answer(client.service_error);
-    };
-    try reporter.show_comparison(configuration, &comparison);
     return true;
 }
 

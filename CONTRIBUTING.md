@@ -34,8 +34,9 @@ CI compares its output with `expected.txt`:
 `zig build test -Dtest-filter="volumes"` leaves out the unit tests that do not have that text in
 their name. The lint, the example checks and `test/command_test.sh` still run.
 
-After a change to `castor apply --dry-run` or to `src/io/aws_client.zig`, also run castor against moto, an emulator of
-AWS. You need [uv](https://docs.astral.sh/uv/), which gets Python and moto. CI does not run this test:
+After a change to `castor apply --dry-run`, to `castor identity` or to an `aws_` file in `src/io/`, also run castor
+against moto, an emulator of AWS. You need [uv](https://docs.astral.sh/uv/), which gets Python and moto. CI does not run
+this test:
 
 ```sh
 zig build
@@ -155,22 +156,29 @@ explains how to take a newer schema, and how to refuse a key.
 | [src/io/system_files.zig](src/io/system_files.zig) | The part that reads the kernels and the certificate of ISO images and disk images, and checks their private key |
 | [src/io/iso_file.zig](src/io/iso_file.zig), [src/io/disk_file.zig](src/io/disk_file.zig) | The parts that write an ISO image and a disk image |
 | [src/io/boot_programs/](src/io/boot_programs) | The programs that run on the computer that an ISO image starts: the installer, the start of a unified kernel image, and the first program under Linux. A disk image has the last two |
-| [src/io/aws_client.zig](src/io/aws_client.zig) | The part that sends signed requests to an emulator of AWS |
+| [src/io/aws_client.zig](src/io/aws_client.zig) | The client of an emulator of AWS |
+| [src/io/aws_sessions.zig](src/io/aws_sessions.zig) | The credentials for each account, and the check that they belong to it |
+| [src/io/aws_credential_source.zig](src/io/aws_credential_source.zig) and [src/io/credential_process.zig](src/io/credential_process.zig) | Where the first credentials come from |
+| [src/io/aws_identity.zig](src/io/aws_identity.zig) | The AWS identity of credentials, and the parts of its ARN |
+| [src/io/aws_transport.zig](src/io/aws_transport.zig) and [src/io/secret_filter.zig](src/io/secret_filter.zig) | The part that sends each request and reads its answer, and the part that hides a credential in an answer |
+| [src/connection_failure.zig](src/connection_failure.zig) and [src/io/aws_failure.zig](src/io/aws_failure.zig) | Why castor could not connect to a provider, and the words for AWS |
 | [src/configuration.zig](src/configuration.zig) | The run of the files |
 | [src/builtin/](src/builtin) | The [built-in functions](docs/functions.md) that belong to no cloud provider, and the computation under them |
 | [src/limits.zig](src/limits.zig) | The limits |
 | [src/show.zig](src/show.zig) | The output of `castor show` |
 | [src/plan.zig](src/plan.zig) | What castor has to do for each resource, and what each one waits for |
-| [src/show_comparison.zig](src/show_comparison.zig) | The output of `castor apply --dry-run` |
-| [src/json_show.zig](src/json_show.zig) and [src/json_lines.zig](src/json_lines.zig) | The output of both with `--json`. After a change, also change [docs/json.md](docs/json.md) |
+| [src/show_comparison.zig](src/show_comparison.zig), [src/change_lines.zig](src/change_lines.zig) and [src/order_lines.zig](src/order_lines.zig) | The output of `castor apply --dry-run`. The second file has the values that differ, and the third one has what a resource waits for |
+| [src/identity_show.zig](src/identity_show.zig) | The output of `castor identity`, as text and with `--json`, and the connection failures of `castor apply --dry-run`. After a change, also change [docs/json.md](docs/json.md) |
+| [src/cli/aws_commands.zig](src/cli/aws_commands.zig) | The run of these two commands |
+| [src/json_show.zig](src/json_show.zig) and [src/json_lines.zig](src/json_lines.zig) | The output of `castor show` and `castor apply --dry-run` with `--json`. After a change, also change [docs/json.md](docs/json.md) |
 | [src/cli/reporter.zig](src/cli/reporter.zig) | The choice between text and JSON |
 | [src/resources/](src/resources) | The resources and their checks, with a folder for each provider. [aws/](src/resources/aws) also has the comparison with what AWS has. The files outside the folders serve all providers |
-| [src/aws/](src/aws) | The library that writes and signs requests to AWS, reads the answers and a credentials file, and makes login tokens for RDS. Its tests have a fake EC2 |
+| [src/aws/](src/aws) | The library that writes and signs requests to AWS, reads the answers, the files of the AWS tools and the output of `credential_process`, and makes login tokens for RDS. Its tests have a fake EC2 |
 | [src/oci/](src/oci) | The library that writes the documents of an OCI image. It knows nothing about castor, and does no I/O |
 | [src/boot/](src/boot) | The library that makes an ISO image and a disk image: the initramfs, the EFI programs and their signatures. It does no I/O |
 | [src/disk/](src/disk) | The library that writes a partition table, a FAT32 volume and an ISO 9660 image. The installer uses it too |
 | [src/dique/](src/dique) | dique, the library that checks the fields of a struct against the rules that the struct declares. It knows nothing about AWS or castor |
 | [src/uikit/](src/uikit) | uikit, the styles and the parts of what castor prints, such as a title and a summary. It knows nothing about castor, and does no I/O |
-| [test/](test) | The message for each mistake in a file, also in an image, the command line, the start of an ISO image and of disk images in virtual machines, what `castor show` writes for files that are right, the comparison of declared resources with a fake EC2, the comparison of castor's limits with those of AWS's models, and the test of `castor apply --dry-run` with moto, which CI does not run. [library_test.zig](test/library_test.zig) tests what another program uses |
+| [test/](test) | The message for each mistake in a file, also in an image, the command line, the start of an ISO image and of disk images in virtual machines, what `castor show` writes for files that are right, the comparison of declared resources with a fake EC2, the comparison of castor's limits with those of AWS's models, and the test of `castor apply --dry-run` and `castor identity` with moto, which CI does not run. [library_test.zig](test/library_test.zig) tests what another program uses |
 | [build/](build) and [tools/](tools) | The lint, the check of the commit messages, and the tools that write the types of `src/aws/` and compare its regions with those of AWS |
 | [examples/](examples) | Files that are right, and what `castor show` prints for them. [network_service](examples/network_service) is a program that uses castor as a library |

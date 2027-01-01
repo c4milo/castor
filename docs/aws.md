@@ -12,6 +12,11 @@ virginia = aws_region(account = production, name = "us-east-1")
 ```
 
 - The `id` of an account has 12 digits. Its `name` appears only in the files and in castor's messages.
+- `role_name` is optional. It is the name of an IAM role in the account, which castor assumes before it sends a request
+  for the account. For a role with a path, write the path first: `deploy/castor` is the role `castor` with the path
+  `/deploy/`. If the credentials that castor starts with are already of that role, castor uses them.
+- Without `role_name`, the credentials that castor starts with must belong to the account.
+  [The README](../README.md#connect-to-each-account) says where castor gets them.
 - A second call with the same values gives the same account or region.
 - One account cannot have regions of two partitions, such as `us-east-1` and `cn-north-1`.
 
@@ -23,6 +28,37 @@ castor checks less in two cases:
   from `a` to `z`.
 - For a local zone or a Wavelength zone, castor checks only the form of the name. An elastic IP cannot go to such a zone
   yet. AWS needs a separate kind of address there.
+
+### Sign in with IAM Identity Center
+
+castor does not read the settings of a sign-in, but the AWS CLI can give it the credentials. castor does not call AWS
+yet, so this setup is for a later version. It does not work with an emulator: the AWS CLI would send the sign-in to
+`AWS_ENDPOINT_URL` too.
+
+```ini
+[profile castor]
+credential_process = /usr/local/bin/aws configure export-credentials --profile castor-login --format process
+
+[profile castor-login]
+sso_session = example
+sso_account_id = 222222222222
+sso_role_name = example
+
+[sso-session example]
+sso_start_url = https://example.awsapps.com/start
+sso_region = us-east-1
+sso_registration_scopes = sso:account:access
+```
+
+Set `AWS_CONFIG_FILE` to the path of this file and `AWS_PROFILE` to `castor`. Then sign in with
+`aws sso login --profile castor-login`.
+
+- Put both profiles in one file, because the AWS CLI gets the same `AWS_CONFIG_FILE` from castor. It also gets
+  `AWS_PROFILE`, so the command must have `--profile`.
+- Write the complete path of `aws`. The command `which aws` prints it.
+- Do not set `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY` or `AWS_WEB_IDENTITY_TOKEN_FILE`. castor takes those
+  credentials first. It also takes the keys of the profile `castor` in `AWS_SHARED_CREDENTIALS_FILE` first.
+- Without `role_name`, the account in the file must be that of `sso_account_id`.
 
 ## Functions
 

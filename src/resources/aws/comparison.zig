@@ -225,6 +225,9 @@ pub const Comparison = struct {
         comparison.security_group_rules.deinit(gpa);
         comparison.prefix_list_entries.deinit(gpa);
         comparison.texts.deinit(gpa);
+        // A service can repeat a credential in its answer.
+        std.crypto.secureZero(u8, comparison.page_answer);
+        std.crypto.secureZero(u8, comparison.resource_answer);
         gpa.free(comparison.page_answer);
         gpa.free(comparison.resource_answer);
         comparison.* = undefined;

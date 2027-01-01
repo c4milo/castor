@@ -19,7 +19,7 @@ const ResourceList = resource_list.ResourceList;
 
 /// The columns of a line. In a longer one, a list, a dict or a record takes more lines, as `castor fmt` writes it. A string
 /// and a reference stay on one line.
-const line_columns = 100;
+pub const line_columns = 100;
 
 pub fn show(configuration: *const Configuration, terminal: std.Io.Terminal) Error!void {
     const printer: Printer = .{ .resources = &configuration.resources, .canvas = .{ .terminal = terminal } };
@@ -39,7 +39,7 @@ pub fn show(configuration: *const Configuration, terminal: std.Io.Terminal) Erro
 }
 
 /// Writes the title, and where the files declare it.
-pub fn write_heading(canvas: Canvas, function: []const u8, declared: anytype, trace: *const alondra.StackTrace) Error!void {
+fn write_heading(canvas: Canvas, function: []const u8, declared: anytype, trace: *const alondra.StackTrace) Error!void {
     try title_of(function, declared).write(canvas);
     try canvas.write(.plain, "  ");
     const position = trace.call(0).position;

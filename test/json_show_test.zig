@@ -28,8 +28,8 @@ test "a reference always says its account and its region" {
         \\vpc = aws_vpc(name = "web", region = ireland, cidr_block = "10.0.0.0/16", tags = {"team": "é"})
         \\aws_security_group(name = "closed", vpc = vpc, description = "closed", ingress = [], egress = [Egress(self = True)])
     ,
-        \\{"type":"resource","function":"aws_vpc","name":"web","file":"infra/a.star","line":3,"column":14,"account":"222222222222","region":"eu-west-1","arguments":{"region":{"ref":"aws_region","name":"eu-west-1","account":"222222222222"},"cidr_block":"10.0.0.0/16","enable_dns_support":true,"enable_dns_hostnames":false,"tags":{"team":"\u00e9"}}}
-        \\{"type":"resource","function":"aws_security_group","name":"closed","file":"infra/a.star","line":4,"column":19,"account":"222222222222","region":"eu-west-1","arguments":{"vpc":{"ref":"aws_vpc","name":"web","account":"222222222222","region":"eu-west-1"},"description":"closed","ingress":[],"egress":[{"self":true}]}}
+        \\{"type":"resource","function":"aws_vpc","name":"web","file":"infra/a.star","line":3,"column":14,"provider":"aws","account":"222222222222","region":"eu-west-1","arguments":{"region":{"ref":"aws_region","name":"eu-west-1","account":"222222222222"},"cidr_block":"10.0.0.0/16","enable_dns_support":true,"enable_dns_hostnames":false,"tags":{"team":"\u00e9"}}}
+        \\{"type":"resource","function":"aws_security_group","name":"closed","file":"infra/a.star","line":4,"column":19,"provider":"aws","account":"222222222222","region":"eu-west-1","arguments":{"vpc":{"ref":"aws_vpc","name":"web","account":"222222222222","region":"eu-west-1"},"description":"closed","ingress":[],"egress":[{"self":true}]}}
         \\{"type":"summary","resources":2,"images":0}
         \\
     );
@@ -43,10 +43,10 @@ test "a resource without a region, and one without a name" {
         \\vpc = aws_vpc(name = "web", region = aws_region(account = production, name = "eu-west-1"), cidr_block = "10.0.0.0/16")
         \\aws_vpc_gateway_attachment(vpc = vpc, internet_gateway = aws_internet_gateway(name = "web", region = aws_region(account = production, name = "eu-west-1")))
     ,
-        \\{"type":"resource","function":"aws_iam_role","name":"a","file":"infra/a.star","line":3,"column":13,"account":"222222222222","arguments":{"account":{"ref":"aws_account","name":"production","id":"222222222222"},"assume_role_policy":[{"effect":"Allow","actions":["sts:AssumeRole"],"principal_service":"ec2.amazonaws.com"}]}}
-        \\{"type":"resource","function":"aws_vpc","name":"web","file":"infra/a.star","line":4,"column":14,"account":"222222222222","region":"eu-west-1","arguments":{"region":{"ref":"aws_region","name":"eu-west-1","account":"222222222222"},"cidr_block":"10.0.0.0/16","enable_dns_support":true,"enable_dns_hostnames":false}}
-        \\{"type":"resource","function":"aws_internet_gateway","name":"web","file":"infra/a.star","line":5,"column":78,"account":"222222222222","region":"eu-west-1","arguments":{"region":{"ref":"aws_region","name":"eu-west-1","account":"222222222222"}}}
-        \\{"type":"resource","function":"aws_vpc_gateway_attachment","name":null,"file":"infra/a.star","line":5,"column":27,"account":"222222222222","region":"eu-west-1","arguments":{"vpc":{"ref":"aws_vpc","name":"web","account":"222222222222","region":"eu-west-1"},"internet_gateway":{"ref":"aws_internet_gateway","name":"web","account":"222222222222","region":"eu-west-1"}}}
+        \\{"type":"resource","function":"aws_iam_role","name":"a","file":"infra/a.star","line":3,"column":13,"provider":"aws","account":"222222222222","arguments":{"account":{"ref":"aws_account","name":"production","id":"222222222222"},"assume_role_policy":[{"effect":"Allow","actions":["sts:AssumeRole"],"principal_service":"ec2.amazonaws.com"}]}}
+        \\{"type":"resource","function":"aws_vpc","name":"web","file":"infra/a.star","line":4,"column":14,"provider":"aws","account":"222222222222","region":"eu-west-1","arguments":{"region":{"ref":"aws_region","name":"eu-west-1","account":"222222222222"},"cidr_block":"10.0.0.0/16","enable_dns_support":true,"enable_dns_hostnames":false}}
+        \\{"type":"resource","function":"aws_internet_gateway","name":"web","file":"infra/a.star","line":5,"column":78,"provider":"aws","account":"222222222222","region":"eu-west-1","arguments":{"region":{"ref":"aws_region","name":"eu-west-1","account":"222222222222"}}}
+        \\{"type":"resource","function":"aws_vpc_gateway_attachment","name":null,"file":"infra/a.star","line":5,"column":27,"provider":"aws","account":"222222222222","region":"eu-west-1","arguments":{"vpc":{"ref":"aws_vpc","name":"web","account":"222222222222","region":"eu-west-1"},"internet_gateway":{"ref":"aws_internet_gateway","name":"web","account":"222222222222","region":"eu-west-1"}}}
         \\{"type":"summary","resources":4,"images":0}
         \\
     );
@@ -59,9 +59,9 @@ test "the principals and the conditions of a statement" {
         \\files = aws_s3_bucket(name = "files", region = aws_region(account = production, name = "eu-west-1"))
         \\aws_s3_bucket_policy(bucket = files, statements = [Statement(principals = [Principal(account = production), Principal(aws = "*")], actions = ["s3:*"], resources = ["arn:aws:s3:::files"], conditions = {"Bool": {"aws:SecureTransport": ["true"]}})])
     ,
-        \\{"type":"resource","function":"aws_iam_oidc_provider","name":"github","file":"infra/a.star","line":2,"column":31,"account":"222222222222","arguments":{"account":{"ref":"aws_account","name":"production","id":"222222222222"},"url":"https://token.actions.githubusercontent.com"}}
-        \\{"type":"resource","function":"aws_s3_bucket","name":"files","file":"infra/a.star","line":3,"column":22,"account":"222222222222","region":"eu-west-1","arguments":{"region":{"ref":"aws_region","name":"eu-west-1","account":"222222222222"}}}
-        \\{"type":"resource","function":"aws_s3_bucket_policy","name":null,"file":"infra/a.star","line":4,"column":21,"account":"222222222222","region":"eu-west-1","arguments":{"bucket":{"ref":"aws_s3_bucket","name":"files","account":"222222222222","region":"eu-west-1"},"statements":[{"effect":"Allow","actions":["s3:*"],"resources":["arn:aws:s3:::files"],"principals":[{"account":{"ref":"aws_account","name":"production","id":"222222222222"}},{"aws":"*"}],"conditions":{"Bool":{"aws:SecureTransport":["true"]}}}]}}
+        \\{"type":"resource","function":"aws_iam_oidc_provider","name":"github","file":"infra/a.star","line":2,"column":31,"provider":"aws","account":"222222222222","arguments":{"account":{"ref":"aws_account","name":"production","id":"222222222222"},"url":"https://token.actions.githubusercontent.com"}}
+        \\{"type":"resource","function":"aws_s3_bucket","name":"files","file":"infra/a.star","line":3,"column":22,"provider":"aws","account":"222222222222","region":"eu-west-1","arguments":{"region":{"ref":"aws_region","name":"eu-west-1","account":"222222222222"}}}
+        \\{"type":"resource","function":"aws_s3_bucket_policy","name":null,"file":"infra/a.star","line":4,"column":21,"provider":"aws","account":"222222222222","region":"eu-west-1","arguments":{"bucket":{"ref":"aws_s3_bucket","name":"files","account":"222222222222","region":"eu-west-1"},"statements":[{"effect":"Allow","actions":["s3:*"],"resources":["arn:aws:s3:::files"],"principals":[{"account":{"ref":"aws_account","name":"production","id":"222222222222"}},{"aws":"*"}],"conditions":{"Bool":{"aws:SecureTransport":["true"]}}}]}}
         \\{"type":"summary","resources":3,"images":0}
         \\
     );
@@ -72,8 +72,8 @@ test "a resource of CoreWeave, and a reference to it, say their zone" {
         \\files = coreweave_object_storage_bucket(name = "files", zone = "US-EAST-04A")
         \\coreweave_object_storage_bucket_versioning(bucket = files, status = "Enabled")
     ,
-        \\{"type":"resource","function":"coreweave_object_storage_bucket","name":"files","file":"infra/a.star","line":1,"column":40,"zone":"US-EAST-04A","arguments":{"zone":"US-EAST-04A"}}
-        \\{"type":"resource","function":"coreweave_object_storage_bucket_versioning","name":null,"file":"infra/a.star","line":2,"column":43,"zone":"US-EAST-04A","arguments":{"bucket":{"ref":"coreweave_object_storage_bucket","name":"files","zone":"US-EAST-04A"},"status":"Enabled"}}
+        \\{"type":"resource","function":"coreweave_object_storage_bucket","name":"files","file":"infra/a.star","line":1,"column":40,"provider":"coreweave","zone":"US-EAST-04A","arguments":{"zone":"US-EAST-04A"}}
+        \\{"type":"resource","function":"coreweave_object_storage_bucket_versioning","name":null,"file":"infra/a.star","line":2,"column":43,"provider":"coreweave","zone":"US-EAST-04A","arguments":{"bucket":{"ref":"coreweave_object_storage_bucket","name":"files","zone":"US-EAST-04A"},"status":"Enabled"}}
         \\{"type":"summary","resources":2,"images":0}
         \\
     );
@@ -94,7 +94,7 @@ test "flow logs with one name in two regions, and each one says its region" {
     );
     try (castor.JsonShow{ .writer = &output.writer, .folder_path = "." }).show_all(&configuration);
     inline for (.{ "us-east-1", "eu-west-1" }) |region| {
-        const start = "\"function\":\"aws_flow_log\",\"name\":\"web\",\"file\":\"a.star\",\"line\":5,\"column\":14,\"account\":\"222222222222\",\"region\":\"" ++ region ++ "\"";
+        const start = "\"function\":\"aws_flow_log\",\"name\":\"web\",\"file\":\"a.star\",\"line\":5,\"column\":14,\"provider\":\"aws\",\"account\":\"222222222222\",\"region\":\"" ++ region ++ "\"";
         try std.testing.expect(std.mem.find(u8, output.written(), start) != null);
     }
 }
@@ -105,9 +105,9 @@ test "a resource of a whole organization has no zone, and its name can be an ID"
         \\idp = coreweave_workload_federation_oidc_config(name = "idp", issuer_url = "https://issuer.example.com", audience = "a")
         \\coreweave_iam_service_account_oidc_trust_config(id = "main", service_account = ci, workload_federation_oidc_config = idp, cel = "true")
     ,
-        \\{"type":"resource","function":"coreweave_iam_service_account","name":"ci","file":"infra/a.star","line":1,"column":35,"arguments":{"organization_id":"a1b2c3"}}
-        \\{"type":"resource","function":"coreweave_workload_federation_oidc_config","name":"idp","file":"infra/a.star","line":2,"column":48,"arguments":{"issuer_url":"https://issuer.example.com","audience":"a"}}
-        \\{"type":"resource","function":"coreweave_iam_service_account_oidc_trust_config","name":"main","file":"infra/a.star","line":3,"column":48,"arguments":{"service_account":{"ref":"coreweave_iam_service_account","name":"ci"},"workload_federation_oidc_config":{"ref":"coreweave_workload_federation_oidc_config","name":"idp"},"cel":"true"}}
+        \\{"type":"resource","function":"coreweave_iam_service_account","name":"ci","file":"infra/a.star","line":1,"column":35,"provider":"coreweave","arguments":{"organization_id":"a1b2c3"}}
+        \\{"type":"resource","function":"coreweave_workload_federation_oidc_config","name":"idp","file":"infra/a.star","line":2,"column":48,"provider":"coreweave","arguments":{"issuer_url":"https://issuer.example.com","audience":"a"}}
+        \\{"type":"resource","function":"coreweave_iam_service_account_oidc_trust_config","name":"main","file":"infra/a.star","line":3,"column":48,"provider":"coreweave","arguments":{"service_account":{"ref":"coreweave_iam_service_account","name":"ci"},"workload_federation_oidc_config":{"ref":"coreweave_workload_federation_oidc_config","name":"idp"},"cel":"true"}}
         \\{"type":"summary","resources":3,"images":0}
         \\
     );
@@ -170,9 +170,9 @@ test "an argument that is not UTF-8 keeps its bytes" {
         \\group = aws_security_group(name = "web", vpc = vpc, description = "web", ingress = [], egress = [])
         \\aws_launch_template(name = "web", region = region, image_id = "ami-0123456789abcdef0", instance_type = "m7a.large", security_groups = [group], user_data = "é"[1:])
     ,
-        \\{"type":"resource","function":"aws_vpc","name":"web","file":"infra/a.star","line":2,"column":14,"account":"222222222222","region":"eu-west-1","arguments":{"region":{"ref":"aws_region","name":"eu-west-1","account":"222222222222"},"cidr_block":"10.0.0.0/16","enable_dns_support":true,"enable_dns_hostnames":false}}
-        \\{"type":"resource","function":"aws_security_group","name":"web","file":"infra/a.star","line":3,"column":27,"account":"222222222222","region":"eu-west-1","arguments":{"vpc":{"ref":"aws_vpc","name":"web","account":"222222222222","region":"eu-west-1"},"description":"web","ingress":[],"egress":[]}}
-        \\{"type":"resource","function":"aws_launch_template","name":"web","file":"infra/a.star","line":4,"column":20,"account":"222222222222","region":"eu-west-1","arguments":{"region":{"ref":"aws_region","name":"eu-west-1","account":"222222222222"},"image_id":"ami-0123456789abcdef0","instance_type":"m7a.large","security_groups":[{"ref":"aws_security_group","name":"web","account":"222222222222","region":"eu-west-1"}],"user_data":{"base64":"qQ=="}}}
+        \\{"type":"resource","function":"aws_vpc","name":"web","file":"infra/a.star","line":2,"column":14,"provider":"aws","account":"222222222222","region":"eu-west-1","arguments":{"region":{"ref":"aws_region","name":"eu-west-1","account":"222222222222"},"cidr_block":"10.0.0.0/16","enable_dns_support":true,"enable_dns_hostnames":false}}
+        \\{"type":"resource","function":"aws_security_group","name":"web","file":"infra/a.star","line":3,"column":27,"provider":"aws","account":"222222222222","region":"eu-west-1","arguments":{"vpc":{"ref":"aws_vpc","name":"web","account":"222222222222","region":"eu-west-1"},"description":"web","ingress":[],"egress":[]}}
+        \\{"type":"resource","function":"aws_launch_template","name":"web","file":"infra/a.star","line":4,"column":20,"provider":"aws","account":"222222222222","region":"eu-west-1","arguments":{"region":{"ref":"aws_region","name":"eu-west-1","account":"222222222222"},"image_id":"ami-0123456789abcdef0","instance_type":"m7a.large","security_groups":[{"ref":"aws_security_group","name":"web","account":"222222222222","region":"eu-west-1"}],"user_data":{"base64":"qQ=="}}}
         \\{"type":"summary","resources":3,"images":0}
         \\
     );

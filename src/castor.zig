@@ -9,15 +9,21 @@ const oci_image = @import("oci_image.zig");
 pub const alondra = @import("alondra");
 /// The name of an AMI at AWS, which `aws_image` gives.
 pub const AmiName = @import("resources/aws/ec2_image.zig").AmiName;
+/// An account that the files name.
+pub const AwsAccount = @import("resources/aws/location.zig").Account;
 /// The resources of AWS. Each field has the name of the function that declares it.
 pub const AwsResource = @import("resources/aws/aws.zig").Resource;
 pub const comparison = @import("resources/aws/comparison.zig");
 pub const Comparison = comparison.Comparison;
 pub const Configuration = @import("configuration.zig").Configuration;
+/// Why castor could not connect to a provider.
+pub const ConnectionFailure = @import("connection_failure.zig").ConnectionFailure;
 pub const FileReader = oci_image.FileReader;
 /// Writes what is wrong in the files, for a person to read.
 pub const FailureReport = @import("failure_report.zig").FailureReport;
 pub const has_pem_text = @import("secret_names.zig").has_pem_text;
+/// Writes the identity that castor uses at each provider.
+pub const IdentityShow = @import("identity_show.zig").IdentityShow;
 pub const Image = oci_image.Image;
 pub const ImageFiles = oci_image.ImageFiles;
 /// An ISO image that a file declares.
@@ -26,12 +32,14 @@ pub const Iso = @import("iso_image.zig").Iso;
 pub const Disk = @import("disk_image.zig").Disk;
 /// Writes the declared resources, a comparison or a failure as JSON Lines.
 pub const JsonShow = @import("json_show.zig").JsonShow;
+pub const is_account_id = @import("resources/aws/location.zig").is_account_id;
 /// The systems of an ISO image or a disk image.
 pub const Systems = @import("system_checks.zig").Systems;
 pub const limits = @import("limits.zig");
 pub const path = @import("path.zig");
 /// Writes what the files declare, for a person to read.
 pub const show = @import("show.zig").show;
+pub const ComparisonOptions = @import("show_comparison.zig").Options;
 /// Writes what castor would do so that AWS has what the files declare, for a person to read.
 pub const show_comparison = @import("show_comparison.zig").show_comparison;
 pub const show_same_name = @import("show_comparison.zig").show_same_name;

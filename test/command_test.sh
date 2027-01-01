@@ -44,6 +44,7 @@ expect_usage 'castor: Unknown command: bild' bild app/image.star
 expect_usage 'castor: Unknown option: --force' build app/image.star --force
 expect_usage 'castor: show needs a file' show
 expect_usage 'castor: apply needs a file' apply --dry-run
+expect_usage 'castor: identity needs a file' identity
 expect_usage 'castor: apply cannot change a resource yet. Give --dry-run to print what it would do' apply app/image.star
 expect_usage 'castor: apply cannot change a resource yet. Give --dry-run to print what it would do' apply --json app/image.star
 expect_usage 'castor: apply cannot change a resource yet. Give --dry-run to print what it would do' apply
@@ -67,7 +68,7 @@ echo '{"name": "files"}' > values.json
 shown=$("$castor" show app/main.star --arguments values.json)
 [[ $shown == *'coreweave_object_storage_bucket "files"'*'1 resource' ]] || exit 1
 [[ $("$castor" show --arguments - app/main.star < values.json) == "$shown" ]] || exit 1
-[[ $("$castor" apply --dry-run --arguments values.json app/main.star) == *'1 not compared, 0 not declared' ]] || exit 1
+[[ $("$castor" apply --dry-run --arguments values.json app/main.star) == *'· 1 not compared' ]] || exit 1
 expect 1 'castor: app/main.star declares no image. Declare one with oci_image' build --arguments values.json app/main.star out
 # castor hides a value that main gives to mask, also when the text has a mistake.
 cat > app/masked.star <<'STAR'
@@ -112,26 +113,80 @@ expect_usage 'castor: --arguments needs a JSON file, or - for the standard input
 expect_usage 'castor: --arguments needs a JSON file, or - for the standard input' show --arguments --json app/main.star
 expect_usage 'castor: Give --arguments only once' show --arguments values.json --arguments values.json app/main.star
 
-# apply must not call AWS, and must not read the file with the credentials of the person.
-unset AWS_ENDPOINT_URL AWS_SHARED_CREDENTIALS_FILE AWS_PROFILE
-expect 1 '{"type":"error","kind":"apply","message":"castor does not call AWS yet. Set AWS_ENDPOINT_URL to the URL of an emulator, such as http://127.0.0.1:4566"}' apply --dry-run --json app/empty.star
-expect 1 'castor: cannot compare: castor does not call AWS yet. Set AWS_ENDPOINT_URL to the URL of an emulator, such as http://127.0.0.1:4566' apply --dry-run app/empty.star
+# apply and identity must not call AWS, and must not read the files with the credentials of the person.
+unset ${!AWS_@}
+export HOME=$folder/home
+mkdir -p home/.aws
+printf '[default]\naws_access_key_id = ASIAHOME\naws_secret_access_key = hunter2\naws_session_token = hunter2\n' > home/.aws/credentials
+expect 1 '{"type":"error","kind":"connection","reason":"no_endpoint","provider":"aws","message":"castor does not call AWS yet","help":"Set AWS_ENDPOINT_URL to the URL of an emulator on this computer, such as http://127.0.0.1:4566"}' apply --dry-run --json app/empty.star
+# connection <message> <arguments of castor>... expects the message, and a status of 1.
+connection() {
+  local message=$1 output
+  shift
+  output=$("$castor" "$@" 2>&1) && exit 1
+  [[ $output == *"✗ $message"* && $output != *hunter2* ]] || { printf 'expected %s, got %s\n' "$message" "$output" >&2; exit 1; }
+}
+cat > app/two.star <<'STAR'
+production = aws_account(name = "production", id = "111122223333")
+aws_region(account = production, name = "us-east-1")
+aws_region(account = production, name = "eu-west-1")
+aws_account(name = "test", id = "444455556666")
+coreweave_object_storage_bucket(name = "files", zone = "US-EAST-04A")
+STAR
+connection 'castor does not call AWS yet' apply --dry-run app/two.star
 for url in https://ec2.us-east-1.amazonaws.com http://192.0.2.1:5000 http://127.0.0.1.example.com:5000; do
-  AWS_ENDPOINT_URL=$url expect 1 'castor: cannot compare: AWS_ENDPOINT_URL must be the http URL of an emulator on this computer, such as http://127.0.0.1:4566' apply --dry-run app/empty.star
+  AWS_ENDPOINT_URL=$url connection 'AWS_ENDPOINT_URL is not the http URL of this computer' identity app/two.star
 done
 # castor compares nothing of CoreWeave yet, so a file with no resource of AWS needs no emulator.
 echo 'coreweave_object_storage_bucket(name = "files", zone = "US-EAST-04A")' > app/coreweave.star
-expect 0 'coreweave_object_storage_bucket "files"  # coreweave.star:1
-    castor cannot compare this type yet
+expect 0 'CoreWeave
 
-0 to create, 0 to change, 0 to replace, 0 the same, 1 not compared, 0 not declared' apply --dry-run app/coreweave.star
-export AWS_ENDPOINT_URL=http://127.0.0.1:5000
-expect 1 'castor: cannot compare: set AWS_SHARED_CREDENTIALS_FILE to a file with temporary credentials of the emulator' apply --dry-run app/empty.star
-cat > app/two.star <<'STAR'
-aws_account(name = "production", id = "111122223333")
-aws_account(name = "test", id = "444455556666")
-STAR
-AWS_SHARED_CREDENTIALS_FILE=none expect 1 'castor: cannot compare: the files name more than one account, and castor can compare only one' apply --dry-run app/two.star
+ · coreweave_object_storage_bucket files
+
+· 1 not compared' apply --dry-run app/coreweave.star
+expect 0 'CoreWeave
+
+ · coreweave_object_storage_bucket files  coreweave.star:1
+
+· 1 not compared' apply --dry-run --locations app/coreweave.star
+expect 0 'CoreWeave
+    castor does not connect to CoreWeave yet
+
+castor checked nothing, because the files name no account of AWS' identity app/coreweave.star
+expect 0 '{"type":"provider","provider":"coreweave","status":"not_supported"}
+{"type":"summary","ready":0,"failed":0}' identity --json app/coreweave.star
+# Nothing listens on port 1.
+export AWS_ENDPOINT_URL=http://127.0.0.1:1
+expect 1 'AWS
+    first credentials
+        ✗ No variable names credentials for AWS
+            help      Set AWS_SHARED_CREDENTIALS_FILE to a file with temporary credentials of the emulator. castor reads no default file
+
+CoreWeave
+    castor does not connect to CoreWeave yet
+
+0 of 3 regions are ready' identity app/two.star
+AWS_PROFILE=default connection 'No variable names credentials for AWS' apply --dry-run app/two.star
+AWS_SHARED_CREDENTIALS_FILE=none connection 'castor cannot read the file in AWS_SHARED_CREDENTIALS_FILE' apply --dry-run app/two.star
+failure=$(AWS_SHARED_CREDENTIALS_FILE=home/.aws/credentials AWS_PROFILE=web "$castor" apply --dry-run app/two.star 2>&1) && exit 1
+[[ $failure == 'AWS
+    first credentials
+        ✗ The file does not have the profile
+            source    AWS_SHARED_CREDENTIALS_FILE
+            file      home/.aws/credentials
+            profile   web
+            help      Correct AWS_PROFILE, or add the profile to the file.
+                      Without that variable, castor takes the profile default
+
+castor compared nothing, because 3 of 3 regions are not ready' ]] || { printf 'got %s\n' "$failure" >&2; exit 1; }
+export AWS_ACCESS_KEY_ID=ASIAEXAMPLE AWS_SECRET_ACCESS_KEY=hunter2
+connection 'The credentials have no session token' identity app/two.star
+AWS_SESSION_TOKEN=hunter2 connection 'Nothing listens on the address in AWS_ENDPOINT_URL' identity app/two.star
+AWS_SESSION_TOKEN=hunter2 AWS_ROLE_SESSION_NAME='a b' connection 'AWS_ROLE_SESSION_NAME is not a name that AWS takes' identity app/two.star
+unset AWS_ACCESS_KEY_ID AWS_SECRET_ACCESS_KEY
+# A program that prints a secret at the wrong place.
+printf '[profile ci]\ncredential_process = /bin/sh -c "echo hunter2; echo hunter2 >&2; exit 3"\n' > config
+AWS_CONFIG_FILE=config AWS_PROFILE=ci connection 'The program of credential_process failed' identity app/two.star
 unset AWS_ENDPOINT_URL
 
 # The log of a run must not have a secret that somebody put into a file.

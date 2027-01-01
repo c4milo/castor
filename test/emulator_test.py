@@ -2,7 +2,7 @@
 # requires-python = ">=3.10"
 # dependencies = ["moto[server,ec2,elbv2,iam,sts]==5.2.7"]
 # ///
-"""Runs `castor apply --dry-run` with moto, an emulator of AWS that checks the signature of each request.
+"""Runs `castor apply --dry-run` and `castor identity` with moto, an emulator of AWS that checks the signature of each request.
 
 Usage: uv run test/emulator_test.py zig-out/bin/castor
 
@@ -24,6 +24,7 @@ from botocore.config import Config
 from moto.server import ThreadedMotoServer
 
 ACCOUNT = "123456789012"
+OTHER_ACCOUNT = "444444444444"
 REGION = "us-east-1"
 FILE = """
 production = aws_account(name = "production", id = "123456789012")
@@ -162,6 +163,19 @@ aws_instance(name = "web", subnet = subnet, image = image, instance_type = "m7a.
 """
 
 
+# Two accounts, and a role in each one.
+ACCOUNTS = """
+production = aws_account(name = "production", id = "123456789012", role_name = "deploy/production")
+staging = aws_account(name = "staging", id = "444444444444", role_name = "staging")
+aws_vpc(name = "web", region = aws_region(account = production, name = "ca-central-1"), cidr_block = "10.0.0.0/16", enable_dns_hostnames = False)
+aws_vpc(name = "web", region = aws_region(account = staging, name = "ca-central-1"), cidr_block = "10.0.0.0/16", enable_dns_hostnames = False)
+"""
+# The policy of the role `castor` does not let it assume this role.
+REFUSED_ROLE = """
+aws_region(account = aws_account(name = "test", id = "555555555555", role_name = "refused"), name = "ca-central-1")
+"""
+
+
 class Emulator:
     def __init__(self):
         logging.getLogger("werkzeug").setLevel(logging.ERROR)
@@ -169,9 +183,10 @@ class Emulator:
         self.server.start()
         self.url = "http://{}:{}".format(*self.server.get_host_and_port())
 
-    def client(self, service, credentials=None, region=REGION):
+    def client(self, service, credentials=None, region=REGION, account=None):
+        """Makes a client. With `account`, moto takes its requests for this account, and not for that of the credentials."""
         keys = credentials or {"AccessKeyId": "AKIAEXAMPLE", "SecretAccessKey": "example", "SessionToken": None}
-        return boto3.client(
+        client = boto3.client(
             service,
             endpoint_url=self.url,
             region_name=region,
@@ -180,14 +195,31 @@ class Emulator:
             aws_session_token=keys["SessionToken"],
             config=Config(retries={"max_attempts": 1}),
         )
+        if account:
+            client.meta.events.register("before-call", lambda params, **_: params["headers"].update({"x-moto-account-id": account}))
+        return client
+
+    def make_account_roles(self):
+        """Makes the roles of ACCOUNTS, and a VPC in the second account only. Returns the ID of the VPC."""
+        trust = {"Effect": "Allow", "Principal": {"AWS": "*"}, "Action": "sts:AssumeRole"}
+        allowed = {"Effect": "Allow", "Action": ["ec2:*"], "Resource": "*"}
+        for account, name, path in ((ACCOUNT, "production", "/deploy/"), (OTHER_ACCOUNT, "staging", "/")):
+            iam = self.client("iam", account=account)
+            iam.create_role(RoleName=name, Path=path, AssumeRolePolicyDocument=policy(trust))
+            iam.put_role_policy(RoleName=name, PolicyName="ec2", PolicyDocument=policy(allowed))
+        ec2 = self.client("ec2", region="ca-central-1", account=OTHER_ACCOUNT)
+        return ec2.create_vpc(CidrBlock="10.0.0.0/16", TagSpecifications=tags("vpc", "web"))["Vpc"]["VpcId"]
 
     def assume_role(self):
         """Makes a role that can use EC2, and returns temporary credentials for it."""
         iam = self.client("iam")
         trust = {"Effect": "Allow", "Principal": {"AWS": "*"}, "Action": "sts:AssumeRole"}
         allowed = {"Effect": "Allow", "Action": ["ec2:*", "elasticloadbalancing:*"], "Resource": "*"}
+        roles = [f"arn:aws:iam::{ACCOUNT}:role/deploy/production", f"arn:aws:iam::{OTHER_ACCOUNT}:role/staging"]
         iam.create_role(RoleName="castor", AssumeRolePolicyDocument=policy(trust))
         iam.put_role_policy(RoleName="castor", PolicyName="ec2", PolicyDocument=policy(allowed))
+        assume = {"Effect": "Allow", "Action": "sts:AssumeRole", "Resource": roles}
+        iam.put_role_policy(RoleName="castor", PolicyName="roles", PolicyDocument=policy(assume))
         arn = f"arn:aws:iam::{ACCOUNT}:role/castor"
         return self.client("sts").assume_role(RoleArn=arn, RoleSessionName="castor")["Credentials"]
 
@@ -451,30 +483,27 @@ class Castor:
             f"aws_session_token = {credentials['SessionToken']}\n"
         )
 
-    def expect(self, status, *texts):
-        """Compares, and checks the exit status and that the output has each text."""
-        environment = {
-            "PATH": os.environ["PATH"],
-            "AWS_ENDPOINT_URL": self.url,
-            "AWS_SHARED_CREDENTIALS_FILE": str(self.folder / "credentials"),
-        }
-        command = [self.program, "apply", "--dry-run", str(self.folder / "web.star")]
-        result = subprocess.run(command, env=environment, capture_output=True, text=True, timeout=60)
+    def run(self, *arguments, **variables):
+        """Runs castor with the credentials file, or with `variables` in its place."""
+        credentials = variables or {"AWS_SHARED_CREDENTIALS_FILE": str(self.folder / "credentials")}
+        environment = {"PATH": os.environ["PATH"], "AWS_ENDPOINT_URL": self.url, **credentials}
+        dry_run = ["--dry-run"] if "apply" in arguments else []
+        command = [self.program, *arguments, *dry_run, str(self.folder / "web.star")]
+        return subprocess.run(command, env=environment, capture_output=True, text=True, timeout=60)
+
+    def expect(self, status, *texts, command="apply", **variables):
+        """Runs the command, and stops when the status differs or a text is not in the output."""
+        result = self.run(command, **variables)
         output = result.stdout + result.stderr
         print(output)
         missing = [text for text in texts if text not in output]
         if result.returncode != status or missing:
             raise SystemExit(f"expected status {status} and {texts}, got status {result.returncode}; not there: {missing}")
 
-    def compare_as_json(self):
-        """Compares with --json, and returns the object of each line."""
-        environment = {
-            "PATH": os.environ["PATH"],
-            "AWS_ENDPOINT_URL": self.url,
-            "AWS_SHARED_CREDENTIALS_FILE": str(self.folder / "credentials"),
-        }
-        command = [self.program, "apply", "--dry-run", "--json", str(self.folder / "web.star")]
-        result = subprocess.run(command, env=environment, capture_output=True, text=True, timeout=60, check=True)
+    def read_json(self, command, status=0):
+        """Runs the command with --json, and returns the object of each line."""
+        result = self.run(command, "--json")
+        assert result.returncode == status, result
         return [json.loads(line) for line in result.stdout.splitlines()]
 
 
@@ -482,19 +511,22 @@ def run(program, folder):
     emulator = Emulator()
     try:
         credentials = emulator.assume_role()
+        vpc = emulator.make_account_roles()
         ec2 = emulator.client("ec2", credentials)
-        emulator.check_signatures()
         castor = Castor(program, folder, emulator.url)
+        check_web_identity(castor)
+        emulator.check_signatures()
 
         castor.write_credentials(credentials, secret="wrong")
-        # moto writes this error in another form than EC2, so castor has only its status.
-        castor.expect(1, "the emulator answered with the status 401\n")
+        castor.expect(1, "AWS does not accept the credentials")
 
         castor.write_credentials(credentials)
-        castor.expect(0, "12 to create, 0 to change, 0 to replace, 0 the same")
+        check_accounts(castor, vpc)
+        (folder / "web.star").write_text(FILE)
+        castor.expect(0, "\n+ 12 new\n")
 
         ids = make_resources(ec2)
-        castor.expect(0, "0 to create, 0 to change, 0 to replace, 12 the same, 0 not compared, 0 not declared")
+        castor.expect(0, "us-east-1\n\n= 12 the same\n")
 
         ec2.modify_subnet_attribute(SubnetId=ids["subnet"], MapPublicIpOnLaunch={"Value": True})
         ec2.create_tags(Resources=[ids["vpc"]], Tags=[{"Key": "team", "Value": "other"}])
@@ -503,15 +535,15 @@ def run(program, folder):
         ec2.modify_network_interface_attribute(NetworkInterfaceId=ids["interface"], SourceDestCheck={"Value": True})
         castor.expect(
             0,
-            "source_dest_check: AWS can change it\n        file: False\n        AWS:  True",
-            "map_public_ip_on_launch: AWS can change it\n        file: False\n        AWS:  True",
-            'file: {"team": "web"}\n        AWS:  {"team": "other"}',
-            'aws_volume "data"',
-            'aws_vpc "old" is vpc-',
-            "1 to create, 3 to change, 0 to replace, 8 the same, 0 not compared, 1 not declared",
+            "source_dest_check  True → False",
+            "map_public_ip_on_launch  True → False",
+            'tags.team  "other" → "web"',
+            " + aws_volume data\n",
+            " ? aws_vpc old  vpc-",
+            "= 8 the same, ~ 3 to change, + 1 new, ? 1 not declared\n",
         )
 
-        lines = castor.compare_as_json()
+        lines = castor.read_json("apply")
         assert lines[-1] == {"type": "summary", "create": 1, "change": 3, "replace": 0, "same": 8, "different": 3, "missing": 1, "not_compared": 0, "undeclared": 1}, lines
         subnet = next(line for line in lines if line.get("function") == "aws_subnet")
         assert subnet["id"] == ids["subnet"], subnet
@@ -527,16 +559,58 @@ def run(program, folder):
         emulator.server.stop()
 
 
+def check_web_identity(castor):
+    """Exchanges a token for a role. moto fails on this request, which has no signature, when it checks the signatures."""
+    (castor.folder / "token").write_text("example-web-token")
+    castor.expect(
+        0,
+        "source    AWS_WEB_IDENTITY_TOKEN_FILE",
+        f"us-east-1  arn:aws:sts::{ACCOUNT}:assumed-role/castor/run-42",
+        "1 of 1 region is ready",
+        command="identity",
+        AWS_WEB_IDENTITY_TOKEN_FILE=str(castor.folder / "token"),
+        AWS_ROLE_SESSION_NAME="run-42",
+        AWS_ROLE_ARN=f"arn:aws:iam::{ACCOUNT}:role/castor",
+    )
+
+
+def check_accounts(castor, vpc):
+    """Assumes the role of each account of ACCOUNTS, and compares each account with what it has."""
+    file = castor.folder / "web.star"
+    file.write_text(ACCOUNTS)
+    castor.expect(
+        0,
+        f"ca-central-1  arn:aws:sts::{ACCOUNT}:assumed-role/production/castor",
+        f"ca-central-1  arn:aws:sts::{OTHER_ACCOUNT}:assumed-role/staging/castor",
+        "2 of 2 regions are ready",
+        command="identity",
+    )
+    # Only the second account has the VPC.
+    castor.expect(0, "= 1 the same, + 1 new\n")
+
+    file.write_text(ACCOUNTS + REFUSED_ROLE)
+    castor.expect(1, "AWS does not let these credentials assume the role", "role      arn:aws:iam::555555555555:role/refused", "castor compared nothing, because 1 of 3 regions is not ready")
+    lines = castor.read_json("identity", status=1)
+    assert lines[-1] == {"type": "summary", "ready": 2, "failed": 1}, lines
+    error = next(line for line in lines if line["type"] == "error")
+    assert (error["reason"], error["account"], error["role"]) == ("role_refused", "555555555555", "arn:aws:iam::555555555555:role/refused"), error
+
+    # Without a role, the credentials belong to one account only.
+    file.write_text('aws_account(name = "staging", id = "444444444444")')
+    castor.expect(1, "The credentials belong to another account", f"arn:aws:sts::{ACCOUNT}:assumed-role/castor/castor")
+
+
 def compare_connections(castor, ec2, elb):
     """Compares CONNECTIONS with what an empty region has, then with the same resources, and then with changed ones."""
     (castor.folder / "web.star").write_text(CONNECTIONS)
-    castor.expect(0, "15 to create, 0 to change, 0 to replace, 0 the same, 1 not compared, 0 not declared")
+    castor.expect(0, "+ 15 new, · 1 not compared\n")
     ids = make_connections(ec2, elb)
     # moto gives a network load balancer the ARN of an application load balancer, so the endpoint service differs.
     castor.expect(
         0,
-        "network_load_balancers: AWS can change it\n        file: [aws_load_balancer \"app\"]\n        AWS:  [arn:aws:elasticloadbalancing:",
-        "0 to create, 1 to change, 0 to replace, 14 the same, 1 not compared, 0 not declared",
+        "network_load_balancers  [arn:aws:elasticloadbalancing:",
+        "[aws_load_balancer \"app\"]\n",
+        "= 14 the same, ~ 1 to change, · 1 not compared\n",
     )
     # moto removes the name of the list when the request does not repeat it.
     ec2.modify_managed_prefix_list(
@@ -546,80 +620,80 @@ def compare_connections(castor, ec2, elb):
     ec2.delete_vpc_peering_connection(VpcPeeringConnectionId=ids["peering"])
     castor.expect(
         0,
-        'AWS:  [PrefixListEntry(cidr = "198.51.100.0/24")]',
-        "acceptance_required: AWS can change it\n        file: True\n        AWS:  False",
-        'aws_vpc_peering_connection "app-data"',
-        "1 to create, 3 to change, 0 to replace, 11 the same, 1 not compared, 0 not declared",
+        "entries  + 192.0.2.0/24",
+        "acceptance_required     False → True",
+        " + aws_vpc_peering_connection app-data\n",
+        "= 11 the same, ~ 3 to change, + 1 new, · 1 not compared\n",
     )
 
 
 def compare_ipv6(castor, ec2):
     """Compares IPV6 with what an empty region has, then with the same resources, and then with changed ones."""
     (castor.folder / "web.star").write_text(IPV6)
-    castor.expect(0, "7 to create, 0 to change, 0 to replace, 0 the same, 0 not compared, 0 not declared")
+    castor.expect(0, "\n+ 7 new\n")
     ids = make_ipv6(ec2)
     # moto writes the state of a subnet's block as `{'State': 'associated'}`, so castor sees no block in use.
     castor.expect(
         0,
-        "ipv6_cidr_block_index: AWS can change it\n        file: 10\n        AWS:  None",
-        "0 to create, 1 to change, 0 to replace, 6 the same, 0 not compared, 0 not declared",
+        "ipv6_cidr_block_index  None → 10",
+        "= 6 the same, ~ 1 to change\n",
     )
     ec2.modify_subnet_attribute(SubnetId=ids["subnet"], AssignIpv6AddressOnCreation={"Value": True})
     ec2.delete_egress_only_internet_gateway(EgressOnlyInternetGatewayId=ids["outbound"])
     castor.expect(
         0,
-        "assign_ipv6_address_on_creation: AWS can change it\n        file: False\n        AWS:  True",
-        'aws_egress_only_internet_gateway "web"',
-        "0 not compared, 0 not declared",
+        "assign_ipv6_address_on_creation  True → False",
+        " + aws_egress_only_internet_gateway web\n",
+        "+ 1 new\n",
     )
 
 
 def compare_vpn(castor, ec2):
     """Compares VPN with what an empty region has, then with the same resources, and then with changed ones."""
     (castor.folder / "web.star").write_text(VPN)
-    castor.expect(0, "14 to create, 0 to change, 0 to replace, 0 the same, 0 not compared, 0 not declared")
+    castor.expect(0, "\n+ 14 new\n")
     ids = make_vpn(ec2)
     # moto says that each attachment follows the default route table, and it leaves out the attachment of a route.
     castor.expect(
         0,
-        "transit_gateway_route_table: only a new resource can have the value of the file",
-        "transit_gateway_attachment: AWS can change it\n        file: aws_transit_gateway_attachment \"web\"\n        AWS:  None",
-        "0 to create, 1 to change, 1 to replace, 12 the same, 0 not compared, 0 not declared",
+        "transit_gateway_route_table  ",
+        "needs a new ",
+        "transit_gateway_attachment  None → aws_transit_gateway_attachment \"web\"",
+        "= 12 the same, ~ 1 to change, ± 1 to replace\n",
     )
     ec2.delete_transit_gateway_route(TransitGatewayRouteTableId=ids["table"], DestinationCidrBlock="10.9.0.0/16")
     ec2.delete_vpn_connection(VpnConnectionId=ids["side-link"])
-    castor.expect(0, 'aws_vpn_connection "side"', "2 to create, 1 to change, 1 to replace, 10 the same, 0 not compared, 0 not declared")
+    castor.expect(0, " + aws_vpn_connection side\n", "= 10 the same, ~ 1 to change, ± 1 to replace, + 2 new\n")
 
 
 def compare_images(castor, ec2):
     """Compares IMAGES with what an empty region has, then with the same resources, and then with an old AMI."""
     write_system(castor.folder)
     (castor.folder / "web.star").write_text(IMAGES)
-    castor.expect(0, "5 to create, 0 to change, 0 to replace, 0 the same, 0 not compared, 0 not declared")
+    castor.expect(0, "\n+ 5 new\n")
     show = subprocess.run([castor.program, "show", "--json", str(castor.folder / "web.star")], capture_output=True, text=True, check=True)
     lines = [json.loads(line) for line in show.stdout.splitlines()]
     ami_name = next(line["ami_name"] for line in lines if line.get("function") == "aws_image")
     ids = make_images(ec2, ami_name)
-    castor.expect(0, "0 to create, 0 to change, 0 to replace, 5 the same, 0 not compared, 0 not declared")
+    castor.expect(0, "= 5 the same\n")
     ec2.deregister_image(ImageId=ids["image"])
     register_image(ec2, "web-old")
     castor.expect(
         0,
-        'ami_name: only a new resource can have the value of the file',
-        f'file: "{ami_name}"',
-        'AWS:  "web-old"',
-        "image: only a new resource can have the value of the file",
-        'replace, after aws_image "web"',
-        "0 to create, 0 to change, 2 to replace, 3 the same, 0 not compared, 0 not declared",
+        'ami_name  "web-old" →',
+        f'"{ami_name}"  needs a new image\n',
+        "± aws_instance ",
+        'after aws_image "web"\n',
+        "= 3 the same, ± 2 to replace\n",
     )
 
 
 def compare_controls(castor, ec2):
     """Compares CONTROLS with what an empty region has, then with the same resources, and then with changed ones."""
     (castor.folder / "web.star").write_text(CONTROLS)
-    castor.expect(0, "9 to create, 0 to change, 0 to replace, 0 the same, 1 not compared, 0 not declared")
+    castor.expect(0, "\n+ 9 new, · 1 not compared\n")
     ids = make_controls(ec2)
-    castor.expect(0, "0 to create, 0 to change, 0 to replace, 9 the same, 1 not compared, 0 not declared")
+    castor.expect(0, "= 9 the same, · 1 not compared\n")
     ec2.replace_network_acl_entry(
         NetworkAclId=ids["acl"], RuleNumber=100, Egress=False, Protocol="17", RuleAction="allow",
         CidrBlock="10.0.0.0/8", PortRange={"From": 443, "To": 444},
@@ -628,11 +702,11 @@ def compare_controls(castor, ec2):
     ec2.delete_flow_logs(FlowLogIds=[ids["log"]])
     castor.expect(
         0,
-        "protocol: AWS can change it\n        file: \"tcp\"\n        AWS:  \"udp\"",
-        "to_port: AWS can change it\n        file: 443\n        AWS:  444",
-        "dhcp_options: AWS can change it",
-        'aws_flow_log "web"',
-        "1 to create, 2 to change, 0 to replace, 6 the same, 1 not compared, 0 not declared",
+        "protocol  \"udp\" → \"tcp\"",
+        "to_port   444 → 443",
+        "dhcp_options  ",
+        " + aws_flow_log web\n",
+        "= 6 the same, ~ 2 to change, + 1 new, · 1 not compared\n",
     )
 
 
@@ -641,4 +715,4 @@ if __name__ == "__main__":
         raise SystemExit(__doc__)
     with tempfile.TemporaryDirectory() as path:
         run(sys.argv[1], pathlib.Path(path))
-    print("castor apply --dry-run agrees with moto")
+    print("castor agrees with moto")

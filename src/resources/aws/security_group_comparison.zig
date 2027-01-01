@@ -106,7 +106,7 @@ fn has_same_rules(reader: anytype, group_id: []const u8, declared: anytype, actu
 }
 
 /// Where the traffic of a rule comes from or goes to, or null when AWS does not have the group or the list.
-fn peer_of(reader: anytype, group_id: []const u8, rule: anytype) ?Actual.Peer {
+pub fn peer_of(reader: anytype, group_id: []const u8, rule: anytype) ?Actual.Peer {
     const list_field = @TypeOf(rule).list_field;
     if (rule.self) return .{ .security_group_id = group_id };
     if (rule.cidr_ip) |block| return .{ .cidr_ip = block };
@@ -116,7 +116,7 @@ fn peer_of(reader: anytype, group_id: []const u8, rule: anytype) ?Actual.Peer {
     return .{ .security_group_id = reader.id_of(@field(rule, @TypeOf(rule).group_field).?) orelse return null };
 }
 
-fn is_same_rule(rule: anytype, peer: Actual.Peer, actual: Actual) bool {
+pub fn is_same_rule(rule: anytype, peer: Actual.Peer, actual: Actual) bool {
     const protocol = security_group.protocol_of(rule);
     if (!std.mem.eql(u8, @tagName(protocol), actual.ip_protocol) or !is_same_peer(peer, actual.peer)) return false;
     if (!std.mem.eql(u8, rule.description orelse "", actual.description)) return false;

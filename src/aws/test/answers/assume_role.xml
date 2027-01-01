@@ -1,0 +1,18 @@
+<AssumeRoleResponse xmlns="https://sts.amazonaws.com/doc/2011-06-15/">
+  <AssumeRoleResult>
+    <AssumedRoleUser>
+      <AssumedRoleId>AROA123EXAMPLE123EXAMPLE:castor</AssumedRoleId>
+      <Arn>arn:aws:sts::123456789012:assumed-role/castor/castor</Arn>
+    </AssumedRoleUser>
+    <Credentials>
+      <AccessKeyId>ASIAIOSFODNN7EXAMPLE</AccessKeyId>
+      <SecretAccessKey>example-secret</SecretAccessKey>
+      <SessionToken>example-token</SessionToken>
+      <Expiration>2026-12-31T20:26:01Z</Expiration>
+    </Credentials>
+    <PackedPolicySize>6</PackedPolicySize>
+  </AssumeRoleResult>
+  <ResponseMetadata>
+    <RequestId>c6104cbe-af31-11e0-8154-cbc7ccf896c7</RequestId>
+  </ResponseMetadata>
+</AssumeRoleResponse>

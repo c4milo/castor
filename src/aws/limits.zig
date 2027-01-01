@@ -13,6 +13,8 @@ pub const host_bytes_max: usize = endpoint_prefix_bytes_max + ".".len + region_b
 /// The bytes of a file with credentials. It can have several profiles, and a session token has no fixed length. Read a file into
 /// a buffer with one byte more, so that `Credentials.parse` can refuse a longer file.
 pub const credentials_file_bytes_max: usize = 16 * 1024;
+/// The characters of a token of an identity provider (STS API Reference, "AssumeRoleWithWebIdentity").
+pub const web_identity_token_bytes_max: usize = 20_000;
 /// The bytes of an authentication token for Amazon RDS. Most of it is the session token.
 pub const rds_token_bytes_max: usize = 8 * 1024;
 /// The bytes of the path and the query that such a token starts with. Percent-encoding writes each byte of the user's name in

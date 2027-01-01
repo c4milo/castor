@@ -19,6 +19,9 @@ const text_module = dique.text;
 /// The rule for the name of a resource that AWS has no name for. The name becomes a tag.
 pub const tag_name_rule: dique.Rule = .{ .text = .{ .characters_max = limits.tag_value_characters_max } };
 
+/// What AWS allows in the name of a role, a policy and an instance profile, besides ASCII letters and digits.
+pub const iam_name_characters = "_+=,.@-";
+
 /// The tag that the console of AWS shows as the name of a resource.
 pub const name_tag = "Name";
 /// The tag by which castor finds a resource again. It holds the name of the resource in the files.
