@@ -41,13 +41,18 @@ fn test_crypto() stdx.crypto.Context {
     return stdx.crypto.init(.detect(), .{ .ptr = undefined, .fillFn = no_random });
 }
 
+/// Only `iso_image` and `disk_image` use it.
+fn hash_file(_: ?*anyopaque, _: []const u8) castor.FileReader.Layer {
+    unreachable;
+}
+
 /// No file of these tests has an `aws_image`.
 fn hash_disk(_: ?*anyopaque, _: *const castor.Disk) castor.FileReader.Layer {
     unreachable;
 }
 
 fn test_reader() castor.FileReader {
-    return .{ .context = null, .read_program = read_program, .hash_layer = hash_layer, .read_start = read_start, .hash_disk = hash_disk, .crypto = test_crypto() };
+    return .{ .context = null, .read_program = read_program, .hash_layer = hash_layer, .read_start = read_start, .hash_file = hash_file, .hash_disk = hash_disk, .crypto = test_crypto() };
 }
 
 fn expect_failure(source: []const u8, has_reader: bool, expected: []const u8) !void {

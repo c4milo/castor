@@ -72,6 +72,8 @@ test "the limits of an ISO image" {
     try expect_failure(right, &reader, "iso_image: for parameter kernels: kernel has more than 128 MiB");
     reader = .{ .layer_size = castor.limits.system_bytes_max };
     try expect_failure(right, &reader, "iso_image: for parameter images: the files of web and its kernel have more than 1024 MiB together, and the system must fit in memory");
+    reader = .{ .kernel_refusal = .{ .path = "kernel", .reason = "castor has no permission to read it" } };
+    try expect_failure(right, &reader, "iso_image: for parameter kernels: kernel: castor has no permission to read it");
 }
 
 /// What castor shows of a mistake. `marked` is the part of the file.

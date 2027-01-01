@@ -141,10 +141,8 @@ pub const IsoList = struct {
             const architecture = image.declaration.architecture;
             if (systems.get(architecture)) |other| return scope.refuse("images", "{s} and {s} are both for {t}. Give one image for each architecture", .{ other.image.declaration.name, result.name, architecture });
             const kernel = declaration.kernel_for(architecture) orelse return scope.refuse("kernels", "there is no kernel for {t}, the architecture of the image {s}", .{ architecture, result.name });
-            const system: system_checks.System = .{ .image = image, .kernel = kernel };
             // The list has an image only when there is a reader.
-            try system_checks.check_system(scope, isos.images.reader.?, system, .{ .image = "images", .kernel = "kernels" });
-            systems.put(architecture, system);
+            systems.put(architecture, try system_checks.check_system(scope, isos.images.reader.?, image, kernel, .{ .image = "images", .kernel = "kernels" }));
         }
         for (declaration.kernels.entries) |kernel| {
             if (!systems.contains(std.meta.stringToEnum(oci.Architecture, kernel.key).?)) return system_checks.refuse_kernel(scope, "kernels", kernel.value, "the kernel {s} is for {s}, but no image has that architecture", .{ kernel.value, kernel.key });
