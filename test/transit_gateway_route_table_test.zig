@@ -36,7 +36,7 @@ const other_gateway = " is not an attachment of hub, the transit gateway of the 
 
 test "transit gateway route tables" {
     try expect_failures(&.{
-        .{ "aws_transit_gateway(name = 'a', region = virginia, default_route_table_association = 'off')", "\"off\" is not a DefaultRouteTableValue" },
+        .{ "aws_transit_gateway(name = 'a', region = virginia, default_route_table_association = 'off')", "\"off\" is not a DefaultRouteTableValue, want \"enable\" or \"disable\"" },
         .{ names ++ "aws_transit_gateway_route_table(name = '', transit_gateway = hub)", "aws_transit_gateway_route_table: for parameter name: the text is empty" },
         .{ names ++ "aws_transit_gateway_route_table(name = 'offices', transit_gateway = plain)", "aws_transit_gateway_route_table: a.star:24:42 already declares one with the same name" },
     });

@@ -431,3 +431,16 @@ test "parentheses around a list do not count as a step" {
         \\    in    salt_minion.conf.a[0][1]
     );
 }
+
+test "a statement has its word for a title, and no name" {
+    try expect_report(
+        \\load("b.star", "")
+    ,
+        \\  ✗ empty identifier
+        \\
+        \\    a.star:3:16  load
+        \\
+        \\    3 │ load("b.star", "")
+        \\      │                ^^
+    );
+}

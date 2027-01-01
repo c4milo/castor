@@ -1,8 +1,8 @@
 //! What a check knows about the mistake that it found, besides the message: which value is wrong, and how to repair it.
 //! castor shows these parts apart from each other.
 const std = @import("std");
+const alondra = @import("alondra");
 const limits = @import("limits.zig");
-const Step = @import("value_finder.zig").Step;
 
 /// A text with a limit. A text that does not fit is cut.
 const Text = struct {
@@ -21,18 +21,38 @@ const Text = struct {
     }
 };
 
+/// The way from a call to a wrong value: each argument, field, key and index is one step.
+pub const Path = struct {
+    storage: [limits.mistake_steps_max + limits.cloud_config_depth_max]alondra.PathStep = undefined,
+    len: usize = 0,
+
+    /// Drops a step that has no room. The others lead to a larger part of the call, which has the wrong value in it.
+    fn add(path: *Path, step: alondra.PathStep) void {
+        if (path.len == path.storage.len) return;
+        path.storage[path.len] = step;
+        path.len += 1;
+    }
+
+    pub fn add_name(path: *Path, name: []const u8) void {
+        path.add(.{ .name = name });
+    }
+
+    pub fn add_index(path: *Path, index: usize) void {
+        path.add(.{ .index = index });
+    }
+
+    fn steps(path: *const Path) []const alondra.PathStep {
+        return path.storage[0..path.len];
+    }
+};
+
 pub const Mistake = struct {
-    /// The function that the file called. Empty when no check of castor found a mistake.
-    function: []const u8 = "",
-    steps_storage: [limits.mistake_steps_max]Step = undefined,
-    steps_len: usize = 0,
-    /// The text that is wrong, when the message names it and it is a part of the value at the end of the steps.
+    /// Whether a check of castor found a mistake.
+    is_kept: bool = false,
+    /// The text that is wrong, when the message names it and it is a part of the value at the end of the path.
     value: ?[]const u8 = null,
-    /// Where the path of the parameter starts in the message, and its length. Zero for the whole call.
-    path_start: usize = 0,
-    path_len: usize = 0,
-    /// Where the message says what is wrong.
-    reason_start: usize = 0,
+    /// The length of the name at the end of the path. Null for an index and for the whole call.
+    name_len: ?usize = null,
     /// The length of the first sentence of the reason, when the check wrote a second one. That one says what to do.
     sentence_len: ?usize = null,
     start: Start = .value,
@@ -68,41 +88,32 @@ pub const Mistake = struct {
         }
     };
 
-    /// The way from the call to the wrong value.
-    pub fn steps(mistake: *const Mistake) []const Step {
-        return mistake.steps_storage[0..mistake.steps_len];
-    }
-
-    /// Drops the steps that have no room. The others lead to a larger part of the call, which has the wrong value in it.
-    pub fn add_step(mistake: *Mistake, step: Step) void {
-        if (mistake.steps_len == mistake.steps_storage.len) return;
-        mistake.steps_storage[mistake.steps_len] = step;
-        mistake.steps_len += 1;
-    }
-
-    /// Keeps what a message about `function` says. The message is `function: for parameter path: reason`, or
-    /// `function: reason` for an empty path.
-    pub fn keep_reason(mistake: *Mistake, function: []const u8, path_len: usize, comptime format: []const u8, arguments: anytype) void {
-        mistake.keep_place(function, path_len);
+    /// Fails with the message `function: for parameter path: reason`, or `function: reason` for an empty path.
+    pub fn fail(mistake: *Mistake, evaluator: *alondra.Evaluator, function: []const u8, path: *const Path, comptime format: []const u8, arguments: anytype) alondra.Error {
+        mistake.keep_name(path);
         mistake.start = comptime .of(format);
         // The end comes from the format, because a value of the file can have the same characters in it.
         if (comptime find_sentence_end(format)) |end| mistake.sentence_len = count_start(format[0..end], arguments);
         // A message starts with a value in quotes when that value is what is wrong.
         if (comptime std.mem.startsWith(u8, format, "\"{s}\"")) mistake.value = mistake.value orelse arguments[0];
+        return evaluator.fail_argument(function, path.steps(), format, arguments);
     }
 
-    /// Keeps a reason as `keep_reason` does. The text has no value of the file.
-    pub fn keep_text(mistake: *Mistake, function: []const u8, path_len: usize, text: []const u8) void {
-        mistake.keep_place(function, path_len);
+    /// Fails as `fail` does. The text has no value of the file.
+    pub fn fail_with_text(mistake: *Mistake, evaluator: *alondra.Evaluator, function: []const u8, path: *const Path, text: []const u8) alondra.Error {
+        mistake.keep_name(path);
         mistake.start = .of(text);
         mistake.sentence_len = find_sentence_end(text);
+        return evaluator.fail_argument(function, path.steps(), "{s}", .{text});
     }
 
-    fn keep_place(mistake: *Mistake, function: []const u8, path_len: usize) void {
-        mistake.function = function;
-        mistake.path_len = path_len;
-        mistake.path_start = function.len + ": for parameter ".len;
-        mistake.reason_start = if (path_len > 0) mistake.path_start + path_len + ": ".len else function.len + ": ".len;
+    fn keep_name(mistake: *Mistake, path: *const Path) void {
+        mistake.is_kept = true;
+        const steps = path.steps();
+        if (steps.len > 0) mistake.name_len = switch (steps[steps.len - 1]) {
+            .name => |name| name.len,
+            .index, .key => null,
+        };
     }
 };
 

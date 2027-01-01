@@ -126,8 +126,7 @@ const Subject = struct {
 
     pub fn format(subject: Subject, writer: *std.Io.Writer) std.Io.Writer.Error!void {
         if (subject.parameter) |name| return writer.writeAll(name);
-        var element = subject.scope.element orelse return writer.writeAll(subject.scope.function);
-        element.parent = null;
+        const element = subject.scope.element orelse return writer.writeAll(subject.scope.function);
         try element.format(writer);
     }
 };

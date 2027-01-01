@@ -14,7 +14,6 @@ const Tokens = source_tokens.Tokens;
 const has_secret_end = secret_names.has_secret_end;
 const has_secret_name = secret_names.has_secret_name;
 const has_wrong_quote = wrong_quotes.has_wrong_quote;
-const is_unclosed = wrong_quotes.is_unclosed;
 
 /// An argument that can have a secret among other text. castor hides the strings of its lines.
 const script_argument = "user_data";
@@ -142,8 +141,9 @@ const Line = struct {
     fn is_unquoted_secret(line: Line, source: []const u8, token: Token) bool {
         const last = line.last orelse return false;
         if (token.kind != .other) return false;
-        if (std.ascii.isDigit(source[token.start])) return line.is_after_name and token.end - token.start >= secret_digits_min and (last.kind == .equals or last.kind == .colon);
-        const next = source[token.end..];
+        if (token.starts_number(source)) return line.is_after_name and token.end - token.start >= secret_digits_min and (last.kind == .equals or last.kind == .colon);
+        // More than one sign can follow, as in `a+/b`.
+        const next = std.mem.trimStart(u8, source[token.end..], "+-/");
         const is_inside_word = last.kind == .name and last.end == token.start and next.len > 0 and std.ascii.isAlphanumeric(next[0]);
         return is_inside_word and std.mem.findNone(u8, token.text(source), "+-/") == null;
     }
@@ -152,8 +152,8 @@ const Line = struct {
     fn goes_on_after(line: Line, source: []const u8, token: Token) bool {
         return switch (token.kind) {
             .equals => true,
-            .other => !std.ascii.isDigit(source[token.start]),
-            .string => is_unclosed(source, token),
+            .other => !token.starts_number(source),
+            .string => token.is_unclosed,
             // The value can come after its name, as in `"--token",` on a line of its own.
             .comma => if (line.last) |last| last.kind == .string and is_private_name(source, last) and std.mem.findScalar(u8, last.text(source), ' ') == null else false,
             else => false,
@@ -230,11 +230,13 @@ fn is_resource_function(name: []const u8) bool {
 }
 
 /// Hides all of a broken line, because castor cannot tell which part is the secret. In `name = value`, the name stays.
+/// With another sign beside the `=`, the name can be the end of a secret.
 fn hide_line(line: []const u8, hidden: []u8) void {
     var tokens: Tokens = .{ .source = line };
     const name = tokens.next() orelse return;
     const equals = tokens.next() orelse name;
-    const start = if (name.kind == .name and equals.kind == .equals) equals.end else 0;
+    const has_name = name.kind == .name and equals.kind == .equals and !wrong_quotes.is_beside_sign(line, equals);
+    const start = if (has_name) equals.end else 0;
     hide_text(hidden[start..]);
 }
 
@@ -429,6 +431,11 @@ test "a quote too many or too few in a secret" {
         .{ "password = 'it's cd'", "password = ***** ***" },
         .{ "f(password = \"ab\"cd\")", "********** * ********" },
         .{ "api_token = ab==\"", "api_token = *****" },
+        .{ "password = a1!==b", "password = ******" },
+        .{ "f(\n    password = \"a\nb1=/= \",\n)", "f(\n    password = **\n***** **\n)" },
+        .{ "password = a1/!=b", "password = ******" },
+        .{ "x = 5e-db_token(\"a1\")", "x = *****************" },
+        .{ "files_key = a1 + \"b\\\"", "files_key = ** * ****" },
         .{ "api_token = ab!\"", "api_token = ****" },
         .{ "api_token = \"ab\"$cd$\"ef\"", "api_token = ************" },
         .{ "api_token = \"ab\",cd\"", "api_token = ********" },
@@ -438,6 +445,9 @@ test "a quote too many or too few in a secret" {
         .{ "x = SandboxOverrides(env\t= {\"a\": \"b\"})", "x = SandboxOverrides(env\t= {\"*\": \"*\"})" },
         .{ "api_token = xoxb-123-ab,", "api_token = ************" },
         .{ "password = ab2-cd/9", "password = ********" },
+        .{ "password = ab+/cd--e", "password = *********" },
+        .{ "password = 0x1_ab", "password = ******" },
+        .{ "x = 1.api_token = ab-c", "x = *********** * ****" },
         .{ "api_token = 84729163", "api_token = ********" },
         .{ "api_token = ab#cd\"", "api_token = ******" },
         .{ "f({\u{201c}api_token\u{201d}: \u{201c}ab\u{201d}})", "******************* **********" },

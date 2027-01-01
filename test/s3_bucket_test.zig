@@ -42,7 +42,7 @@ test "encryption" {
 }
 
 test "ownership and public access" {
-    try support.expect_failure(bucket ++ "object_ownership = 'BucketOwner')", "\"BucketOwner\" is not a ObjectOwnership");
+    try support.expect_failure(bucket ++ "object_ownership = 'BucketOwner')", "\"BucketOwner\" is not a ObjectOwnership, want \"BucketOwnerEnforced\", \"BucketOwnerPreferred\" or \"ObjectWriter\"");
     for ([_][]const u8{
         "object_ownership = 'BucketOwnerPreferred'",
         "public_access_block_configuration = PublicAccessBlockConfiguration()",
@@ -174,7 +174,7 @@ test "CORS rules" {
     try support.expect_failures(&.{
         .{ cors_rule ++ "allowed_methods = [], allowed_origins = ['*'])])", at ++ ".allowed_methods: the rule needs a method" },
         .{ cors_rule ++ "allowed_methods = ['GET', 'PUT', 'GET'], allowed_origins = ['*'])])", at ++ ".allowed_methods[2]: the list has it already" },
-        .{ cors_rule ++ "allowed_methods = ['PATCH'], allowed_origins = ['*'])])", "\"PATCH\" is not a CorsMethod" },
+        .{ cors_rule ++ "allowed_methods = ['PATCH'], allowed_origins = ['*'])])", "\"PATCH\" is not a CorsMethod, want \"GET\", \"PUT\", \"HEAD\", \"POST\" or \"DELETE\"" },
         .{ cors_rule ++ "allowed_methods = ['GET'], allowed_origins = [])])", at ++ ".allowed_origins: the rule needs an origin" },
         .{ cors_rule ++ "allowed_methods = ['GET'], allowed_origins = ['https://example.com/'])])", at ++ ".allowed_origins: \"https://example.com/\" is not an origin such as https://www.example.com, without a path and with one * at most" },
         .{ cors_start ++ "allowed_headers = ['x-*-*'])])", at ++ ".allowed_headers: \"x-*-*\" is not the name of a header, with one * at most" },

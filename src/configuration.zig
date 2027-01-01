@@ -121,7 +121,7 @@ pub const Configuration = struct {
     /// What the check of castor that refused the files knows about the mistake. Null when the failure comes from alondra.
     pub fn mistake(configuration: *const Configuration) ?*const Mistake {
         for ([_]*const Mistake{ &configuration.resources.mistake, &configuration.images.mistake, &configuration.isos.mistake, &configuration.disks.mistake, &configuration.cloud_config_mistake }) |kept| {
-            if (kept.function.len > 0) return kept;
+            if (kept.is_kept) return kept;
         }
         return null;
     }

@@ -1,5 +1,6 @@
-//! Splits a message into its parts, such as `aws_vpc: for parameter cidr_block: got int, want str`.
+//! Makes the parts that castor shows from the parts of a message that alondra gives, and from what a check of castor kept.
 const std = @import("std");
+const alondra = @import("alondra");
 const masked_messages = @import("masked_messages.zig");
 const mistake_module = @import("mistake.zig");
 
@@ -10,12 +11,6 @@ const Allocator = std.mem.Allocator;
 
 /// The start of alondra's message for a file that `load` cannot give.
 pub const load_failure = "cannot load ";
-
-/// The first words of alondra's messages. Its other messages start with a name of the file or with a type.
-const first_words = [_][]const u8{ "a", "an", "argument", "bare", "can't", "cannot", "code", "comparison", "conditional", "duplicate", "escape", "excessive", "first", "floating-point", "floored", "for", "function", "global", "got", "incomplete", "index", "integer", "invalid", "key", "keyword", "keywords", "list", "local", "missing", "more", "multiple", "name", "names", "negative", "not", "only", "original", "parameter", "positional", "repeat", "required", "return", "shift", "stack", "stray", "takes", "the", "this", "too", "truncated", "undefined", "unexpected", "unhandled", "unhashable", "unindent", "unknown", "unparenthesized", "zero" };
-
-/// What alondra's messages say after a name of the file or a type.
-const words_after_name = [_][]const u8{ "already has ", "can end ", "has no ", "needs the type ", "value is ", "value does " };
 
 pub const MessageParts = struct {
     /// What is wrong, as a sentence.
@@ -28,23 +23,22 @@ pub const MessageParts = struct {
     /// How to repair it.
     help: ?[]const u8 = null,
 
-    /// `mistake` is what a check of castor kept. Without it, alondra wrote the message.
-    pub fn split(arena: Allocator, message: []const u8, mistake: ?*const Mistake) Allocator.Error!MessageParts {
+    /// `known` are the parts that alondra gives. `mistake` is what a check of castor kept. Without it, alondra wrote the
+    /// message.
+    pub fn split(arena: Allocator, message: []const u8, known: alondra.MessageParts, mistake: ?*const Mistake) Allocator.Error!MessageParts {
         const kept = mistake orelse {
-            const parts = try split_alondra(arena, message);
+            const parts = try split_alondra(arena, message, known);
             return masked_messages.explain(parts, message) orelse parts;
         };
-        // alondra cuts a message that is too long.
-        const path_end = @min(kept.path_start + kept.path_len, message.len);
-        const parameter: ?[]const u8 = if (kept.path_len > 0) message[@min(kept.path_start, path_end)..path_end] else null;
-        if (kept.reason_start >= message.len) return .{ .headline = message, .function = kept.function };
-        const whole = message[kept.reason_start..];
+        // alondra cuts a message that is too long. It then has no reason, or not even all of the path.
+        if (known.problem.len == 0 or std.mem.startsWith(u8, known.problem, "for parameter ")) return .{ .headline = message, .function = known.function };
+        const whole = known.problem;
         const reason = whole[0..@min(kept.sentence_len orelse whole.len, whole.len)];
         const next = if (whole.len > reason.len + ". ".len) whole[reason.len + ". ".len ..] else null;
         return .{
-            .headline = kept.headline.get() orelse try headline_of(arena, kept, parameter, reason),
-            .function = kept.function,
-            .parameter = parameter,
+            .headline = kept.headline.get() orelse try headline_of(arena, kept, known.parameter, reason),
+            .function = known.function,
+            .parameter = known.parameter,
             .note = kept.note.get(),
             // A check that writes a note says there what the next sentence says.
             .help = kept.help.get() orelse if (kept.note.get() == null) next else null,
@@ -70,62 +64,47 @@ pub const MessageParts = struct {
         return .{ .headline = try std.fmt.allocPrint(arena, "Cannot load {s}: {s}", .{ path, problem }), .help = next };
     }
 
-    fn split_alondra(arena: Allocator, message: []const u8) Allocator.Error!MessageParts {
+    fn split_alondra(arena: Allocator, message: []const u8, known: alondra.MessageParts) Allocator.Error!MessageParts {
         // The text is that of the file, so castor changes nothing in it.
         if (std.mem.cutPrefix(u8, message, "fail: ")) |text| return .{ .headline = text };
         if (std.mem.startsWith(u8, message, load_failure)) {
             if (std.mem.cutSuffix(u8, message, ": cycle in load graph")) |start| return .{ .headline = try std.fmt.allocPrint(arena, "C{s}: it loads this file too, directly or through another file", .{start[1..]}) };
         }
-        const text, const suggestion = split_suggestion(message);
-        var parts: MessageParts = .{ .headline = text };
-        if (suggestion) |name| parts.help = try std.fmt.allocPrint(arena, "Did you mean {s}?", .{name});
-        if (split_function(text)) |function_and_rest| parts.function, parts.headline = function_and_rest;
-        if (split_parameter(parts)) |path_and_reason| {
-            parts.parameter, parts.headline = path_and_reason;
-            if (!std.mem.startsWith(u8, parts.headline, "got ")) return parts;
+        // alondra takes `load` for the start of the problem, because it is a statement and not a function.
+        if (std.mem.cutPrefix(u8, known.problem, "load: ")) |problem| return .{ .headline = problem, .function = "load" };
+        var parts: MessageParts = .{ .headline = known.problem, .function = known.function };
+        if (known.suggestion != null) parts.help = try std.fmt.allocPrint(arena, "D{s}", .{suggestion_in(message, known)});
+        if (starts_with_parameter(known)) {
+            parts.parameter = known.parameter;
+            if (!std.mem.startsWith(u8, known.problem, "got ")) return parts;
             // `got int, want str` alone says too little.
-            parts.note = parts.headline;
-            parts.headline = try std.fmt.allocPrint(arena, "{s} has the wrong type", .{parts.parameter.?});
+            parts.note = known.problem;
+            parts.headline = try std.fmt.allocPrint(arena, "{s} has the wrong type", .{known.parameter.?});
             return parts;
         }
-        if (find_type_note(parts.headline)) |end| {
+        if (known.mismatch != null) if (std.mem.cut(u8, known.problem, ": got ")) |subject_and_types| {
             // Such as `an element: got str, want Ingress`.
-            parts.note = parts.headline[end + ": ".len ..];
-            parts.headline = try std.fmt.allocPrint(arena, "{s} has the wrong type", .{parts.headline[0..end]});
-        }
-        if (starts_with_word(parts.headline)) parts.headline = try start_sentence(arena, parts.headline);
+            const subject = subject_and_types[0];
+            parts.note = known.problem[subject.len + ": ".len ..];
+            parts.headline = try std.fmt.allocPrint(arena, "{s} has the wrong type", .{subject});
+        };
+        if (known.starts_with_word) parts.headline = try start_sentence(arena, parts.headline);
         return parts;
     }
 };
 
-/// Splits `aws_vpc: missing argument` after the name of the function.
-fn split_function(message: []const u8) ?struct { []const u8, []const u8 } {
-    const function, const rest = std.mem.cut(u8, message, ": ") orelse return null;
-    // alondra writes the names of the mistakes in the same way as those of the functions.
-    if (std.mem.eql(u8, function, "undefined")) return null;
-    for (function) |byte| {
-        if (!std.ascii.isAlphanumeric(byte) and byte != '_') return null;
-    }
-    return if (function.len > 0) .{ function, rest } else null;
+/// The text such as `id you mean "Enabled"?` after the problem. The suggestion of alondra has no quotes and no dot, which show
+/// that the name is a value or an attribute.
+fn suggestion_in(message: []const u8, known: alondra.MessageParts) []const u8 {
+    const problem_end = @intFromPtr(known.problem.ptr) + known.problem.len - @intFromPtr(message.ptr);
+    return message[problem_end + " (d".len .. message.len - ")".len];
 }
 
-/// Where a text such as `an element: got str, want Ingress` says the types. A string of the file can have the same words.
-fn find_type_note(text: []const u8) ?usize {
-    const end = std.mem.find(u8, text, ": got ") orelse return null;
-    return if (std.mem.findScalar(u8, text[0..end], '"') == null) end else null;
-}
-
-/// Splits `for parameter name: got int, want str`, which is what alondra writes after the name of a function.
-fn split_parameter(parts: MessageParts) ?struct { []const u8, []const u8 } {
-    if (parts.function == null) return null;
-    return std.mem.cut(u8, std.mem.cutPrefix(u8, parts.headline, "for parameter ") orelse return null, ": ");
-}
-
-/// Splits `undefined: a (did you mean b?)`.
-fn split_suggestion(message: []const u8) struct { []const u8, ?[]const u8 } {
-    const start = std.mem.findLast(u8, message, " (did you mean ") orelse return .{ message, null };
-    if (!std.mem.endsWith(u8, message, "?)")) return .{ message, null };
-    return .{ message[0..start], message[start + " (did you mean ".len .. message.len - "?)".len] };
+/// Whether the message gives the parameter before the problem, as in `for parameter name: got int, want str`. A message such
+/// as `missing argument for name` has it in the problem.
+fn starts_with_parameter(known: alondra.MessageParts) bool {
+    const parameter = known.parameter orelse return false;
+    return @intFromPtr(known.problem.ptr) == @intFromPtr(parameter.ptr) + parameter.len + ": ".len;
 }
 
 /// Splits after the first sentence, because the next one says what to do. The text has no value of the file.
@@ -148,25 +127,8 @@ fn name_subject(arena: Allocator, subject: []const u8, reason: []const u8) Alloc
 
 /// The end of a path, such as `cidr_ip` of `ingress[0].cidr_ip`. A key of a dict can have a dot in it.
 fn subject_of(kept: *const Mistake, path: []const u8) []const u8 {
-    const steps = kept.steps();
-    if (steps.len > 0) switch (steps[steps.len - 1]) {
-        .argument, .key => |name| if (std.mem.endsWith(u8, path, name)) return name,
-        .index => {},
-    };
+    if (kept.name_len) |len| return path[path.len -| len..];
     return path[if (std.mem.findScalarLast(u8, path, '.')) |dot| dot + 1 else 0..];
-}
-
-/// Whether a message of alondra starts with a word, and not with a name of the file.
-fn starts_with_word(message: []const u8) bool {
-    const end = std.mem.findAny(u8, message, " :") orelse return false;
-    const rest = std.mem.trimStart(u8, message[end..], " ");
-    for (words_after_name) |words| {
-        if (std.mem.startsWith(u8, rest, words)) return false;
-    }
-    for (first_words) |word| {
-        if (std.mem.eql(u8, message[0..end], word)) return true;
-    }
-    return false;
 }
 
 test "a file that load cannot give" {
@@ -178,7 +140,7 @@ test "a file that load cannot give" {
     defer gpa.free(outside.headline);
     defer gpa.free(outside.help.?);
     try std.testing.expectEqualDeep(MessageParts{ .headline = "castor cannot use the path ../a.star", .help = "Write a relative path" }, outside);
-    const cycle: MessageParts = try .split(gpa, "cannot load a.star: cycle in load graph", null);
+    const cycle: MessageParts = try .split(gpa, "cannot load a.star: cycle in load graph", .{ .problem = "" }, null);
     defer gpa.free(cycle.headline);
     try std.testing.expectEqualDeep(MessageParts{ .headline = "Cannot load a.star: it loads this file too, directly or through another file" }, cycle);
 }
