@@ -10,8 +10,9 @@ const certificate = "certificate = '-----BEGIN CERTIFICATE-----\\nMIIB\\n-----EN
 /// No real key: its text says so.
 const key_text = "NOT+A+REAL+KEY";
 const key = "key = '-----BEGIN PRIVATE KEY-----\\n" ++ key_text ++ "\\n-----END PRIVATE KEY-----\\n'\n";
+const key_literal = "'-----BEGIN PRIVATE KEY----- " ++ key_text ++ " -----END PRIVATE KEY-----'";
 /// A control character does not stop this one.
-const key_on_one_line = "key = '-----BEGIN PRIVATE KEY----- " ++ key_text ++ " -----END PRIVATE KEY-----'\n";
+const key_on_one_line = "key = " ++ key_literal ++ "\n";
 
 const name_reason = "for parameter name: it has the text of a PEM file. Give a name such as web-server";
 const other_reason = ": it has the text of a PEM file";
@@ -55,6 +56,10 @@ test "the arguments that can have a certificate" {
     );
 }
 
+fn find_no_file(_: ?*anyopaque, _: []const u8) ?[]const u8 {
+    return null;
+}
+
 test "neither the report nor the JSON shows the private key" {
     const gpa = std.testing.allocator;
     for ([_][]const u8{
@@ -66,9 +71,12 @@ test "neither the report nor the JSON shows the private key" {
         support.preamble ++ key ++ "aws.internet_gateway(name = 'x', region = virginia, **{key: 1})",
         support.preamble ++ key ++ "{}[key]",
         support.preamble ++ key ++ "fail(key)",
+        // The check of the types finds these before the run.
+        support.preamble ++ "aws.volume(name = 'x', region = virginia, availability_zone = 'us-east-1a', size = 1, volume_type = " ++ key_literal ++ ")",
+        support.preamble ++ "load(" ++ key_literal ++ ", 'a')",
     }) |source| {
         var configuration: castor.Configuration = undefined;
-        try configuration.init(gpa, .{});
+        try configuration.init(gpa, .{ .loader = .{ .find = find_no_file } });
         defer configuration.deinit(gpa);
         try std.testing.expectError(error.Failed, configuration.run("a.star", source));
         var arena: std.heap.ArenaAllocator = .init(gpa);
@@ -80,4 +88,39 @@ test "neither the report nor the JSON shows the private key" {
         try std.testing.expect(std.mem.find(u8, output.written(), "the text of a PEM file") != null);
         try std.testing.expect(std.mem.find(u8, output.written(), key_text) == null);
     }
+}
+
+test "the report of a wrong enum value names the argument" {
+    const start = "aws.volume(name = 'x', region = virginia, availability_zone = 'us-east-1a', size = 1, volume_type = ";
+    const gpa = std.testing.allocator;
+    var configuration: castor.Configuration = undefined;
+    try configuration.init(gpa, .{});
+    defer configuration.deinit(gpa);
+    const source = support.preamble ++ key ++ start ++ "key)";
+    try std.testing.expectError(error.Failed, configuration.run("a.star", source));
+    var arena: std.heap.ArenaAllocator = .init(gpa);
+    defer arena.deinit();
+    const report: castor.FailureReport = .{ .failure = &configuration.evaluator.failure, .sources = &.{source} };
+    const parts = (try report.find_mistakes(arena.allocator()))[0].parts;
+    try std.testing.expectEqualStrings("aws.volume", parts.function.?);
+    try std.testing.expectEqualStrings("volume_type", parts.parameter.?);
+}
+
+test "the report hides a private key in a long path of load" {
+    // alondra cuts its message before the key, but castor keeps the whole path.
+    const path = "a" ** 1100 ++ key_literal[1 .. key_literal.len - 1];
+    const source = "load('" ++ path ++ "', 'a')";
+    const gpa = std.testing.allocator;
+    var configuration: castor.Configuration = undefined;
+    try configuration.init(gpa, .{ .loader = .{ .find = find_no_file } });
+    defer configuration.deinit(gpa);
+    try std.testing.expectError(error.Failed, configuration.run("a.star", source));
+    var arena: std.heap.ArenaAllocator = .init(gpa);
+    defer arena.deinit();
+    const report: castor.FailureReport = .{ .failure = &configuration.evaluator.failure, .sources = &.{source}, .refused_load = .{ .path = path, .reason = "no such file" } };
+    var output: std.Io.Writer.Allocating = .init(arena.allocator());
+    try report.write(arena.allocator(), .plain(&output.writer), 80);
+    try (castor.JsonShow{ .writer = &output.writer, .folder_path = "." }).show_failure(report, arena.allocator());
+    try std.testing.expect(std.mem.find(u8, output.written(), "the text of a PEM file") != null);
+    try std.testing.expect(std.mem.find(u8, output.written(), key_text) == null);
 }

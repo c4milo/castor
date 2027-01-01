@@ -23,8 +23,8 @@
 //! - `refuse(name, format, arguments)` gives the error for the field `name`, or for the element itself when `name` is null.
 //! - `check_every_text(name, text, description)` refuses a text that no field can have, such as a private key. `check` calls
 //!   it before the rule of the field, because the message of a rule can show the text. It also gets the keys and the texts
-//!   of a dict. `description` is that of a `Format`, or null. Only a field with the rule `file_text` has texts that it does
-//!   not get.
+//!   of a dict. `description` is that of a `Format`, or null. It does not get the texts of a
+//!   field with the rule `file_text`, and those in a union.
 //! - `at(.{ .list, .key, .index })` gives the scope of one element of a list or a dict, or without an index that of the one
 //!   struct in a field. `element` is null outside of both.
 //!

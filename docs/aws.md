@@ -278,10 +278,10 @@ castor prints asterisks for some strings and comments in the lines that it shows
 - Those between the parentheses of [`mask(...)`](functions.md#keep-a-value-out-of-the-output). When a quote is missing or
   left over there, castor hides the rest of the line, or the rest of the file.
 
-castor refuses the text of a PEM file, such as a private key, in an argument of a resource, and no message shows the text.
-castor allows a PEM text only in `user_data`, `saml_metadata_document` and `message_body`, and for CoreWeave in the values
-of `engine_env`, `annotations` and `service_annotations`. `castor show` prints the PEM text there. In `user_data` and
-`engine_env`, `mask` hides it.
+castor refuses the text of a PEM file, such as a private key, in an argument of a resource or an image, and no message shows
+the text. castor allows a PEM text only in `user_data`, `saml_metadata_document` and `message_body`, and for CoreWeave in
+the values of `engine_env`, `annotations` and `service_annotations`. `castor show` prints the PEM text there. In `user_data`
+and `engine_env`, `mask` hides it.
 
 For any other secret, the message itself can still have the wrong value, so keep secrets out of the files.
 
