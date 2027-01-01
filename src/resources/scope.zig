@@ -3,6 +3,7 @@ const std = @import("std");
 const alondra = @import("alondra");
 const DependencyList = @import("dependency_list.zig").DependencyList;
 const dique = @import("dique");
+const keep_file = @import("../image_scope.zig").keep_file;
 const limits = @import("../limits.zig");
 const MaskableText = @import("../builtin/mask.zig").MaskableText;
 const mistake_module = @import("../mistake.zig");
@@ -125,6 +126,12 @@ pub const Scope = struct {
         var fields = std.mem.splitScalar(u8, parameter orelse "", '.');
         while (fields.next()) |field| if (field.len > 0) path.add_name(field);
         return scope.mistake.fail(scope.evaluator, scope.function, &path, format, arguments);
+    }
+
+    /// Refuses a file of this computer that castor cannot read. The reason has no value of the file.
+    pub fn refuse_file(scope: Scope, parameter: []const u8, path: []const u8, reason: []const u8) Error {
+        keep_file(scope.mistake, path, reason);
+        return scope.refuse(parameter, "{s}: {s}", .{ path, reason });
     }
 
     /// Fails as `refuse` does. The headline says it in one sentence that names the parameter.

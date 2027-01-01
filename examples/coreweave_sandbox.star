@@ -2,7 +2,7 @@
 
 zone = "US-EAST-04A"
 
-vpc = coreweave_networking_vpc(
+vpc = coreweave.networking_vpc(
     name                    = "sandboxes",
     zone                    = zone,
     disable_public_services = True,
@@ -15,7 +15,7 @@ vpc = coreweave_networking_vpc(
 )
 
 # Only the office can reach the Kubernetes API server.
-cluster = coreweave_cks_cluster(
+cluster = coreweave.cks_cluster(
     name                   = "sandboxes",
     zone                   = zone,
     vpc                    = vpc,
@@ -30,7 +30,7 @@ cluster = coreweave_cks_cluster(
 )
 
 # A sandbox can reach only one package index. It gets no GPU, and it ends after an hour.
-coreweave_sandbox_managed_runner(
+coreweave.sandbox_managed_runner(
     runner_id    = "agents",
     cluster      = cluster,
     display_name = "Code of agents",

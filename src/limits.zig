@@ -147,7 +147,7 @@ pub const adopt_variable_text_bytes_max: usize = adopt_variable_name_bytes_max *
 /// The attempts of one request that the provider throttles, or that fails for a short time.
 pub const request_attempts_max: usize = 5;
 /// One for each operation in each region of each account.
-pub const request_buckets_max: usize = 40 * regions_max;
+pub const request_buckets_max: usize = 48 * regions_max;
 
 /// The memory for the body of a request. The user data takes most of it: base 64 and then percent-encoding.
 pub const request_body_bytes: usize = 128 << 10;
@@ -211,6 +211,9 @@ pub const hosted_zone_vpcs_max: usize = 300;
 pub const network_interface_device_index: Range = .{ .min = 0, .max = (1 << 31) - 1 };
 /// For the name in the files. AWS allows 128 characters, and castor adds a hyphen and a digest of 64 digits.
 pub const ami_name_prefix_characters_max: usize = 63;
+/// For the name of a repository of Amazon ECR.
+pub const ecr_repository_name_characters_min: usize = 2;
+pub const ecr_repository_name_characters_max: usize = 256;
 /// For the keys of Secure Boot in an AMI, in base64.
 pub const uefi_data_characters_max: usize = 64_000;
 /// Before the encoding in base 64.

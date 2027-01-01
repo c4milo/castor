@@ -115,7 +115,8 @@ is `aws.vpc_endpoint`, and `MapPublicIpOnLaunch` is `map_public_ip_on_launch`. [
 
 | Function | Arguments |
 | --- | --- |
-| [`aws.image`](disk_images.md) * | `name`, `region`, `disk_image`, `uefi_data?` |
+| [`aws.ebs_snapshot`](disk_images.md) * | `name`, `region`, `disk_image` |
+| [`aws.image`](disk_images.md) * | `name`, `snapshot`, `uefi_data?` |
 | `aws.instance` * | `name`, `subnet`, either `image` or `image_id`, `instance_type`, `security_groups`, `iam_instance_profile?`, `user_data?`, `disable_api_termination?` |
 | `aws.eip` * | `name`, `region`, `instance?` |
 | `aws.eip_association` | `eip`, `network_interface` |
@@ -180,6 +181,23 @@ you replace it. These rules apply:
 - An `aws.eip` with an `instance` belongs to the first network interface of that instance. To give the address to an
   `aws.network_interface`, leave out `instance` and use `aws.eip_association`.
 - The number of network interfaces that an instance can have depends on its type. castor does not check it.
+
+### Container images
+
+| Function | Arguments |
+| --- | --- |
+| `aws.ecr_repository` * | `name`, `region` |
+| `aws.ecr_image` | `repository`, `oci_image` |
+
+`aws.ecr_repository` is a repository of Amazon ECR, the registry of AWS for container images. Its `name` has 2 to 256
+characters: lowercase letters and digits, with `.`, `_`, `__`, hyphens or `/` between them, such as `shop/web`.
+
+`aws.ecr_image` is an [OCI image](images.md) of the file in a repository. castor tells the images of a repository apart by
+their digests. So the file cannot declare two images with the same digest in one repository, although `oci_image` gives them
+different names. [examples/container_registry.star](../examples/container_registry.star) puts one image in two regions.
+
+castor does not push an image yet, and `castor apply --dry-run` does not compare the two functions with AWS. ECR gives an
+image no AWS tags, so `aws.ecr_image` has no argument `tags`.
 
 ### Load balancers and DNS
 

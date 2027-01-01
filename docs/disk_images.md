@@ -2,8 +2,9 @@
 
 A virtual machine starts from a disk. `disk_image` declares the disk: an [OCI image](images.md) and a Linux kernel, in a file
 that a virtual machine with UEFI firmware can start. UEFI is the standard for the program that starts a computer.
-`aws.image` declares an AMI with that disk, and `aws.instance` can use the AMI. `castor build` makes the disk on Linux and on
-macOS, without root and without an instance. It needs Docker or Podman only to compile a kernel.
+`aws.ebs_snapshot` declares an EBS snapshot that holds the disk. `aws.image` declares an AMI from the snapshot, and
+`aws.instance` can use the AMI. `castor build` makes the disk on Linux and on macOS, without root and without an instance. It
+needs Docker or Podman only to compile a kernel.
 
 castor does not call AWS yet. It writes the file, and you [upload it](#make-the-ami-by-hand) with two other tools.
 
@@ -18,6 +19,7 @@ You need:
 - [Docker](https://docs.docker.com/get-started/get-docker/) with Buildx, or [Podman](https://podman.io/docs/installation), to
   compile the Linux kernel. You do not need it when you have [a finished kernel](#the-kernel).
 - For Secure Boot only: a certificate, its private key, and [a file with the keys of the firmware](#secure-boot).
+- To make the AMI: [coldsnap, the AWS CLI, `jq` and credentials of AWS](#make-the-ami-by-hand).
 
 ## Declare a disk and its AMI
 
@@ -39,7 +41,8 @@ disk = disk_image(
     kernel  = linux_kernel(),
     cmdline = "console=ttyS0 panic=10 ip=dhcp",
 )
-image = aws.image(name = "web", region = virginia, disk_image = disk)
+snapshot = aws.ebs_snapshot(name = "web", region = virginia, disk_image = disk)
+image = aws.image(name = "web", snapshot = snapshot)
 ```
 
 An instance then takes the result of `aws.image`:
@@ -55,7 +58,8 @@ aws.instance(
 ```
 
 `aws.launch_template` has the argument `image` too. An AMI that no file declares, such as one of Ubuntu, goes in `image_id`.
-[examples/ami.star](../examples/ami.star) is a complete file with the network.
+[examples/ami.star](../examples/ami.star) is a complete file with the network. It needs two files of yours, `build/server-arm64`
+and `build/vmlinuz-arm64`.
 
 These are the arguments of `disk_image`:
 
@@ -67,18 +71,26 @@ These are the arguments of `disk_image`:
 | `cmdline` | The command line, which has the options of Linux: 2047 printable ASCII characters at most. The default is empty |
 | `certificate` | Optional. The path of a certificate for [Secure Boot](#secure-boot) on this computer, a PEM file |
 
+These are the arguments of `aws.ebs_snapshot`:
+
+| Argument | Value |
+| --- | --- |
+| `name` | The value of the tag `castor:name` |
+| `region` | The region of the snapshot. The AMI is in the same region |
+| `disk_image` | The result of a call of `disk_image` |
+| `tags` | As for [each resource](aws.md#functions) |
+
 And these are the arguments of `aws.image`:
 
 | Argument | Value |
 | --- | --- |
 | `name` | The start of the name of the AMI: 63 characters at most. They can be ASCII letters, digits, spaces and `()[]./-'@_` |
-| `region` | The region of the AMI. An instance needs an AMI of its own region |
-| `disk_image` | The result of a call of `disk_image` |
+| `snapshot` | The result of a call of `aws.ebs_snapshot`. An instance needs an AMI of its own region |
 | `uefi_data` | The path of a file with the keys for [Secure Boot](#secure-boot). It is required for a disk with a certificate, and castor refuses it for any other disk |
 | `tags` | As for [each resource](aws.md#functions) |
 
-The paths start at the folder of the file that you give to castor. For an AMI in two regions, call `disk_image` once and
-`aws.image` twice.
+The paths start at the folder of the file that you give to castor. For an AMI in two regions, call `disk_image` once, and
+`aws.ebs_snapshot` and `aws.image` twice.
 
 ## Build the disk
 
@@ -92,8 +104,8 @@ The same version of castor and the same files give the same disk on each compute
 GiB, because AWS sells volumes in GiB. castor does not write the empty part, so the file takes less space on your computer
 than its size. `ls -ls` shows both numbers.
 
-When a file declares an `aws.image`, `castor show` and `castor apply --dry-run` also read all files of the disk, because
-the [name of the AMI](#the-name-of-the-ami) has their digest.
+When a file declares an `aws.ebs_snapshot`, `castor show` and `castor apply --dry-run` also read all files of the disk,
+because the [description of the snapshot](#the-name-of-the-ami-and-the-description-of-the-snapshot) has their digest.
 
 ## The system
 
@@ -168,7 +180,8 @@ that has no keys. To turn it on, sign the disk, and give the AMI the certificate
        cmdline     = "console=ttyS0 panic=10 ip=dhcp",
        certificate = "secure_boot.pem",
    )
-   image = aws.image(name = "web", region = virginia, disk_image = disk, uefi_data = "uefi_data.bin")
+   snapshot = aws.ebs_snapshot(name = "web", region = virginia, disk_image = disk)
+   image = aws.image(name = "web", snapshot = snapshot, uefi_data = "uefi_data.bin")
    ```
 
 4. Build the disk with the private key:
@@ -197,14 +210,26 @@ no Secure Boot.
 ## Make the AMI by hand
 
 Until castor can change AWS, upload the disk with [coldsnap](https://github.com/awslabs/coldsnap), a tool of AWS, and register
-the snapshot with the AWS CLI. The commands also use `jq`, to read the output of castor. The AMI
-needs the name that `castor show` prints as `ami_name`. Do not change a file between the first two commands, because the
-name would then belong to another disk:
+the snapshot with the AWS CLI. You need:
+
+- coldsnap 0.7.0 or later, the AWS CLI and `jq`, which reads the output of castor.
+- Credentials of AWS that can make snapshots and AMIs in the account of the file.
+
+The snapshot needs the description that `castor show` prints, and the AMI needs the name that it prints as `ami_name`. Write
+the commands into a script, `make_ami.sh`, and run it with `bash make_ami.sh`. `set -e` stops the script when a command fails.
+Without it, a failed build would leave an old disk in `out`, and the script would upload that disk with the description of the
+new one. Do not change a file while the script runs, for the same reason.
 
 ```sh
+set -e
 castor build web.star out
-name=$(castor show --json web.star | jq -r 'select(.function == "aws.image").ami_name')
-snapshot=$(coldsnap --region us-east-1 upload --wait out/web.img)
+json=$(mktemp)
+castor show --json web.star > "$json"
+description=$(jq -r 'select(.function == "aws.ebs_snapshot").description' "$json")
+name=$(jq -r 'select(.function == "aws.image").ami_name' "$json")
+rm "$json"
+snapshot=$(coldsnap --region us-east-1 upload --wait --description "$description" \
+    --tag Key=castor:name,Value=web out/web.img)
 aws ec2 register-image --region us-east-1 --name "$name" \
     --architecture arm64 --virtualization-type hvm --boot-mode uefi --ena-support --imds-support v2.0 \
     --root-device-name /dev/xvda \
@@ -215,9 +240,15 @@ aws ec2 register-image --region us-east-1 --name "$name" \
 A signed disk also needs its private key for the build, and `--uefi-data` for the AMI:
 
 ```sh
+set -e
 castor build --secure-boot-key secure_boot.key web.star out
-name=$(castor show --json web.star | jq -r 'select(.function == "aws.image").ami_name')
-snapshot=$(coldsnap --region us-east-1 upload --wait out/web.img)
+json=$(mktemp)
+castor show --json web.star > "$json"
+description=$(jq -r 'select(.function == "aws.ebs_snapshot").description' "$json")
+name=$(jq -r 'select(.function == "aws.image").ami_name' "$json")
+rm "$json"
+snapshot=$(coldsnap --region us-east-1 upload --wait --description "$description" \
+    --tag Key=castor:name,Value=web out/web.img)
 aws ec2 register-image --region us-east-1 --name "$name" \
     --architecture arm64 --virtualization-type hvm --boot-mode uefi --ena-support --imds-support v2.0 \
     --root-device-name /dev/xvda --uefi-data "$(cat uefi_data.bin)" \
@@ -225,45 +256,76 @@ aws ec2 register-image --region us-east-1 --name "$name" \
     --tag-specifications 'ResourceType=image,Tags=[{Key=castor:name,Value=web}]'
 ```
 
-For amd64, write `--architecture x86_64`. When the file declares more than one `aws.image`, also select by `.name` and
-`.region`.
+For amd64, write `--architecture x86_64`. When the file declares more than one snapshot or AMI, also select by `.name`
+and `.region`.
+
+When the script stops after the upload has started, a snapshot can exist already. Look for it, and delete it before you run
+the script again, because castor stops when two snapshots of disk images have the same tag. `castor show web.star` prints the
+description of the snapshot. The first command lists the snapshots with this description, and the second deletes one. When the
+list has two, delete the one with the later `StartTime`:
+
+```sh
+aws ec2 describe-snapshots --region us-east-1 --owner-ids self \
+    --filters Name=tag:castor:name,Values=web Name=description,Values=sha256:7aa1...
+aws ec2 delete-snapshot --region us-east-1 --snapshot-id snap-0123456789abcdef0
+```
+
+`register-image` prints the ID of the AMI. Until castor can make the instance, start it with that ID, and with a subnet and a
+security group of yours:
+
+```sh
+aws ec2 run-instances --region us-east-1 --image-id ami-0123456789abcdef0 --instance-type m7g.medium \
+    --subnet-id subnet-0123456789abcdef0 --security-group-ids sg-0123456789abcdef0 \
+    --tag-specifications 'ResourceType=instance,Tags=[{Key=castor:name,Value=web-1}]'
+```
 
 ### Make a new version
 
-After a change to the disk, make the new AMI with the same commands. Both AMIs then have the tag `castor:name=web`. castor
-finds a resource only by this tag, so `castor apply --dry-run` stops, and says that `web` is two resources at AWS. Before
-you run it again, remove the tag from the old AMI:
+After a change to the disk, make the new snapshot and the new AMI with the same script. The old ones and the new ones then
+have the tag `castor:name=web`. castor finds a resource only by this tag, so a comparison stops, and says that
+`web` is two resources at AWS. Before you compare again, remove the tag from the old AMI and its snapshot:
 
 ```sh
-aws ec2 delete-tags --region us-east-1 --resources ami-0123456789abcdef0 --tags Key=castor:name
+aws ec2 delete-tags --region us-east-1 --resources ami-0123456789abcdef0 snap-0123456789abcdef0 --tags Key=castor:name
 ```
 
-When no instance and no launch template needs the old AMI, deregister it. Its snapshot costs money until you delete it, and
-this command deletes both:
+When no instance and no launch template needs the old AMI, deregister it. Its snapshot costs money until you delete it. This
+command deletes both. When another AMI uses the snapshot, AWS keeps the snapshot:
 
 ```sh
 aws ec2 deregister-image --region us-east-1 --image-id ami-0123456789abcdef0 --delete-associated-snapshots
 ```
 
-## The name of the AMI
+## The name of the AMI and the description of the snapshot
 
-Nobody can change what an AMI holds. So the name of the AMI has the `name` from the file, a hyphen, and a SHA-256 digest of the
-disk, its certificate and the keys. A change of any of them gives another name, and that is a new AMI.
+Nobody can change what a snapshot or an AMI holds. So each has a text with a SHA-256 digest of what it holds:
 
-The digest does not cover the signature, because `castor show` and `castor apply --dry-run` have no private key. So it is
-another digest than the one that `castor build` prints.
+| At AWS | Text | The digest covers |
+| --- | --- | --- |
+| The description of the snapshot | The digest, such as `sha256:7aa1...` | The disk and its certificate |
+| The name of the AMI | The `name` from the file, a hyphen, and the digest | The disk, its certificate and the keys in `uefi_data` |
+
+A change of any of them gives another text, and that is a new snapshot or a new AMI. The digest does not cover the signature,
+because `castor show` and `castor apply --dry-run` have no private key. So it is another digest than the one that `castor build`
+prints.
 
 For a kernel of `linux_kernel`, the digest covers what castor compiles, and not the kernel itself: the source, the options, the
 compiler and the steps. So `castor show` and `castor apply --dry-run` need no container, also before the first build. When one
-of these changes, the AMI gets another name.
+of these changes, the snapshot and the AMI get another text.
 
-`castor apply --dry-run` finds the AMI by the tag `castor:name`, among those that your account owns. When its name is
-another one, castor shows that `ami_name` differs, and that this forces a replacement. The cause can be a file of the image,
-the kernel, the command line, the certificate or `uefi_data`. A new version of castor can also be the cause, because the
-disk has programs of castor, and because castor can change its kernel options or its compiler.
+`castor apply --dry-run` compares only with [an emulator of AWS](../README.md#see-what-castor-would-change-in-an-emulator)
+today. It finds the snapshot and the AMI by the tag `castor:name`, among those that the account owns. When the text is another
+one, castor shows that `description` or `ami_name` differs, and that this forces a replacement. The cause can be a file of the
+image, the kernel, the command line or the certificate. A new version of castor can also be the cause, because the disk has
+programs of castor, and because castor can change its kernel options or its compiler. A change of `uefi_data` replaces only
+the AMI.
 
-castor trusts the name. It cannot see at AWS which disk or which keys an AMI has. It also does not say that an AMI is
-disabled.
+A backup of an instance or a volume can have its tags, also the tag `castor:name`. AWS Backup, for example, copies them to the
+AMIs and the snapshots that it makes. So castor skips each snapshot whose description is not such a digest, and each AMI whose
+name does not end with one.
+
+castor trusts the name and the description. It cannot see at AWS which disk or which keys an AMI has, and it does not
+compare the snapshot of an AMI with the one that the file declares. It also does not say that an AMI is disabled.
 
 ## What castor refuses
 

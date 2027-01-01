@@ -24,6 +24,7 @@ const Tags = scope_module.Tags;
 /// One declared resource. The name of the field is the name of the function.
 pub const Resource = Join(std.enums.values(Provider));
 
+/// The functions of each provider are in the module with the name of the tag.
 pub const Provider = enum {
     aws,
     coreweave,
@@ -38,12 +39,9 @@ pub const Provider = enum {
         };
     }
 
-    /// The start of the name of each function: the module that has it, if any.
+    /// The start of the name of each function: the module that has it.
     fn function_prefix(comptime provider: Provider) []const u8 {
-        return switch (provider) {
-            .aws, .redfish => @tagName(provider) ++ ".",
-            .coreweave => "",
-        };
+        return @tagName(provider) ++ ".";
     }
 
     fn Resources(comptime provider: Provider) type {
@@ -73,7 +71,7 @@ pub fn name_in_module(name: []const u8) ?[]const u8 {
 /// The full name `aws.vpc` for `vpc`, or null when the module of the provider has no such function for a resource.
 pub fn find_in_module(provider: Provider, wanted: []const u8) ?[]const u8 {
     return for ([_][]const u8{ "aws.account", "aws.region" } ++ comptime std.meta.fieldNames(Resource)) |known| {
-        const module, const member = std.mem.cut(u8, known, ".") orelse continue;
+        const module, const member = std.mem.cut(u8, known, ".").?;
         if (std.mem.eql(u8, module, @tagName(provider)) and std.mem.eql(u8, member, wanted)) break known;
     } else null;
 }
@@ -156,15 +154,6 @@ fn Join(comptime providers: []const Provider) type {
     }
     const Tag = @Enum(u16, .exhaustive, names, &std.simd.iota(u16, names.len));
     return @Union(.auto, Tag, names, types[0..names.len], &@splat(.{}));
-}
-
-/// Gives the files the functions and the types of the resources in the union `Resources`. The functions add to `resources`,
-/// which must not move. Each function has the name of its field.
-pub fn define(evaluator: *Evaluator, resources: *ResourceList, comptime Resources: type) Error!void {
-    try define_types(evaluator, Resources);
-    inline for (@typeInfo(Resources).@"union".fields) |field| {
-        try evaluator.define_function(field.name, resources, Declaration(field.name, field.type, null).add);
-    }
 }
 
 /// Lets annotations name the types of the resources in the union `Resources`.

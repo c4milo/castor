@@ -12,6 +12,7 @@ const data_source = @import("data_source.zig");
 const dhcp_options_comparison = @import("dhcp_options_comparison.zig");
 const differences_module = @import("differences.zig");
 const flow_log_comparison = @import("flow_log_comparison.zig");
+const ebs_snapshot_comparison = @import("ebs_snapshot_comparison.zig");
 const ec2_image_comparison = @import("ec2_image_comparison.zig");
 const ec2_instance_comparison = @import("ec2_instance_comparison.zig");
 const eip_comparison = @import("eip_comparison.zig");
@@ -298,6 +299,7 @@ pub const Comparison = struct {
         try transit_gateway_route_table_comparison.compare(reader);
         try prefix_list_comparison.compare(reader);
         try security_group_comparison.compare(reader);
+        try ebs_snapshot_comparison.compare(reader);
         // An instance names its AMI.
         try ec2_image_comparison.compare(reader);
         try ec2_instance_comparison.compare(reader);
@@ -353,6 +355,7 @@ fn Reader(comptime Client: type) type {
         /// - `groups`, if the output has the resources in groups: the name of the field with the groups. Each group has `list`.
         /// - `tags`, if the name of the field with the tags is another one than `tags`.
         /// - `failed_states`, if AWS has any: the states of a resource that AWS could not make, or that it lost.
+        /// - `fn is_from_castor(actual) bool`, if AWS copies the tag `castor:name` to others of this type. castor skips those.
         /// - `fn state_of(actual) []const u8`, if the state is not in a field `state`.
         /// - `fn compare(reader, differences: Differences, declared, actual) !void`: compares the fields but `tags`, which the
         ///   caller compares together with the tag `castor:name`. It can send requests of its own, with `resource_answer`. It
@@ -445,6 +448,7 @@ fn compare_region(reader: anytype, comptime Kind: type, region: Handle(Region)) 
 fn compare_one(reader: anytype, comptime Kind: type, region: Handle(Region), actual: anytype) !void {
     const comparison = reader.comparison;
     if (resource_state.is_gone(Kind, actual)) return;
+    if (@hasDecl(Kind, "is_from_castor") and !Kind.is_from_castor(actual)) return;
     const name = resource_reader.find_tag(resource_reader.tags_of(Kind, actual), checks.castor_name_tag) orelse return if (@hasDecl(Kind, "has_tag_filter") or @hasDecl(Kind, "ignores_tag_filter")) {} else error.IncompleteAnswer;
     const index = find_declared(reader, Kind.Declared, region, name) orelse {
         const function = comptime resource_list.function_of(Kind.Declared);

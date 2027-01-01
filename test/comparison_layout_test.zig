@@ -109,7 +109,7 @@ test "each account and region has a block" {
     const self = try Test.start(
         \\production = aws.account(name = "production", id = "111122223333")
         \\staging = aws.account(name = "staging", id = "444455556666")
-        \\coreweave_object_storage_bucket(name = "files", zone = "US-EAST-04A")
+        \\coreweave.object_storage_bucket(name = "files", zone = "US-EAST-04A")
         \\[aws.s3_bucket(name = stage + "-" + name, region = aws.region(account = account, name = name)) for stage, account in [("staging", staging), ("production", production)] for name in ["us-west-2", "us-east-1"]]
         \\aws.iam_oidc_provider(name = "github", account = production, url = "https://token.actions.githubusercontent.com")
     );
@@ -140,7 +140,7 @@ test "each account and region has a block" {
         \\
         \\CoreWeave
         \\
-        \\ · coreweave_object_storage_bucket files  a.star:3
+        \\ · coreweave.object_storage_bucket files  a.star:3
         \\
         \\· 6 not compared
         \\

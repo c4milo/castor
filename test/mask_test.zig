@@ -24,8 +24,8 @@ fn template_with(comptime user_data: []const u8) []const u8 {
 }
 
 fn deployment_with(comptime engine_env: []const u8) []const u8 {
-    return "coreweave_inference_deployment(name = 'llama', gateways = [coreweave_inference_gateway(name = 'main', zones = ['US-EAST-04A'], auth = InferenceGatewayAuth(coreweave = InferenceCoreweaveAuth()), routing = InferenceGatewayRouting(path_based = InferencePathBasedRouting()))], " ++
-        "resources = InferenceResources(instance_type = 'gb200-4x', gpu_count = 4), model = InferenceModel(name = 'llama', bucket = coreweave_object_storage_bucket(name = 'files', zone = 'US-EAST-04A'), path = 'llama'), autoscaling = InferenceAutoscaling(min = 1, max = 1), " ++
+    return "coreweave.inference_deployment(name = 'llama', gateways = [coreweave.inference_gateway(name = 'main', zones = ['US-EAST-04A'], auth = InferenceGatewayAuth(coreweave = InferenceCoreweaveAuth()), routing = InferenceGatewayRouting(path_based = InferencePathBasedRouting()))], " ++
+        "resources = InferenceResources(instance_type = 'gb200-4x', gpu_count = 4), model = InferenceModel(name = 'llama', bucket = coreweave.object_storage_bucket(name = 'files', zone = 'US-EAST-04A'), path = 'llama'), autoscaling = InferenceAutoscaling(min = 1, max = 1), " ++
         "runtime = InferenceRuntime(engine = 'vllm', engine_env = " ++ engine_env ++ "))\n";
 }
 
@@ -208,7 +208,7 @@ test "the name of the type in place of the text" {
     inline for (.{ "'a' + str(" ++ masked ++ ")", "repr([" ++ masked ++ "])", "mask(str(" ++ masked ++ "))" }) |text| {
         try expect_parts("aws.launch_template(name = 'web', region = virginia, image_id = 'ami-0123456789abcdef0', instance_type = 'm7a.large', security_groups = [group], user_data = " ++ text ++ ")", parts);
     }
-    try expect_failure(deployment_with("{'A': str(" ++ masked ++ ")}"), "coreweave_inference_deployment: for parameter runtime.engine_env.A: the text has <Masked> in place of a masked value");
+    try expect_failure(deployment_with("{'A': str(" ++ masked ++ ")}"), "coreweave.inference_deployment: for parameter runtime.engine_env.A: the text has <Masked> in place of a masked value");
 }
 
 test "the wrong type for an argument that takes a masked value" {
@@ -224,7 +224,7 @@ test "the checks of a masked text" {
     try expect_success(template_with("mask('a' * 16384)"));
     try expect_failure(template_with("mask('a' * 16385)"), "aws.launch_template: for parameter user_data: 16385 bytes are more than 16384");
     try expect_failure(template_with("mask(' #!/bin/sh')"), "aws.launch_template: for parameter user_data: the text has white space or a line break before \"#!\", so Linux cannot run the script. Start the text with \"#!\", directly after the opening quotes");
-    try expect_failure(deployment_with("{'A': mask('é'[1:])}"), "coreweave_inference_deployment: for parameter runtime.engine_env: the value of A is not UTF-8");
+    try expect_failure(deployment_with("{'A': mask('é'[1:])}"), "coreweave.inference_deployment: for parameter runtime.engine_env: the value of A is not UTF-8");
 }
 
 test "the arguments of mask" {

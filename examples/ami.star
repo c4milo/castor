@@ -38,7 +38,8 @@ disk = disk_image(
     kernel  = linux_kernel(),
     cmdline = "console=ttyS0 panic=10 ip=dhcp",
 )
-image = aws.image(name = "web", region = virginia, disk_image = disk)
+snapshot = aws.ebs_snapshot(name = "web", region = virginia, disk_image = disk)
+image = aws.image(name = "web", snapshot = snapshot)
 
 server = aws.instance(
     name            = "web-1",

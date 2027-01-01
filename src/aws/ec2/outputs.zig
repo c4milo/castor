@@ -360,6 +360,16 @@ pub const DescribeSecurityGroupsResult = struct {
     };
 };
 
+pub const DescribeSnapshotsResult = struct {
+    next_token: ?[]const u8 = null,
+    snapshots: []const Snapshot = &.{},
+
+    pub const xml_name_style = .camel_case;
+    pub const xml_fields: xml.Fields(@This()) = .{
+        .snapshots = .{ .name = "snapshotSet", .item_name = "item" },
+    };
+};
+
 pub const DescribeSubnetsResult = struct {
     next_token: ?[]const u8 = null,
     subnets: []const Subnet = &.{},
@@ -907,6 +917,19 @@ pub const SecurityGroup = struct {
     pub const xml_fields: xml.Fields(@This()) = .{
         .tags = .{ .name = "tagSet", .item_name = "item" },
         .description = .{ .name = "groupDescription" },
+    };
+};
+
+pub const Snapshot = struct {
+    tags: []const Tag = &.{},
+    snapshot_id: []const u8,
+    state: []const u8,
+    description: ?[]const u8 = null,
+
+    pub const xml_name_style = .camel_case;
+    pub const xml_fields: xml.Fields(@This()) = .{
+        .tags = .{ .name = "tagSet", .item_name = "item" },
+        .state = .{ .name = "status" },
     };
 };
 

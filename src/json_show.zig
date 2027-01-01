@@ -8,7 +8,6 @@ const data_source = @import("resources/aws/data_source.zig");
 const comparison_module = @import("resources/aws/comparison.zig");
 const FailureReport = @import("failure_report.zig").FailureReport;
 const disk_image = @import("disk_image.zig");
-const ec2_image = @import("resources/aws/ec2_image.zig");
 const iso_image = @import("iso_image.zig");
 const json_lines = @import("json_lines.zig");
 const mask = @import("builtin/mask.zig");
@@ -57,7 +56,8 @@ pub const JsonShow = struct {
                     try write_provider(&line, declared);
                     try write_place(&line, resources, declared);
                     try write_arguments(&line, resources, declared, .show);
-                    if (@TypeOf(declared) == ec2_image.Image) try line.member("ami_name", declared.ami_name(resources).slice());
+                    const Type = @TypeOf(declared);
+                    if (@hasDecl(Type, "computed_field")) try line.member(Type.computed_field, declared.computed_text(resources).slice());
                 },
             }
             if (resources.adopted_id(index)) |id| try line.member(adoption.function, id);
@@ -419,7 +419,10 @@ fn write_found(line: *Line, resources: *const ResourceList, declared: anytype, f
 }
 
 fn write_declared(line: *Line, resources: *const ResourceList, declared: anytype, name: []const u8) Error!void {
-    if (@TypeOf(declared) == ec2_image.Image and std.mem.eql(u8, name, "ami_name")) return line.member("declared", declared.ami_name(resources).slice());
+    const Type = @TypeOf(declared);
+    if (@hasDecl(Type, "computed_field")) {
+        if (std.mem.eql(u8, name, Type.computed_field)) return line.member("declared", declared.computed_text(resources).slice());
+    }
     try line.name("declared");
     const parameter = comparison_module.parameter_of(name);
     inline for (@typeInfo(@TypeOf(declared)).@"struct".fields) |field| {

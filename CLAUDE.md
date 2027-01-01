@@ -45,7 +45,7 @@ emulator until castor has HTTPS. It is a general tool: it names no organization 
 ## Conventions
 
 - A resource and an argument have the provider's own names, in lower case with underscores. The functions of AWS are in
-  the module `aws`, such as `aws.vpc`, and those of Redfish in `redfish`.
+  the module `aws`, such as `aws.vpc`, those of CoreWeave in `coreweave`, and those of Redfish in `redfish`.
 - The files of each provider are in their own folder: `src/resources/aws/`, `src/resources/coreweave/` and
   `src/resources/redfish/`. They import nothing of another provider. A file directly in `src/resources/` holds no rule of
   one provider, and only `resource.zig` imports from the folders. The lint rule `provider-imports` checks the imports.

@@ -136,7 +136,7 @@ test "a name with the end of a sentence in it" {
 }
 
 test "the second sentence of a rule is the help" {
-    try expect_parts("coreweave_workload_federation_oidc_config(name = 'a', issuer_url = 'http://a.example.com', audience = 'b')", .{
+    try expect_parts("coreweave.workload_federation_oidc_config(name = 'a', issuer_url = 'http://a.example.com', audience = 'b')", .{
         .headline = "\"http://a.example.com\" is not a URL such as https://token.actions.githubusercontent.com, with 1024 characters or fewer",
         .help = "Only an issuer on this computer can have http://",
     });
@@ -161,7 +161,7 @@ test "a key with a dot, and one that leaves no room for the reason" {
 }
 
 test "a name of a provider without its module" {
-    inline for (.{ .{ "aws_vpc", "Write aws.vpc" }, .{ "aws_account", "Write aws.account" }, .{ "aws_route53_record_set", "Write aws.route53_record_set" }, .{ "redfish_virtual_media", "Write redfish.virtual_media" }, .{ "aws_lambda_function", null } }) |case| {
+    inline for (.{ .{ "coreweave_cks_cluster", "Write coreweave.cks_cluster" }, .{ "aws_vpc", "Write aws.vpc" }, .{ "aws_account", "Write aws.account" }, .{ "aws_route53_record_set", "Write aws.route53_record_set" }, .{ "redfish_virtual_media", "Write redfish.virtual_media" }, .{ "aws_lambda_function", null } }) |case| {
         try expect_parts(case[0] ++ "(name = 'a')", .{ .headline = "Undefined: " ++ case[0], .help = case[1] });
     }
 }

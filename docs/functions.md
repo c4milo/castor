@@ -22,8 +22,8 @@ space for two `/17` blocks, four `/18` blocks or 256 `/24` blocks.
 | `cidr_contains(outer, inner)` | Whether each address of the block `inner` is also in the block `outer` |
 | `cidr_overlaps(cidr_blocks)` | A list of the pairs of blocks that have an address in common |
 
-Write the names of the arguments, as for each function in the module `aws`. Blocks and addresses are strings, so a result can go
-directly into an argument such as `cidr_block`.
+Write the names of the arguments, as for each function in the modules `aws` and `coreweave`. Blocks and addresses are
+strings, so a result can go directly into an argument such as `cidr_block`.
 
 ## Compute the block of a subnet
 

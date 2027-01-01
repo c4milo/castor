@@ -3,16 +3,15 @@ const std = @import("std");
 const adoption_reader = @import("../resources/aws/adoption_reader.zig");
 const draft_module = @import("draft.zig");
 const limits = @import("../limits.zig");
-const resource_module = @import("../resources/resource.zig");
 
 const Allocator = std.mem.Allocator;
 const Draft = draft_module.Draft;
 const Error = draft_module.Error;
 const Resource = draft_module.Resource;
 
-/// The functions that a variable must not hide. A variable ends with a type, an ID or a region, and of the functions that make
-/// no resource, only `cidr_subnet` does. The functions of AWS are in a module, so no variable hides one.
-const functions = std.meta.fieldNames(resource_module.Resource).* ++ .{"cidr_subnet"};
+/// The function that a variable must not hide. A variable ends with a type, an ID or a region, and of the functions outside a
+/// module, only this one does.
+const function_outside_module = "cidr_subnet";
 
 /// The names and the variables that are in use.
 pub const Resolver = struct {
@@ -46,7 +45,7 @@ pub const Resolver = struct {
         try names.ensureTotalCapacity(gpa, limits.resources_max);
         var variables: std.StringHashMapUnmanaged(void) = .empty;
         errdefer variables.deinit(gpa);
-        try variables.ensureTotalCapacity(gpa, limits.resources_max + limits.regions_max + limits.adopt_lookups_max + functions.len);
+        try variables.ensureTotalCapacity(gpa, limits.resources_max + limits.regions_max + limits.adopt_lookups_max + 1);
         return .{ .names = names, .variables = variables, .texts = try .initCapacity(gpa, limits.adopt_variable_text_bytes_max) };
     }
 
@@ -121,7 +120,7 @@ pub const Resolver = struct {
     fn choose_variables(resolver: *Resolver, draft: *Draft) Error!void {
         resolver.variables.clearRetainingCapacity();
         resolver.texts.clearRetainingCapacity();
-        for (functions) |function| resolver.variables.putAssumeCapacity(function, {});
+        resolver.variables.putAssumeCapacity(function_outside_module, {});
         for (draft.regions.items) |*region| {
             region.variable = try resolver.snake_case(region.name);
             resolver.variables.putAssumeCapacity(region.variable, {});
