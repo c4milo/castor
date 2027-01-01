@@ -344,6 +344,42 @@ test "each kind of value that differs" {
     );
 }
 
+test "routes to another type of target than the files declare" {
+    const self = try Test.start(support.vpc_source ++
+        \\gateway = aws_internet_gateway(name = "web", region = region)
+        \\aws_vpc_gateway_attachment(vpc = web, internet_gateway = gateway)
+        \\table = aws_route_table(name = "private", vpc = web)
+        \\[aws_route(route_table = table, destination_cidr_block = block, internet_gateway = gateway) for block in ["0.0.0.0/0", "192.0.2.0/24"]]
+    );
+    defer self.end();
+    const session = self.client.virginia;
+    const vpc_id = try support.make_vpc(session, "10.0.0.0/16");
+    const gateway_id = try support.make_gateway(session, &support.named("web"));
+    try session.call(ec2.AttachInternetGateway{ .vpc_id = vpc_id, .internet_gateway_id = gateway_id });
+    const table = place_of(session, try support.make_route_table(session, vpc_id));
+    const routes = &session.service.routes;
+    try testing.expect(routes.add_route(.{ .table = table, .destination = .from("0.0.0.0/0"), .target = .{ .nat_gateway = .from("nat-by-hand") } }));
+    try testing.expect(routes.add_route(.{ .table = table, .destination = .from("192.0.2.0/24"), .target = .{ .xml = .from("<carrierGatewayId>cagw-by-hand</carrierGatewayId>") } }));
+    try expect_output(self,
+        \\AWS › production 111122223333 › us-east-1
+        \\
+        \\ ~ aws_route private, 0.0.0.0/0
+        \\     internet_gateway  nat-by-hand → aws_internet_gateway "web"
+        \\
+        \\ ~ aws_route private, 192.0.2.0/24
+        \\     internet_gateway  cagw-by-hand → aws_internet_gateway "web"
+        \\
+        \\= 4 the same, ~ 2 to change
+        \\
+    );
+    try expect_lines(self,
+        \\{"type":"resource","function":"aws_route","name":null,"file":"a.star","line":7,"column":11,"provider":"aws","account":"111122223333","region":"us-east-1","status":"different","action":"change","after":[],"arguments":{"route_table":{"ref":"aws_route_table","name":"private","account":"111122223333","region":"us-east-1"},"destination_cidr_block":"0.0.0.0/0","internet_gateway":{"ref":"aws_internet_gateway","name":"web","account":"111122223333","region":"us-east-1"}},"id":null,"differences":[{"field":"internet_gateway","declared":{"ref":"aws_internet_gateway","name":"web","account":"111122223333","region":"us-east-1"},"actual":"nat-by-hand","change":"in_place"}]}
+        \\{"type":"resource","function":"aws_route","name":null,"file":"a.star","line":7,"column":11,"provider":"aws","account":"111122223333","region":"us-east-1","status":"different","action":"change","after":[],"arguments":{"route_table":{"ref":"aws_route_table","name":"private","account":"111122223333","region":"us-east-1"},"destination_cidr_block":"192.0.2.0/24","internet_gateway":{"ref":"aws_internet_gateway","name":"web","account":"111122223333","region":"us-east-1"}},"id":null,"differences":[{"field":"internet_gateway","declared":{"ref":"aws_internet_gateway","name":"web","account":"111122223333","region":"us-east-1"},"actual":"cagw-by-hand","change":"in_place"}]}
+        \\{"type":"summary","create":0,"change":2,"replace":0,"same":4,"different":2,"missing":0,"not_compared":0,"undeclared":0}
+        \\
+    );
+}
+
 test "two resources at AWS with the name of one" {
     const self = try Test.start(support.vpc_source);
     defer self.end();

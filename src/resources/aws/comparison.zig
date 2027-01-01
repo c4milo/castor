@@ -81,7 +81,8 @@ pub const Value = union(enum) {
     base64: []const u8,
     /// All tags but those that AWS or castor sets.
     tags: Tags,
-    /// The ID of another resource, or the ARN of an instance profile.
+    /// The ID of another resource, or its ARN when AWS gives only that. The target of a route can be of another type than the
+    /// field.
     id: []const u8,
     /// The IDs of all resources in a list, such as the security groups of an instance. ARNs for load balancers and principals, the
     /// addresses of the servers in DHCP options, and the options of the tunnels of a VPN connection.

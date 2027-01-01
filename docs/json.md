@@ -109,8 +109,17 @@ When `action` is `replace`, castor does not show yet which resources inside this
 ```
 
 `field` is the name of an argument, or `ami_name` for an `aws_image`. `declared` is the value in the file, or `null` when the file gives none. `actual` is
-the value in the emulator, or `null` when it has none. There, a reference is an ID, with two exceptions. The `service` of
-an endpoint is the name of the service, and the `network_load_balancers` of an endpoint service are ARNs.
+the value in the emulator, or `null` when it has none. There, a reference is an ID or an ARN. It is an ARN for:
+
+- an `iam_instance_profile`
+- the `network_load_balancers` of an endpoint service
+- the `log_destination` and the `deliver_logs_permission` of a flow log
+- the target of a route, when that is a core network or an ODB network
+
+The `service` of an endpoint is the name of the service.
+
+For the target of an `aws_route`, `field` is the argument in the file, such as `internet_gateway`. `actual` is the target
+in the emulator, which can be of another type, such as the ID of a NAT gateway.
 
 `castor apply --dry-run` never prints `user_data`, because it can hold a password. The difference has only `field` and
 `change`, and `arguments` does not have it.
