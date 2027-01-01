@@ -69,8 +69,9 @@ aws.db_instance "shop"  # database.star:51
     enable_cloudwatch_logs_exports     = ["postgresql", "upgrade"]
     tags                               = {"team": "shop"}
 
-aws.secrets_manager_secret "shop/payment-key"  # database.star:74
-    region      = aws.region "us-east-1" in aws.account "production" (222222222222)
-    description = "The key for the API of the payment provider"
+aws.secrets_manager_secret "shop/payment-key"  # database.star:76
+    region        = aws.region "us-east-1" in aws.account "production" (222222222222)
+    description   = "The key for the API of the payment provider"
+    secret_string = encrypted_secret(file = "database_secrets.json", names = ["payment_provider", "api_key"])
 
 9 resources

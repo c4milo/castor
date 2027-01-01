@@ -1,4 +1,4 @@
-//! Where a check of an image fails, for dique.
+//! Where a check of an image or of a reference to a secret fails, for dique.
 const std = @import("std");
 const alondra = @import("alondra");
 const limits = @import("limits.zig");

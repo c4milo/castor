@@ -12,6 +12,7 @@ const linux_kernel = @import("linux_kernel/linux_kernel.zig");
 const mask = @import("builtin/mask.zig");
 const oci_image = @import("oci_image.zig");
 const resource = @import("resources/resource.zig");
+const encrypted_secret = @import("builtin/encrypted_secret.zig");
 const resource_list = @import("resources/resource_list.zig");
 const show_data_source = @import("show_data_source.zig");
 const uikit = @import("uikit");
@@ -20,6 +21,7 @@ const Canvas = uikit.Canvas;
 const Configuration = @import("configuration.zig").Configuration;
 const Error = uikit.Error;
 const ResourceList = resource_list.ResourceList;
+const SecretHandle = alondra.Handle(encrypted_secret.Secret);
 
 /// The columns of a line. In a longer one, a list, a dict or a record takes more lines, as `castor fmt` writes it. A string
 /// and a reference stay on one line.
@@ -301,6 +303,10 @@ pub const Printer = struct {
     /// Writes a value such as `Ingress(from_port = 443, to_port = 443, cidr_ip = "0.0.0.0/0")`.
     fn write_record(printer: Printer, record: anytype) Error!void {
         try printer.canvas.write(.record, comptime name_of_record(@TypeOf(record)));
+        try printer.write_fields_of(record);
+    }
+
+    fn write_fields_of(printer: Printer, record: anytype) Error!void {
         try printer.canvas.write(.quiet, "(");
         var is_first = true;
         inline for (@typeInfo(@TypeOf(record)).@"struct".fields) |field| {
@@ -314,10 +320,17 @@ pub const Printer = struct {
         try printer.canvas.write(.quiet, ")");
     }
 
+    /// Writes where the secret is: `encrypted_secret(file = "secrets.json", names = ["database", "password"])`.
+    fn write_secret(printer: Printer, reference: encrypted_secret.SecretReference) Error!void {
+        try printer.canvas.write(.record, encrypted_secret.function);
+        try printer.write_fields_of(reference);
+    }
+
     /// Writes what a handle stands for: `aws.vpc "web"`, or `aws.region "us-east-1" in aws.account "production" (111122223333)`.
     /// When another account, region or zone has a resource with the same type and name, that place follows the name. So do the
     /// VPCs of a private hosted zone.
     fn write_reference(printer: Printer, handle: anytype) Error!void {
+        if (@TypeOf(handle) == SecretHandle) return printer.write_secret(printer.resources.secrets.get(handle));
         if (data_source.find(printer.resources, handle)) |source| return show_data_source.write_reference(printer, source);
         const target = printer.resources.target_of(handle);
         if (@TypeOf(target) == aws.Account) {
