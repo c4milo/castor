@@ -280,7 +280,8 @@ castor prints asterisks for some strings and comments in the lines that it shows
 
 castor refuses the text of a PEM file, such as a private key, in an argument of a resource, and no message shows the text.
 castor allows a PEM text only in `user_data`, `saml_metadata_document` and `message_body`, and for CoreWeave in the values
-of `engine_env`, `annotations` and `service_annotations`. `castor show` prints the PEM text there, unless you use `mask`.
+of `engine_env`, `annotations` and `service_annotations`. `castor show` prints the PEM text there. In `user_data` and
+`engine_env`, `mask` hides it.
 
 For any other secret, the message itself can still have the wrong value, so keep secrets out of the files.
 
