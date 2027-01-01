@@ -4,6 +4,7 @@ const adoption_module = @import("../adoption.zig");
 const alondra = @import("alondra");
 const checks = @import("checks.zig");
 const comparison_module = @import("comparison.zig");
+const resource_state = @import("resource_state.zig");
 const limits = @import("../../limits.zig");
 const location = @import("location.zig");
 const resource_reader = @import("resource_reader.zig");
@@ -83,7 +84,7 @@ fn Group(comptime Reader: type, comptime Kind: type) type {
 
         pub fn take(group: *@This(), match: anytype) !void {
             const reader = group.reader;
-            if (comparison_module.is_gone(Kind, match.actual)) return;
+            if (resource_state.is_gone(Kind, match.actual)) return;
             const index = group.indexes[match.selector];
             if (resource_reader.find_tag(resource_reader.tags_of(Kind, match.actual), checks.castor_name_tag)) |name| {
                 return refuse(reader, index, .{ .other_name = try reader.keep(name) });

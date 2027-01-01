@@ -113,20 +113,30 @@ pub fn describe_security_group_rules(call: Call) Call.Result {
     var buffer: Call.Buffer = undefined;
     const name = call.form.get(&buffer, "Filter.1.Name", .{}) orelse return "MissingParameter";
     if (!std.mem.eql(u8, name, "group-id")) return "InvalidParameterValue";
-    const group = call.ec2.find(call.form.get(&buffer, "Filter.1.Value.1", .{}) orelse return "MissingParameter") orelse return ResourceType.@"security-group".not_found_code();
+    if (call.form.get(&buffer, "Filter.1.Value.1", .{}) == null) return "MissingParameter";
     const max_results = @min(call.number("MaxResults") orelse limits.page_max, call.ec2.page_max);
     var place = call.number("NextToken") orelse 0;
     var written: usize = 0;
     const rules = &call.ec2.rules;
     try call.writer.writeAll("<securityGroupRuleSet>");
     while (place < rules.len and written < max_results) : (place += 1) {
-        if (rules.rules[place].group != call.index_of(group)) continue;
+        if (!is_wanted_group(call, rules.rules[place].group)) continue;
         try write_rule(call, place);
         written += 1;
     }
     try call.writer.writeAll("</securityGroupRuleSet>");
     if (place < rules.len) try call.writer.print("<nextToken>{d}</nextToken>", .{place});
     return null;
+}
+
+/// Whether the filter of the request has the ID of the group at this index of `Ec2.resources`. An unknown ID is no error.
+fn is_wanted_group(call: Call, group: usize) bool {
+    var buffer: Call.Buffer = undefined;
+    for (1..limits.list_max + 1) |number| {
+        const id = call.form.get(&buffer, "Filter.1.Value.{d}", .{number}) orelse return false;
+        if (std.mem.eql(u8, id, call.ec2.resources[group].id.slice())) return true;
+    }
+    return false;
 }
 
 /// Writes what a group has besides its tags. `vpc` is its VPC.

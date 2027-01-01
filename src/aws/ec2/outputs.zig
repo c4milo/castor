@@ -370,6 +370,16 @@ pub const DescribeSubnetsResult = struct {
     };
 };
 
+pub const DescribeTagsResult = struct {
+    next_token: ?[]const u8 = null,
+    tags: []const TagDescription = &.{},
+
+    pub const xml_name_style = .camel_case;
+    pub const xml_fields: xml.Fields(@This()) = .{
+        .tags = .{ .name = "tagSet", .item_name = "item" },
+    };
+};
+
 pub const DescribeTransitGatewayAttachmentsResult = struct {
     transit_gateway_attachments: []const TransitGatewayAttachment = &.{},
     next_token: ?[]const u8 = null,
@@ -900,6 +910,12 @@ pub const SecurityGroup = struct {
     };
 };
 
+pub const TagDescription = struct {
+    resource_id: []const u8,
+
+    pub const xml_name_style = .camel_case;
+};
+
 pub const TransitGatewayAttachment = struct {
     transit_gateway_attachment_id: []const u8,
     resource_id: ?[]const u8 = null,
@@ -1044,6 +1060,7 @@ pub const TransitGatewayRoute = struct {
 
 pub const Instance = struct {
     iam_instance_profile: ?IamInstanceProfile = null,
+    network_interfaces: []const InstanceNetworkInterface = &.{},
     security_groups: []const GroupIdentifier = &.{},
     tags: []const Tag = &.{},
     metadata_options: ?InstanceMetadataOptionsResponse = null,
@@ -1058,6 +1075,7 @@ pub const Instance = struct {
 
     pub const xml_name_style = .camel_case;
     pub const xml_fields: xml.Fields(@This()) = .{
+        .network_interfaces = .{ .name = "networkInterfaceSet", .item_name = "item" },
         .security_groups = .{ .name = "groupSet", .item_name = "item" },
         .tags = .{ .name = "tagSet", .item_name = "item" },
         .state = .{ .name = "instanceState" },
@@ -1299,6 +1317,13 @@ pub const IamInstanceProfile = struct {
     pub const xml_name_style = .camel_case;
 };
 
+pub const InstanceNetworkInterface = struct {
+    attachment: ?InstanceNetworkInterfaceAttachment = null,
+    network_interface_id: ?[]const u8 = null,
+
+    pub const xml_name_style = .camel_case;
+};
+
 pub const InstanceMetadataOptionsResponse = struct {
     http_tokens: ?[]const u8 = null,
 
@@ -1396,6 +1421,12 @@ pub const TunnelOption = struct {
         .phase2_dh_group_numbers = .{ .name = "phase2DHGroupNumberSet", .item_name = "item" },
         .ike_versions = .{ .name = "ikeVersionSet", .item_name = "item" },
     };
+};
+
+pub const InstanceNetworkInterfaceAttachment = struct {
+    device_index: ?i32 = null,
+
+    pub const xml_name_style = .camel_case;
 };
 
 pub const Phase1EncryptionAlgorithmsListValue = struct {

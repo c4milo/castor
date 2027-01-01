@@ -83,6 +83,7 @@ pub fn write_connection(writer: *Writer, resource: *const Resource) Writer.Error
 /// The filters that look at the XML of a resource or of a member: the type, the name of the filter, and the element.
 const element_filters = [_]struct { ResourceType, []const u8, []const u8 }{
     .{ .@"vpn-gateway", "attachment.vpc-id", "vpcId" },
+    .{ .@"vpc-endpoint", "vpc-endpoint-type", "vpcEndpointType" },
     .{ .@"transit-gateway-route-table", "route-search.exact-match", "destinationCidrBlock" },
     .{ .@"transit-gateway-route-table", "type", "type" },
 };

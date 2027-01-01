@@ -2,6 +2,7 @@
 const std = @import("std");
 const aws = @import("aws");
 const comparison = @import("comparison.zig");
+const resource_state = @import("resource_state.zig");
 const volume = @import("volume.zig");
 
 const Differences = comparison.Differences;
@@ -17,6 +18,7 @@ const Volume = struct {
     pub const Describe = aws.ec2.DescribeVolumes;
     pub const list = "volumes";
     pub const id = "volume_id";
+    pub const id_prefix = .vol;
     /// The hardware of the volume failed, and its data is lost.
     pub const failed_states: []const []const u8 = &.{"error"};
 
@@ -58,5 +60,5 @@ fn find_attachment(attachments: anytype, instance_id: []const u8) ?aws.ec2.Attac
 
 /// Whether AWS has removed the attachment, or is about to. It is `busy` while the instance still uses the volume.
 fn is_removed(state: []const u8) bool {
-    return comparison.is_detached(state) or std.mem.eql(u8, state, "busy");
+    return resource_state.is_detached(state) or std.mem.eql(u8, state, "busy");
 }

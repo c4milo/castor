@@ -783,6 +783,21 @@ pub const DescribeSubnets = struct {
     pub const Output = outputs.DescribeSubnetsResult;
 };
 
+pub const DescribeTags = struct {
+    dry_run: ?bool = null,
+    filters: []const Filter = &.{},
+    max_results: ?i32 = null,
+    next_token: ?[]const u8 = null,
+
+    pub const query_names = .{
+        .filters = "Filter",
+    };
+
+    pub const service = service_metadata;
+    pub const action = "DescribeTags";
+    pub const Output = outputs.DescribeTagsResult;
+};
+
 pub const DescribeTransitGatewayAttachments = struct {
     transit_gateway_attachment_ids: []const []const u8 = &.{},
     filters: []const Filter = &.{},

@@ -5,6 +5,7 @@ const alondra = @import("alondra");
 const aws = @import("aws");
 const checks = @import("checks.zig");
 const comparison = @import("comparison.zig");
+const resource_state = @import("resource_state.zig");
 const data_source = @import("data_source.zig");
 const limits = @import("../../limits.zig");
 const location = @import("location.zig");
@@ -413,7 +414,7 @@ fn add_blocks(reader: *DataSourceReader, vpc: anytype, answer: *Answer) !void {
     reader.blocks.appendBounded(first) catch return error.TooManyResults;
     for (vpc.cidr_block_association_set) |association| {
         const block = association.cidr_block orelse continue;
-        if (!comparison.is_in_use(association.cidr_block_state) or std.mem.eql(u8, block, first)) continue;
+        if (!resource_state.is_in_use(association.cidr_block_state) or std.mem.eql(u8, block, first)) continue;
         try check_block(block);
         reader.blocks.appendBounded(try reader.copy(block)) catch return error.TooManyResults;
     }
@@ -424,7 +425,7 @@ fn add_blocks(reader: *DataSourceReader, vpc: anytype, answer: *Answer) !void {
 fn ipv6_of(vpc: anytype) error{IncompleteAnswer}!data_source.Ipv6Blocks {
     var blocks: data_source.Ipv6Blocks = .none;
     for (vpc.ipv6_cidr_block_association_set) |association| {
-        if (!comparison.is_in_use(association.ipv6_cidr_block_state)) continue;
+        if (!resource_state.is_in_use(association.ipv6_cidr_block_state)) continue;
         const block = association.ipv6_cidr_block orelse return error.IncompleteAnswer;
         blocks = if (blocks == .none and std.mem.endsWith(u8, block, "/56")) .one_56 else .other;
     }

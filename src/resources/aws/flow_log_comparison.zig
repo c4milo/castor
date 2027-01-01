@@ -19,6 +19,7 @@ const FlowLog = struct {
     pub const Describe = ec2.DescribeFlowLogs;
     pub const list = "flow_logs";
     pub const id = "flow_log_id";
+    pub const id_prefix = .fl;
 
     pub fn compare(reader: anytype, differences: Differences, declared: Declared, actual: anytype) !void {
         inline for (flow_log.FlowLog.parents) |source| {

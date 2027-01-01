@@ -1,5 +1,5 @@
 //! The limits of the fake services.
-pub const resources_max: usize = 16;
+pub const resources_max: usize = 24;
 /// AWS allows 50 tags.
 pub const tags_max: usize = 50;
 /// The bytes of a text. The value of a tag can have 256 characters, of up to 4 bytes each.

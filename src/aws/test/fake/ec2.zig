@@ -10,6 +10,7 @@ const ec2_instances = @import("ec2_instances.zig");
 const ec2_network_interfaces = @import("ec2_network_interfaces.zig");
 const ec2_routes = @import("ec2_routes.zig");
 const ec2_security_groups = @import("ec2_security_groups.zig");
+const ec2_tags = @import("ec2_tags.zig");
 const ec2_volumes = @import("ec2_volumes.zig");
 const form_module = @import("form.zig");
 const limits = @import("limits.zig");
@@ -138,6 +139,7 @@ pub const Ec2 = struct {
             .{ "AttachVolume", ec2_volumes.attach_volume },
             .{ "DescribeVolumes", ec2_volumes.describe_volumes },
             .{ "CreateTags", Call.create_tags },
+            .{ "DescribeTags", ec2_tags.describe_tags },
             .{ "DescribeRegions", Call.describe_regions },
         } ++ ec2_connections.actions;
         var buffer: form_module.Form.Buffer = undefined;

@@ -3,6 +3,7 @@
 const std = @import("std");
 const aws = @import("aws");
 const comparison = @import("comparison.zig");
+const resource_state = @import("resource_state.zig");
 const draft_module = @import("../../adopt/draft.zig");
 const route = @import("route.zig");
 const route_comparison = @import("route_comparison.zig");
@@ -77,7 +78,7 @@ pub const RouteTable = struct {
         for (actual.routes) |actual_route| try add_route(reader, resource, actual_route);
         for (actual.associations) |association| {
             const subnet_id = association.subnet_id orelse continue;
-            if (!comparison.is_in_use(association.association_state)) continue;
+            if (!resource_state.is_in_use(association.association_state)) continue;
             const part = try reader.add_part("aws.subnet_route_table_association", association.route_table_association_id);
             part.add("subnet", .{ .reference = try reader.keep(subnet_id) });
             part.add("route_table", .{ .reference = resource.id });

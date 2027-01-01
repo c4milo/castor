@@ -5,10 +5,15 @@ const cidr = @import("../../builtin/cidr.zig");
 const std = @import("std");
 const aws = @import("aws");
 const comparison = @import("comparison.zig");
+const resource_state = @import("resource_state.zig");
+const grouped_reader = @import("grouped_reader.zig");
+const limits = @import("../../limits.zig");
 const route = @import("route.zig");
 
 const Differences = comparison.Differences;
 const ec2 = aws.ec2;
+const Region = grouped_reader.Region;
+const State = comparison.State;
 
 /// `reader` is the `Reader` of comparison.zig.
 pub fn compare(reader: anytype) !void {
@@ -24,6 +29,7 @@ pub const NatGateway = struct {
     pub const ignores_tag_filter = true;
     pub const list = "nat_gateways";
     pub const id = "nat_gateway_id";
+    pub const id_prefix = .nat;
     pub const id_filter = "nat-gateway-id";
     pub const vpc_filter = "vpc-id";
     pub const failed_states: []const []const u8 = &.{"failed"};
@@ -48,6 +54,7 @@ pub const RouteTable = struct {
     pub const Describe = ec2.DescribeRouteTables;
     pub const list = "route_tables";
     pub const id = "route_table_id";
+    pub const id_prefix = .rtb;
     pub const id_filter = "route-table-id";
     pub const vpc_filter = "vpc-id";
 
@@ -109,26 +116,44 @@ fn has_destination(reader: anytype, actual: anytype, declared: route.Route) bool
 
 /// A subnet has at most one association, which can be with a table that castor does not know.
 fn compare_associations(reader: anytype) !void {
-    reader.set_missing(route.SubnetRouteTableAssociation);
-    for (reader.resources.entries.items, reader.comparison.states.items) |entry, *state| {
-        const declared = entry.as(route.SubnetRouteTableAssociation) orelse continue;
-        const subnet_id = reader.id_of(declared.subnet) orelse continue;
-        const output = try reader.call(reader.region_of(declared), ec2.DescribeRouteTables{
-            .filters = &.{.{ .name = "association.subnet-id", .values = &.{subnet_id} }},
-        }, reader.comparison.page_answer); // A table with many routes can be too large for `resource_answer`.
-        for (output.route_tables) |table| {
-            const association_id = find_association(table.associations, subnet_id) orelse continue;
-            const differences = reader.comparison.new_differences();
-            try differences.check_id("route_table", reader.id_of(declared.route_table), table.route_table_id, .in_place);
-            state.* = .{ .found = .{ .id = try reader.comparison.copy(association_id), .differences = differences.all() } };
+    const Declared = route.SubnetRouteTableAssociation;
+    const Group = struct {
+        reader: @TypeOf(reader),
+        region: Region = undefined,
+
+        pub fn id_of(group: @This(), declared: Declared, _: State) ?[]const u8 {
+            return group.reader.id_of(declared.subnet);
         }
-    }
+
+        pub fn read(group: @This(), region: Region, subnet_ids: []const []const u8) !void {
+            const page: @This() = .{ .reader = group.reader, .region = region };
+            try group.reader.each_page(region, ec2.DescribeRouteTables{ .filters = &.{.{ .name = "association.subnet-id", .values = subnet_ids }} }, page);
+        }
+
+        pub fn take(page: @This(), output: ec2.DescribeRouteTables.Output) !void {
+            for (output.route_tables) |actual| {
+                for (page.reader.resources.entries.items, page.reader.comparison.states.items) |*entry, *state| {
+                    const declared = entry.as(Declared) orelse continue;
+                    if (page.reader.region_of(declared).index == page.region.index) try compare_association(page.reader, declared, actual, state);
+                }
+            }
+        }
+    };
+    reader.set_missing(Declared);
+    try grouped_reader.each_group(reader, Declared, limits.filter_values_max, Group{ .reader = reader });
+}
+
+fn compare_association(reader: anytype, declared: route.SubnetRouteTableAssociation, actual: anytype, state: *State) !void {
+    const association_id = find_association(actual.associations, reader.id_of(declared.subnet) orelse return) orelse return;
+    const differences = reader.comparison.new_differences();
+    try differences.check_id("route_table", reader.id_of(declared.route_table), actual.route_table_id, .in_place);
+    state.* = .{ .found = .{ .id = try reader.comparison.copy(association_id), .differences = differences.all() } };
 }
 
 fn find_association(associations: anytype, subnet_id: []const u8) ?[]const u8 {
     for (associations) |association| {
         if (!std.mem.eql(u8, association.subnet_id orelse continue, subnet_id)) continue;
-        if (comparison.is_in_use(association.association_state)) return association.route_table_association_id;
+        if (resource_state.is_in_use(association.association_state)) return association.route_table_association_id;
     }
     return null;
 }

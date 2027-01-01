@@ -25,6 +25,7 @@ const PrefixList = struct {
     pub const has_tag_filter = false;
     pub const list = "prefix_lists";
     pub const id = "prefix_list_id";
+    pub const id_prefix = .pl;
     pub const failed_states: []const []const u8 = &.{ "create-failed", "delete-in-progress", "delete-complete" };
 
     pub fn compare(_: anytype, differences: Differences, declared: Declared, actual: anytype) !void {

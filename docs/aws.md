@@ -371,6 +371,10 @@ resource without tags, such as a route, by what identifies it at AWS. Two resour
 
 For security groups, RDS, and the roles, managed policies and instance profiles of IAM, `Web` and `web` are the same name.
 
+castor asks each region of the files once for its tags, with `ec2:DescribeTags`. Then it lists only the types that the
+files declare in that region, and the types that have a resource with the tag `castor:name`. So the credentials need
+`ec2:DescribeTags`, and the action that lists each of these types, such as `ec2:DescribeVpcs`.
+
 ## Adopt a resource that exists
 
 [`castor adopt`](adopt.md) prints the code for resources that exist, with these calls. You can also write them

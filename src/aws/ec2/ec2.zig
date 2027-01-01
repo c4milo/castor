@@ -91,6 +91,8 @@ pub const DescribeRouteTables = types.DescribeRouteTables;
 pub const DescribeSecurityGroupRules = types.DescribeSecurityGroupRules;
 pub const DescribeSecurityGroups = types.DescribeSecurityGroups;
 pub const DescribeSubnets = types.DescribeSubnets;
+/// Lists the tags of the resources of every type. No filter is necessary, and one takes the key.
+pub const DescribeTags = types.DescribeTags;
 /// Lists the attachments of each type, such as those of VPN connections, with the route table of each one.
 pub const DescribeTransitGatewayAttachments = types.DescribeTransitGatewayAttachments;
 /// No filter takes a tag.
