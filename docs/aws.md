@@ -266,11 +266,8 @@ castor prints asterisks for some strings and comments in the lines that it shows
   or `http_proxy`. Except for `passwd` and `token`, castor also finds a name in another spelling, such as `PreSharedKey`.
   `pre_shared_key_storage` does not count, because its value is no secret.
 - Those on a line with `user_data`, `cloud_config` or `cloud_init`, or with a name that ends with `token`, `secret`, `credential`, their plurals,
-  `passphrase`, `apikey`, `_key` or `-key`. When the value goes on in the next lines, castor hides the strings there
-  too. It also hides all comments of that statement. A name that ends with `kms_key` or `public_key` hides nothing. When
-  the value is only a resource, castor hides the comments but not the strings, as for
-  `key_secret = aws.secrets_manager_secret(name = "web")`. With more text after the call, or with a wrong bracket, castor
-  hides the strings of the whole value.
+  `passphrase`, `apikey`, `_key` or `-key`. When the value goes on in the next lines, castor hides the strings there too. It
+  also hides all comments of that statement. A name that ends with `kms_key` or `public_key` hides nothing.
 - All of such a line, except `name =` at its start, when it has a quote too many or too few, or a value
   without quotes such as `xoxb-123-abc` or a number with 8 digits or more.
 - All lines from the first one with such a name, when three quotes are missing in the file. castor knows this from a text
