@@ -31,7 +31,8 @@ const usage =
     \\                                 disk image with a certificate, need the private key of the certificate, a
     \\                                 PEM file
     \\  castor apply --dry-run [--json] <file>
-    \\                                 Print what differs between the file and an AWS emulator, and change nothing.
+    \\                                 Print what castor would create, change or replace in an AWS emulator, and
+    \\                                 in which order. It changes nothing.
     \\                                 castor cannot change a resource yet, so apply needs this option
     \\  castor fmt [--check] <path>... Format each file, or each .star file in a folder. With --check, only list them
     \\  castor help                    Print this text
@@ -210,7 +211,7 @@ fn parse_command(arguments: []const []const u8) error{Usage}!Command {
     var line: CommandLine = .{ .action = action };
     var index: usize = 1;
     while (index < arguments.len) index += try line.take(arguments[index..]);
-    if (action == .apply and !line.is_dry_run) return refuse_usage("apply cannot change a resource yet. Give --dry-run to print what differs", "");
+    if (action == .apply and !line.is_dry_run) return refuse_usage("apply cannot change a resource yet. Give --dry-run to print what it would do", "");
     if (line.paths_len == 0) return refuse_usage(arguments[0], " needs a file");
     if (line.paths_len < line.paths_max()) return refuse_usage("build needs a folder to write the images into", "");
     return .{ .path = line.paths[0], .is_json = line.is_json, .arguments_path = line.arguments_path, .action = switch (action) {
@@ -299,7 +300,7 @@ fn run_source(init: std.process.Init, command: Command, source: []const u8, conf
     return true;
 }
 
-/// Compares the resources with those of the emulator, and prints what differs. Returns whether castor could compare them.
+/// Compares the resources with those of the emulator, and prints what castor would do. Returns whether castor could compare them.
 fn compare(init: std.process.Init, configuration: *const castor.Configuration, crypto: stdx.crypto.Context, reporter: Reporter) !bool {
     var comparison: castor.Comparison = try .init(init.gpa);
     defer comparison.deinit(init.gpa);

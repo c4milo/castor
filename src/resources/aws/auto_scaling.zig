@@ -12,6 +12,7 @@ const MaskableText = @import("../../builtin/mask.zig").MaskableText;
 const network = @import("network.zig");
 const scope_module = @import("../scope.zig");
 const security_group = @import("security_group.zig");
+const subnet_dependencies = @import("subnet_dependencies.zig");
 
 const Error = alondra.Error;
 const Handle = alondra.Handle;
@@ -95,6 +96,7 @@ pub const AutoScalingGroup = struct {
         // The instances get the security groups of the template, so both must be in one VPC.
         try checks.check_list_in_vpc(scope, group, "subnets", group.subnets);
         try group.check_target_groups(scope);
+        subnet_dependencies.depend_on_network(scope, group.subnets);
     }
 
     fn check_sizes(group: AutoScalingGroup, scope: Scope) Error!void {

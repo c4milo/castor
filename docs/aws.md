@@ -261,8 +261,34 @@ These also need an earlier call:
 - A route to a virtual private gateway needs the `aws_vpc_gateway_attachment` with that `vpn_gateway`.
 - A route to a transit gateway needs the `aws_transit_gateway_attachment` of its VPC.
 - A route to a part of its own VPC needs the `aws_subnet` with exactly that block.
+- A subnet in an additional IPv4 block of its VPC needs the `aws_vpc_cidr_block` with that block.
 - A subnet with `ipv6_cidr_block_index` needs the `aws_vpc_cidr_block` with the IPv6 block of its VPC.
 - A security group rule that names a group of another VPC needs the `aws_vpc_peering_connection` between the two.
+- An interface endpoint for S3 with `private_dns_enabled = True` needs the gateway endpoint for S3 in its VPC.
+
+A resource waits for the resources that its arguments name, and for the calls above. `castor apply --dry-run` prints them
+after the word `after`, and leaves out those that are the same in the emulator.
+
+castor makes some resources wait for other calls too, when these are earlier in the file. It does not refuse a file
+without them:
+
+- `aws_instance` and `aws_auto_scaling_group` wait for the network of their subnets: the routes, the network ACL with its
+  entries, and the DHCP options and endpoints of the VPC. When a route leads to a NAT gateway, they also wait for the
+  network of its subnet. When a subnet has `map_public_ip_on_launch = True`, they wait for the internet gateway. AWS
+  starts an instance without all this, but then its `user_data` can fail.
+- `aws_vpc_endpoint` with a `service` waits for the `aws_vpc_endpoint_service_permissions` of the service. AWS refuses an
+  endpoint from an account that the service does not allow.
+- `aws_vpc_cidr_block` and `aws_vpc_peering_connection` wait for the earlier `aws_vpc_cidr_block` calls of their VPCs,
+  because AWS compares the blocks.
+- `aws_route` to a `network_interface` waits for the `aws_network_interface_attachment`. AWS drops the traffic of the route
+  without it.
+- `aws_s3_bucket` with a `logging_configuration`, and `aws_flow_log` with a `log_destination`, wait for the
+  `aws_s3_bucket_policy` of the bucket that gets the logs. The policy lets AWS write them. Read the warning in
+  [Flow logs](#flow-logs) first.
+
+castor cannot see an order that only a text shows, such as the ARN of a role in a policy. When a resource needs a
+replacement, `castor apply --dry-run` does not show yet that the resources inside it, such as the subnets of a VPC, need
+one too.
 
 ## More blocks and IPv6
 
@@ -363,7 +389,8 @@ aws_route(route_table = app_routes, destination_cidr_block = "10.2.0.0/16", tran
 - The blocks of two VPCs with a peering connection cannot overlap. Two VPCs can have only one connection.
 - `peer_vpc` can be in another region or in another account. The connection belongs to the account and the region of `vpc`.
 - A person must accept a peering connection at AWS within 7 days. Before that, it carries no traffic, and a security group
-  rule cannot name a group of the other VPC. `castor apply --dry-run` does not show that a connection waits for this.
+  rule cannot name a group of the other VPC. `castor apply --dry-run` does not show that a
+  person must still accept a connection.
 - Traffic needs a route in both directions. A peering connection does not lead to a third VPC.
 - castor attaches only a VPC in the account and the region of the transit gateway. `subnets` has one subnet for each
   availability zone that uses the gateway, and none in a local zone or a Wavelength zone.

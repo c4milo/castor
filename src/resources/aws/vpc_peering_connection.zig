@@ -29,7 +29,9 @@ pub const VpcPeeringConnection = struct {
     pub fn check(connection: VpcPeeringConnection, scope: Scope) Error!void {
         if (connection.vpc.index == connection.peer_vpc.index) return scope.refuse("peer_vpc", "it is the same VPC as vpc", .{});
         try connection.check_blocks(scope);
-        if (find(scope, connection.vpc, connection.peer_vpc)) |other| return scope.refuse("peer_vpc", "{s} connects the two VPCs already", .{other.name});
+        // The connection gets the blocks that each VPC has at that time.
+        for ([_]Handle(network.Vpc){ connection.vpc, connection.peer_vpc }) |vpc| scope.depend_on_all(vpc_cidr_block.VpcCidrBlock, "vpc", vpc);
+        if (find(scope, connection.vpc, connection.peer_vpc)) |other| return scope.refuse("peer_vpc", "{s} connects the two VPCs already", .{scope.resources.get(other).name});
     }
 
     fn check_blocks(connection: VpcPeeringConnection, scope: Scope) Error!void {
@@ -47,10 +49,10 @@ pub const VpcPeeringConnection = struct {
     }
 
     /// The connection between two VPCs, or null when no earlier call makes it. Either one can be the one that asks.
-    pub fn find(scope: Scope, a: Handle(network.Vpc), b: Handle(network.Vpc)) ?VpcPeeringConnection {
+    pub fn find(scope: Scope, a: Handle(network.Vpc), b: Handle(network.Vpc)) ?Handle(VpcPeeringConnection) {
         var connections = scope.resources.all(VpcPeeringConnection);
         while (connections.next()) |connection| {
-            if (connection.has_vpc(a) and connection.has_vpc(b)) return connection;
+            if (connection.has_vpc(a) and connection.has_vpc(b)) return connections.handle();
         }
         return null;
     }

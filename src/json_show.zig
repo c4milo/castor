@@ -11,6 +11,7 @@ const iso_image = @import("iso_image.zig");
 const json_lines = @import("json_lines.zig");
 const mask = @import("builtin/mask.zig");
 const oci_image = @import("oci_image.zig");
+const plan = @import("plan.zig");
 const resource = @import("resources/resource.zig");
 const resource_list = @import("resources/resource_list.zig");
 const show = @import("show.zig");
@@ -70,7 +71,8 @@ pub const JsonShow = struct {
     /// Writes a line for each resource that is not the same at AWS, and then the summary.
     pub fn show_comparison(json: JsonShow, configuration: *const Configuration, comparison: *const Comparison) Error!void {
         const resources = &configuration.resources;
-        for (resources.entries.items, comparison.states.items) |entry, state| {
+        const states = comparison.states.items;
+        for (resources.entries.items, states) |*entry, state| {
             const outcome = state.outcome();
             if (outcome == .same) continue;
             var line: Line = try .start(json.writer, "resource");
@@ -79,6 +81,7 @@ pub const JsonShow = struct {
                     try json.heading(&line, @tagName(tag), declared, &entry.trace);
                     try write_place(&line, resources, declared);
                     try line.member("status", outcome);
+                    if (plan.action_of(state)) |action| try write_action(&line, resources, action, entry.dependencies, states);
                     try write_arguments(&line, resources, declared, .apply);
                     if (state == .found) try write_found(&line, resources, declared, state.found);
                 },
@@ -96,6 +99,8 @@ pub const JsonShow = struct {
             try line.end();
         }
         var line: Line = try .start(json.writer, "summary");
+        const actions = plan.count_actions(states);
+        inline for (std.meta.fields(plan.Action)) |action| try line.member(action.name, actions.get(@enumFromInt(action.value)));
         const counts = comparison.count_outcomes();
         inline for (std.meta.fields(comparison_module.Outcome)) |outcome| try line.member(outcome.name, counts.get(@enumFromInt(outcome.value)));
         try line.member("undeclared", comparison.undeclared.items.len);
@@ -292,6 +297,20 @@ fn write_reference_list(line: *Line, resources: *const ResourceList, name: []con
     if (items.len == 0) return;
     try line.name(name);
     try write_argument(line, resources, items);
+}
+
+/// Writes what castor has to do for a resource, and the resources that it waits for.
+fn write_action(line: *Line, resources: *const ResourceList, action: plan.Action, dependencies: []const u32, states: []const comparison_module.State) Error!void {
+    try line.member("action", action);
+    try line.name("after");
+    try line.json.beginArray();
+    for (dependencies) |index| {
+        if (!plan.must_wait_for(states[index])) continue;
+        switch (resources.entries.items[index].resource) {
+            inline else => |declared| try write_reference(line, resources, alondra.Handle(@TypeOf(declared)){ .index = index }),
+        }
+    }
+    try line.json.endArray();
 }
 
 fn write_found(line: *Line, resources: *const ResourceList, declared: anytype, found: comparison_module.State.Found) Error!void {

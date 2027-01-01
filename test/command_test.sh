@@ -44,9 +44,9 @@ expect_usage 'castor: Unknown command: bild' bild app/image.star
 expect_usage 'castor: Unknown option: --force' build app/image.star --force
 expect_usage 'castor: show needs a file' show
 expect_usage 'castor: apply needs a file' apply --dry-run
-expect_usage 'castor: apply cannot change a resource yet. Give --dry-run to print what differs' apply app/image.star
-expect_usage 'castor: apply cannot change a resource yet. Give --dry-run to print what differs' apply --json app/image.star
-expect_usage 'castor: apply cannot change a resource yet. Give --dry-run to print what differs' apply
+expect_usage 'castor: apply cannot change a resource yet. Give --dry-run to print what it would do' apply app/image.star
+expect_usage 'castor: apply cannot change a resource yet. Give --dry-run to print what it would do' apply --json app/image.star
+expect_usage 'castor: apply cannot change a resource yet. Give --dry-run to print what it would do' apply
 expect_usage 'castor: --dry-run takes no value' apply --dry-run=true app/image.star
 expect_usage 'castor: Unexpected argument: more' apply app/image.star --dry-run more
 expect_usage 'castor: Unknown option: --dry-run' show --dry-run app/image.star
@@ -124,7 +124,7 @@ echo 'coreweave_object_storage_bucket(name = "files", zone = "US-EAST-04A")' > a
 expect 0 'coreweave_object_storage_bucket "files"  # coreweave.star:1
     castor cannot compare this type yet
 
-0 the same, 0 different, 0 missing, 1 not compared, 0 not declared' apply --dry-run app/coreweave.star
+0 to create, 0 to change, 0 to replace, 0 the same, 1 not compared, 0 not declared' apply --dry-run app/coreweave.star
 export AWS_ENDPOINT_URL=http://127.0.0.1:5000
 expect 1 'castor: cannot compare: set AWS_SHARED_CREDENTIALS_FILE to a file with temporary credentials of the emulator' apply --dry-run app/empty.star
 cat > app/two.star <<'STAR'

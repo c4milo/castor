@@ -1,6 +1,7 @@
 //! What the files declared: the resources in their order, and what each provider keeps besides them.
 const std = @import("std");
 const alondra = @import("alondra");
+const DependencyList = @import("dependency_list.zig").DependencyList;
 const DiskList = @import("../disk_image.zig").DiskList;
 const limits = @import("../limits.zig");
 const MaskedTexts = @import("../builtin/mask.zig").MaskedTexts;
@@ -19,6 +20,7 @@ const Scope = scope_module.Scope;
 pub const ResourceList = struct {
     providers: Providers,
     entries: std.ArrayList(Entry),
+    dependencies: DependencyList,
     /// What the files gave to `mask`.
     masked_texts: MaskedTexts,
     /// The disk images that the resources can name.
@@ -30,6 +32,8 @@ pub const ResourceList = struct {
         resource: Resource,
         /// The calls that declared it. The innermost is the first.
         trace: alondra.StackTrace,
+        /// The positions of the earlier resources that this one waits for, in their order.
+        dependencies: []const u32,
 
         /// The resource when it has this type, or null.
         pub fn as(entry: *const Entry, comptime Type: type) ?Type {
@@ -52,12 +56,15 @@ pub const ResourceList = struct {
         errdefer providers.deinit(gpa);
         var masked_texts: MaskedTexts = try .init(gpa);
         errdefer masked_texts.deinit(gpa);
-        return .{ .providers = providers, .entries = try .initCapacity(gpa, limits.resources_max), .masked_texts = masked_texts, .disks = disks };
+        var dependencies: DependencyList = try .init(gpa);
+        errdefer dependencies.deinit(gpa);
+        return .{ .providers = providers, .entries = try .initCapacity(gpa, limits.resources_max), .dependencies = dependencies, .masked_texts = masked_texts, .disks = disks };
     }
 
     pub fn deinit(list: *ResourceList, gpa: Allocator) void {
         list.providers.deinit(gpa);
         list.entries.deinit(gpa);
+        list.dependencies.deinit(gpa);
         list.masked_texts.deinit(gpa);
         list.* = undefined;
     }
@@ -66,15 +73,21 @@ pub const ResourceList = struct {
     pub fn clear(list: *ResourceList) void {
         list.providers.clear();
         list.entries.clearRetainingCapacity();
+        list.dependencies.clear();
         list.masked_texts.texts.clearRetainingCapacity();
         list.mistake = .{};
     }
 
-    /// Adds a resource, and returns its position.
+    /// Adds a resource that passed its checks, and returns its position. It waits for the resources that it names, and for
+    /// those that its checks found.
     pub fn add(list: *ResourceList, scope: Scope, resource: Resource) alondra.Error!u32 {
         try list.refuse_duplicate(scope, resource);
         if (list.entries.items.len == limits.resources_max) return scope.fail("the files declare more than {d} resources", .{limits.resources_max});
-        list.entries.appendAssumeCapacity(.{ .resource = resource, .trace = try scope.evaluator.capture_trace() });
+        switch (resource) {
+            inline else => |declared| list.dependencies.add_handles(declared),
+        }
+        const dependencies = list.dependencies.finish() orelse return scope.fail("the resources of the files have more than {d} dependencies in total", .{limits.dependencies_max});
+        list.entries.appendAssumeCapacity(.{ .resource = resource, .trace = try scope.evaluator.capture_trace(), .dependencies = dependencies });
         return @intCast(list.entries.items.len - 1);
     }
 
@@ -102,6 +115,11 @@ pub const ResourceList = struct {
                     if (entry.as(Type)) |declared| return declared;
                 }
                 return null;
+            }
+
+            /// The handle of the resource that `next` returned last.
+            pub fn handle(iterator: *const @This()) Handle(Type) {
+                return .{ .index = @intCast(iterator.index - 1) };
             }
         };
     }
@@ -191,7 +209,7 @@ pub fn Parent(comptime Type: type) type {
 }
 
 /// The type that an `alondra.Handle` stands for.
-fn Target(comptime HandleType: type) type {
+pub fn Target(comptime HandleType: type) type {
     for (Providers.types) |Type| {
         if (HandleType == Handle(Type)) return Type;
     }

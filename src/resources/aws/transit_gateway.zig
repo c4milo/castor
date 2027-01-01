@@ -80,14 +80,14 @@ pub const TransitGatewayAttachment = struct {
             const subnet = scope.resources.get(handle);
             if (!network.is_in_availability_zone(scope, subnet)) return scope.at(.{ .list = "subnets", .index = index }).fail("the subnet {s} is in {s}, and a transit gateway takes no subnet of a local zone or a Wavelength zone", .{ subnet.name, subnet.availability_zone });
         }
-        if (find(scope, attachment.transit_gateway, attachment.vpc)) |other| return scope.refuse("vpc", "{s} attaches the VPC to this gateway already", .{other.name});
+        if (find(scope, attachment.transit_gateway, attachment.vpc)) |other| return scope.refuse("vpc", "{s} attaches the VPC to this gateway already", .{scope.resources.get(other).name});
     }
 
     /// The attachment of a VPC to a gateway, or null when no earlier call makes it.
-    pub fn find(scope: Scope, gateway: Handle(TransitGateway), vpc: Handle(network.Vpc)) ?TransitGatewayAttachment {
+    pub fn find(scope: Scope, gateway: Handle(TransitGateway), vpc: Handle(network.Vpc)) ?Handle(TransitGatewayAttachment) {
         var attachments = scope.resources.all(TransitGatewayAttachment);
         while (attachments.next()) |attachment| {
-            if (attachment.transit_gateway.index == gateway.index and attachment.vpc.index == vpc.index) return attachment;
+            if (attachment.transit_gateway.index == gateway.index and attachment.vpc.index == vpc.index) return attachments.handle();
         }
         return null;
     }

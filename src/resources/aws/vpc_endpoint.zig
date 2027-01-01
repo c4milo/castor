@@ -95,17 +95,18 @@ pub const VpcEndpoint = struct {
         if (!vpc.enable_dns_support or !vpc.enable_dns_hostnames) return scope.refuse("private_dns_enabled", "the VPC {s} needs enable_dns_support and enable_dns_hostnames", .{vpc.name});
         const region = location.region_name_of(scope, endpoint);
         // For S3, AWS gives the DNS name to the gateway endpoint inside the VPC, and refuses the call without one.
-        if (is_service(name, region, "s3") and !has_gateway_endpoint(scope, endpoint.vpc, name)) {
-            return scope.refuse("private_dns_enabled", "for S3, the VPC {s} needs an earlier call of aws_vpc_endpoint with the type \"Gateway\" and the same service_name", .{vpc.name});
+        if (is_service(name, region, "s3")) {
+            _ = try scope.need(find_gateway_endpoint(scope, endpoint.vpc, name), "private_dns_enabled", "for S3, the VPC {s} needs an earlier call of aws_vpc_endpoint with the type \"Gateway\" and the same service_name", .{vpc.name});
         }
     }
 
-    fn has_gateway_endpoint(scope: Scope, vpc: Handle(network.Vpc), service_name: []const u8) bool {
+    /// The gateway endpoint of the VPC for the service, or null when no earlier call makes it.
+    fn find_gateway_endpoint(scope: Scope, vpc: Handle(network.Vpc), service_name: []const u8) ?Handle(VpcEndpoint) {
         var endpoints = scope.resources.all(VpcEndpoint);
         while (endpoints.next()) |other| {
-            if (other.type_of() == .Gateway and other.vpc.index == vpc.index and std.mem.eql(u8, other.service_name.?, service_name)) return true;
+            if (other.type_of() == .Gateway and other.vpc.index == vpc.index and std.mem.eql(u8, other.service_name.?, service_name)) return endpoints.handle();
         }
-        return false;
+        return null;
     }
 
     fn check_gateway_load_balancer(endpoint: VpcEndpoint, scope: Scope) Error!void {
@@ -133,6 +134,8 @@ pub const VpcEndpoint = struct {
         const region = location.region_name_of(scope, endpoint);
         const service_region = location.region_name_of(scope, service);
         if (!std.mem.eql(u8, region, service_region)) return scope.refuse("service", "{s} is in {s}, and the VPC is in {s}", .{ service.name, service_region, region });
+        // AWS refuses an endpoint from an account that the service does not allow yet.
+        scope.depend_on_all(vpc_endpoint_service.VpcEndpointServicePermissions, "service", handle);
         // The same name of a zone can stand for two places in two accounts.
         if (location.of(scope.resources, endpoint).account.index != location.of(scope.resources, service).account.index) return;
         for (endpoint.subnets, 0..) |subnet_handle, index| {

@@ -67,6 +67,8 @@ images. Then update `iso_digest`, `disk_digest` and `signed_disk_digest` in `tes
    to its account, region and VPC, when it has neither `region` nor `account`, or when a check needs its VPC. A type of
    CoreWeave needs it when it belongs to a resource that has a `zone`. When an ID or a slug is the name of the resource, give
    the type `name_field`. When it has an argument with the name `rules`, call the rules `field_rules`.
+   When the provider demands an earlier call, find it with `scope.need`, so that the resource waits for it. Add a test to
+   [test/dependency_test.zig](test/dependency_test.zig).
 4. Add a field to `Resource` in [src/resources/aws/aws.zig](src/resources/aws/aws.zig) or
    [src/resources/coreweave/coreweave.zig](src/resources/coreweave/coreweave.zig). The name of the field is the name of the
    function. Add each new record or enum that a file uses to `value_types` there.
@@ -158,6 +160,7 @@ explains how to take a newer schema, and how to refuse a key.
 | [src/builtin/](src/builtin) | The [built-in functions](docs/functions.md) that belong to no cloud provider, and the computation under them |
 | [src/limits.zig](src/limits.zig) | The limits |
 | [src/show.zig](src/show.zig) | The output of `castor show` |
+| [src/plan.zig](src/plan.zig) | What castor has to do for each resource, and what each one waits for |
 | [src/show_comparison.zig](src/show_comparison.zig) | The output of `castor apply --dry-run` |
 | [src/json_show.zig](src/json_show.zig) and [src/json_lines.zig](src/json_lines.zig) | The output of both with `--json`. After a change, also change [docs/json.md](docs/json.md) |
 | [src/cli/reporter.zig](src/cli/reporter.zig) | The choice between text and JSON |

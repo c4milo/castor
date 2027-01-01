@@ -1,6 +1,7 @@
 //! What the check of a resource needs: the resources before it, and a way to fail with the words that alondra uses.
 const std = @import("std");
 const alondra = @import("alondra");
+const DependencyList = @import("dependency_list.zig").DependencyList;
 const dique = @import("dique");
 const limits = @import("../limits.zig");
 const MaskableText = @import("../builtin/mask.zig").MaskableText;
@@ -29,6 +30,8 @@ pub fn count_given(declared: anytype, comptime fields: anytype) usize {
 pub const Scope = struct {
     evaluator: *alondra.Evaluator,
     resources: *const resource_list.ResourceList,
+    /// Keeps the positions of the resources that this one waits for.
+    dependencies: *DependencyList,
     /// Keeps the parts of a mistake. A check can give it a headline, a note and a help before it fails.
     mistake: *Mistake,
     /// The function that the file called.
@@ -66,12 +69,37 @@ pub const Scope = struct {
         }
     };
 
+    pub fn init(resources: *resource_list.ResourceList, evaluator: *alondra.Evaluator, function: []const u8) Scope {
+        return .{ .evaluator = evaluator, .resources = resources, .dependencies = &resources.dependencies, .mistake = &resources.mistake, .function = function };
+    }
+
     /// The scope for the check of one element. It points to `scope`, which must stay valid as long.
     pub fn at(scope: *const Scope, element: Element) Scope {
         var inner = scope.*;
         inner.element = element;
         inner.element.?.parent = if (scope.element) |*outer| outer else null;
         return inner;
+    }
+
+    /// Makes the resource wait for an earlier one that no argument names, but that AWS or a program on an instance uses.
+    pub fn depend_on(scope: Scope, handle: anytype) void {
+        scope.dependencies.add(handle.index);
+    }
+
+    /// Makes the resource wait for each earlier one of a type whose `field` names `target`.
+    pub fn depend_on_all(scope: Scope, comptime Type: type, comptime field: []const u8, target: anytype) void {
+        var all = scope.resources.all(Type);
+        while (all.next()) |declared| {
+            if (@field(declared, field).index == target.index) scope.depend_on(all.handle());
+        }
+    }
+
+    /// Makes the resource wait for an earlier one that the provider demands, and returns that one. `found` is the optional
+    /// handle that the check found. Refuses the parameter when it is null.
+    pub fn need(scope: Scope, found: anytype, parameter: []const u8, comptime format: []const u8, arguments: anytype) Error!@typeInfo(@TypeOf(found)).optional.child {
+        const handle = found orelse return scope.refuse(parameter, format, arguments);
+        scope.depend_on(handle);
+        return handle;
     }
 
     /// Fails because of the whole call, or of the whole element.
