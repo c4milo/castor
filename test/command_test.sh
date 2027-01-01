@@ -7,9 +7,10 @@ set -euo pipefail
 castor=$(realpath "$1")
 repository=$(cd "$(dirname "$0")/.." && pwd)
 test_keys=$repository/src/boot
-folder=$(mktemp -d)
-trap 'rm -rf "$folder"' EXIT
-cd "$folder"
+work=$(mktemp -d)
+readonly work
+trap 'rm -rf "$work"' EXIT
+cd "$work"
 
 # expect <status> <expected output, both streams> <arguments of castor>...
 expect() {
@@ -122,7 +123,7 @@ expect_usage 'castor: Give --arguments only once' show --arguments values.json -
 
 # apply and identity must not call AWS, and must not read the files with the credentials of the person.
 unset ${!AWS_@}
-export HOME=$folder/home
+export HOME=$work/home
 mkdir -p home/.aws
 printf '[default]\naws_access_key_id = ASIAHOME\naws_secret_access_key = hunter2\naws_session_token = hunter2\n' > home/.aws/credentials
 expect 1 '{"type":"error","kind":"connection","reason":"no_endpoint","provider":"aws","message":"castor does not call AWS yet","help":"Set AWS_ENDPOINT_URL to the URL of an emulator on this computer, such as http://127.0.0.1:4566"}' apply --dry-run --json app/empty.star
