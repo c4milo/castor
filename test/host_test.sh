@@ -2,13 +2,15 @@
 # Builds the servers of examples/container_host/ with castor, and starts them in virtual machines. Each server runs one
 # container, which writes to the data disks. The test starts the server again and looks for what the container wrote. Then it
 # takes a disk away, and it starts a server with a disk that has other data. It needs Linux, QEMU and a static busybox.
-# Usage: host_test.sh <castor> <amd64|arm64> <root.tar of examples/container_host/Dockerfile> <busybox>
+# Usage: host_test.sh <castor> <amd64|arm64> <root.tar> <root.tar without a runtime> <busybox>
+# examples/container_host/Dockerfile makes both tar files. The second one needs --build-arg RUNTIME_PACKAGES=
 set -euo pipefail
 
 castor=$(realpath "$1")
 architecture=$2
 root=$(realpath "$3")
-busybox=$(realpath "$4")
+other_root=$(realpath "$4")
+busybox=$(realpath "$5")
 examples=$(cd "$(dirname "$0")/../examples" && pwd)
 folder=$(mktemp -d)
 trap 'kill $(jobs -p) 2> /dev/null || true; rm -rf "$folder"' EXIT
@@ -22,9 +24,11 @@ fail() {
 
 cp -R "$examples/container_host" .
 mkdir build
-ln "$root" build/root.tar 2> /dev/null || cp "$root" build/root.tar
+cp "$root" build/root.tar
+cp "$other_root" build/other_root.tar
 cp "$busybox" build/busybox
 chmod +x build/busybox
+# The agent of containerd. On a host with the other runtime, it runs the program itself.
 cat > build/agent <<'SH'
 #!/bin/bash
 say() { echo "agent: $*" > /dev/console; }
@@ -34,8 +38,14 @@ say "$(< /proc/sys/kernel/hostname): process 1 is $(< /proc/1/comm), chrony is $
 if mountpoint --quiet /srv; then
   mkdir -p /srv/data
   say "data: $(findmnt --noheadings --output FSTYPE /srv) on $(cat /sys/block/md*/md/level 2> /dev/null || echo 'one disk')"
-  ctr image import --index-name writer /usr/share/writer.tar > /dev/console 2>&1
-  ctr run --rm --mount type=bind,src=/srv/data,dst=/data,options=rbind:rw writer writer > /dev/console 2>&1
+  if [[ $0 == /usr/bin/agent ]]; then
+    ctr image import --index-name writer /usr/share/writer.tar > /dev/console 2>&1
+    ctr run --rm --mount type=bind,src=/srv/data,dst=/data,options=rbind:rw writer writer > /dev/console 2>&1
+  else
+    command -v containerd ctr runc > /dev/console && echo "the host has containerd" > /dev/console
+    echo "other runtime: found $(wc -l < /srv/data/text || echo no) lines" > /dev/console
+    echo line >> /srv/data/text
+  fi
   failed=$(systemctl --failed --no-legend --plain) || failed=unknown
   say "failed units: ${failed:-none}"
 else
@@ -55,22 +65,34 @@ oci_image(
 STAR
 "$castor" build writer.star images
 tar -C images/writer -cf build/writer.tar .
+# Another runtime: one program and its service.
+printf '[Unit]\nRequiresMountsFor=/srv\n\n[Service]\nExecStart=/usr/bin/runtime\n' > build/runtime.service
+printf '[Unit]\nWants=runtime.service\n' > build/runtime.conf
 cat > hosts.star <<STAR
+load("container_host/containerd.star", "CONTAINERD")
 load("container_host/host.star", "container_host")
 
-def host(name: str, raid_level: str, data_disks: int) -> None:
+OTHER = {
+    "/etc/systemd/system/multi-user.target.d/runtime.conf": "build/runtime.conf",
+    "/etc/systemd/system/runtime.service":                  "build/runtime.service",
+    "/usr/bin/runtime":                                     "build/agent",
+}
+
+def host(name: str, raid_level: str, data_disks: int, runtime: dict[str, str] = CONTAINERD, rootfs: str = "build/root.tar") -> None:
     container_host(
         name,
         architecture = "$architecture",
         raid_level   = raid_level,
         data_disks   = data_disks,
+        runtime      = runtime,
+        rootfs       = rootfs,
         files        = {"/usr/share/writer.tar": "build/writer.tar"},
         cmdline      = "console=ttyS0 console=ttyAMA0 panic=1",
     )
 
 host("raid0", "raid0", 3)
 host("raid1", "raid1", 2)
-host("one", "none", 1)
+host("one", "none", 1, OTHER, "build/other_root.tar")
 STAR
 "$castor" build hosts.star images
 
@@ -101,7 +123,7 @@ start() {
   timeout 600 "${machine[@]}" -m 2560 -smp 2 -nodefaults -display none -serial stdio -no-reboot \
     -drive "if=pflash,format=raw,unit=0,readonly=on,file=$code" -drive "if=pflash,format=raw,unit=1,file=$name.fd" \
     -drive "if=none,id=system,file=$name.img,format=raw,cache=unsafe" -device virtio-blk-pci,drive=system,bootindex=0 \
-    "${devices[@]}" -nic user,model=virtio-net-pci > "$name.log" 2>&1 < /dev/null || echo "QEMU ended with $?" >> "$name.log"
+    "${devices[@]}" -netdev user,id=network -device virtio-net-pci,netdev=network,romfile= > "$name.log" 2>&1 < /dev/null || echo "QEMU ended with $?" >> "$name.log"
   rm "$name.img"
 }
 
@@ -165,10 +187,13 @@ expect raid0_first 'agent: data: xfs on raid0' 'container: found no lines'
 expect raid0_again 'agent: data: xfs on raid0' 'container: found 1 lines'
 expect raid1_first 'agent: data: xfs on raid1' 'container: found no lines'
 expect raid1_missing 'agent: data: xfs on raid1' 'container: found 1 lines' 'prepare-disks: the array is degraded'
-expect raid1_back 'agent: data: xfs on raid1' 'container: found 2 lines' 'Disks outside the array: /dev/nvme'
-expect raid1_unreadable 'agent: data: xfs on raid1' 'container: found 3 lines' 'cannot read it' 'prepare-disks: the array is degraded'
-expect one_first 'agent: data: xfs on one disk' 'container: found no lines'
-expect one_again 'agent: data: xfs on one disk' 'container: found 1 lines'
+# Linux adds the disk again by itself, or leaves it outside the array. That depends on the disk that it finds first.
+expect raid1_back 'agent: data: xfs on raid1' 'container: found 2 lines'
+expect raid1_unreadable 'agent: data: xfs on raid1' 'container: found 3 lines' 'cannot read it' 'Disks outside the array: /dev/nvme'
+# This host has the other runtime.
+expect one_first 'agent: data: xfs on one disk' 'other runtime: found no lines'
+expect one_again 'agent: data: xfs on one disk' 'other runtime: found 1 lines'
+! grep -aqF 'the host has containerd' one_first.log || fail 'the host with the other runtime has containerd'
 # The agent starts without the data disks too, and the host does not write to them.
 expect raid0_missing 'prepare-disks: cannot start the array' 'agent: no data disks, containerd is inactive'
 expect other 'prepare-disks: the host needs 3 blank disks, and 2 are blank' 'agent: no data disks, containerd is inactive'

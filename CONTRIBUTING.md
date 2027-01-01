@@ -65,7 +65,8 @@ Ubuntu 26.04 and Docker, and CI runs it. The job `host` of [ci.yml](.github/work
 ```sh
 zig build
 docker build --platform linux/amd64 --output type=tar,dest=/tmp/root.tar examples/container_host
-test/host_test.sh zig-out/bin/castor amd64 /tmp/root.tar /bin/busybox
+docker build --platform linux/amd64 --build-arg RUNTIME_PACKAGES= --output type=tar,dest=/tmp/other_root.tar examples/container_host
+test/host_test.sh zig-out/bin/castor amd64 /tmp/root.tar /tmp/other_root.tar /bin/busybox
 ```
 
 After a change to `src/linux_kernel/`, compile the default kernel for both architectures. `test/kernel_digests.txt` has the

@@ -2,7 +2,8 @@
 
 [examples/container_host.star](../examples/container_host.star) declares two servers that only run containers. Each one has a
 small system, with systemd, chronyd and containerd, on a kernel that castor compiles. All other programs run in containers, so
-the system changes rarely. The data of the containers is on other disks than the system.
+the system changes rarely. The data of the containers is on other disks than the system. Another container runtime can
+[take the place of containerd](#use-another-container-runtime).
 
 castor has no function for such a host. The example is Starlark and some files of a Linux system. Copy them, and change what
 you need.
@@ -65,7 +66,70 @@ failure until the last disk fails too.
 The kernel of castor has no other level. To use RAID 10 or RAID 5, add its option to `linux_kernel(config = ...)` in `host.star`, and
 change the levels in `host.star` and `prepare-disks`.
 
+## Use another container runtime
+
+The argument `runtime` of `container_host` is a dict with the files of the runtime, as `files` of [`oci_image`](images.md). The host
+itself has no file of containerd: [containerd.star](../examples/container_host/containerd.star) has them all. For a runtime of your
+own, write the files next to `container_host.star`:
+
+1. Make a root file system without containerd. `RUNTIME_PACKAGES` has the packages of Debian that your runtime needs. It can be
+   empty:
+
+   ```sh
+   docker build --platform linux/amd64 --build-arg RUNTIME_PACKAGES=runc --output type=tar,dest=build/runtime_root.tar container_host
+   ```
+
+2. Put your runtime into `build/runtime`, and make it executable. Its shared libraries must be in the root file system.
+3. Write `runtime.service`. With `RequiresMountsFor=/srv`, systemd starts it only when the data disks work:
+
+   ```ini
+   [Unit]
+   RequiresMountsFor=/srv
+   Wants=network-online.target
+   After=network-online.target
+
+   [Service]
+   ExecStart=/usr/bin/runtime --data /srv/runtime
+   Restart=always
+   RestartSec=2
+   Delegate=yes
+   ```
+
+   When systemd restarts the service, it also stops the processes in the cgroup of the service. With `KillMode=process`, it stops
+   only the runtime, and the containers go on.
+
+4. Write `runtime.conf`, which starts the service with the system:
+
+   ```ini
+   [Unit]
+   Wants=runtime.service
+   ```
+
+5. Replace the call for the host:
+
+   ```python
+   RUNTIME = {
+       "/etc/systemd/system/multi-user.target.d/runtime.conf": "runtime.conf",
+       "/etc/systemd/system/runtime.service":                  "runtime.service",
+       "/usr/bin/runtime":                                     "build/runtime",
+   }
+   container_host(
+       "cache",
+       architecture = "amd64",
+       raid_level   = "raid0",
+       data_disks   = 3,
+       runtime      = RUNTIME,
+       rootfs       = "build/runtime_root.tar",
+   )
+   ```
+
+The agent of the example is a part of `CONTAINERD`, so this host has none. Your runtime, or one more service, must then do its other
+work: report when the data disks fail, and watch the disks of `raid1`. To report failed disks, that service must start without
+`RequiresMountsFor=/srv`.
+
 ## What happens at the start
+
+This is the start of a host with containerd:
 
 1. `prepare-disks` waits up to 30 seconds for the data disks. It ignores removable disks, disks that are read-only, and each disk with
    an EFI system partition, such as the one with the system.
@@ -105,8 +169,8 @@ sudo blkdiscard -f -z /dev/nvme1n1
 ### Replace a disk of raid1
 
 Nobody can log in to the host, so the agent must run the commands. Take the failed disk out before you put in the new one, because
-the host refuses more disks than `data_disks`. The host does not add the new disk to the array itself, and also not a disk that was
-away for some time. This command does it:
+the host refuses more disks than `data_disks`. The host does not add a new disk to the array. Linux sometimes adds a disk
+again that was away. When `/proc/mdstat` does not show the disk, add it with this command:
 
 ```sh
 mdadm /dev/md127 --add /dev/nvme2n1
@@ -122,6 +186,7 @@ mdadm /dev/md127 --add /dev/nvme2n1
 | `Dockerfile` | Makes the root file system from packages of Debian |
 | `prepare-disks`, `prepare-disks.service` | Join the disks and make the file system |
 | `srv.mount` | Mounts the data at `/srv` |
+| `containerd.star` | The dict `CONTAINERD`, with the next five files |
 | `containerd.toml`, `containerd.conf` | Put the data of containerd on `/srv`, and start containerd only with that mount |
 | `agent.service`, `multi-user.conf` | Start the agent |
 | `build/agent` | Your agent, at `/usr/bin/agent` |

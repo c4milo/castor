@@ -51,7 +51,7 @@ is_blank() {
 }
 
 # array_of <disk>...: the name of the array that Linux made with these disks, such as md127. Prints nothing when there is
-# none. A disk that was away while the others changed has the signature of the array, and is not in it.
+# none. A disk that was away while the others changed has the signature of the array, and can be outside it.
 array_of() {
   local disk
   for disk in "$@"; do ls "/sys/class/block/$(basename "$disk")/holders"; done | sed -n 1p
@@ -162,5 +162,4 @@ else
   xfs_admin -L data "$device" > /dev/null
   echo "prepare-disks: made a file system on $device" >&2
 fi
-udevadm trigger --settle "$device"
-[[ /dev/disk/by-label/data -ef $device ]] || fail "another disk than $device has a file system with the label data. Remove that disk"
+ln --symbolic --force "$device" /run/data-disk

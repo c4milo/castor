@@ -140,11 +140,13 @@ jobs:
           fail-on-cache-miss: true
       - name: Install the virtual machine
         run: sudo apt-get update && sudo apt-get install --yes --no-install-recommends busybox-static xfsprogs ${{ matrix.platform.packages }}
-      - name: Make the root file system
-        run: docker build --output "type=tar,dest=$RUNNER_TEMP/root.tar" examples/container_host
+      - name: Make the root file systems, with containerd and without a runtime
+        run: |
+          docker build --output "type=tar,dest=$RUNNER_TEMP/root.tar" examples/container_host
+          docker build --build-arg RUNTIME_PACKAGES= --output "type=tar,dest=$RUNNER_TEMP/other_root.tar" examples/container_host
       - run: zig build --release=safe
       - name: Start the hosts
-        run: XDG_CACHE_HOME=$RUNNER_TEMP test/host_test.sh zig-out/bin/castor ${{ matrix.platform.architecture }} "$RUNNER_TEMP/root.tar" /bin/busybox
+        run: XDG_CACHE_HOME=$RUNNER_TEMP test/host_test.sh zig-out/bin/castor ${{ matrix.platform.architecture }} "$RUNNER_TEMP/root.tar" "$RUNNER_TEMP/other_root.tar" /bin/busybox
 
   commits:
     name: Commit messages

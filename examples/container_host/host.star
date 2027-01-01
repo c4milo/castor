@@ -1,17 +1,13 @@
-# The system of a server that runs containers.
+# The system of a server that runs containers. The argument runtime has the files of the program that runs them, and
+# containerd.star has those of containerd.
 
 FILES = {
-    "/etc/chrony/sources.d/host.sources":                "container_host/host.sources",
-    "/etc/containerd/config.toml":                       "container_host/containerd.toml",
-    "/etc/resolv.conf":                                  "container_host/resolv.conf",
-    "/etc/systemd/network/10-dhcp.network":              "container_host/10-dhcp.network",
-    "/etc/systemd/system/agent.service":                 "container_host/agent.service",
-    "/etc/systemd/system/containerd.service.d/srv.conf": "container_host/containerd.conf",
-    "/etc/systemd/system/multi-user.target.d/host.conf": "container_host/multi-user.conf",
-    "/etc/systemd/system/prepare-disks.service":         "container_host/prepare-disks.service",
-    "/etc/systemd/system/srv.mount":                     "container_host/srv.mount",
-    "/usr/bin/agent":                                    "build/agent",
-    "/usr/libexec/prepare-disks":                        "container_host/prepare-disks",
+    "/etc/chrony/sources.d/host.sources":        "container_host/host.sources",
+    "/etc/resolv.conf":                          "container_host/resolv.conf",
+    "/etc/systemd/network/10-dhcp.network":      "container_host/10-dhcp.network",
+    "/etc/systemd/system/prepare-disks.service": "container_host/prepare-disks.service",
+    "/etc/systemd/system/srv.mount":             "container_host/srv.mount",
+    "/usr/libexec/prepare-disks":                "container_host/prepare-disks",
 }
 
 def container_host(
@@ -19,6 +15,8 @@ def container_host(
     architecture: str,
     raid_level: str,
     data_disks: int,
+    runtime: dict[str, str],
+    rootfs: str = "build/root.tar",
     files: dict[str, str] = {},
     cmdline: str = "console=ttyS0 panic=10",
 ) -> DiskImage:
@@ -29,8 +27,8 @@ def container_host(
         fail("raid0 and raid1 need two data disks or more, and none needs exactly one")
     system = oci_image(
         name         = name,
-        rootfs       = "build/root.tar",
-        files        = FILES | files,
+        rootfs       = rootfs,
+        files        = FILES | runtime | files,
         architecture = architecture,
         entrypoint   = ["/usr/lib/systemd/systemd"],
     )
