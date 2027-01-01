@@ -115,6 +115,8 @@ pub const comparison_text_bytes_max: usize = 16 << 20;
 /// The resources, or the rules of a security group, on one page of an answer. AWS allows from 5 to 1000, but 100 at most for
 /// route tables.
 pub const page_resources_max: i32 = 50;
+/// The tags on one page of `DescribeTags`, the most that AWS allows. One tag takes less than 3 kB.
+pub const page_tags_max: i32 = 1000;
 /// The values of all the filters of one request to EC2 ("Filtering considerations" of the EC2 User Guide).
 pub const filter_values_max: usize = 200;
 /// The filters of one request to EC2.
@@ -141,6 +143,11 @@ pub const adopt_rule_arguments_max: usize = 5 * different_security_group_rules_m
 pub const adopt_variable_name_bytes_max: usize = 64;
 /// The texts of all the variables in the code of `castor adopt`, with the ones that were in use already.
 pub const adopt_variable_text_bytes_max: usize = adopt_variable_name_bytes_max * (10 * resources_max + adopt_lookups_max);
+
+/// The attempts of one request that the provider throttles, or that fails for a short time.
+pub const request_attempts_max: usize = 5;
+/// One for each operation in each region of each account.
+pub const request_buckets_max: usize = 40 * regions_max;
 
 /// The memory for the body of a request. The user data takes most of it: base 64 and then percent-encoding.
 pub const request_body_bytes: usize = 128 << 10;

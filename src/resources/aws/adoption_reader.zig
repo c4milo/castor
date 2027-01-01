@@ -6,6 +6,7 @@ const aws = @import("aws");
 const checks = @import("checks.zig");
 const data_source = @import("data_source.zig");
 const comparison_module = @import("comparison.zig");
+const resource_state = @import("resource_state.zig");
 const dique = @import("dique");
 const draft_module = @import("../../adopt/draft.zig");
 const limits = @import("../../limits.zig");
@@ -371,7 +372,7 @@ fn TypePage(comptime ReaderType: type, comptime Type: type) type {
             // Two selectors can lead to one resource.
             if (match.position < list.items.len) return;
             list.appendNTimesBounded(null, match.position - list.items.len + 1) catch return error.TooManyResults;
-            if (comparison_module.is_gone(Type.Kind, match.actual)) return;
+            if (resource_state.is_gone(Type.Kind, match.actual)) return;
             const resource = try add_tagged(page.reader, Type, match.actual);
             list.items[match.position] = page.reader.draft.index_of(resource);
             try Type.fill(page.reader, resource, match.actual);

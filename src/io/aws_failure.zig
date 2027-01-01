@@ -215,6 +215,7 @@ pub fn classify(step: Step, service_error: ServiceError) Reason {
 fn classify_status(step: Step, status: u16) Reason {
     if (status == 401) return .credentials_refused;
     if (status == 429) return .throttled;
+    if (status >= 500) return .service_unavailable;
     if (status != 403) return .other_answer;
     return switch (step) {
         .first_credentials, .check => .credentials_refused,
@@ -258,7 +259,7 @@ test "each code of AWS has a reason" {
     try testing.expectEqual(Reason.other_answer, classify(.request, .{ .status = 403 }));
     try testing.expectEqual(Reason.role_refused, classify(.assume_role, .{ .status = 403 }));
     try testing.expectEqual(Reason.throttled, classify(.check, .{ .status = 429 }));
-    try testing.expectEqual(Reason.other_answer, classify(.check, .{ .status = 502 }));
+    try testing.expectEqual(Reason.service_unavailable, classify(.request, .{ .status = 502 }));
 }
 
 test "a refused token of an identity provider has other words than refused credentials" {

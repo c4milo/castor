@@ -3,7 +3,7 @@
 A virtual machine starts from a disk. `disk_image` declares the disk: an [OCI image](images.md) and a Linux kernel, in a file
 that a virtual machine with UEFI firmware can start. UEFI is the standard for the program that starts a computer.
 `aws.image` declares an AMI with that disk, and `aws.instance` can use the AMI. `castor build` makes the disk on Linux and on
-macOS, without root, without Docker and without an instance.
+macOS, without root and without an instance. It needs Docker or Podman only to compile a kernel.
 
 castor does not call AWS yet. It writes the file, and you [upload it](#make-the-ami-by-hand) with two other tools.
 
@@ -15,7 +15,8 @@ You need:
 
 - The program to run, and the other files of its OCI image. They must not need a shared library that the image does not
   have. For a system with packages, such as systemd, use [a root file system](images.md#start-from-a-root-file-system).
-- A Linux kernel for the architecture of the image, with the options of [The kernel](#the-kernel).
+- [Docker](https://docs.docker.com/get-started/get-docker/) with Buildx, or [Podman](https://podman.io/docs/installation), to
+  compile the Linux kernel. You do not need it when you have [a finished kernel](#the-kernel).
 - For Secure Boot only: a certificate, its private key, and [a file with the keys of the firmware](#secure-boot).
 
 ## Declare a disk and its AMI
@@ -35,7 +36,7 @@ system = oci_image(
 disk = disk_image(
     name    = "web",
     image   = system,
-    kernel  = "build/vmlinuz",
+    kernel  = linux_kernel(),
     cmdline = "console=ttyS0 panic=10 ip=dhcp",
 )
 image = aws.image(name = "web", region = virginia, disk_image = disk)
@@ -62,7 +63,7 @@ These are the arguments of `disk_image`:
 | --- | --- |
 | `name` | The name of the file, without `.img`. It has the rules of the name of an OCI image |
 | `image` | The result of a call of `oci_image` |
-| `kernel` | The path of a Linux kernel on this computer, for the architecture of the image |
+| `kernel` | The Linux kernel: the result of `linux_kernel`, or the path of a finished kernel on this computer. [The kernel](#the-kernel) explains both |
 | `cmdline` | The command line, which has the options of Linux: 2047 printable ASCII characters at most. The default is empty |
 | `certificate` | Optional. The path of a certificate for [Secure Boot](#secure-boot) on this computer, a PEM file |
 
@@ -115,9 +116,15 @@ On an instance, these points are also important:
 
 ### The kernel
 
-`disk_image` takes the path of a finished kernel. It does not take the result of `linux_kernel`.
-[A finished kernel](iso_images.md#a-finished-kernel) says which kernels castor accepts, and how to copy one. On AWS, the kernel itself, and
-not a module, also needs these options:
+`kernel` has one of these:
+
+- `linux_kernel()`, for a kernel that castor compiles. Its architecture is that of the image. Without `config`, it has all
+  options of the table below. The first build can take more than half an hour. [A kernel that castor compiles](iso_images.md#a-kernel-that-castor-compiles)
+  has the arguments, and says what the kernel supports.
+- The path of a finished kernel. [A finished kernel](iso_images.md#a-finished-kernel) says which kernels castor accepts, and how to
+  copy one.
+
+On AWS, a finished kernel itself, and not a module, also needs these options:
 
 | Option | Why |
 | --- | --- |
@@ -126,7 +133,7 @@ not a module, also needs these options:
 | `CONFIG_SERIAL_8250_CONSOLE` | For `console=ttyS0` |
 | `CONFIG_BLK_DEV_NVME` | Only for a program that uses volumes. The start of the system does not need it |
 
-castor cannot see in a kernel which options it has. The kernels of many distributions have ENA only as a module. For such a
+castor cannot see in a finished kernel which options it has. The kernels of many distributions have ENA only as a module. For such a
 kernel, put the module in the OCI image, and let your program load it and configure the network.
 
 ### The instance type
@@ -157,7 +164,7 @@ that has no keys. To turn it on, sign the disk, and give the AMI the certificate
    disk = disk_image(
        name        = "web",
        image       = system,
-       kernel      = "build/vmlinuz",
+       kernel      = linux_kernel(),
        cmdline     = "console=ttyS0 panic=10 ip=dhcp",
        certificate = "secure_boot.pem",
    )
@@ -246,10 +253,14 @@ disk, its certificate and the keys. A change of any of them gives another name, 
 The digest does not cover the signature, because `castor show` and `castor apply --dry-run` have no private key. So it is
 another digest than the one that `castor build` prints.
 
+For a kernel of `linux_kernel`, the digest covers what castor compiles, and not the kernel itself: the source, the options, the
+compiler and the steps. So `castor show` and `castor apply --dry-run` need no container, also before the first build. When one
+of these changes, the AMI gets another name.
+
 `castor apply --dry-run` finds the AMI by the tag `castor:name`, among those that your account owns. When its name is
 another one, castor shows that `ami_name` differs, and that this forces a replacement. The cause can be a file of the image,
 the kernel, the command line, the certificate or `uefi_data`. A new version of castor can also be the cause, because the
-disk has programs of castor.
+disk has programs of castor, and because castor can change its kernel options or its compiler.
 
 castor trusts the name. It cannot see at AWS which disk or which keys an AMI has. It also does not say that an AMI is
 disabled.
@@ -257,7 +268,7 @@ disabled.
 ## What castor refuses
 
 - A kernel for another architecture than that of the image, a kernel of more than 128 MiB, or a kernel and files of more than
-  1 GiB together.
+  1 GiB together. castor knows the size of a kernel of `linux_kernel` only after `castor build` has compiled it.
 - An OCI image `web.img` next to a disk image `web`, because both would be `out/web.img`.
 - A disk with a certificate in an AMI without `uefi_data`, because Secure Boot would be off. It also refuses `uefi_data` for a
   disk without a certificate, because Secure Boot would refuse the disk.

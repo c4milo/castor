@@ -248,3 +248,13 @@ test "an endpoint for a Gateway Load Balancer cannot change its subnet" {
     try testing.expectEqual(1, self.differences(2).len);
     try expect_ids("subnets", &.{"subnet-by-hand"}, .replacement, self.differences(2)[0]);
 }
+
+test "a gateway endpoint that is not in the second answer" {
+    const self = try Test.start(source);
+    defer self.end();
+    const session = self.client.virginia;
+    const ids = try make_all(session, .{});
+    // The filter of the fake EC2 does not see this type.
+    try change_xml(session, ids.s3, "<vpcEndpointType >Gateway</vpcEndpointType><vpcId>{s}</vpcId><serviceName>com.amazonaws.us-east-1.s3</serviceName><state>available</state><privateDnsEnabled>false</privateDnsEnabled>", .{ids.vpc});
+    try testing.expectError(error.IncompleteAnswer, self.compare());
+}

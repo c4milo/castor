@@ -11,13 +11,14 @@ const AwsClient = aws_client.AwsClient;
 const Configuration = castor.Configuration;
 const Provider = castor.Provider;
 const Resources = @FieldType(Configuration, "resources");
+const Usage = castor.request_limiter.RequestLimiter.Usage;
 
 /// castor asks this region for the identity of the first credentials when the files name no region.
 const default_region = "us-east-1";
 
-/// Fills `comparison` with the differences from the emulator. Returns false after it has printed why castor could not compare
-/// them. The files can point into `reader` after it.
-pub fn compare(init: std.process.Init, file_run: *FileRun, comparison: *castor.Comparison, reader: *castor.DataSourceReader, crypto: stdx.crypto.Context, reporter: Reporter) !bool {
+/// Fills `comparison` with the differences from the emulator, and `usage` with the number of requests. Returns false after it
+/// has printed why castor could not compare them. The files can point into `reader` after it.
+pub fn compare(init: std.process.Init, file_run: *FileRun, comparison: *castor.Comparison, reader: *castor.DataSourceReader, usage: *Usage, crypto: stdx.crypto.Context, reporter: Reporter) !bool {
     const configuration = file_run.configuration;
     const resources = &configuration.resources;
     // Such resources are all of another provider than AWS, so no emulator is necessary.
@@ -34,6 +35,7 @@ pub fn compare(init: std.process.Init, file_run: *FileRun, comparison: *castor.C
     const regions = count_regions(resources);
     const first = try connect(init, &client, first_region(resources), crypto, &show) orelse return stop(&show, 0, regions);
     defer client.deinit(init.gpa);
+    client.show_waits(&stderr.interface);
     // A comparison that stops at the last account would waste the time of the first ones.
     const ready = try check_accounts(&client, resources, first.home_region, &show);
     if (ready < regions) return stop(&show, ready, regions);
@@ -46,6 +48,7 @@ pub fn compare(init: std.process.Init, file_run: *FileRun, comparison: *castor.C
         if (comparison.refused_adoption) |refused| return reporter.refuse_adoption(configuration, refused);
         return refuse(&client, err, &show, regions, reporter);
     };
+    usage.* = client.usage();
     return true;
 }
 

@@ -219,9 +219,10 @@ Redfish
      image  "'$old'" → "'$image'"
 
 = 2 the same, ~ 1 to change, + 1 new
-← 1 data source read, 1 check not done' apply --dry-run rack.star
+← 1 data source read, 1 check not done
+4 requests to AWS' apply --dry-run rack.star
 output=$(run apply --dry-run --json rack.star)
-[[ $output == *'"id":"vpc-0123456789abcdef0","owner":"111122223333","values":{"cidr_block":"10.0.0.0/16"}'*'"provider":"redfish"'*'"actual":"'$old'"'*'"data_sources":1,"unchecked":1}' ]] || exit 1
+[[ $output == *'"id":"vpc-0123456789abcdef0","owner":"111122223333","values":{"cidr_block":"10.0.0.0/16"}'*'"provider":"redfish"'*'"actual":"'$old'"'*'"data_sources":1,"unchecked":1,"requests":4,'* ]] || exit 1
 expect_requests
 # castor identity sends no password to the BMC.
 : > requests

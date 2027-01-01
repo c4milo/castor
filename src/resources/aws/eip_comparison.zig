@@ -18,6 +18,7 @@ pub const Eip = struct {
     pub const Describe = aws.ec2.DescribeAddresses;
     pub const list = "addresses";
     pub const id = "allocation_id";
+    pub const id_prefix = .eipalloc;
     pub const id_filter = "allocation-id";
 
     /// Compares only what has the address. When a NAT gateway, a load balancer or a network interface that no file declares has
@@ -37,7 +38,7 @@ pub const Eip = struct {
         const declared_id = reader.id_of(handle);
         if (instance_id != null and std.mem.eql(u8, declared_id orelse "", instance_id.?)) {
             const interface_id = text_or_null(actual.network_interface_id) orelse return error.IncompleteAnswer;
-            if (!try is_first_interface(reader, declared, interface_id)) try differences.check_id("instance", null, interface_id, .in_place);
+            if (!try is_first_interface(reader, handle.index, interface_id)) try differences.check_id("instance", null, interface_id, .in_place);
             return;
         }
         try differences.check_optional_id("instance", declared_id, instance_id, .in_place);
@@ -63,12 +64,12 @@ fn has_association(reader: anytype, declared: ec2_instance.Eip) bool {
     return false;
 }
 
-/// Whether a network interface is the one that AWS made with its instance.
-fn is_first_interface(reader: anytype, address: ec2_instance.Eip, interface_id: []const u8) !bool {
-    const output = try reader.call(address.region, aws.ec2.DescribeNetworkInterfaces{ .network_interface_ids = &.{interface_id} }, reader.comparison.resource_answer);
-    if (output.network_interfaces.len != 1) return error.IncompleteAnswer;
-    const attachment = output.network_interfaces[0].attachment orelse return false;
-    return (attachment.device_index orelse return error.IncompleteAnswer) == 0;
+/// Whether a network interface is the one that AWS made with its instance. The answer about the instance has it.
+fn is_first_interface(reader: anytype, instance: u32, interface_id: []const u8) !bool {
+    for (reader.comparison.first_interfaces.items) |first| {
+        if (first.instance == instance) return std.mem.eql(u8, first.id, interface_id);
+    }
+    return error.IncompleteAnswer;
 }
 
 fn is_declared_interface(reader: anytype, interface_id: []const u8) bool {

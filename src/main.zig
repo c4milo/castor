@@ -312,9 +312,10 @@ fn compare(init: std.process.Init, file_run: *FileRun, crypto: stdx.crypto.Conte
     // The second run of the files points into it, so it must live until the output is complete.
     var reader: castor.DataSourceReader = try .init(init.gpa);
     defer reader.deinit(init.gpa);
-    if (!try aws_commands.compare(init, file_run, &comparison, &reader, crypto, reporter)) return false;
+    var requests: castor.request_limiter.RequestLimiter.Usage = .{};
+    if (!try aws_commands.compare(init, file_run, &comparison, &reader, &requests, crypto, reporter)) return false;
     if (!try redfish.compare(&comparison)) return false;
-    try reporter.show_comparison(file_run.configuration, &comparison);
+    try reporter.show_comparison(file_run.configuration, &comparison, requests);
     return true;
 }
 

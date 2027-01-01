@@ -46,7 +46,7 @@ pub const AwsClient = struct {
     /// credentials belong to the account. `region` is one of `aws.region.all`. After `error.ConnectionFailed`, `failure` says why.
     pub fn call(client: *AwsClient, account: castor.AwsAccount, region: []const u8, operation: anytype, answer: []u8) !@TypeOf(operation).Output {
         const credentials = try client.sessions.prepare(account, region);
-        const read = client.sessions.transport.send(credentials, region, operation, answer) catch |err| return client.sessions.explain(account, region, err);
+        const read = client.sessions.transport.send(credentials, .{ .account_id = account.id, .region = region }, operation, answer) catch |err| return client.sessions.explain(account, region, err);
         switch (read) {
             .output => |output| return output,
             .service_error => |service_error| {
@@ -55,6 +55,16 @@ pub const AwsClient = struct {
                 return error.ServiceError;
             },
         }
+    }
+
+    /// Writes a line to `writer` when castor waits for a limit of AWS for a long time.
+    pub fn show_waits(client: *AwsClient, writer: *std.Io.Writer) void {
+        client.sessions.transport.pacer.notice_writer = writer;
+    }
+
+    /// The requests that the client sent, and the least time that the limits of AWS allow for them.
+    pub fn usage(client: *const AwsClient) castor.request_limiter.RequestLimiter.Usage {
+        return client.sessions.transport.pacer.usage();
     }
 
     /// Gives each element of the last answer that `known` does not have to `context.take`. See unknown_elements.zig of `src/aws/`.

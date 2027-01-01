@@ -196,9 +196,9 @@ resource without the tag, and shows the one in the file as new, unless the file 
 [`adopt`](docs/aws.md#adopt-a-resource-that-exists). It finds a resource that has no tags, such as a route, by what
 identifies it at AWS.
 
-The output has a block for each account and region of AWS, one for CoreWeave, and one for Redfish. Each resource has the file and the line
-that declare it. A resource that is the same is only in the last line, unless castor could not do one of
-its checks:
+The output has a block for each account and region of AWS, one for CoreWeave, and one for Redfish. Each resource has the
+file and the line that declare it. A resource that is the same is only in the count `=` at the end, unless castor could
+not do one of its checks:
 
 ```text
 AWS › production 222222222222 › us-east-1
@@ -216,6 +216,7 @@ AWS › production 222222222222 › us-east-1
  ? aws.vpc old  vpc-0a1b2c3d4e5f60718
 
 = 5 the same, ~ 2 to change, + 3 new, ? 1 not declared
+16 requests to AWS
 ```
 
 ![The output of `castor apply --dry-run` in a terminal: each sign has a color, and a bar shows the share of each count](docs/apply.png)
@@ -233,6 +234,9 @@ AWS › production 222222222222 › us-east-1
 For each field that differs, castor prints the value in the emulator, and then the value in the file. For a reference to
 another resource, the first value is an ID, an ARN or the name of a service. For `user_data`, castor prints no values.
 For the tags, the rules of a security group and the entries of a prefix list, castor prints only those that differ.
+
+The output ends with the number of requests, which all go to the emulator today. castor uses at most half of the
+[request limits](docs/aws.md#request-limits) of AWS, also with an emulator. So a file with many instances takes longer.
 
 With `--json`, castor also prints the [order of the calls](docs/aws.md#order-of-the-calls): the resources that each one
 waits for.
@@ -399,7 +403,7 @@ of each function in the module `redfish`.
 [examples/install_images.star](examples/install_images.star) makes one for each machine of a rack, for amd64 and arm64.
 [examples/compiled_kernel.star](examples/compiled_kernel.star) lets castor compile the kernel, with WireGuard in it.
 [Disk images and AMIs](docs/disk_images.md) explains `disk_image` and `aws.image`, and [examples/ami.star](examples/ami.star)
-declares an instance that starts from an AMI with one program.
+declares an instance that starts from an AMI with one program and a kernel that castor compiles.
 
 ## Compute the blocks of subnets
 

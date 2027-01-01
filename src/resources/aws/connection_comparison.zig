@@ -19,6 +19,7 @@ const VpcPeeringConnection = struct {
     pub const Describe = ec2.DescribeVpcPeeringConnections;
     pub const list = "vpc_peering_connections";
     pub const id = "vpc_peering_connection_id";
+    pub const id_prefix = .pcx;
     pub const failed_states: []const []const u8 = &.{ "failed", "expired", "rejected" };
 
     pub fn state_of(actual: anytype) []const u8 {
@@ -40,6 +41,7 @@ const TransitGateway = struct {
     pub const has_tag_filter = false;
     pub const list = "transit_gateways";
     pub const id = "transit_gateway_id";
+    pub const id_prefix = .tgw;
 
     pub fn compare(_: anytype, differences: Differences, declared: Declared, actual: anytype) !void {
         const options = actual.options orelse return error.IncompleteAnswer;
@@ -58,6 +60,7 @@ const TransitGatewayAttachment = struct {
     pub const has_tag_filter = false;
     pub const list = "transit_gateway_vpc_attachments";
     pub const id = "transit_gateway_attachment_id";
+    pub const id_prefix = .@"tgw-attach";
     pub const failed_states: []const []const u8 = &.{ "failed", "failing", "rejected", "rejecting" };
 
     pub fn compare(reader: anytype, differences: Differences, declared: Declared, actual: anytype) !void {

@@ -39,12 +39,17 @@ pub const KernelRecipe = @import("linux_kernel/linux_kernel.zig").Recipe;
 /// Writes the declared resources, a comparison or a failure as JSON Lines.
 pub const JsonShow = @import("json_show.zig").JsonShow;
 pub const is_account_id = @import("resources/aws/location.zig").is_account_id;
+/// A Linux kernel, and the image whose files it starts with.
+pub const System = @import("system_checks.zig").System;
 /// The systems of an ISO image or a disk image.
 pub const Systems = @import("system_checks.zig").Systems;
 pub const limits = @import("limits.zig");
 pub const path = @import("path.zig");
 /// Writes what `castor adopt` found, for a person or a program to read.
 pub const AdoptionReport = @import("adopt/report.zig").AdoptionReport;
+pub const request_retry = @import("request_retry.zig");
+/// Keeps the requests of a program under the limits of a provider.
+pub const request_limiter = @import("request_limiter.zig");
 /// Writes what the files declare, for a person to read.
 pub const show = @import("show.zig").show;
 pub const ComparisonOptions = @import("show_comparison.zig").Options;

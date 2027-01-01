@@ -72,7 +72,7 @@ A reference to a resource without a name has `name: null`, and also the argument
 are its `load_balancer` and its `port`. One that the file does not give is `null`.
 A public hosted zone and a private one can have the same name, so a reference to a private zone also has its `vpcs`.
 
-A kernel of an ISO image is a string when it is a path. A kernel that castor compiles is an object with `version`, `sha256` and
+A kernel of an ISO image or a disk image is a string when it is a path. A kernel that castor compiles is an object with `version`, `sha256` and
 `config`.
 
 A secret from an [encrypted file](secrets.md) is an object with three members: `secret`, which is always
@@ -156,11 +156,15 @@ the value in the emulator, or `null` when it has none. There, a reference is an 
 - the `network_load_balancers` of an endpoint service
 - the `log_destination` and the `deliver_logs_permission` of a flow log
 - the target of a route, when that is a core network or an ODB network
+- the gateway of a VPN connection, when that is a core network
 
 The `service` of an endpoint is the name of the service.
 
 For the target of an `aws.route`, `field` is the argument in the file, such as `internet_gateway`. `actual` is the target
 in the emulator, which can be of another type, such as the ID of a NAT gateway.
+
+For the `vpn_gateway` or the `transit_gateway` of an `aws.vpn_connection`, `actual` is the gateway that the connection has
+in the emulator. It can be of another type, such as a VPN concentrator.
 
 `castor apply --dry-run` never prints `user_data`, because it can hold a password. The difference has only `field` and
 `change`, and `arguments` does not have it.
@@ -178,12 +182,14 @@ ports are `-1` or `null` for all ports. For ICMP, they are the type and the code
 | `while_stopped` | AWS can change it while the instance is stopped |
 | `replacement` | AWS cannot change it, so the resource needs a replacement |
 
-An `undeclared` line has `provider`, `function`, `name`, `account`, `region` and `id`. The `summary` of a dry run counts the
-resources by `action` and by `status`, with the number that are the same and the number that are not declared. It
-also has the number of data sources, and of the checks that castor did not do:
+An `undeclared` line has `provider`, `function`, `name`, `account`, `region` and `id`. The `summary` of a dry run counts
+the resources by `action` and by `status`, with the number that are the same and the number that are not declared. It
+also has the number of data sources, and of the checks that castor did not do. `requests` is the number of requests to
+AWS, without other attempts of the same request. `seconds_min` is the least time of a run, because castor uses half of the
+[request limits](aws.md#request-limits). When it is not 0, `slowest_operation` is the operation that needs this time:
 
 ```json
-{"type":"summary","create":1,"change":3,"replace":0,"same":8,"different":3,"missing":1,"not_compared":0,"undeclared":1,"data_sources":0,"unchecked":0}
+{"type":"summary","create":1,"change":3,"replace":0,"same":8,"different":3,"missing":1,"not_compared":0,"undeclared":1,"data_sources":0,"unchecked":0,"requests":213,"seconds_min":15,"slowest_operation":"DescribeInstanceAttribute"}
 ```
 
 ## Changes and actions
@@ -372,10 +378,12 @@ It also has `provider` and `help`. When castor knows them, it has these members:
 | `source_file`, `profile` | The file and the profile, when the first credentials are wrong |
 | `url` | The value of `AWS_ENDPOINT_URL`, when castor cannot reach it |
 | `identity` | The ARN of the credentials |
+| `operation`, `attempts` | The request that failed each time, and how many times castor sent it, when it sent the request more than once |
 | `detail` | The code and the text of AWS, or only the HTTP status |
 
-Three texts still go to the standard error: what `print` in a file writes, what is wrong with the command line, and a
-warning when the file declares nothing and has a `main`, but castor has no `--arguments` for it.
+Four texts still go to the standard error: what `print` in a file writes, what is wrong with the command line, a
+warning when the file declares nothing and has a `main`, but castor has no `--arguments` for it, and a line when castor
+waits for a [request limit](aws.md#request-limits).
 
 ## Text
 

@@ -24,9 +24,11 @@ const prefix_list = @import("prefix_list.zig");
 const prefix_list_comparison = @import("prefix_list_comparison.zig");
 const resource_list = @import("../resource_list.zig");
 const resource_reader = @import("resource_reader.zig");
+const resource_state = @import("resource_state.zig");
 const route_comparison = @import("route_comparison.zig");
 const scope = @import("../scope.zig");
 const security_group_comparison = @import("security_group_comparison.zig");
+const tagged_types = @import("tagged_types.zig");
 const transit_gateway_route_table_comparison = @import("transit_gateway_route_table_comparison.zig");
 const volume_comparison = @import("volume_comparison.zig");
 const vpc_endpoint_comparison = @import("vpc_endpoint_comparison.zig");
@@ -89,8 +91,8 @@ pub const Value = union(enum) {
     base64: []const u8,
     /// All tags but those that AWS or castor sets.
     tags: Tags,
-    /// The ID of another resource, or its ARN when AWS gives only that. The target of a route can be of another type than the
-    /// field.
+    /// The ID of another resource, or its ARN when AWS gives only that. The target of a route and the gateway
+    /// of a VPN connection can be of another type than the field.
     id: []const u8,
     /// The IDs of all resources in a list, such as the security groups of an instance. ARNs for load balancers and principals, the
     /// addresses of the servers in DHCP options, and the options of the tunnels of a VPN connection.
@@ -106,6 +108,8 @@ pub const Value = union(enum) {
 /// A rule of a security group, as AWS has it.
 pub const SecurityGroupRule = struct {
     id: []const u8,
+    /// The ID of the group that has the rule.
+    group_id: []const u8,
     is_egress: bool,
     ip_protocol: []const u8,
     /// AWS gives -1, or nothing, for all ports. A rule for ICMP has the type and the code of the messages here.
@@ -165,10 +169,20 @@ pub const Comparison = struct {
     security_group_rules: std.ArrayList(SecurityGroupRule),
     prefix_list_entries: std.ArrayList(prefix_list.PrefixListEntry),
     texts: std.ArrayList(u8),
+    /// The types with a tag `castor:name` in each region of the `ResourceList`.
+    tagged_types: std.ArrayList(tagged_types.TaggedTypes),
+    /// The network interface that AWS made with each instance.
+    first_interfaces: std.ArrayList(FirstInterface),
     /// Holds one page of a list, or another answer that can be large. It stays valid while `resource_answer` changes.
     page_answer: []u8,
     /// Holds the answer about one resource.
     resource_answer: []u8,
+
+    /// The fields that `run` adds to.
+    const lists = .{ "states", "undeclared", "differences", "tags", "ids", "security_group_rules", "prefix_list_entries", "texts", "tagged_types", "first_interfaces" };
+
+    /// `instance` is the position of the instance in the `ResourceList`.
+    const FirstInterface = struct { instance: u32, id: []const u8 };
 
     /// The number of resources with each outcome.
     pub fn count_outcomes(comparison: *const Comparison) Counts {
@@ -217,6 +231,10 @@ pub const Comparison = struct {
         errdefer prefix_list_entries.deinit(gpa);
         var texts: std.ArrayList(u8) = try .initCapacity(gpa, limits.comparison_text_bytes_max);
         errdefer texts.deinit(gpa);
+        var types: std.ArrayList(tagged_types.TaggedTypes) = try .initCapacity(gpa, limits.regions_max);
+        errdefer types.deinit(gpa);
+        var first_interfaces: std.ArrayList(FirstInterface) = try .initCapacity(gpa, limits.resources_max);
+        errdefer first_interfaces.deinit(gpa);
         const page_answer = try gpa.alloc(u8, limits.page_answer_bytes);
         errdefer gpa.free(page_answer);
         return .{
@@ -228,6 +246,8 @@ pub const Comparison = struct {
             .security_group_rules = security_group_rules,
             .prefix_list_entries = prefix_list_entries,
             .texts = texts,
+            .tagged_types = types,
+            .first_interfaces = first_interfaces,
             .page_answer = page_answer,
             .resource_answer = try gpa.alloc(u8, limits.resource_answer_bytes),
         };
@@ -235,20 +255,13 @@ pub const Comparison = struct {
 
     /// Forgets the results, so that `run` can start again.
     pub fn clear(comparison: *Comparison) void {
-        inline for (.{ "states", "undeclared", "differences", "tags", "ids", "security_group_rules", "prefix_list_entries", "texts" }) |list| @field(comparison, list).clearRetainingCapacity();
+        inline for (lists) |list| @field(comparison, list).clearRetainingCapacity();
         comparison.same_name = null;
         comparison.refused_adoption = null;
     }
 
     pub fn deinit(comparison: *Comparison, gpa: Allocator) void {
-        comparison.states.deinit(gpa);
-        comparison.undeclared.deinit(gpa);
-        comparison.differences.deinit(gpa);
-        comparison.tags.deinit(gpa);
-        comparison.ids.deinit(gpa);
-        comparison.security_group_rules.deinit(gpa);
-        comparison.prefix_list_entries.deinit(gpa);
-        comparison.texts.deinit(gpa);
+        inline for (lists) |list| @field(comparison, list).deinit(gpa);
         // A service can repeat a credential in its answer.
         std.crypto.secureZero(u8, comparison.page_answer);
         std.crypto.secureZero(u8, comparison.resource_answer);
@@ -273,6 +286,7 @@ pub const Comparison = struct {
         if (resources.providers.aws.data_sources.items.len > 0 and resources.providers.aws.answers == null) return error.DataSourcesNotRead;
         comparison.skip(resources);
         const reader: Reader(@TypeOf(client)) = .{ .comparison = comparison, .resources = resources, .client = client };
+        try tagged_types.read(reader);
         // The answer about a VPC has the ID of its DHCP options.
         try dhcp_options_comparison.compare(reader);
         // The attachments of a VPC name its virtual private gateway.
@@ -335,6 +349,7 @@ fn Reader(comptime Client: type) type {
         /// - `ignores_tag_filter = true`, if AWS has such a filter, but moto ignores it. castor sends it, and also skips each
         ///   resource without its tag.
         /// - `list` and `id`: the names of the field of the output with the resources, and of their field with the ID.
+        /// - `id_prefix`: what the ID starts with. castor lists the type only where the files declare it or a tag names it.
         /// - `groups`, if the output has the resources in groups: the name of the field with the groups. Each group has `list`.
         /// - `tags`, if the name of the field with the tags is another one than `tags`.
         /// - `failed_states`, if AWS has any: the states of a resource that AWS could not make, or that it lost.
@@ -346,7 +361,8 @@ fn Reader(comptime Client: type) type {
         ///   to this one. `index` is the position of this one in the `ResourceList`.
         pub fn compare_tagged(reader: Self, comptime Kind: type) !void {
             reader.set_missing(Kind.Declared);
-            for (0..reader.resources.providers.aws.regions.items.len) |index| try compare_region(reader, Kind, .{ .index = @intCast(index) });
+            var regions = tagged_types.regions_of(reader, Kind).iterator(.{});
+            while (regions.next()) |index| try compare_region(reader, Kind, .{ .index = @intCast(index) });
             try adoption_comparison.compare(reader, Kind);
         }
 
@@ -428,7 +444,7 @@ fn compare_region(reader: anytype, comptime Kind: type, region: Handle(Region)) 
 
 fn compare_one(reader: anytype, comptime Kind: type, region: Handle(Region), actual: anytype) !void {
     const comparison = reader.comparison;
-    if (is_gone(Kind, actual)) return;
+    if (resource_state.is_gone(Kind, actual)) return;
     const name = resource_reader.find_tag(resource_reader.tags_of(Kind, actual), checks.castor_name_tag) orelse return if (@hasDecl(Kind, "has_tag_filter") or @hasDecl(Kind, "ignores_tag_filter")) {} else error.IncompleteAnswer;
     const index = find_declared(reader, Kind.Declared, region, name) orelse {
         const function = comptime resource_list.function_of(Kind.Declared);
@@ -453,38 +469,6 @@ pub fn compare_found(reader: anytype, comptime Kind: type, index: usize, actual:
     try differences.check_tags(declared.name, declared.tags, resource_reader.tags_of(Kind, actual));
     comparison.states.items[index] = .{ .found = .{ .id = id, .differences = differences.all() } };
     if (@hasDecl(Kind, "compare_parts")) try Kind.compare_parts(reader, index, actual);
-}
-
-/// Whether AWS has removed an attachment that has this state, or is about to.
-pub fn is_detached(state: []const u8) bool {
-    return std.mem.eql(u8, state, "detaching") or std.mem.eql(u8, state, "detached");
-}
-
-/// Whether AWS has associated a block, a subnet or a route table, or is about to. An answer without a state is one of an
-/// association in use, as in the samples of the API reference.
-pub fn is_in_use(association_state: anytype) bool {
-    const state = (association_state orelse return true).state orelse return true;
-    return std.mem.eql(u8, state, "associating") or std.mem.eql(u8, state, "associated");
-}
-
-/// Whether the resource failed, or AWS has deleted it, or will do so soon. AWS lists some resources for an hour after that.
-pub fn is_gone(comptime Kind: type, actual: anytype) bool {
-    const state = state_of(Kind, actual) orelse return false;
-    const failed_states: []const []const u8 = if (@hasDecl(Kind, "failed_states")) Kind.failed_states else &.{};
-    const gone_states = [_][]const u8{ "deleting", "deleted", "shutting-down", "terminated" };
-    for ([_][]const []const u8{ failed_states, &gone_states }) |states| {
-        for (states) |gone| {
-            // The API reference has the states of an endpoint with a capital letter, and its samples have them without one.
-            if (std.ascii.eqlIgnoreCase(state, gone)) return true;
-        }
-    }
-    return false;
-}
-
-fn state_of(comptime Kind: type, actual: anytype) ?[]const u8 {
-    if (@hasDecl(Kind, "state_of")) return Kind.state_of(actual);
-    if (!@hasField(@TypeOf(actual), "state")) return null;
-    return if (@TypeOf(actual.state) == []const u8) actual.state else actual.state.name;
 }
 
 fn find_declared(reader: anytype, comptime Declared: type, region: Handle(Region), name: []const u8) ?usize {

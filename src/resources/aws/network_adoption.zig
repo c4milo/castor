@@ -12,6 +12,7 @@ const std = @import("std");
 const aws = @import("aws");
 const cidr = @import("../../builtin/cidr.zig");
 const comparison = @import("comparison.zig");
+const resource_state = @import("resource_state.zig");
 const draft_module = @import("../../adopt/draft.zig");
 const eip_comparison = @import("eip_comparison.zig");
 const network_comparison = @import("network_comparison.zig");
@@ -59,7 +60,7 @@ pub const Vpc = struct {
     fn add_blocks(reader: anytype, resource: *const Resource, actual: anytype, cidr_block: []const u8) !void {
         for (actual.cidr_block_association_set) |association| {
             const block = association.cidr_block orelse continue;
-            if (!comparison.is_in_use(association.cidr_block_state) or std.mem.eql(u8, block, cidr_block)) continue;
+            if (!resource_state.is_in_use(association.cidr_block_state) or std.mem.eql(u8, block, cidr_block)) continue;
             const part = try reader.add_part("aws.vpc_cidr_block", try reader.draft.print("{s} {s}", .{ resource.id, block }));
             part.add("vpc", .{ .reference = resource.id });
             part.add("cidr_block", .{ .text = try reader.keep(block) });
@@ -70,7 +71,7 @@ pub const Vpc = struct {
     fn add_ipv6_blocks(reader: anytype, resource: *const Resource, actual: anytype) !void {
         var has_block = false;
         for (actual.ipv6_cidr_block_association_set) |association| {
-            if (!comparison.is_in_use(association.ipv6_cidr_block_state)) continue;
+            if (!resource_state.is_in_use(association.ipv6_cidr_block_state)) continue;
             const part = try reader.add_part(ipv6_function, try reader.draft.print("{s} {s}", .{ resource.id, association.ipv6_cidr_block orelse "" }));
             part.add("vpc", .{ .reference = resource.id });
             part.add("amazon_provided_ipv6_cidr_block", .{ .boolean = true });

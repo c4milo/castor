@@ -22,6 +22,7 @@ test {
     _ = @import("aws_endpoint.zig");
     _ = @import("aws_failure.zig");
     _ = @import("aws_identity.zig");
+    _ = @import("aws_pacer.zig");
     _ = @import("aws_sessions.zig");
     _ = @import("credential_process.zig");
     _ = @import("secret_filter.zig");

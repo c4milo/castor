@@ -123,9 +123,12 @@ pub fn build(builder: Builder, configuration: *const Configuration) !bool {
     var key: PrivateKey = undefined;
     defer key.wipe();
     if (!try prepare(builder, configuration, isos, disks, &key)) return false;
-    var cache = compile_kernels(layers.sources.io, arena, layers.crypto, builder.environment, configuration.isos.entries.items, builder.options.container_program) catch return false;
+    var cache = compile_kernels(layers.sources.io, arena, layers.crypto, builder.environment, configuration, builder.options.container_program) catch return false;
     defer if (cache) |*kernels| kernels.close();
-    for (isos) |*iso| iso.kernels = if (cache) |*kernels| kernels else null;
+    if (cache) |*kernels| {
+        for (isos) |*iso| iso.kernels = kernels;
+        for (disks) |*disk| disk.kernels = kernels;
+    }
     return try builder.write_images(configuration.images.entries.items) and try builder.write_files(isos) and try builder.write_files(disks);
 }
 

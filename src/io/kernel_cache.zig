@@ -18,7 +18,8 @@ pub const KernelCache = struct {
     crypto: stdx.crypto.Context,
     folder: Io.Dir,
 
-    /// Opens the folder, and makes it first when there is none. castor signs what is in it, so no other user can have access.
+    /// Opens the folder, and makes it first when there is none. castor puts what is in it into images, so no other
+    /// user can have access.
     pub fn open(io: Io, arena: Allocator, crypto: stdx.crypto.Context, environment: *const std.process.Environ.Map) !KernelCache {
         const path = try find_folder(arena, environment) orelse return error.NoCacheFolder;
         const folder = try Io.Dir.cwd().createDirPathOpen(io, path, .{ .permissions = .fromMode(0o700) });
@@ -152,7 +153,7 @@ fn absolute_path(environment: *const std.process.Environ.Map, name: []const u8) 
 pub fn reason(err: anyerror) ?[]const u8 {
     return switch (err) {
         error.NoCacheFolder => "HOME is not set to an absolute path. Set HOME, or set XDG_CACHE_HOME to an absolute path",
-        error.SharedCacheFolder => "other users have access to its folder castor/kernels, and castor signs the kernels in it. Delete the folder, or run chmod 700 on it when you trust its files",
+        error.SharedCacheFolder => "other users have access to its folder castor/kernels, and castor puts the kernels in it into your images. Delete the folder, or run chmod 700 on it when you trust its files",
         error.WrongKernel => "the result is not a kernel that UEFI can start. Check the options in config",
         error.KernelTooLarge => std.fmt.comptimePrint("the result has more than {d} MiB. Leave out some options", .{castor.limits.kernel_bytes_max >> 20}),
         else => null,

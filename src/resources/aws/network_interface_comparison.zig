@@ -1,6 +1,7 @@
 //! Compares the network interfaces of network_interface.zig and their attachments with those of AWS.
 const aws = @import("aws");
 const comparison = @import("comparison.zig");
+const resource_state = @import("resource_state.zig");
 const network_interface = @import("network_interface.zig");
 
 const Differences = comparison.Differences;
@@ -16,6 +17,7 @@ const NetworkInterface = struct {
     pub const Describe = aws.ec2.DescribeNetworkInterfaces;
     pub const list = "network_interfaces";
     pub const id = "network_interface_id";
+    pub const id_prefix = .eni;
     pub const tags = "tag_set";
 
     pub fn compare(reader: anytype, differences: Differences, declared: Declared, actual: anytype) !void {
@@ -30,7 +32,7 @@ const NetworkInterface = struct {
     /// Compares the attachment that the files declare for the network interface.
     pub fn compare_parts(reader: anytype, index: usize, actual: anytype) !void {
         const attachment = actual.attachment orelse return;
-        if (comparison.is_detached(attachment.status)) return;
+        if (resource_state.is_detached(attachment.status)) return;
         const part = reader.part_of(network_interface.NetworkInterfaceAttachment, index) orelse return;
         const differences = reader.comparison.new_differences();
         // AWS gives no instance when one of its services has the network interface.

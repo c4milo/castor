@@ -29,9 +29,14 @@ pub const Test = struct {
     const Client = struct {
         virginia: *fake.Session,
         ireland: *fake.Session,
+        /// The operation of each request, such as `DescribeVpcs`. It has no more than the first ones.
+        actions: [64][]const u8 = undefined,
+        requests: usize = 0,
 
         pub fn call(client: *Client, account: anytype, region: []const u8, operation: anytype, answer: []u8) !@TypeOf(operation).Output {
             try testing.expectEqualStrings("111122223333", account.id);
+            if (client.requests < client.actions.len) client.actions[client.requests] = @TypeOf(operation).action;
+            client.requests += 1;
             for ([_]*fake.Session{ client.virginia, client.ireland }) |session| {
                 if (std.mem.eql(u8, session.service.region, region)) return session.call_into(operation, answer);
             }
@@ -78,6 +83,14 @@ pub const Test = struct {
             @memset(self.comparison.resource_answer, 0xaa);
         }
         try self.comparison.run(&self.configuration.resources, &self.client);
+    }
+
+    /// How many requests of the comparison had this operation.
+    pub fn count_requests(self: *const Test, action: []const u8) usize {
+        std.debug.assert(self.client.requests <= self.client.actions.len);
+        var total: usize = 0;
+        for (self.client.actions[0..self.client.requests]) |sent| total += @intFromBool(std.mem.eql(u8, sent, action));
+        return total;
     }
 
     pub fn states(self: *const Test) []const State {
@@ -199,6 +212,6 @@ pub fn expect_lines(self: *Test, expected: []const u8) !void {
     var output: std.Io.Writer.Allocating = .init(testing.allocator);
     defer output.deinit();
     const json: castor.JsonShow = .{ .writer = &output.writer, .folder_path = "." };
-    try json.show_comparison(&self.configuration, &self.comparison);
+    try json.show_comparison(&self.configuration, &self.comparison, .{});
     try testing.expectEqualStrings(expected, output.written());
 }
