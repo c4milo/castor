@@ -89,8 +89,9 @@ pub const FailureReport = struct {
     }
 
     /// One mistake that castor found after the run, in the call at `position`. `parts` has the function, the reason and, for one
-    /// argument, its name. `hidden` is the result of `hide_in_sources`.
-    pub fn explain_at(report: FailureReport, arena: Allocator, hidden: []const []const u8, position: alondra.Position, parts: alondra.MessageParts) Allocator.Error!Found {
+    /// argument, its name. `hidden` is the result of `hide_in_sources`. `is_masked` says whether the message can have a part of a
+    /// masked text.
+    pub fn explain_at(report: FailureReport, arena: Allocator, hidden: []const []const u8, position: alondra.Position, parts: alondra.MessageParts, is_masked: bool) Allocator.Error!Found {
         const files: Files = .{ .sources = report.sources, .hidden = hidden };
         const function = parts.function.?;
         const text = if (parts.parameter) |parameter|
@@ -98,7 +99,14 @@ pub const FailureReport = struct {
         else
             try std.fmt.allocPrint(arena, "{s}: {s}", .{ function, parts.problem });
         const parenthesis: u32 = if (files.index_of(position)) |index| @intCast(offset_of(files.sources[index], position)) else 0;
-        return report.explain(arena, files, .{ .message = text, .parts = parts, .position = position, .range = .{ .start = parenthesis, .end = parenthesis + 1 }, .call = null });
+        const wrong: Wrong = .{ .message = text, .parts = parts, .position = position, .range = .{ .start = parenthesis, .end = parenthesis + 1 }, .call = null };
+        return if (is_masked) report.without_mistake().explain(arena, files, wrong.without_message()) else report.explain(arena, files, wrong);
+    }
+
+    /// Whether one of the calls is between the parentheses of a call of `mask`.
+    pub fn is_any_masked(report: FailureReport, calls: []const alondra.Call) bool {
+        const files: Files = .{ .sources = report.sources, .hidden = &.{} };
+        return files.is_any_masked(calls);
     }
 
     /// The report without what a check kept, because that can have a part of the message too.
@@ -199,9 +207,14 @@ const Wrong = struct {
 
     /// The same mistake, without the message and its parts.
     fn hidden(found: anytype) Wrong {
-        var wrong: Wrong = .of(found, masked_messages.hidden_message);
-        wrong.parts = .{ .problem = wrong.message };
-        return wrong;
+        return Wrong.of(found, masked_messages.hidden_message).without_message();
+    }
+
+    fn without_message(wrong: Wrong) Wrong {
+        var other = wrong;
+        other.message = masked_messages.hidden_message;
+        other.parts = .{ .problem = other.message };
+        return other;
     }
 };
 
@@ -225,7 +238,11 @@ const Files = struct {
         if (files.is_in_masked_call(failure.position)) return true;
         // alondra keeps a limited number of calls, and the one of `mask` can be missing.
         if (failure.calls().len == failure.calls_storage.len and files.have_mask()) return true;
-        return for (failure.calls()) |call| {
+        return files.is_any_masked(failure.calls());
+    }
+
+    fn is_any_masked(files: Files, calls: []const alondra.Call) bool {
+        return for (calls) |call| {
             if (files.is_in_masked_call(call.position)) break true;
         } else false;
     }

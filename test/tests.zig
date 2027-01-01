@@ -13,6 +13,7 @@ test {
     _ = @import("ecr_test.zig");
     _ = @import("iso_image_test.zig");
     _ = @import("library_test.zig");
+    _ = @import("masked_lookup_test.zig");
     _ = @import("oci_image_test.zig");
     _ = @import("project_test.zig");
     _ = @import("redfish_test.zig");
