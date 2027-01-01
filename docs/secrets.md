@@ -72,10 +72,13 @@ aws_secrets_manager_secret(
   names. castor finds a value that somebody changed without the key only when it decrypts the file.
 - The result has the type `Secret`. A file cannot read the value: `"%s" % secret` is an error, and `str(secret)` gives
   `<Secret>`.
-- castor changes nothing at a provider yet, so no command sends a secret anywhere.
+- `castor apply` and `castor run` decrypt the password of a [`redfish_service`](redfish.md), and send it to the `url` of that
+  service, also with `--dry-run`. No command sends another secret. Read a file from another person before you run one of them
+  with your key.
 
-`secret_string` of [`aws_secrets_manager_secret`](aws.md#storage-and-access) is the only argument that takes a `Secret`.
-[examples/database.star](../examples/database.star) uses it.
+Two arguments take a `Secret`: `secret_string` of [`aws_secrets_manager_secret`](aws.md#storage-and-access), as in
+[examples/database.star](../examples/database.star), and `password` of [`redfish_service`](redfish.md#redfish_service), as
+in [examples/boot_hosts.star](../examples/boot_hosts.star).
 
 ## Share the key
 

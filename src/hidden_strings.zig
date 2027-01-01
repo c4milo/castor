@@ -226,7 +226,7 @@ fn is_resource_name(source: []const u8, token: Token) bool {
 }
 
 fn is_resource_function(name: []const u8) bool {
-    return std.mem.startsWith(u8, name, "aws_") or std.mem.startsWith(u8, name, "coreweave_");
+    return std.mem.startsWith(u8, name, "aws_") or std.mem.startsWith(u8, name, "coreweave_") or std.mem.startsWith(u8, name, "redfish_");
 }
 
 /// Hides all of a broken line, because castor cannot tell which part is the secret. In `name = value`, the name stays.

@@ -145,6 +145,12 @@ pub const request_body_bytes: usize = 128 << 10;
 /// The memory for the body of a response, before castor reads its values.
 pub const response_body_bytes: usize = 8 << 20;
 
+/// The memory for one answer of a BMC, and for all that castor keeps of them during one login.
+pub const redfish_answer_bytes: usize = 1 << 20;
+/// For one request to a BMC and its answer. Some BMCs answer only after they have opened the image.
+pub const redfish_request_seconds: u32 = 120;
+pub const redfish_session_bytes: usize = 16 << 20;
+
 /// For TCP and UDP. Port 0 is reserved.
 pub const port: Range = .{ .min = 1, .max = 65_535 };
 
@@ -376,6 +382,14 @@ pub const maintenance_window_seconds: Range = .{ .min = 60, .max = 604_800 };
 pub const sandbox_lifetime_seconds: Range = .{ .min = 0, .max = 2_592_000 };
 pub const sandbox_source_networks_max: usize = 256;
 pub const tailscale_client_id_characters_max: usize = 255;
+
+// The limits of Redfish. Its schemas have none for these texts, so castor chooses them.
+
+/// For the name of a service and of a computer system, which only castor uses.
+pub const redfish_name_characters_max: usize = 255;
+pub const redfish_username_characters_max: usize = 255;
+pub const redfish_serial_number_characters_max: usize = 255;
+pub const redfish_image_characters_max: usize = 2048;
 
 // The limits of DNS.
 

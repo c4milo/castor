@@ -5,8 +5,9 @@ const alondra = @import("alondra");
 const castor = @import("castor");
 const adopt_command = @import("cli/adopt_command.zig");
 const FileRun = @import("cli/file_run.zig").FileRun;
-const standard_input = @import("cli/arguments_file.zig").standard_input;
 const build_images = @import("cli/build_images.zig");
+const command_line = @import("cli/command_line.zig");
+const Command = command_line.Command;
 const format_files = @import("cli/format_files.zig");
 const source_files = @import("io").source_files;
 const stdx = @import("stdx");
@@ -15,6 +16,8 @@ const Io = std.Io;
 const LayerFiles = @import("io").LayerFiles;
 const secret_commands = @import("cli/secret_commands.zig");
 const SecretFiles = @import("io").SecretFiles;
+const RedfishCommands = @import("cli/redfish_commands.zig").RedfishCommands;
+const refuse_usage = command_line.refuse_usage;
 const Reporter = @import("cli/reporter.zig").Reporter;
 
 const terminal_width = @import("cli/terminal_width.zig");
@@ -23,9 +26,10 @@ const terminal_width = @import("cli/terminal_width.zig");
 pub const std_options: std.Options = .{ .http_disable_tls = true };
 
 const usage =
-    \\castor formats Starlark files, shows the resources of AWS and CoreWeave that a file declares,
-    \\builds its OCI images, ISO images and disk images, and compares the resources of AWS with those of an
-    \\emulator. It also prints the code for resources that exist, so that castor can manage them.
+    \\castor formats Starlark files, shows the resources of AWS, CoreWeave and Redfish that a file declares, and builds its
+    \\OCI images, ISO images and disk images. It compares the resources of AWS with those of an emulator. It also attaches
+    \\an ISO image to a host through the BMC, and boots the host from it. And it prints the code for resources that exist,
+    \\so that castor can manage them.
     \\
     \\Usage:
     \\  castor show [--json] <file>    Check the file, and print each resource and image that it declares
@@ -33,10 +37,16 @@ const usage =
     \\                                 Write each image that the file declares into the folder. An ISO image, and a
     \\                                 disk image with a certificate, need the private key of the certificate, a
     \\                                 PEM file
-    \\  castor apply --dry-run [--json] <file>
-    \\                                 Print what castor would create, change or replace in an AWS emulator, and
-    \\                                 in which order. It changes nothing.
-    \\                                 castor cannot change a resource yet, so apply needs this option
+    \\  castor apply [--dry-run] [--json] <file>
+    \\                                 Attach the ISO image of each redfish_virtual_media to its host. This restarts no
+    \\                                 host. castor cannot change another resource yet.
+    \\                                 With --dry-run, castor changes nothing. It prints what it would create, change or
+    \\                                 replace in an AWS emulator and at the BMCs, and in which order
+    \\  castor run [--force] [--json] <file> <host> boot_iso
+    \\                                 Restart the host now, and boot it once from the ISO image that castor apply
+    \\                                 attached. The image can erase the disks of the host. With --force, do not stop
+    \\                                 its operating system first. The host then loses data that it has not
+    \\                                 written to its disks
     \\  castor adopt [--json] <filter>...
     \\                                 Print the code that declares the network resources that the filter finds in an
     \\                                 AWS emulator. What castor leaves out goes to the standard error
@@ -44,10 +54,10 @@ const usage =
     \\  castor secrets help            Print how to write the encrypted files that encrypted_secret reads
     \\  castor help                    Print this text
     \\
-    \\show, build and apply also take --arguments <values.json>. castor then calls the function main of the file,
+    \\show, build, apply and run also take --arguments <values.json>. castor then calls the function main of the file,
     \\with the members of the JSON object in values.json as its arguments. For the standard input, write - as the path.
     \\
-    \\With --json, show, apply and adopt print JSON Lines: one JSON object on each line, for a program to read.
+    \\With --json, show, apply, run and adopt print JSON Lines: one JSON object on each line, for a program to read.
     \\
     \\adopt needs at least one of these filters. Each can repeat, but only one of --vpc, --id and --tag can be in a
     \\command. Without --region, castor searches each region that the account has enabled:
@@ -58,8 +68,10 @@ const usage =
     \\adopt also takes --account <ID>, which says which account is yours when the resources belong to several, and
     \\--account-name <name>, the name of the account in the code.
     \\
-    \\castor does not call AWS yet. For apply and adopt, start an emulator on this computer, and set
-    \\AWS_ENDPOINT_URL to its URL, such as http://127.0.0.1:4566, and AWS_SHARED_CREDENTIALS_FILE to a
+    \\castor has no HTTPS yet. So it reaches a BMC only at an http URL of this computer, such as that of an emulator.
+    \\
+    \\castor does not call AWS yet. For adopt, and for apply --dry-run with resources of AWS, start an emulator on this
+    \\computer, and set AWS_ENDPOINT_URL to its URL, such as http://127.0.0.1:4566, and AWS_SHARED_CREDENTIALS_FILE to a
     \\file with temporary credentials. Set AWS_PROFILE to use a profile other than default.
     \\adopt asks the region in AWS_REGION, or us-east-1, for the regions of the account.
     \\
@@ -99,7 +111,7 @@ fn run_command(init: std.process.Init, arguments: []const []const u8, output: *I
     const name = if (arguments.len > 0) arguments[0] else "";
     if (std.mem.eql(u8, name, "fmt")) return format(init, try parse_format(arguments[1..]), output);
     if (std.mem.eql(u8, name, "adopt")) return adopt(init, arguments[1..], output);
-    return run_file(init, try parse_command(arguments), output);
+    return run_file(init, try command_line.parse(arguments), output);
 }
 
 fn adopt(init: std.process.Init, texts: []const []const u8, output: *Io.Writer) !bool {
@@ -140,10 +152,6 @@ fn show_usage() u8 {
 }
 
 const check_option = "--check";
-const json_option = "--json";
-const dry_run_option = "--dry-run";
-const arguments_option = "--arguments";
-const key_option = build_images.key_option;
 
 /// The arguments of `castor fmt`, or an error after it has printed what is wrong with them.
 fn parse_format(arguments: []const []const u8) error{Usage}![]const []const u8 {
@@ -186,99 +194,6 @@ fn format(init: std.process.Init, arguments: []const []const u8, output: *Io.Wri
     return is_right;
 }
 
-const Command = struct {
-    /// The Starlark file.
-    path: []const u8,
-    action: Action,
-    /// The JSON file with the arguments of `main`, or null to call no function.
-    arguments_path: ?[]const u8,
-    /// Whether to print JSON Lines and not text.
-    is_json: bool,
-
-    const Action = union(enum) {
-        show,
-        /// Only a dry run, because castor cannot change a resource yet.
-        apply,
-        build: build_images.Options,
-    };
-};
-
-/// The options and the paths of `show`, `build` and `apply`, in any order.
-const CommandLine = struct {
-    action: std.meta.Tag(Command.Action),
-    paths: [2][]const u8 = undefined,
-    paths_len: usize = 0,
-    arguments_path: ?[]const u8 = null,
-    key_path: ?[]const u8 = null,
-    is_json: bool = false,
-    is_dry_run: bool = false,
-
-    fn paths_max(line: *const CommandLine) usize {
-        return if (line.action == .build) 2 else 1;
-    }
-
-    /// Takes the first argument, and also its value when it is an option with one. Returns how many it took, or an error
-    /// after it has printed what is wrong.
-    fn take(line: *CommandLine, arguments: []const []const u8) error{Usage}!usize {
-        const argument = arguments[0];
-        if (std.mem.eql(u8, argument, arguments_option)) return line.take_arguments_path(arguments[1..]);
-        if (line.action == .build and std.mem.eql(u8, argument, key_option)) return line.take_key_path(arguments[1..]);
-        if (line.action != .build and std.mem.eql(u8, argument, json_option)) {
-            line.is_json = true;
-            return 1;
-        }
-        if (line.action == .apply and std.mem.eql(u8, argument, dry_run_option)) {
-            line.is_dry_run = true;
-            return 1;
-        }
-        if (line.action == .apply and std.mem.startsWith(u8, argument, dry_run_option ++ "=")) return refuse_usage("--dry-run takes no value", "");
-        if (std.mem.startsWith(u8, argument, "-")) {
-            // The text after the name can be a key, as in --secure-boot-key=<text>.
-            return refuse_usage("Unknown option: ", argument[0 .. std.mem.findScalar(u8, argument, '=') orelse argument.len]);
-        }
-        if (line.paths_len == line.paths_max()) return refuse_usage("Unexpected argument: ", argument);
-        line.paths[line.paths_len] = argument;
-        line.paths_len += 1;
-        return 1;
-    }
-
-    fn take_arguments_path(line: *CommandLine, rest: []const []const u8) error{Usage}!usize {
-        if (line.arguments_path != null) return refuse_usage("Give --arguments only once", "");
-        const is_path = rest.len > 0 and (!std.mem.startsWith(u8, rest[0], "-") or std.mem.eql(u8, rest[0], standard_input));
-        if (!is_path) return refuse_usage("--arguments needs a JSON file, or - for the standard input", "");
-        line.arguments_path = rest[0];
-        return 2;
-    }
-
-    fn take_key_path(line: *CommandLine, rest: []const []const u8) error{Usage}!usize {
-        if (line.key_path != null) return refuse_usage("Give --secure-boot-key only once", "");
-        if (rest.len == 0 or std.mem.startsWith(u8, rest[0], "-")) return refuse_usage("--secure-boot-key needs the file of a private key", "");
-        line.key_path = rest[0];
-        return 2;
-    }
-};
-
-fn parse_command(arguments: []const []const u8) error{Usage}!Command {
-    if (arguments.len == 0) return refuse_usage("No command", "");
-    const action = std.meta.stringToEnum(std.meta.Tag(Command.Action), arguments[0]) orelse return refuse_usage("Unknown command: ", arguments[0]);
-    var line: CommandLine = .{ .action = action };
-    var index: usize = 1;
-    while (index < arguments.len) index += try line.take(arguments[index..]);
-    if (action == .apply and !line.is_dry_run) return refuse_usage("apply cannot change a resource yet. Give --dry-run to print what it would do", "");
-    if (line.paths_len == 0) return refuse_usage(arguments[0], " needs a file");
-    if (line.paths_len < line.paths_max()) return refuse_usage("build needs a folder to write the images into", "");
-    return .{ .path = line.paths[0], .is_json = line.is_json, .arguments_path = line.arguments_path, .action = switch (action) {
-        .show => .show,
-        .apply => .apply,
-        .build => .{ .build = .{ .folder = line.paths[1], .key = line.key_path } },
-    } };
-}
-
-fn refuse_usage(first: []const u8, second: []const u8) error{Usage} {
-    std.debug.print("castor: {s}{f}\n", .{ first, castor.VisibleText{ .text = second } });
-    return error.Usage;
-}
-
 /// Reports that the output is not complete. A reader such as `head` ends early on purpose, and gets no message.
 fn refuse_output(stdout: *const Io.File.Writer) u8 {
     const err = stdout.err orelse error.WriteFailed;
@@ -307,11 +222,20 @@ fn reporter_of(init: std.process.Init, output: *Io.Writer, json_folder_path: ?[]
     };
 }
 
+fn reported_command(kind: Command.Kind) @FieldType(Reporter, "command") {
+    return switch (kind) {
+        .apply => |options| if (options.is_dry_run) .compare else .apply,
+        .run => .run,
+        // They print no message that names the command.
+        .show, .build => .compare,
+    };
+}
+
 /// Runs the file, and then does what the command says, or prints what is wrong. Returns whether all of it was right.
 fn run_file(init: std.process.Init, command: Command, output: *Io.Writer) !bool {
     const folder_path = std.fs.path.dirname(command.path) orelse ".";
     const file_name = std.fs.path.basename(command.path);
-    const reporter = try reporter_of(init, output, if (command.is_json) folder_path else null, .apply);
+    const reporter = try reporter_of(init, output, if (command.is_json) folder_path else null, reported_command(command.kind));
     var folder = Io.Dir.cwd().openDir(init.io, folder_path, .{}) catch |err| return reporter.refuse_file(command.path, source_files.reason(err));
     defer folder.close(init.io);
     const arena = init.arena.allocator();
@@ -334,12 +258,12 @@ fn run_file(init: std.process.Init, command: Command, output: *Io.Writer) !bool 
     try configuration.init(init.gpa, .{ .loader = files.loader(), .file_reader = layers.reader(), .secret_reader = secrets.reader(), .printer = .{ .context = &file_run, .write = FileRun.print } });
     defer configuration.deinit(init.gpa);
     if (!try file_run.run()) return false;
-    // Without this, the output of a run that lost the option looks complete.
-    const skips_main = command.arguments_path == null and configuration.defines_main and declares_nothing(&configuration);
-    if (skips_main) std.debug.print("castor: {f} declares nothing. It has a function main, which castor calls only with --arguments <values.json>\n", .{castor.VisibleText{ .text = command.path }});
-    switch (command.action) {
+    const skips_main = warn_about_main(command, &configuration);
+    var redfish = start_redfish(init, &configuration, &layers.crypto, &secrets, reporter);
+    switch (command.kind) {
         .show => try reporter.show(&configuration),
-        .apply => return compare(init, &file_run, layers.crypto, reporter),
+        .apply => |options| return if (options.is_dry_run) compare(init, &file_run, layers.crypto, &redfish, reporter) else redfish.apply(),
+        .run => |options| return redfish.run(options),
         .build => |options| {
             if (configuration.images.entries.items.len > 0) return build_images.build(.{ .gpa = init.gpa, .layers = &layers, .options = options, .output = output }, &configuration);
             if (!skips_main) std.debug.print("castor: {f} declares no image. Declare one with oci_image\n", .{castor.VisibleText{ .text = command.path }});
@@ -349,20 +273,48 @@ fn run_file(init: std.process.Init, command: Command, output: *Io.Writer) !bool 
     return true;
 }
 
+/// Warns when the file declares nothing because its `main` did not run. Without this, the output of a run that lost the option
+/// looks complete. Returns whether it is so.
+fn warn_about_main(command: Command, configuration: *const castor.Configuration) bool {
+    const skips_main = command.arguments_path == null and configuration.defines_main and declares_nothing(configuration);
+    if (skips_main) std.debug.print("castor: {f} declares nothing. It has a function main, which castor calls only with --arguments <values.json>\n", .{castor.VisibleText{ .text = command.path }});
+    return skips_main;
+}
+
 fn declares_nothing(configuration: *const castor.Configuration) bool {
     return configuration.resources.entries.items.len == 0 and configuration.images.entries.items.len == 0;
 }
 
-/// Compares the resources with those of the emulator, and prints what castor would do. Returns whether castor could compare them.
-fn compare(init: std.process.Init, file_run: *FileRun, crypto: stdx.crypto.Context, reporter: Reporter) !bool {
-    const configuration = file_run.configuration;
+fn start_redfish(init: std.process.Init, configuration: *const castor.Configuration, crypto: *const stdx.crypto.Context, secrets: *SecretFiles, reporter: Reporter) RedfishCommands {
+    const arena = init.arena.allocator();
+    return .{
+        .configuration = configuration,
+        .secrets = .{ .files = secrets, .keys = .{ .io = init.io, .arena = arena, .environment = init.environ_map }, .crypto = crypto },
+        .reporter = reporter,
+        .arena = arena,
+    };
+}
+
+/// Compares the resources with those of the emulator and of the BMCs, and prints what castor would do. Returns whether castor
+/// could compare them.
+fn compare(init: std.process.Init, file_run: *FileRun, crypto: stdx.crypto.Context, redfish: *RedfishCommands, reporter: Reporter) !bool {
     var comparison: castor.Comparison = try .init(init.gpa);
     defer comparison.deinit(init.gpa);
+    // The second run of the files points into it, so it must live until the output is complete.
+    var reader: castor.DataSourceReader = try .init(init.gpa);
+    defer reader.deinit(init.gpa);
+    if (!try compare_aws(init, file_run, &comparison, &reader, crypto, reporter)) return false;
+    if (!try redfish.compare(&comparison)) return false;
+    try reporter.show_comparison(file_run.configuration, &comparison);
+    return true;
+}
+
+fn compare_aws(init: std.process.Init, file_run: *FileRun, comparison: *castor.Comparison, reader: *castor.DataSourceReader, crypto: stdx.crypto.Context, reporter: Reporter) !bool {
+    const configuration = file_run.configuration;
     const resources = &configuration.resources;
     // Such resources are all of another provider than AWS, so no emulator is necessary.
     if (resources.providers.aws.accounts.items.len == 0 and resources.entries.items.len > 0) {
         comparison.skip(resources);
-        try reporter.show_comparison(configuration, &comparison);
         return true;
     }
     const options = aws_client.AwsClient.Options.from_environment(init.environ_map, crypto) catch |err| return reporter.refuse_command(aws_client.reason(err));
@@ -370,17 +322,13 @@ fn compare(init: std.process.Init, file_run: *FileRun, crypto: stdx.crypto.Conte
     var client: aws_client.AwsClient = undefined;
     try client.init(init.gpa, init.io, options);
     defer client.deinit(init.gpa);
-    // The second run points into it.
-    var reader: castor.DataSourceReader = try .init(init.gpa);
-    defer reader.deinit(init.gpa);
-    if (resources.providers.aws.data_sources.items.len > 0 and !try read_data_sources(file_run, &reader, &client)) return false;
+    if (resources.providers.aws.data_sources.items.len > 0 and !try read_data_sources(file_run, reader, &client)) return false;
     comparison.run(resources, &client) catch |err| {
         if (comparison.same_name) |same_name| return reporter.refuse_same_name(configuration, same_name);
         if (comparison.refused_adoption) |refused| return reporter.refuse_adoption(configuration, refused);
         if (err != error.ServiceError) return reporter.refuse_command(aws_client.reason(err));
         return reporter.refuse_answer(client.service_error);
     };
-    try reporter.show_comparison(configuration, &comparison);
     return true;
 }
 
@@ -410,5 +358,6 @@ test {
     _ = castor;
     _ = adopt_command;
     _ = @import("cli/arguments_file.zig");
+    _ = @import("cli/redfish_commands.zig");
     _ = @import("cli/terminal_width.zig");
 }

@@ -12,6 +12,7 @@ const iso_image = @import("iso_image.zig");
 const limits = @import("limits.zig");
 const Mistake = @import("mistake.zig").Mistake;
 const oci_image = @import("oci_image.zig");
+const redfish = @import("resources/redfish/redfish.zig");
 const SecretReader = @import("builtin/encrypted_secret.zig").SecretReader;
 
 const Allocator = std.mem.Allocator;
@@ -154,6 +155,7 @@ pub const Configuration = struct {
         // `aws_image` takes the type of a disk image.
         try aws.define(evaluator, &configuration.resources);
         try coreweave.define(evaluator, &configuration.resources);
+        try redfish.define(evaluator, &configuration.resources);
         try adoption.define(evaluator, &configuration.resources);
     }
 };

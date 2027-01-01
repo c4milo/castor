@@ -22,7 +22,7 @@ pub const Reporter = struct {
     /// Null for text.
     json: ?castor.JsonShow,
     /// What the messages say that castor cannot do.
-    command: enum { apply, adopt } = .apply,
+    command: enum { compare, apply, run, adopt } = .compare,
 
     pub fn show(reporter: Reporter, configuration: *const Configuration) !void {
         if (reporter.json) |json| try json.show_all(configuration) else try castor.show(configuration, reporter.output);
@@ -79,12 +79,20 @@ pub const Reporter = struct {
 
     /// Reports why castor cannot do what `command` says.
     pub fn refuse_command(reporter: Reporter, reason: []const u8) !bool {
-        const verb = switch (reporter.command) {
-            .apply => "compare",
-            .adopt => "adopt",
-        };
-        if (reporter.json) |json| try json.show_refusal(@tagName(reporter.command), reason, null) else std.debug.print("castor: cannot {s}: {s}\n", .{ verb, reason });
+        if (reporter.json) |json| try json.show_refusal(reporter.json_kind(), reason, null) else std.debug.print("castor: cannot {t}: {s}\n", .{ reporter.command, reason });
         return false;
+    }
+
+    /// The same for a BMC, and for a host of it when castor knows which. The reason names them too.
+    pub fn refuse_host(reporter: Reporter, reason: []const u8, service: []const u8, host: ?[]const u8) !bool {
+        const json = reporter.json orelse return reporter.refuse_command(reason);
+        try json.show_host_refusal(reporter.json_kind(), reason, service, host);
+        return false;
+    }
+
+    /// The kind of the error is the name of the command, and `castor apply --dry-run` is what compares.
+    fn json_kind(reporter: Reporter) []const u8 {
+        return if (reporter.command == .compare) "apply" else @tagName(reporter.command);
     }
 
     /// Prints which resource the emulator has twice.

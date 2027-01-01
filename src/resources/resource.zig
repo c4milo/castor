@@ -1,4 +1,4 @@
-//! The resources of all providers together. The folders `aws/` and `coreweave/` each hold those of one provider. Of the
+//! The resources of all providers together. The folders `aws/`, `coreweave/` and `redfish/` each hold those of one provider. Of the
 //! files directly in `src/resources/`, only this one imports from them.
 const std = @import("std");
 const alondra = @import("alondra");
@@ -9,6 +9,7 @@ const aws_location = @import("aws/location.zig");
 const coreweave = @import("coreweave/coreweave.zig");
 const coreweave_zone = @import("coreweave/zone.zig");
 const dique = @import("dique");
+const redfish = @import("redfish/redfish.zig");
 const resource_list = @import("resource_list.zig");
 const scope_module = @import("scope.zig");
 
@@ -26,12 +27,14 @@ pub const Resource = Join(std.enums.values(Provider));
 pub const Provider = enum {
     aws,
     coreweave,
+    redfish,
 
     /// The name for a message.
     pub fn title(provider: Provider) []const u8 {
         return switch (provider) {
             .aws => "AWS",
             .coreweave => "CoreWeave",
+            .redfish => "Redfish",
         };
     }
 
@@ -39,6 +42,7 @@ pub const Provider = enum {
         return switch (provider) {
             .aws => aws.Resource,
             .coreweave => coreweave.Resource,
+            .redfish => redfish.Resource,
         };
     }
 };
@@ -98,12 +102,13 @@ pub const Place = union(enum) {
     coreweave: coreweave_zone.AvailabilityZone,
 };
 
-/// The place of a resource, or null for one that belongs to a whole organization of CoreWeave.
+/// The place of a resource, or null for one of a whole organization of CoreWeave, and for one of Redfish, which has no regions.
 pub fn place_of(resources: *const ResourceList, declared: anytype) ?Place {
     const Type = @TypeOf(declared);
     return switch (comptime provider_of(Type)) {
         .aws => .{ .aws = aws_location.of(resources, declared) },
         .coreweave => if (comptime coreweave_zone.has_zone(Type)) .{ .coreweave = coreweave_zone.zone_of(resources, declared) } else null,
+        .redfish => null,
     };
 }
 
@@ -112,7 +117,7 @@ pub fn place_of(resources: *const ResourceList, declared: anytype) ?Place {
 pub fn has_same_place(resources: *const ResourceList, a: anytype, b: @TypeOf(a)) bool {
     return switch (comptime provider_of(@TypeOf(a))) {
         .aws => std.meta.eql(aws_location.of(resources, a), aws_location.of(resources, b)),
-        .coreweave => true,
+        .coreweave, .redfish => true,
     };
 }
 

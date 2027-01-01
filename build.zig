@@ -47,7 +47,8 @@ pub fn build(b: *std.Build) void {
     boot.addImport("stdx", stdx);
     const secret_file = b.createModule(.{ .root_source_file = b.path("src/secret_file/secret_file.zig"), .target = target, .optimize = optimize });
     secret_file.addImport("stdx", stdx);
-    // A module of its own, because it knows nothing about castor.
+    // Modules of their own, because they know nothing about castor.
+    const redfish = b.createModule(.{ .root_source_file = b.path("src/redfish/redfish.zig"), .target = target, .optimize = optimize });
     const uikit = b.createModule(.{ .root_source_file = b.path("src/uikit/uikit.zig"), .target = target, .optimize = optimize });
     uikit.addImport("dique", dique);
     castor.addImport("alondra", alondra);
@@ -64,6 +65,7 @@ pub fn build(b: *std.Build) void {
     io.addImport("boot", boot);
     io.addImport("castor", castor);
     io.addImport("oci", oci);
+    io.addImport("redfish", redfish);
     io.addImport("secret_file", secret_file);
     io.addImport("stdx", stdx);
     boot_programs.add(b, io);
@@ -71,6 +73,7 @@ pub fn build(b: *std.Build) void {
     program.addImport("alondra", alondra);
     program.addImport("castor", castor);
     program.addImport("io", io);
+    program.addImport("redfish", redfish);
     program.addImport("secret_file", secret_file);
     program.addImport("stdx", stdx);
 
@@ -99,6 +102,8 @@ pub fn build(b: *std.Build) void {
     const secret_file_tests = b.createModule(.{ .root_source_file = b.path("test/secret_file_test.zig"), .target = target, .optimize = optimize });
     secret_file_tests.addImport("secret_file", secret_file);
     secret_file_tests.addImport("stdx", stdx);
+    const redfish_sessions = b.createModule(.{ .root_source_file = b.path("test/redfish_session_test.zig"), .target = target, .optimize = optimize });
+    redfish_sessions.addImport("redfish", redfish);
     const aws_limits = b.createModule(.{ .root_source_file = b.path("test/aws_limits_test.zig"), .target = target, .optimize = optimize });
     aws_limits.addAnonymousImport("limits", .{ .root_source_file = b.path("src/limits.zig"), .imports = &.{.{ .name = "dique", .module = dique }} });
     // The files of the types, because the module `aws` does not export each type that has limits.
@@ -106,7 +111,7 @@ pub fn build(b: *std.Build) void {
         aws_limits.addAnonymousImport(b.fmt("{s}_types", .{service}), .{ .root_source_file = b.path(b.fmt("src/aws/{s}/types.zig", .{service})) });
     }
     const filters = b.option([]const []const u8, "test-filter", "Run only the tests whose name has this text") orelse &.{};
-    for ([_]*std.Build.Module{ castor, castor_tests, io, program, dique, uikit, oci, secret_file, secret_file_tests, disk, boot, region, aws, aws_limits, calls, fake }) |module| {
+    for ([_]*std.Build.Module{ castor, castor_tests, io, program, dique, uikit, oci, redfish, redfish_sessions, secret_file, secret_file_tests, disk, boot, region, aws, aws_limits, calls, fake }) |module| {
         test_step.dependOn(&b.addRunArtifact(b.addTest(.{ .root_module = module, .filters = filters })).step);
     }
     add_example_checks(b, test_step, executable);
@@ -122,6 +127,17 @@ pub fn build(b: *std.Build) void {
     secrets_test.addFileArg(terminal.getEmittedBin());
     secrets_test.expectExitCode(0);
     test_step.dependOn(&secrets_test.step);
+
+    const bmc = b.addExecutable(.{ .name = "fake_bmc", .root_module = b.createModule(.{ .root_source_file = b.path("test/fake_bmc_server.zig"), .target = target, .optimize = optimize }) });
+    bmc.root_module.addImport("redfish", redfish);
+    const redfish_test = b.addSystemCommand(&.{"bash"});
+    redfish_test.addFileArg(b.path("test/redfish_test.sh"));
+    redfish_test.addFileArg(executable.getEmittedBin());
+    redfish_test.addFileArg(bmc.getEmittedBin());
+    const fake_ec2 = b.addExecutable(.{ .name = "fake_ec2", .root_module = b.createModule(.{ .root_source_file = b.path("test/fake_ec2_server.zig"), .target = target, .optimize = optimize }) });
+    redfish_test.addFileArg(fake_ec2.getEmittedBin());
+    redfish_test.expectExitCode(0);
+    test_step.dependOn(&redfish_test.step);
 
     add_aws_types(b, test_step, filters);
     add_cloud_init_types(b, test_step, filters);
@@ -194,7 +210,7 @@ fn add_example_checks(b: *std.Build, step: *std.Build.Step, executable: *std.Bui
     // The build does not see the files in the folder.
     format_check.has_side_effects = true;
     step.dependOn(&format_check.step);
-    for ([_][]const u8{ "instance", "adopted_network", "network_interface", "masked_values", "database", "bucket", "bucket_names", "subnets", "networks", "shared_network", "connected_vpcs", "office_vpn", "ipv6_network", "private_link", "web_application", "web_servers", "network_controls", "github_deploy", "saml_login", "cells", "coreweave", "coreweave_inference", "coreweave_sandbox", "environments/production", "environments/staging" }) |name| {
+    for ([_][]const u8{ "instance", "adopted_network", "network_interface", "masked_values", "database", "bucket", "bucket_names", "subnets", "networks", "shared_network", "connected_vpcs", "office_vpn", "ipv6_network", "private_link", "web_application", "web_servers", "network_controls", "github_deploy", "saml_login", "cells", "coreweave", "coreweave_inference", "coreweave_sandbox", "boot_hosts", "environments/production", "environments/staging" }) |name| {
         add_example_check(b, step, executable, name, name, null);
     }
     // The values from JSON give the same resources as those from staging.star.

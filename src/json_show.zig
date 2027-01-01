@@ -172,6 +172,15 @@ pub const JsonShow = struct {
         try line.end();
     }
 
+    pub fn show_host_refusal(json: JsonShow, kind: []const u8, message: []const u8, service: []const u8, host: ?[]const u8) Error!void {
+        var line: Line = try .start(json.writer, "error");
+        try line.member("kind", kind);
+        try line.member("message", message);
+        try line.member("service", service);
+        if (host) |name| try line.member("host", name);
+        try line.end();
+    }
+
     fn start_mistake(json: JsonShow, kind: []const u8, found: FailureReport.Found) Error!Line {
         var line: Line = try .start(json.writer, "error");
         try line.member("kind", kind);
@@ -198,7 +207,7 @@ pub const JsonShow = struct {
     }
 
     /// Writes the function, the name, and where the files declare the resource.
-    fn heading(json: JsonShow, line: *Line, function: []const u8, declared: anytype, trace: *const alondra.StackTrace) Error!void {
+    pub fn heading(json: JsonShow, line: *Line, function: []const u8, declared: anytype, trace: *const alondra.StackTrace) Error!void {
         try line.member("function", function);
         try line.member("name", show.name_of(declared));
         try json.write_position(line, trace.call(0).position);

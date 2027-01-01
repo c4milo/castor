@@ -6,7 +6,7 @@
 
 castor is a command-line tool for infrastructure as code, designed for runs that nobody watches. You declare the
 resources of AWS and CoreWeave, such as networks, instances and buckets, in files. The goal is that castor makes the
-account match them.
+account match them. You can also declare the image that a physical server starts from.
 
 These are the main differences from Terraform:
 
@@ -22,7 +22,9 @@ These are the main differences from Terraform:
 > [ISO images](docs/iso_images.md) that install them on a computer, and [disk images](docs/disk_images.md) that a virtual
 > machine starts from. With `castor apply --dry-run`, it also prints what it would create, change or replace in an emulator
 > of AWS on your computer, and in which order. `castor adopt` prints the code for networks that the emulator has. castor
-> does not call AWS or CoreWeave yet, so it cannot create or change a resource.
+> does not call AWS or CoreWeave yet, so it cannot create or change a resource there. Through [Redfish](docs/redfish.md),
+> it can attach an ISO image to an emulator of a server. It cannot reach a real server until it has HTTPS, and we tested
+> the start from the image only with the emulator in castor's own tests.
 
 This 43-second video shows the [JSON](docs/json.md) that castor prints for files with mistakes and for a correct file.
 Since the video, an error has more members, such as `headline` and `help`:
@@ -79,7 +81,8 @@ The program is `zig-out/bin/castor`. The other examples call it `castor`, as if 
 | --- | --- |
 | `castor show [--json] [--arguments <values.json>] <file>` | Checks the file, and prints each image, each data source and each resource in it. It reads nothing from AWS |
 | `castor build [--arguments <values.json>] [--secure-boot-key <key file>] <file> <folder>` | Checks the file, and writes each image that it declares into the folder. An ISO image, and a disk image with a certificate, need the private key of the certificate |
-| `castor apply --dry-run [--json] [--arguments <values.json>] <file>` | Checks the file, and prints what castor would create, change or replace in an emulator of AWS, and in which order |
+| `castor apply [--dry-run] [--json] [--arguments <values.json>] <file>` | Checks the file, and [attaches the ISO image](docs/redfish.md#attach-the-image) of each host that it declares. It cannot change another resource yet. With `--dry-run`, it changes nothing, and prints what it would create, change or replace in an emulator of AWS and at the BMCs, and in which order |
+| `castor run [--force] [--json] [--arguments <values.json>] <file> <host> boot_iso` | Restarts the host, and [starts it once from its ISO image](docs/redfish.md#start-a-host-from-the-image) |
 | `castor adopt [--json] <filter>...` | Prints the code that declares the network resources that the filter finds in an emulator of AWS. [Adopt resources that exist](docs/adopt.md) has the filters |
 | `castor fmt <path>...` | Formats each file, and each `.star` file in a folder |
 | `castor secrets <command>` | Makes a key, and writes the [encrypted files](docs/secrets.md) that `encrypted_secret` reads |
@@ -130,10 +133,11 @@ formatter of [alondra](https://github.com/c4milo/alondra#the-formatter), whose R
 
 ### See what castor would change in an emulator
 
-`castor apply` will make the provider match your files. castor cannot change a resource yet, so the command works only
-with `--dry-run`, which prints what castor would do and changes nothing. It sends signed requests to an emulator of
-AWS, such as [moto](https://github.com/getmoto/moto). It accepts only an `http` URL on this computer, so it cannot send
-a request to AWS.
+`castor apply` will make the provider match your files. Today it can change only the
+[ISO image of a host](docs/redfish.md#attach-the-image). With `--dry-run`, it prints what it would do and changes nothing.
+
+For resources of AWS, it works only with `--dry-run`. For these, castor sends signed requests to an emulator of AWS, such as
+[moto](https://github.com/getmoto/moto). It accepts only an `http` URL on this computer, so it cannot send a request to AWS.
 
 Start moto with [uv](https://docs.astral.sh/uv/):
 
@@ -167,8 +171,8 @@ In an empty emulator, castor prints `create` for each resource. castor uses thes
 | `AWS_PROFILE` | The profile in that file. Without it, castor uses `default` |
 | `AWS_REGION` | Only for `castor adopt`: the region that castor asks for the regions of the account. Without it, castor asks `us-east-1` |
 
-castor finds a resource by its tag `castor:name`, which has the `name` from the file. castor cannot create resources yet,
-so make them in the emulator with another tool, such as the AWS CLI, and give them this tag. castor cannot find a resource
+castor finds a resource by its tag `castor:name`, which has the `name` from the file. castor cannot create resources of
+AWS yet, so make them in the emulator with another tool, such as the AWS CLI, and give them this tag. castor cannot find a resource
 without the tag, and prints `create` for it, unless the file gives its ID with
 [`adopt`](docs/aws.md#adopt-a-resource-that-exists). It finds a resource that has no tags, such as a route, by what
 identifies it at AWS.
@@ -207,9 +211,10 @@ files. The last line has the totals:
 ```
 
 castor compares the functions of the rows "Networks" and "Instances and volumes" [below](#what-a-file-can-declare), except
-`aws_launch_template` and `aws_auto_scaling_group`. It does not compare the resources of CoreWeave yet, and needs no
-emulator for a file that has only those. It can compare only files that name one AWS account. A difference does not
-change the exit status.
+`aws_launch_template` and `aws_auto_scaling_group`. It does not compare the resources of CoreWeave yet. A file that has only
+resources of CoreWeave and Redfish needs no emulator of AWS. castor cannot compare a file that names more than one AWS
+account. For a BMC, it compares the [image in the drive of each host](docs/redfish.md#attach-the-image). A difference does
+not change the exit status.
 
 When a file has [data sources](docs/aws.md#data-sources), castor reads them first. It then runs the file again with their
 values, and does the checks that need them. It prints each data source with its ID before the differences.
@@ -243,10 +248,10 @@ emulator, and needs the variables of the table above. [Adopt resources that exis
 
 ### Read the output with a program
 
-With `--json`, `castor show`, `castor apply --dry-run` and `castor adopt` print one JSON object on each line, for a script
-or an AI agent to read. Each resource of the first two has its place in the files, its account and region or its zone, and its arguments. For
-`apply`, it also has the action, the resources that it waits for, and the differences. This prints the ingress rules of
-the example:
+With `--json`, `castor show`, `apply`, `run` and `adopt` print one JSON object on each line, for a script or an AI agent to
+read. Each resource of `show` and `apply --dry-run` has its place in the files, its account and region or its zone, and its
+arguments. For `apply --dry-run`, it also has the action, the resources that it waits for, and the differences. This prints
+the ingress rules of the example:
 
 ```console
 $ castor show --json examples/instance.star |
@@ -278,6 +283,7 @@ The last line of a complete output is always a summary. [JSON output](docs/json.
 | CoreWeave access and registry | `coreweave_iam_service_account`, `coreweave_iam_access_policy`, `coreweave_workload_federation_oidc_config`, `coreweave_iam_service_account_oidc_trust_config`, `coreweave_container_registry_namespace`, `coreweave_container_registry_access_configuration`, `coreweave_container_registry_lifecycle_policy` |
 | CoreWeave inference and sandboxes | `coreweave_inference_capacity_claim`, `coreweave_inference_gateway`, `coreweave_inference_deployment`, `coreweave_inference_hot_load`, `coreweave_sandbox_managed_runner` |
 | CoreWeave telemetry relay | `coreweave_observability_telemetry_relay_endpoint_https`, `coreweave_observability_telemetry_relay_endpoint_s3`, `coreweave_observability_telemetry_relay_pipeline` |
+| Redfish, for physical servers | `redfish_service`, `redfish_computer_system`, `redfish_virtual_media` |
 | Images | `oci_image`, `iso_image`, `disk_image` |
 
 castor has no function for an IAM user, a group or an access key, because an access key works until somebody deletes it.
@@ -288,8 +294,9 @@ For the `user_data` of an instance and the values of `engine_env`, a file can wr
 `(masked)`, for example in the log of a CI job. This hides the text only from castor's output: it is still in the file and
 in git. [Keep a value out of the output](docs/functions.md#keep-a-value-out-of-the-output) has the details.
 
-[AWS resources](docs/aws.md) has the arguments, the defaults and the rules of each `aws_` function, and
-[CoreWeave resources](docs/coreweave.md) has those of each `coreweave_` function.
+[AWS resources](docs/aws.md) has the arguments, the defaults and the rules of each `aws_` function,
+[CoreWeave resources](docs/coreweave.md) has those of each `coreweave_` function, and [Redfish](docs/redfish.md) has those
+of each `redfish_` function.
 [examples/shared_network.star](examples/shared_network.star) puts servers into a VPC that another team owns.
 [examples/bucket.star](examples/bucket.star) declares a bucket with encryption, lifecycle rules and a copy in another region.
 [OCI images](docs/images.md) explains `oci_image`, and how to run an image with Podman or Docker.
@@ -391,8 +398,9 @@ cell(
 - Every path in `load` starts at the folder of the file that you give to castor, also in a loaded file. No part of the
   path can be `.`, `..` or a symbolic link.
 - The parameters and the result of each `def` need a type, such as `vpc: Vpc` and `-> Subnet`. The type of a resource
-  has the name of its function without `aws_` or `coreweave_`: `aws_vpc_endpoint` returns a `VpcEndpoint`. `oci_image` returns an
-  `OciImage`, `iso_image` an `IsoImage`, and `disk_image` a `DiskImage`.
+  has the name of its function without `aws_`, `coreweave_` or `redfish_`: `aws_vpc_endpoint` returns a `VpcEndpoint`. But
+  `redfish_service` returns a `RedfishService`. `oci_image` returns an `OciImage`, `iso_image` an `IsoImage`,
+  and `disk_image` a `DiskImage`.
 - A `for` or an `if` statement must be inside a `def`. A list comprehension also works outside one.
 - `struct(...)` groups several values in one result, as in [examples/cells/network.star](examples/cells/network.star).
 
@@ -439,7 +447,7 @@ shows the same resources as `staging.star`:
 castor show --arguments examples/environments/staging.json examples/environments/network.star
 ```
 
-- `castor build` and `castor apply --dry-run` take the option too. The path `-` means the standard input.
+- `castor build`, `apply` and `run` take the option too. The path `-` means the standard input.
 - An object gives a dict, an array gives a list, and `null` gives `None`. `1` is an `int`, and `1.0` is a `float`.
 - For a value of the wrong type, the message shows the parameter of `main`, and not the line of the JSON.
 - Without the option, castor does not call `main`. When the file then declares nothing, castor prints a warning.

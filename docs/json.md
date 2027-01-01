@@ -1,21 +1,25 @@
 # JSON output
 
-With `--json`, `castor show`, `castor apply --dry-run` and `castor adopt` print [JSON Lines](https://jsonlines.org): one
-JSON object on each line, for a script or an AI agent to read. Each object has the member `type`:
+With `--json`, `castor show`, `apply`, `run` and `adopt` print [JSON Lines](https://jsonlines.org): one JSON object on each
+line, for a script or an AI agent to read. Each object has the member `type`. On this page, "dry run" is
+`castor apply --dry-run`, and `apply` is the command without that option:
 
 | `type` | Command | What the line is |
 | --- | --- | --- |
 | `image` | `show` | An OCI image, an ISO image or a disk image that the file declares |
-| `resource` | `show`, `apply` | For `show`, a resource that the file declares. For `apply`, one that is not the same in the emulator, or that has a check that castor did not do |
-| `data_source` | `show`, `apply` | A [data source](aws.md#data-sources): a resource that castor only reads |
-| `undeclared` | `apply` | A resource that has the tag `castor:name` in the emulator, but is not in the files |
+| `resource` | `show`, dry run | For `show`, a resource that the file declares. For a dry run, one that is not the same in the emulator or at the BMC, or that has a check that castor did not do |
+| `data_source` | `show`, dry run | A [data source](aws.md#data-sources): a resource that castor only reads |
+| `undeclared` | dry run | A resource that has the tag `castor:name` in the emulator, but is not in the files |
+| `change` | `apply` | An ISO image that castor put into the drive of a host |
+| `action` | `run` | What castor did with a host |
 | `adopted`, `left_out`, `looked_up`, `not_declared`, `not_searched`, `code` | `adopt` | What castor found, as [below](#adopted-resources) |
-| `summary` | all | The totals. It is always the last line, and castor prints it only when the command could finish |
+| `summary` | all but `run` | The totals. It is always the last line, and castor prints it only when the command could finish |
 | `error` | all | One mistake in a file, or the reason that the command could not finish |
-| `omitted` | `show`, `apply` | `errors`: how many more errors of the kind `type` or `arguments` there are, when castor does not print all of them |
+| `omitted` | all but `adopt` | `errors`: how many more errors of the kind `type` or `arguments` there are, when castor does not print all of them |
 
-So check that the last line is a `summary`. Without one, a file has a mistake, castor could not finish, or something cut
-the output. The exit status is the same as without `--json`. For `apply`, a difference does not change it.
+So check that the last line is a `summary`, or an `action` for `run`. Without one, a file has a mistake, castor could not
+finish, or something cut the output. The exit status is the same as without `--json`. For a dry run, a difference does not
+change it.
 
 ## Resources and images
 
@@ -50,8 +54,8 @@ $ castor show --json examples/instance.star | jq 'select(.function == "aws_subne
 | `function` | The function that declares it |
 | `name` | Its name, or `null` for a resource without one, such as a route. For some resources of CoreWeave, it is an ID or a slug |
 | `file`, `line`, `column` | The call in the files. The path starts at the current folder, or at the root when the path that you gave to castor does |
-| `account` | The ID of its AWS account. An image has none, and neither has a resource of CoreWeave |
-| `region` | Its region. An image has none, and neither has a resource that belongs to no region, such as an IAM role |
+| `account` | The ID of its AWS account. An image has none, and neither has a resource of CoreWeave or Redfish |
+| `region` | Its region. An image has none, and neither has a resource of Redfish, or one that belongs to no region, such as an IAM role |
 | `zone` | Only for a resource of CoreWeave that is in an Availability Zone |
 | `arguments` | The arguments, with castor's defaults. An argument that has no value is left out |
 | `adopt` | Only when the file gives the ID of a resource that exists with `adopt`: this ID. The `resource` lines of `castor apply --dry-run` do not have this member |
@@ -60,7 +64,7 @@ $ castor show --json examples/instance.star | jq 'select(.function == "aws_subne
 
 A reference to another resource is an object with `ref`, the function of that resource, and its `name`, `account` and
 `region`. For a resource of CoreWeave, it has `zone` instead of the last two, or neither when the resource belongs to the
-whole organization. One to an OCI image or a disk image has only `ref` and `name`. A reference to an account has `ref`, `name` and `id`. One to a region has `ref`, `name` and `account`.
+whole organization. One to an OCI image, a disk image or a resource of Redfish has only `ref` and `name`. A reference to an account has `ref`, `name` and `id`. One to a region has `ref`, `name` and `account`.
 A reference to a resource without a name has `name: null`, and also the arguments that identify it. For a listener, these
 are its `load_balancer` and its `port`. One that the file does not give is `null`.
 A public hosted zone and a private one can have the same name, so a reference to a private zone also has its `vpcs`.
@@ -90,16 +94,16 @@ A `data_source` line has `function`, `file`, `line`, `column`, `account` and `re
 | Member | Value |
 | --- | --- |
 | `selector` | An object with the `id` or the `tags` from the file |
-| `read` | `false` for `show`, and `true` for `apply` |
+| `read` | `false` for `show`, and `true` for a dry run |
 | `values` | The values that castor knows. For `show`, they are those that the file gives |
-| `unknown` | The names of the values that castor has not read, without `enable_dns_support` and `enable_dns_hostnames`. For `apply`, it is empty |
-| `id` | Only for `apply`: the ID |
-| `owner` | Only for `apply`: the ID of the account that owns the resource, or `null` when AWS does not say it |
+| `unknown` | The names of the values that castor has not read, without `enable_dns_support` and `enable_dns_hostnames`. For a dry run, it is empty |
+| `id` | Only for a dry run: the ID |
+| `owner` | Only for a dry run: the ID of the account that owns the resource, or `null` when AWS does not say it |
 
-A reference to a data source has `ref`, `account`, `region` and `selector`, and for `apply` also `id`. It has no `name`.
+A reference to a data source has `ref`, `account`, `region` and `selector`, and for a dry run also `id`. It has no `name`.
 
 A subnet or a security group can have a VPC that no call names. For `show`, the reference to this VPC is
-`{"vpc_of": ...}`, with a reference to the subnet or the security group. For `apply`, it is a normal reference, with the
+`{"vpc_of": ...}`, with a reference to the subnet or the security group. For a dry run, it is a normal reference, with the
 empty `selector` `{}`.
 
 A `resource` line has the member `unchecked` when castor did not do one or more checks. It is a list of objects:
@@ -150,20 +154,47 @@ For `ingress` and `egress`, `declared` and `actual` have all rules of the group.
 ports are `-1` or `null` for all ports. For ICMP, they are the type and the code of the message. A rule has a
 `description` only when AWS has one.
 
-`change` says whether AWS can change the field:
+`change` says whether the field can change:
 
 | `change` | Meaning |
 | --- | --- |
-| `in_place` | AWS can change it |
+| `in_place` | AWS, or `castor apply` for Redfish, can change it |
 | `while_stopped` | AWS can change it while the instance is stopped |
 | `replacement` | AWS cannot change it, so the resource needs a replacement |
 
-An `undeclared` line has `function`, `name`, `account`, `region` and `id`. The `summary` of `apply` counts the
+An `undeclared` line has `function`, `name`, `account`, `region` and `id`. The `summary` of a dry run counts the
 resources by `action` and by `status`, with the number that are the same and the number that are not declared. It
 also has the number of data sources, and of the checks that castor did not do:
 
 ```json
 {"type":"summary","create":1,"change":3,"replace":0,"same":8,"different":3,"missing":1,"not_compared":0,"undeclared":1,"data_sources":0,"unchecked":0}
+```
+
+## Changes and actions
+
+`castor apply` without `--dry-run` writes a `change` line for each drive that has another image than the file, or
+none. castor writes the line after the change, so the output of a run that failed has the changes before the failure:
+
+```json
+{"type":"change","function":"redfish_virtual_media","name":null,"file":"rack.star","line":3,"column":22,"host":"web-1","operation":"replace","previous_image":"https://images.example.com/old.iso","is_previous_image_hidden":false,"image":"https://images.example.com/web-1.iso"}
+{"type":"summary","changed":1,"same":4}
+```
+
+| Member | Value |
+| --- | --- |
+| `host` | The name of the `redfish_computer_system` |
+| `operation` | `insert` for an empty drive, or `replace` |
+| `previous_image` | The URL in the drive before, or `null` for an empty drive or a hidden URL |
+| `is_previous_image_hidden` | Whether castor hides the URL, because it can have a password. A dry run then writes `(hidden URL, because it can have a password)` as `actual` |
+| `image` | The URL in the file |
+
+In this `summary`, `changed` counts the drives that castor changed, and `same` those that had the image already.
+
+`castor run` writes one `action` line. `reset_type` is the value that the BMC accepted: `On`, `GracefulRestart` or
+`ForceRestart`:
+
+```json
+{"type":"action","action":"boot_iso","host":"web-1","image":"https://images.example.com/web-1.iso","reset_type":"GracefulRestart"}
 ```
 
 ## Adopted resources
@@ -225,8 +256,9 @@ The `summary` counts the `adopted`, `left_out` and `not_declared` lines. `accoun
 
 With `--json`, castor prints the errors to the standard output, and not to the standard error, so a program reads only
 one stream. A mistake in the command line is the exception: castor prints it as text to the standard error, and the exit
-status is 2. Each error of the kinds `type`, `arguments` and `lookup` has its own line. castor stops at the first mistake
-of any other kind:
+status is 2. Each error of the kinds `type`, `arguments` and `lookup` has its own line. For the
+kinds `apply` and `run`, castor writes one line for each BMC or host that it cannot read. It stops at the first mistake of any
+other kind:
 
 ```json
 {"type":"error","kind":"type","message":"aws_vpc: for parameter cidr_block: got int, want str","file":"web.star","line":3,"column":61,"headline":"cidr_block has the wrong type","function":"aws_vpc","parameter":"cidr_block","note":"got int, want str"}
@@ -243,15 +275,16 @@ of any other kind:
 | `read` | castor cannot read the file that you gave to it, or the JSON of `--arguments` |
 | `lookup` | castor cannot use a data source. Each problem has its own line |
 | `adopt` | castor cannot adopt, for example because no region has the ID |
-| `apply` | castor cannot compare, for example because the emulator does not answer |
+| `apply`, `run` | castor cannot do it, for example because the emulator does not answer, or the BMC refuses the login. For `apply` without `--dry-run`, castor made the changes of the lines before. For the host of the error, it can also have ejected the old image. `castor apply --dry-run` shows what is in the drive |
 
 `message` says what is wrong, for a person to read. Its text can change between versions, so a script must decide by
 `kind`. An error also has these members. castor leaves out a member that has no value:
 
 | Member | Value |
 | --- | --- |
-| `file`, `line`, `column` | The place of the wrong value, or of the call when castor cannot find the value. An error of the kind `read` has only `file`, which is `-` for the standard input. The error for a file without `main` also has only `file`. An error of the kind `apply` has none of them |
-| `headline` | What is wrong, as one short sentence. It can name the parameter, and its words can differ from those of `message`. An error of the kind `read` or `apply` has none |
+| `file`, `line`, `column` | The place of the wrong value, or of the call when castor cannot find the value. An error of the kind `read` has only `file`, which is `-` for the standard input. The error for a file without `main` also has only `file`. An error of the kind `apply`, `adopt` or `run` has none of them |
+| `service`, `host` | Only for an error at a BMC: the names of the `redfish_service` and of the `redfish_computer_system` |
+| `headline` | What is wrong, as one short sentence. It can name the parameter, and its words can differ from those of `message`. An error of the kind `read`, `apply`, `adopt` or `run` has none |
 | `function` | The function that refused the call, such as `aws_vpc` |
 | `parameter` | The path to the wrong value, such as `ingress[0].cidr_ip` |
 | `note` | More about the wrong value, such as `got int, want str` or `AWS ignores case` |

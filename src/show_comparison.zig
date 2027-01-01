@@ -4,6 +4,7 @@ const std = @import("std");
 const comparison_module = @import("resources/aws/comparison.zig");
 const ec2_image = @import("resources/aws/ec2_image.zig");
 const plan = @import("plan.zig");
+const RedfishResource = @import("resources/redfish/redfish.zig").Resource;
 const show = @import("show.zig");
 const show_data_source = @import("show_data_source.zig");
 const uikit = @import("uikit");
@@ -30,7 +31,7 @@ pub fn show_comparison(configuration: *const Configuration, comparison: *const C
             inline else => |declared, tag| {
                 try show.write_heading(printer.canvas, @tagName(tag), declared, &entry.trace);
                 try write_action(printer, state, entry.dependencies, states);
-                try write_state(printer, declared, state);
+                try write_state(printer, declared, state, if (@hasField(RedfishResource, @tagName(tag))) .bmc else .aws);
             },
         }
         if (state.outcome() == .same) try writer.writeAll("    the same\n");
@@ -110,26 +111,35 @@ pub fn show_refused_adoption(configuration: *const Configuration, refused: Compa
     }
 }
 
-fn write_state(printer: Printer, declared: anytype, state: State) Error!void {
+/// Where castor reads the actual values.
+const Source = enum { aws, bmc };
+
+fn write_state(printer: Printer, declared: anytype, state: State, source: Source) Error!void {
     const writer = printer.canvas.terminal.writer;
+    // It has no name, and one line of a file can declare it for many hosts.
+    if (source == .bmc and @hasField(@TypeOf(declared), "system")) {
+        try writer.writeAll("    system = ");
+        try write_declared(printer, declared, "system");
+        try writer.writeByte('\n');
+    }
     const found = switch (state) {
         .not_compared => return writer.writeAll("    castor cannot compare this type yet\n"),
-        // The action says it.
-        .missing => return,
+        // The action says the rest.
+        .missing => return if (source == .bmc) writer.writeAll("    the drive is empty\n"),
         .found => |found| found,
     };
     if (found.id) |id| try writer.print("    ID {f}\n", .{VisibleText{ .text = id }});
-    for (found.differences) |difference| try write_difference(printer, declared, difference);
+    for (found.differences) |difference| try write_difference(printer, declared, difference, source);
 }
 
-fn write_difference(printer: Printer, declared: anytype, difference: Difference) Error!void {
+fn write_difference(printer: Printer, declared: anytype, difference: Difference, source: Source) Error!void {
     const writer = printer.canvas.terminal.writer;
-    try writer.print("    {s}: {s}\n", .{ difference.field, change_text(difference.change) });
+    try writer.print("    {s}: {s}\n", .{ difference.field, if (source == .bmc) "castor apply can change it" else change_text(difference.change) });
     // The value can have 16 KiB, and AWS gives it in base 64.
     if (difference.actual == .base64) return;
     try writer.writeAll("        file: ");
     try write_declared(printer, declared, difference.field);
-    try writer.writeAll("\n        AWS:  ");
+    try writer.writeAll(if (source == .bmc) "\n        BMC:  " else "\n        AWS:  ");
     try write_actual(printer, difference.actual);
     try writer.writeByte('\n');
 }
