@@ -18,6 +18,7 @@ import subprocess
 import sys
 import tempfile
 import threading
+import time
 import urllib.error
 import urllib.request
 
@@ -84,8 +85,8 @@ class Castor:
         assert old in source, old
         self.file.write_text(source.replace(old, new) if old else source)
 
-    def start(self, *options):
-        return subprocess.Popen([*self.command, *options, str(self.file)], env=self.environment, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+    def start(self, *options, before=()):
+        return subprocess.Popen([*before, *self.command, *options, str(self.file)], env=self.environment, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
 
     def expect(self, status, *texts, options=()):
         """Runs castor, and returns its standard output. Stops when the status differs or a text is not there."""
@@ -164,6 +165,7 @@ def lose_answers(castor, ec2):
 def stop_and_go_on(castor, ec2):
     """A signal stops castor, and the next run waits for the gateways that AWS still makes."""
     castor.write("eu-central-1")
+    Proxy.gateway_asked.clear()
     Proxy.is_gateway_slow = True
     process = castor.start()
     assert Proxy.gateway_asked.wait(60)
@@ -177,6 +179,27 @@ def stop_and_go_on(castor, ec2):
     assert count(ec2) == ALL, count(ec2)
 
 
+def close_terminal(castor, ec2):
+    """SIGHUP stops castor like Ctrl-C, also when it comes twice. With nohup, castor goes on."""
+    castor.write("ap-south-1")
+    Proxy.gateway_asked.clear()
+    Proxy.is_gateway_slow = True
+    process = castor.start()
+    assert Proxy.gateway_asked.wait(60)
+    process.send_signal(signal.SIGHUP)
+    # Two signals that wait at the same time become one.
+    time.sleep(0.1)
+    process.send_signal(signal.SIGHUP)
+    castor.finish(process, 1, "castor: stopping", "AWS still makes it. The next castor apply waits for it")
+    Proxy.gateway_asked.clear()
+    process = castor.start(before=["nohup"])
+    assert Proxy.gateway_asked.wait(60)
+    process.send_signal(signal.SIGHUP)
+    Proxy.is_gateway_slow = False
+    castor.finish(process, 0, "ready", "the same\n")
+    assert count(ec2) == ALL, count(ec2)
+
+
 def run(program, folder):
     emulator = Emulator()
     Proxy.moto = emulator.url
@@ -185,7 +208,7 @@ def run(program, folder):
     try:
         credentials = emulator.assume_role()
         castor = Castor(program, folder, f"http://127.0.0.1:{server.server_port}", credentials)
-        for check, region in ((create_all, "us-east-1"), (refuse_one, "us-west-2"), (lose_answers, "eu-west-1"), (stop_and_go_on, "eu-central-1")):
+        for check, region in ((create_all, "us-east-1"), (refuse_one, "us-west-2"), (lose_answers, "eu-west-1"), (stop_and_go_on, "eu-central-1"), (close_terminal, "ap-south-1")):
             check(castor, emulator.client("ec2", credentials, region))
     finally:
         server.shutdown()

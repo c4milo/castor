@@ -532,6 +532,8 @@ These rules apply when a create does not work:
 - **You press Ctrl-C.** castor creates nothing more. It finishes each resource that AWS has already, which takes some seconds,
   but it does not wait for a NAT gateway. A second Ctrl-C ends castor at once. AWS can then have a resource that castor did
   not print or did not finish.
+- **The terminal closes**, for example because the SSH connection ends. castor stops as it does after Ctrl-C. To let it go on,
+  start it with `nohup`.
 
 Correct the cause, and then run `castor apply` again. It finds by its tags what AWS has, waits for a NAT gateway that is not
 available yet, and creates the rest. Wait some minutes before that run when castor does not know whether AWS made a
