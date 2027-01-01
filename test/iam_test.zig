@@ -299,3 +299,7 @@ test "the policy of a bucket" {
         "china = aws_account(name = 'china', id = '444455556666')\nbeijing = aws_region(account = china, name = 'cn-north-1')\nfiles = aws_s3_bucket(name = 'files', region = beijing)\naws_s3_bucket_policy(bucket = files, statements = [Statement(principals = [Principal(account = china)], actions = ['s3:*'], resources = ['arn:aws-cn:s3:::files'])])",
     }) |source| try expect_success(source);
 }
+
+test {
+    _ = @import("account_role_test.zig");
+}

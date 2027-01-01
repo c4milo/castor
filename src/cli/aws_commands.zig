@@ -1,0 +1,213 @@
+//! The commands that send requests to an emulator of AWS for the accounts of a file: `castor apply --dry-run` and
+//! `castor identity`. `castor adopt` is in adopt_command.zig, and connects in the same way.
+const std = @import("std");
+const aws_client = @import("io").aws_client;
+const castor = @import("castor");
+const FileRun = @import("file_run.zig").FileRun;
+const Reporter = @import("reporter.zig").Reporter;
+const stdx = @import("stdx");
+
+const AwsClient = aws_client.AwsClient;
+const Configuration = castor.Configuration;
+const Resources = @FieldType(Configuration, "resources");
+
+/// castor asks this region for the identity of the first credentials when the files name no region.
+const default_region = "us-east-1";
+
+/// Compares the resources with those of the emulator, and prints what castor would do. Returns whether castor could compare them.
+pub fn compare(init: std.process.Init, file_run: *FileRun, crypto: stdx.crypto.Context, reporter: Reporter) !bool {
+    const configuration = file_run.configuration;
+    var comparison: castor.Comparison = try .init(init.gpa);
+    defer comparison.deinit(init.gpa);
+    const resources = &configuration.resources;
+    // Such resources are all of another provider than AWS, so no emulator is necessary.
+    if (resources.providers.aws.accounts.items.len == 0 and resources.entries.items.len > 0) {
+        comparison.skip(resources);
+        try reporter.show_comparison(configuration, &comparison);
+        return true;
+    }
+    var buffer: [4096]u8 = undefined;
+    var stderr = std.Io.File.stderr().writerStreaming(init.io, &buffer);
+    defer stderr.interface.flush() catch {};
+    var show = reporter.show_failures(&stderr.interface);
+    try show.start_provider(.aws);
+    var client: AwsClient = undefined;
+    const regions = count_regions(resources);
+    const first = try connect(init, &client, first_region(resources), crypto, &show) orelse return stop(&show, 0, regions);
+    defer client.deinit(init.gpa);
+    // A comparison that stops at the last account would waste the time of the first ones.
+    const ready = try check_accounts(&client, resources, first.home_region, &show);
+    if (ready < regions) return stop(&show, ready, regions);
+    // The second run of the files points into it.
+    var reader: castor.DataSourceReader = try .init(init.gpa);
+    defer reader.deinit(init.gpa);
+    if (resources.providers.aws.data_sources.items.len > 0) {
+        reader.read(resources, &client) catch |err| return refuse(&client, err, &show, regions, reporter);
+        if (!try use_answers(file_run, &reader)) return false;
+    }
+    comparison.run(resources, &client) catch |err| {
+        if (comparison.same_name) |same_name| return reporter.refuse_same_name(configuration, same_name);
+        if (comparison.refused_adoption) |refused| return reporter.refuse_adoption(configuration, refused);
+        return refuse(&client, err, &show, regions, reporter);
+    };
+    try reporter.show_comparison(configuration, &comparison);
+    return true;
+}
+
+/// Runs the files again with what AWS has for their data sources. Returns whether all of it was right.
+fn use_answers(file_run: *FileRun, reader: *castor.DataSourceReader) !bool {
+    if (reader.problems.items.len > 0) return file_run.reporter.refuse_data_sources(file_run.configuration, reader, file_run.files);
+    return file_run.run_again(reader);
+}
+
+/// Prints why castor could not read what AWS has, after all the accounts were right.
+fn refuse(client: *const AwsClient, err: anyerror, show: *castor.IdentityShow, regions: usize, reporter: Reporter) !bool {
+    switch (err) {
+        error.ConnectionFailed => {
+            try show_failure(client, show);
+            return stop(show, regions, regions);
+        },
+        error.ServiceError => return reporter.refuse_answer(client.service_error),
+        else => return reporter.refuse_command(aws_client.reason(err)),
+    }
+}
+
+/// Shows why the last call could not connect.
+pub fn show_failure(client: *const AwsClient, show: *castor.IdentityShow) !void {
+    const failure = client.failure();
+    const id = failure.account orelse return show.first_failure(failure);
+    try show.start_account(.{ .name = failure.account_name.?, .id = id, .region_columns = 0 });
+    try show.account_failure(failure);
+}
+
+/// Ends the output after a failure. `ready` of the `regions` were right.
+pub fn stop(show: *castor.IdentityShow, ready: usize, regions: usize) !bool {
+    try show.end(ready, regions);
+    return false;
+}
+
+/// Prints the AWS identity (ARN) that castor uses in each account and region of the files. Returns whether it is right in all of them.
+pub fn identity(init: std.process.Init, configuration: *const Configuration, crypto: stdx.crypto.Context, reporter: Reporter) !bool {
+    const resources = &configuration.resources;
+    var show = reporter.show_identities();
+    const regions = count_regions(resources);
+    var ready: usize = 0;
+    if (regions > 0) {
+        try show.start_provider(.aws);
+        var client: AwsClient = undefined;
+        if (try connect(init, &client, first_region(resources), crypto, &show)) |first| {
+            defer client.deinit(init.gpa);
+            ready = try check_accounts(&client, resources, first.home_region, &show);
+        }
+    }
+    if (has_coreweave(resources)) {
+        try show.start_provider(.coreweave);
+        try show.not_supported();
+    }
+    try show.end(ready, regions);
+    return ready == regions;
+}
+
+/// Starts the client, and shows the identity of the first credentials in the partition of `region`. Returns the identity, which
+/// is right until the next call, or null after a failure, which leaves no client.
+pub fn connect(init: std.process.Init, client: *AwsClient, region: []const u8, crypto: stdx.crypto.Context, show: *castor.IdentityShow) !?AwsClient.First {
+    const options = AwsClient.options_from_environment(init.environ_map, crypto) catch |err| {
+        try show.first_failure(AwsClient.failure_of(err));
+        return null;
+    };
+    try client.init(init.gpa, init.io, options);
+    errdefer client.deinit(init.gpa);
+    const first = client.check_first(region) catch |err| {
+        if (err != error.ConnectionFailed) return err;
+        try show.first_failure(client.failure());
+        client.deinit(init.gpa);
+        return null;
+    };
+    try show.first_credentials(client.source_name(), first.arn);
+    return first;
+}
+
+fn first_region(resources: *const Resources) []const u8 {
+    const regions = resources.providers.aws.regions.items;
+    return if (regions.len > 0) regions[0].name else default_region;
+}
+
+/// Makes sure that castor has the right identity in each region of each account. Returns in how many regions it has.
+fn check_accounts(client: *AwsClient, resources: *const Resources, home_region: []const u8, show: *castor.IdentityShow) !usize {
+    var ready: usize = 0;
+    for (resources.providers.aws.accounts.items, 0..) |account, index| {
+        const regions: RegionNames = .find(resources, index, home_region);
+        try show.start_account(.{ .name = account.name, .id = account.id, .region_columns = regions.columns() });
+        const failure = try check_account(client, account, regions.slice(), &ready, show) orelse continue;
+        // The first credentials are for all the accounts.
+        if (failure.account == null) break;
+    }
+    return ready;
+}
+
+/// Checks the regions of one account, and returns the failure that is for all of them, if there is one.
+fn check_account(client: *AwsClient, account: castor.AwsAccount, regions: []const []const u8, ready: *usize, show: *castor.IdentityShow) !?castor.ConnectionFailure {
+    for (regions) |region| {
+        const arn = client.check(account, region) catch |err| {
+            if (err != error.ConnectionFailed) return err;
+            const failure = client.failure();
+            try show.account_failure(failure);
+            if (failure.region == null) return failure;
+            continue;
+        };
+        try show.region(region, arn);
+        ready.* += 1;
+    }
+    return null;
+}
+
+/// The names of the regions of one account.
+const RegionNames = struct {
+    memory: [castor.limits.regions_max][]const u8 = undefined,
+    len: usize = 0,
+
+    /// An account without a region has only resources such as those of IAM, so castor asks a region that each account has.
+    fn find(resources: *const Resources, account_index: usize, home_region: []const u8) RegionNames {
+        var names: RegionNames = .{};
+        for (resources.providers.aws.regions.items) |region| {
+            if (region.account.index == account_index) names.append(region.name);
+        }
+        if (names.len == 0) names.append(home_region);
+        return names;
+    }
+
+    fn append(names: *RegionNames, name: []const u8) void {
+        names.memory[names.len] = name;
+        names.len += 1;
+    }
+
+    /// The length of the longest name.
+    fn columns(names: *const RegionNames) usize {
+        var longest: usize = 0;
+        for (names.slice()) |name| longest = @max(longest, name.len);
+        return longest;
+    }
+
+    fn slice(names: *const RegionNames) []const []const u8 {
+        return names.memory[0..names.len];
+    }
+};
+
+/// The regions of the files. An account without one counts as one.
+fn count_regions(resources: *const Resources) usize {
+    var count = resources.providers.aws.regions.items.len;
+    for (0..resources.providers.aws.accounts.items.len) |index| count += @intFromBool(!has_region(resources, index));
+    return count;
+}
+
+fn has_region(resources: *const Resources, account_index: usize) bool {
+    for (resources.providers.aws.regions.items) |region| if (region.account.index == account_index) return true;
+    return false;
+}
+
+fn has_coreweave(resources: *const Resources) bool {
+    for (resources.entries.items) |entry| switch (entry.resource) {
+        inline else => |_, tag| if (!@hasField(castor.AwsResource, @tagName(tag))) return true,
+    };
+    return false;
+}

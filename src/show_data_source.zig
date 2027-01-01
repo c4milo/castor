@@ -12,6 +12,9 @@ const Line = json_lines.Line;
 const Printer = show.Printer;
 const ResourceList = resource_list.ResourceList;
 
+/// The character before a data source in the output of a comparison.
+pub const mark = "←";
+
 /// The number of data sources that the files name. The list also has the VPCs that castor reads because of them.
 pub fn count_named(resources: *const ResourceList) usize {
     var count: usize = 0;
@@ -44,6 +47,18 @@ pub fn write_all(printer: Printer) Error!void {
         try write_values(printer, source);
         try canvas.end_line();
     }
+}
+
+/// Writes what castor found for a data source, after the read: `aws.data.vpc  vpc-0a1b2c3d  {"team": "network"}`.
+pub fn write_match(printer: Printer, source: *const DataSource) Error!void {
+    const canvas = printer.canvas;
+    try canvas.write(.kind_reference, source.known.function());
+    try canvas.print(.quiet, "  {f}", .{uikit.VisibleText{ .text = source.answer.?.id }});
+    if (source.selector == .tags) {
+        try canvas.write(.plain, "  ");
+        try (Printer{ .resources = printer.resources, .canvas = canvas.in_style(.quiet) }).write_value(source.selector.tags);
+    }
+    if (shared_owner_of(printer.resources, source)) |owner| try canvas.print(.quiet, "  owner {f}", .{uikit.VisibleText{ .text = owner }});
 }
 
 /// Writes what a value names: `aws.data.vpc "vpc-0a1b2c3d"`, or `aws.data.vpc(tags = {"team": "network"})`.
@@ -127,19 +142,25 @@ pub fn write_unchecked(printer: Printer, index: usize) Error!void {
     for (printer.resources.unchecked.items) |unchecked| {
         if (unchecked.resource != index) continue;
         try canvas.start_line(1);
-        switch (unchecked.reason) {
-            .after_read => {
-                try canvas.print(.label, "not checked yet: {s}", .{unchecked.parameter});
-                try canvas.print(.plain, ", which needs {s} of ", .{unchecked.needs});
-            },
-            .not_read => {
-                try canvas.print(.label, "not checked: {s}", .{unchecked.parameter});
-                try canvas.print(.plain, ", because castor does not read the {s} of ", .{plural_of(unchecked.needs)});
-            },
-        }
-        try write_reference(printer, &printer.resources.providers.aws.data_sources.items[unchecked.data_source]);
-        try canvas.end_line();
+        try write_check(printer, unchecked);
     }
+}
+
+/// Writes which check castor did not do, and why, to the end of the line.
+pub fn write_check(printer: Printer, unchecked: resource_list.Unchecked) Error!void {
+    const canvas = printer.canvas;
+    switch (unchecked.reason) {
+        .after_read => {
+            try canvas.print(.label, "not checked yet: {s}", .{unchecked.parameter});
+            try canvas.print(.plain, ", which needs {s} of ", .{unchecked.needs});
+        },
+        .not_read => {
+            try canvas.print(.label, "not checked: {s}", .{unchecked.parameter});
+            try canvas.print(.plain, ", because castor does not read the {s} of ", .{plural_of(unchecked.needs)});
+        },
+    }
+    try write_reference(printer, &printer.resources.providers.aws.data_sources.items[unchecked.data_source]);
+    try canvas.end_line();
 }
 
 /// The words for what castor does not read. The JSON has the name of the resource type.
@@ -180,7 +201,8 @@ pub fn write_read(printer: Printer) Error!void {
     const count = count_named(printer.resources);
     if (count == 0) return;
     const unchecked = printer.resources.unchecked.items.len;
-    try printer.canvas.print(.plain, "{d} data source{s} read, {d} check{s} not done", .{ count, plural_s(count), unchecked, plural_s(unchecked) });
+    try printer.canvas.print(.plain, mark ++ " {d} data source{s} read", .{ count, plural_s(count) });
+    if (unchecked > 0) try printer.canvas.print(.plain, ", {d} check{s} not done", .{ unchecked, plural_s(unchecked) });
     try printer.canvas.end_line();
 }
 
@@ -190,6 +212,7 @@ fn plural_s(count: usize) []const u8 {
 
 /// Writes the values of a data source as members of its line.
 pub fn write_json(line: *Line, resources: *const ResourceList, source: *const DataSource) json_lines.Error!void {
+    try line.member("provider", "aws");
     try write_json_place(line, resources, source);
     try line.member("read", source.answer != null);
     if (source.answer) |answer| {

@@ -1,0 +1,17 @@
+// What `zig build aws-types` writes to types.zig and outputs.zig. The names are those of AWS's model.
+.{
+    .model = "sts/service/2011-06-15/sts-2011-06-15.json",
+    .operations = .{
+        .{ .name = "AssumeRole", .members = .{ "RoleArn", "RoleSessionName" } },
+        // The model does not require a name for the session, because a token can have one. castor always gives it.
+        .{ .name = "AssumeRoleWithWebIdentity", .members = .{ "RoleArn", "RoleSessionName", "WebIdentityToken" }, .required = .{"RoleSessionName"} },
+        .{ .name = "GetCallerIdentity" },
+    },
+    // What castor reads of the answers. The model requires no member of an answer, but each one is there for what gives it.
+    .outputs = .{
+        .{ .name = "AssumeRoleResponse", .members = .{ "Credentials", "AssumedRoleUser" }, .required = .{ "Credentials", "AssumedRoleUser" } },
+        .{ .name = "AssumeRoleWithWebIdentityResponse", .members = .{ "Credentials", "AssumedRoleUser" }, .required = .{ "Credentials", "AssumedRoleUser" } },
+        .{ .name = "GetCallerIdentityResponse", .members = .{ "Account", "Arn" }, .required = .{ "Account", "Arn" } },
+        .{ .name = "AssumedRoleUser", .members = .{"Arn"} },
+    },
+}
