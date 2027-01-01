@@ -102,6 +102,11 @@ test "how clients connect to the sandboxes" {
     });
     try expect_success(plane("disabled = True"));
     try expect_success(plane("cluster_ip = SandboxClusterIp()"));
+    // An annotation can have a certificate.
+    const certificate = "{'a': '-----BEGIN CERTIFICATE-----\\n'})";
+    try expect_success(plane("cluster_ip = SandboxClusterIp(annotations = " ++ certificate));
+    try expect_success(plane("load_balancer = SandboxLoadBalancer(scope = 'RUNNER_DATA_PLANE_SERVICE_SCOPE_PRIVATE', annotations = " ++ certificate));
+    try expect_success(plane("custom = SandboxCustomDataPlane(advertised_uri = 'https://a.example', service_annotations = " ++ certificate));
     try expect_success(plane("load_balancer = SandboxLoadBalancer(scope = 'RUNNER_DATA_PLANE_SERVICE_SCOPE_PRIVATE', source_ranges = ['10.0.0.0/8'], external_traffic_policy = 'RUNNER_DATA_PLANE_EXTERNAL_TRAFFIC_POLICY_LOCAL')"));
 }
 
@@ -118,6 +123,7 @@ test "the Pods of a runner" {
     });
     try expect_success(overrides("affinity = '{\"nodeAffinity\": {}}', tolerations = [SandboxToleration(operator = 'Exists')], resources = SandboxRunnerResources(cpu_request = '500m', memory_limit = '8Gi'), args = ['--a'], scaling = SandboxScaling(min_replicas = 3, max_replicas = 0)"));
     try expect_success(overrides("scaling = SandboxScaling(min_replicas = 3, max_replicas = 3)"));
+    try expect_success(overrides("annotations = {'a': '-----BEGIN CERTIFICATE-----\\n'}"));
 }
 
 test "the clients of the sandboxes" {

@@ -68,6 +68,7 @@ test "the mistakes in a disk image" {
         .{ image ++ call("web", "kernel", ", certificate = 'text'"), "disk_image: for parameter certificate: text is not a certificate in PEM form" },
         .{ image ++ call("web", "hunter2-----END PRIVATE KEY-----", ""), "disk_image: for parameter kernel: it has the text of a PEM file. Give the path of the file" },
         .{ image ++ call("-----BEGIN PRIVATE KEY-----", "kernel", ""), "disk_image: for parameter name: it has the text of a PEM file. Give a name such as web-server" },
+        .{ image ++ call("web", "kernel", ", cmdline = '-----BEGIN PRIVATE KEY-----'"), "disk_image: for parameter cmdline: it has the text of a PEM file" },
         .{ image ++ call("web", "kernel", ", certificate = '-----BEGIN PRIVATE KEY-----'"), "disk_image: for parameter certificate: it has the text of a PEM file. Give the path of the file" },
         .{ image_with("web", "{'/bin/web': 'web', '/init': 'web'}") ++ call("web", "kernel", ""), "disk_image: for parameter image: the OCI image web has the file /init, but castor needs the path /init for the start of the system" },
         .{ image ++ call("web", "kernel", "") ++ call("web", "kernel", ""), "disk_image: a.star:2:11 already declares one with the same name" },

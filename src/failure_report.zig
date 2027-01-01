@@ -8,12 +8,14 @@ const masked_messages = @import("masked_messages.zig");
 const Mistake = @import("mistake.zig").Mistake;
 const message_parts = @import("message_parts.zig");
 const MessageParts = message_parts.MessageParts;
+const pem_text = @import("pem_text.zig");
 const uikit = @import("uikit");
 const value_finder = @import("value_finder.zig");
 
 const Allocator = std.mem.Allocator;
 const Canvas = uikit.Canvas;
 const Range = alondra.Range;
+const has_pem_text = @import("secret_names.zig").has_pem_text;
 
 pub const FailureReport = struct {
     failure: *const alondra.Failure,
@@ -51,11 +53,14 @@ pub const FailureReport = struct {
         for (failure.type_errors, 0..) |*found, index| {
             // Only the message of a wrong enum value has a text of the file, in quotes.
             const is_hidden = std.mem.findScalar(u8, found.message, '"') != null and files.is_in_masked_call(found.position);
-            mistakes[index] = try report.explain(arena, files, if (is_hidden) .hidden(found) else .of(found, found.message));
+            mistakes[index] = try report.explain(arena, files, if (is_hidden) .hidden(found, masked_messages.hidden_message) else .of(found, found.message));
         }
         if (failure.type_errors.len == 0) {
             mistakes[0] = if (files.has_masked_text(failure))
-                try report.without_mistake().explain(arena, files, .hidden(failure))
+                try report.without_mistake().explain(arena, files, .hidden(failure, masked_messages.hidden_message))
+            else if (has_pem_text(failure.message()))
+                // alondra wrote it, as for a wrong enum value. The checks of castor refuse such a text before they show it.
+                try report.without_mistake().explain(arena, files, .hidden(failure, pem_text.hidden_message))
             else
                 try report.explain(arena, files, .of(failure, failure.message()));
             mistakes[0].shown.calls = try calls_of(arena, failure.calls());
@@ -164,9 +169,9 @@ const Wrong = struct {
         return if (std.mem.eql(u8, written, name)) value_finder.call_at(source, wrong.range.start) else null;
     }
 
-    /// The same mistake, without the message and its parts.
-    fn hidden(found: anytype) Wrong {
-        var wrong: Wrong = .of(found, masked_messages.hidden_message);
+    /// The same mistake, with another message and without its parts.
+    fn hidden(found: anytype, message: []const u8) Wrong {
+        var wrong: Wrong = .of(found, message);
         wrong.parts = .{ .problem = wrong.message };
         return wrong;
     }

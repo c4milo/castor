@@ -11,16 +11,20 @@
 //! A struct with a field called `rules` declares `field_rules` instead.
 //!
 //! A field with a text or an integer needs an entry, or the program does not compile. A field of a type that the checks do
-//! not know, such as a float or a union, does not compile either. The caller checks what needs more than one value, the
-//! keys of a dict, and the texts in it. When the values of a dict are structs or lists of structs, `check` checks each
-//! struct. They can be lists of texts or other dicts too, and `check` counts their elements. A field can also hold one
-//! struct, whose type has rules of its own.
+//! not know, such as a float or a union, does not compile either. The caller checks what needs more than one value, and the
+//! keys and the texts of a dict. When the values of a dict are structs or lists of structs, `check` checks each struct. They
+//! can be lists of texts or other dicts too, and `check` counts their elements. A field can also hold one struct, whose type
+//! has rules of its own.
 //!
 //! Each check takes a `scope`, a struct of the caller that says where in the input the value is:
 //!
 //! - `Error` is the error that a check gives.
 //! - `list_elements_max` is the most elements that a list or a dict can have.
 //! - `refuse(name, format, arguments)` gives the error for the field `name`, or for the element itself when `name` is null.
+//! - `check_every_text(name, text, description)` refuses a text that no field can have, such as a private key. `check` calls
+//!   it before the rule of the field, because the message of a rule can show the text. It also gets the keys and the texts
+//!   of a dict. `description` is that of a `Format`, or null. Only a field with the rule `file_text` has texts that it does
+//!   not get.
 //! - `at(.{ .list, .key, .index })` gives the scope of one element of a list or a dict, or without an index that of the one
 //!   struct in a field. `element` is null outside of both.
 //!
@@ -36,6 +40,9 @@ pub const Range = struct { min: u32, max: u32 };
 pub const Rule = union(enum) {
     /// The caller checks the value with code of its own.
     custom,
+    /// The text, or each text in a dict, can be a whole file, such as a certificate. The caller checks it, and no message may
+    /// show it.
+    file_text,
     /// Every value of the type is valid.
     any,
     text: Text,
@@ -114,8 +121,9 @@ fn check_field(scope: anytype, name: []const u8, comptime rule: ?Rule, value: an
         },
         .pointer => try check_list(scope, name, null, rule, value),
         else => {
-            if (rule != null and rule.? != .custom) @compileError("the rule is for a text, a number or a list, and the field is a " ++ @typeName(Type));
-            if (comptime is_dict(Type)) return check_dict(scope, name, value);
+            const is_file_text = comptime is_dict(Type) and rule != null and rule.? == .file_text;
+            if (rule != null and rule.? != .custom and !is_file_text) @compileError("the rule is for a text, a number or a list, and the field is a " ++ @typeName(Type));
+            if (comptime is_dict(Type)) return check_dict(scope, name, is_file_text, value);
             if (comptime has_only_valid_values(Type)) return;
             try check(scope.at(.{ .list = name }), value);
         },
@@ -126,19 +134,30 @@ fn is_dict(comptime Type: type) bool {
     return @typeInfo(Type) == .@"struct" and @hasField(Type, "entries");
 }
 
-/// Checks the structs, the lists and the dicts that are the values of a dict. The caller checks the keys and the texts.
-fn check_dict(scope: anytype, name: []const u8, dict: anytype) @TypeOf(scope).Error!void {
+/// Checks the structs, the lists and the dicts that are the values of a dict. The keys and the texts have no rule here.
+fn check_dict(scope: anytype, name: []const u8, comptime has_file_texts: bool, dict: anytype) @TypeOf(scope).Error!void {
     try check_count(scope, name, dict.entries.len, @TypeOf(scope).list_elements_max);
     for (dict.entries) |entry| {
         const Item = @TypeOf(entry.value);
+        // A later message can show the key.
+        if (@TypeOf(entry.key) == []const u8) try scope.check_every_text(name, entry.key, null);
         if (comptime is_dict(Item)) {
-            try check_dict(scope, name, entry.value);
+            try check_dict(scope, name, has_file_texts, entry.value);
+        } else if (Item == []const u8) {
+            if (!has_file_texts) try scope.check_every_text(name, entry.value, null);
         } else if (Item == []const []const u8) {
-            try check_count(scope, name, entry.value.len, @TypeOf(scope).list_elements_max);
+            try check_dict_list(scope, name, has_file_texts, entry.value);
         } else if (@typeInfo(Item) == .@"struct") {
             try check(scope.at(.{ .list = name, .key = entry.key }), entry.value);
-        } else if (@typeInfo(Item) == .pointer and Item != []const u8) try check_list(scope, name, entry.key, null, entry.value);
+        } else if (@typeInfo(Item) == .pointer) try check_list(scope, name, entry.key, null, entry.value);
     }
+}
+
+/// Checks a list of texts that is the value of a dict.
+fn check_dict_list(scope: anytype, name: []const u8, comptime are_file_texts: bool, texts: []const []const u8) @TypeOf(scope).Error!void {
+    try check_count(scope, name, texts.len, @TypeOf(scope).list_elements_max);
+    if (are_file_texts) return;
+    for (texts) |value| try scope.check_every_text(name, value, null);
 }
 
 fn check_list(scope: anytype, name: []const u8, key: ?[]const u8, comptime rule: ?Rule, list: anytype) @TypeOf(scope).Error!void {
@@ -178,6 +197,7 @@ fn has_only_valid_values(comptime Type: type) bool {
 }
 
 fn check_text_rule(scope: anytype, name: ?[]const u8, comptime rule: Rule, value: []const u8) @TypeOf(scope).Error!void {
+    if (rule != .file_text) try scope.check_every_text(name, value, if (rule == .format) rule.format.description else null);
     switch (rule) {
         .text => |wanted| {
             if (wanted.other_characters) |others| try check_name(scope, name, value, wanted.characters_max, others) else try check_text(scope, name, value, wanted.characters_max);
@@ -186,7 +206,7 @@ fn check_text_rule(scope: anytype, name: ?[]const u8, comptime rule: Rule, value
         },
         .format => |format| if (!format.is_valid(value)) return scope.refuse(name, "\"{s}\" is not " ++ format.description, .{value}),
         .bytes_max => |bytes_max| if (value.len > bytes_max) return scope.refuse(name, "{d} bytes are more than {d}", .{ value.len, bytes_max }),
-        .custom, .any => {},
+        .custom, .file_text, .any => {},
         .range, .non_empty => @compileError("the rule is for a number or a list, and the field is a text"),
     }
 }
@@ -220,6 +240,10 @@ const TestScope = struct {
 
     pub fn at(scope: TestScope, element: Element) TestScope {
         return .{ .message = scope.message, .element = element };
+    }
+
+    pub fn check_every_text(scope: TestScope, name: ?[]const u8, value: []const u8, comptime description: ?[]const u8) Error!void {
+        if (std.mem.find(u8, value, "secret") != null) return scope.refuse(name, "a secret, and not " ++ (description orelse "a text"), .{});
     }
 
     pub fn refuse(scope: TestScope, name: ?[]const u8, comptime format: []const u8, arguments: anytype) Error {
@@ -278,6 +302,54 @@ test "a struct of any program can have rules" {
         .{ .{ .labels = .{ .entries = &.{.{ .key = "a", .value = .{ .entries = &.{ .{}, .{} } } }} } }, "" },
         .{ .{ .labels = .{ .entries = &.{.{ .key = "a", .value = .{ .entries = &.{ .{}, .{}, .{} } } }} } }, "labels: 3 elements are more than 2" },
         .{ .{ .labels = .{ .entries = &.{.{ .key = "a", .value = .{ .entries = &.{.{ .value = &.{ "b", "c", "d" } }} } }} } }, "labels: 3 elements are more than 2" },
+    }) |case| {
+        const machine, const message = case;
+        var buffer: [128]u8 = undefined;
+        var writer: std.Io.Writer = .fixed(&buffer);
+        const scope: TestScope = .{ .message = &writer };
+        if (message.len == 0) try check(scope, machine) else try std.testing.expectError(error.Refused, check(scope, machine));
+        try std.testing.expectEqualStrings(message, writer.buffered());
+    }
+}
+
+test "the scope sees each text before a message can show it" {
+    const Letter = struct {
+        fn is_valid(value: []const u8) bool {
+            return value.len == 1;
+        }
+    };
+    const letter: Rule = .{ .format = .{ .is_valid = Letter.is_valid, .description = "a letter" } };
+    const Texts = struct { entries: []const struct { key: []const u8, value: []const u8 } };
+    const Lists = struct { entries: []const struct { key: []const u8, value: []const []const u8 } };
+    const Machine = struct {
+        letter: []const u8 = "a",
+        name: []const u8 = "a",
+        zones: []const []const u8 = &.{},
+        address: ?[]const u8 = null,
+        certificate: []const u8 = "a",
+        labels: Texts = .{ .entries = &.{} },
+        files: Texts = .{ .entries = &.{} },
+        lists: Lists = .{ .entries = &.{} },
+        pub const rules = .{
+            .letter = letter,
+            .name = Rule{ .text = .{ .characters_max = 3, .other_characters = "" } },
+            .zones = letter,
+            .address = Rule.custom,
+            .certificate = Rule.file_text,
+            .files = Rule.file_text,
+        };
+    };
+    for ([_]struct { Machine, []const u8 }{
+        .{ .{ .letter = "secret" }, "letter: a secret, and not a letter" },
+        .{ .{ .name = "secret" }, "name: a secret, and not a text" },
+        .{ .{ .zones = &.{ "a", "secret" } }, "zones[1] element: a secret, and not a letter" },
+        .{ .{ .address = "secret" }, "address: a secret, and not a text" },
+        .{ .{ .certificate = "secret" }, "" },
+        .{ .{ .labels = .{ .entries = &.{.{ .key = "secret", .value = "a" }} } }, "labels: a secret, and not a text" },
+        .{ .{ .labels = .{ .entries = &.{.{ .key = "a", .value = "secret" }} } }, "labels: a secret, and not a text" },
+        .{ .{ .files = .{ .entries = &.{.{ .key = "a", .value = "secret" }} } }, "" },
+        .{ .{ .files = .{ .entries = &.{.{ .key = "secret", .value = "a" }} } }, "files: a secret, and not a text" },
+        .{ .{ .lists = .{ .entries = &.{.{ .key = "a", .value = &.{"secret"} }} } }, "lists: a secret, and not a text" },
     }) |case| {
         const machine, const message = case;
         var buffer: [128]u8 = undefined;

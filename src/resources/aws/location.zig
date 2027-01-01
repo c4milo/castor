@@ -142,6 +142,7 @@ pub fn declare_account(resources: *ResourceList, evaluator: *Evaluator, account:
 /// A second call for the same region returns the first handle, so that each file can name the regions that it needs.
 pub fn declare_region(resources: *ResourceList, evaluator: *Evaluator, region: Region) Error!Handle(Region) {
     const scope: Scope = .init(resources, evaluator, "aws.region");
+    try dique.check(scope, region);
     const partition = (aws_region.find(region.name) orelse return scope.refuse("name", "\"{s}\" is not a region that castor knows, such as us-east-1", .{region.name})).partition;
     for (resources.providers.aws.regions.items, 0..) |known, index| {
         if (known.account.index == region.account.index and std.mem.eql(u8, known.name, region.name)) return .{ .index = @intCast(index) };

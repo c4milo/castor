@@ -8,6 +8,7 @@ const limits = @import("limits.zig");
 const Mistake = @import("mistake.zig").Mistake;
 const oci = @import("oci");
 const oci_image = @import("oci_image.zig");
+const pem_text = @import("pem_text.zig");
 const system_checks = @import("system_checks.zig");
 
 const Allocator = std.mem.Allocator;
@@ -37,9 +38,9 @@ pub const Declaration = struct {
 
     /// The messages of the other checks show these texts, so this check comes before them.
     fn check_pem_text(disk: Declaration, scope: Scope) Error!void {
-        if (has_pem_text(disk.name)) return scope.refuse("name", system_checks.pem_name_reason, .{});
-        if (disk.kernel.has_pem_path()) return scope.refuse("kernel", system_checks.pem_text_reason, .{});
-        if (has_pem_text(disk.certificate orelse "")) return scope.refuse("certificate", system_checks.pem_text_reason, .{});
+        if (has_pem_text(disk.name)) return scope.refuse("name", pem_text.name_reason, .{});
+        if (disk.kernel.has_pem_path()) return scope.refuse("kernel", pem_text.path_reason, .{});
+        if (has_pem_text(disk.certificate orelse "")) return scope.refuse("certificate", pem_text.path_reason, .{});
     }
 };
 

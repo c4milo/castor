@@ -4,6 +4,7 @@ const alondra = @import("alondra");
 const limits = @import("limits.zig");
 const mistake_module = @import("mistake.zig");
 const Mistake = mistake_module.Mistake;
+const pem_text = @import("pem_text.zig");
 const split_help = @import("message_parts.zig").split_help;
 
 pub const Scope = struct {
@@ -32,6 +33,11 @@ pub const Scope = struct {
         var path: mistake_module.Path = .{};
         element.add_to(&path);
         return scope.mistake.fail(scope.evaluator, scope.function, &path, format, arguments);
+    }
+
+    /// Refuses the text of a PEM file. dique calls it before each rule.
+    pub fn check_every_text(scope: Scope, name: ?[]const u8, text: []const u8, comptime description: ?[]const u8) Error!void {
+        return pem_text.refuse(scope, name, text, description);
     }
 
     /// Refuses a file of this computer that castor cannot read. The reason has no value of the file.

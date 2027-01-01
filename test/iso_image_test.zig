@@ -49,6 +49,7 @@ test "the mistakes in an ISO image" {
         .{ image ++ call("web", "web", "kernel", "", "text"), "iso_image: for parameter certificate: text is not a certificate in PEM form" },
         .{ image ++ call("web", "web", "hunter2-----END PRIVATE KEY-----", "", "certificate"), "iso_image: for parameter kernels: it has the text of a PEM file. Give the path of the file" },
         .{ image ++ call("-----BEGIN PRIVATE KEY-----", "web", "kernel", "", "certificate"), "iso_image: for parameter name: it has the text of a PEM file. Give a name such as web-server" },
+        .{ image ++ call("web", "web", "kernel", "-----BEGIN PRIVATE KEY-----", "certificate"), "iso_image: for parameter cmdline: it has the text of a PEM file" },
         .{ image ++ call("web", "web", "kernel", "", "-----BEGIN PRIVATE KEY-----"), "iso_image: for parameter certificate: it has the text of a PEM file. Give the path of the file" },
         .{ image ++ call("web", "web", "kernel", "", "small_certificate"), "iso_image: for parameter certificate: small_certificate needs an RSA key of 2048, 3072 or 4096 bits with the public exponent 65537" },
         .{ image ++ call("web", "web", "kernel", "", "uneven_certificate"), "iso_image: for parameter certificate: uneven_certificate needs an RSA key of 2048, 3072 or 4096 bits with the public exponent 65537" },

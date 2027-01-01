@@ -70,8 +70,8 @@ pub const IamSamlProvider = struct {
 
     pub const rules = .{
         .name = Rule{ .text = .{ .characters_max = limits.saml_provider_name_characters_max, .other_characters = "._-" } },
-        // The document has more than one line, and the text rule allows no line feed.
-        .saml_metadata_document = Rule.custom,
+        // The document has more than one line, and a certificate in it can be in PEM form.
+        .saml_metadata_document = Rule.file_text,
     };
 
     pub const key: Key = .{ .fields = &.{"name"} };

@@ -83,7 +83,7 @@ pub const FixedResponseConfig = struct {
     content_type: ?ContentType = null,
     message_body: ?[]const u8 = null,
 
-    pub const rules = .{ .status_code = Rule.custom, .message_body = Rule.custom };
+    pub const rules = .{ .status_code = Rule.custom, .message_body = Rule.file_text };
 
     pub fn check(response: FixedResponseConfig, scope: Scope) Error!void {
         if (!is_status_code(response.status_code)) return scope.refuse("fixed_response_config.status_code", "\"{s}\" is not a status such as 200, 404 or 503. For a 3XX status, use redirect_config", .{response.status_code});

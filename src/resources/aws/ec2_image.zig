@@ -5,13 +5,11 @@ const dique = @import("dique");
 const disk_image = @import("../../disk_image.zig");
 const EbsSnapshot = @import("ebs_snapshot.zig").EbsSnapshot;
 const FileReader = @import("../../oci_image.zig").FileReader;
-const has_pem_text = @import("../../secret_names.zig").has_pem_text;
 const limits = @import("../../limits.zig");
 const oci = @import("oci");
 const ResourceList = @import("../resource_list.zig").ResourceList;
 const scope_module = @import("../scope.zig");
 const stdx = @import("stdx");
-const pem_text_reason = @import("../../system_checks.zig").pem_text_reason;
 
 const Error = alondra.Error;
 const Handle = alondra.Handle;
@@ -60,7 +58,6 @@ pub const Image = struct {
         const has_certificate = disk.declaration.certificate != null;
         if (has_certificate and image.uefi_data == null) return scope.refuse("snapshot", "the disk image {s} has a certificate, but Secure Boot stays off in an AMI without keys. Give the keys in uefi_data, or give disk_image no certificate", .{name});
         const path = image.uefi_data orelse return;
-        if (has_pem_text(path)) return scope.refuse("uefi_data", pem_text_reason, .{});
         try dique.check_text(scope, "uefi_data", path, limits.image_path_characters_max);
         if (!has_certificate) return scope.refuse("uefi_data", "the disk image {s} has no signature, so Secure Boot would refuse it. Give disk_image a certificate, or leave out uefi_data", .{name});
     }

@@ -9,6 +9,7 @@ const MaskableText = @import("../builtin/mask.zig").MaskableText;
 const mistake_module = @import("../mistake.zig");
 const Mistake = mistake_module.Mistake;
 const Path = mistake_module.Path;
+const pem_text = @import("../pem_text.zig");
 const resource_list = @import("resource_list.zig");
 
 /// What tells the resources of one type apart, for castor and at the provider.
@@ -132,6 +133,11 @@ pub const Scope = struct {
     pub fn refuse_file(scope: Scope, parameter: []const u8, path: []const u8, reason: []const u8) Error {
         keep_file(scope.mistake, path, reason);
         return scope.refuse(parameter, "{s}: {s}", .{ path, reason });
+    }
+
+    /// Refuses the text of a PEM file. dique calls it before each rule.
+    pub fn check_every_text(scope: Scope, name: ?[]const u8, text: []const u8, comptime description: ?[]const u8) Error!void {
+        return pem_text.refuse(scope, name, text, description);
     }
 
     /// Fails as `refuse` does. The headline says it in one sentence that names the parameter.

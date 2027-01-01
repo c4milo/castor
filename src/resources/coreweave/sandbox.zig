@@ -21,6 +21,9 @@ const Scope = scope_module.Scope;
 const Tags = scope_module.Tags;
 const text_module = dique.text;
 
+/// The annotations of an object of Kubernetes. A value can be a certificate in PEM form.
+const annotations_rule: Rule = .file_text;
+
 pub const SandboxReleaseChannel = enum { RELEASE_CHANNEL_STABLE, RELEASE_CHANNEL_RAPID };
 
 /// When CoreWeave can update the runner, each time that the expression in `cron` matches.
@@ -78,7 +81,11 @@ pub const SandboxImagePullPolicy = enum { SANDBOX_IMAGE_PULL_POLICY_IF_NOT_PRESE
 
 pub const SandboxImagePull = struct { policy: SandboxImagePullPolicy };
 
-pub const SandboxClusterIp = struct { annotations: Tags = scope_module.no_tags };
+pub const SandboxClusterIp = struct {
+    annotations: Tags = scope_module.no_tags,
+
+    pub const rules = .{ .annotations = annotations_rule };
+};
 
 pub const SandboxLoadBalancerScope = enum { RUNNER_DATA_PLANE_SERVICE_SCOPE_PUBLIC, RUNNER_DATA_PLANE_SERVICE_SCOPE_PRIVATE };
 
@@ -96,6 +103,7 @@ pub const SandboxLoadBalancer = struct {
 
     pub const rules = .{
         .load_balancer_class = rules_module.not_empty,
+        .annotations = annotations_rule,
         .source_ranges = Rule.custom,
         .hostname = Rule{ .format = .{ .is_valid = domain_name.is_domain_name, .description = "a domain name such as sandboxes.example.com, without a dot at its end" } },
     };
@@ -106,7 +114,10 @@ pub const SandboxCustomDataPlane = struct {
     advertised_uri: []const u8,
     service_annotations: Tags = scope_module.no_tags,
 
-    pub const rules = .{ .advertised_uri = Rule{ .format = .{ .is_valid = is_absolute_uri, .description = "a URI with a scheme such as https://sandboxes.example.com" } } };
+    pub const rules = .{
+        .advertised_uri = Rule{ .format = .{ .is_valid = is_absolute_uri, .description = "a URI with a scheme such as https://sandboxes.example.com" } },
+        .service_annotations = annotations_rule,
+    };
 };
 
 /// How clients connect to the sandboxes without the API of CoreWeave.
@@ -188,6 +199,7 @@ pub const SandboxOverrides = struct {
 
     pub const rules = .{
         .affinity = rules_module.json_object,
+        .annotations = annotations_rule,
         .args = rules_module.not_empty,
         .cpu_runtime_class = rules_module.not_empty,
         .gpu_runtime_class = rules_module.not_empty,

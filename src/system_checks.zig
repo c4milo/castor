@@ -62,10 +62,8 @@ pub const SignedImage = struct {
     public_key: oci.Digest,
 };
 
-pub const pem_text_reason = "it has the text of a PEM file. Give the path of the file";
-pub const pem_name_reason = "it has the text of a PEM file. Give a name such as web-server";
-
 pub fn check_cmdline(scope: Scope, cmdline: []const u8) Error!void {
+    try scope.check_every_text("cmdline", cmdline, null);
     if (cmdline.len > limits.kernel_cmdline_characters_max) return scope.refuse("cmdline", "{d} characters are more than {d}", .{ cmdline.len, limits.kernel_cmdline_characters_max });
     for (cmdline) |byte| {
         if (!std.ascii.isPrint(byte)) return scope.refuse("cmdline", "it can have only printable ASCII characters, on one line", .{});

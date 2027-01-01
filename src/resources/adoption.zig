@@ -39,6 +39,7 @@ pub fn is_adoptable(comptime Type: type) bool {
 
 fn add(resources: *ResourceList, evaluator: *Evaluator, call: Call) Error!void {
     const scope: scope_module.Scope = .init(resources, evaluator, function);
+    try scope.check_every_text("id", call.id, null);
     const index = switch (call.resource) {
         inline else => |handle| index: {
             if (handle.index >= resource_list.first_data_source) return scope.refuse("resource", "castor only reads the result of a data source, and adopt needs a resource that the files declare", .{});
