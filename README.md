@@ -83,6 +83,7 @@ The program is `zig-out/bin/castor`. The other examples call it `castor`, as if 
 | `castor adopt [--json] <filter>...` | Prints the code that declares the network resources that the filter finds in an emulator of AWS. [Adopt resources that exist](docs/adopt.md) has the filters |
 | `castor identity [--json] [--arguments <values.json>] <file>` | Checks the file, and prints the AWS identity (ARN) that castor uses in each account and region |
 | `castor fmt <path>...` | Formats each file, and each `.star` file in a folder |
+| `castor secrets <command>` | Makes your keys, and writes the [encrypted files](docs/secrets.md) that `encrypted_secret` reads |
 | `castor help` | Prints the commands |
 
 `castor show` prints a resource with the line that declares it, and with castor's defaults for the arguments that the file
@@ -511,7 +512,7 @@ main(
 ```
 
 `castor show examples/environments/staging.star` shows staging. A value that is missing or has the wrong type is an error
-before any code runs, with its position. Put no secret in such a file.
+before any code runs, with its position. Do not put a secret in such a file. Use an [encrypted file](docs/secrets.md) for it.
 
 When another program has the values, such as a script or a CI job, it can give them as JSON. This is
 [examples/environments/staging.json](examples/environments/staging.json):

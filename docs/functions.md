@@ -3,6 +3,7 @@
 castor has functions for blocks of IP addresses, functions that [check and read names](#check-and-read-names), and a
 function that [keeps a value out of the output](#keep-a-value-out-of-the-output).
 [`cloud_config`](cloud_config.md) writes the user data of an instance, and has its own page.
+[`encrypted_secret`](secrets.md) names a value in an encrypted file, and also has its own page.
 
 ## Blocks of addresses
 

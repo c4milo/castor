@@ -52,6 +52,8 @@ pub const ComparisonOptions = @import("show_comparison.zig").Options;
 pub const show_comparison = @import("show_comparison.zig").show_comparison;
 pub const show_refused_adoption = @import("show_comparison.zig").show_refused_adoption;
 pub const show_same_name = @import("show_comparison.zig").show_same_name;
+pub const SecretReader = @import("builtin/encrypted_secret.zig").SecretReader;
+pub const SecretReference = @import("builtin/encrypted_secret.zig").SecretReference;
 pub const VisibleText = @import("uikit").VisibleText;
 
 /// Reads the resources that the files use and do not declare.

@@ -14,6 +14,8 @@ const stdx = @import("stdx");
 
 const Io = std.Io;
 const LayerFiles = @import("io").LayerFiles;
+const secret_commands = @import("cli/secret_commands.zig");
+const SecretFiles = @import("io").SecretFiles;
 const Reporter = @import("cli/reporter.zig").Reporter;
 
 const terminal_width = @import("cli/terminal_width.zig");
@@ -44,6 +46,7 @@ const usage =
     \\                                 Check the credentials for each account and region of the file, and print the
     \\                                 AWS identity (ARN) that castor uses there
     \\  castor fmt [--check] <path>... Format each file, or each .star file in a folder. With --check, only list them
+    \\  castor secrets help            Print how to write the encrypted files that encrypted_secret reads
     \\  castor help                    Print this text
     \\
     \\show, build, apply and identity also take --arguments <values.json>. castor then calls the function main of the file,
@@ -81,15 +84,21 @@ pub fn main(init: std.process.Init) !u8 {
 
 /// Runs the command, and returns the status of the program.
 fn run(init: std.process.Init, output: *Io.Writer) !u8 {
-    const arguments = try init.minimal.args.toSlice(init.arena.allocator());
-    if (asks_for_help(arguments[1..])) {
+    const arguments = (try init.minimal.args.toSlice(init.arena.allocator()))[1..];
+    const is_secrets = arguments.len > 0 and std.mem.eql(u8, arguments[0], "secrets");
+    const status = if (is_secrets) try run_secrets(init, arguments[1..], output) else try run_with_usage(init, arguments, output);
+    try output.flush();
+    return status;
+}
+
+/// Runs a command that the text of `usage` describes. `castor secrets` has its own text.
+fn run_with_usage(init: std.process.Init, arguments: []const [:0]const u8, output: *Io.Writer) !u8 {
+    if (asks_for_help(arguments)) {
         try output.writeAll(usage);
-        try output.flush();
         return 0;
     }
-    check_pem_text(arguments[1..]) catch return show_usage();
-    const is_done = run_command(init, arguments[1..], output) catch |err| return if (err == error.Usage) show_usage() else err;
-    try output.flush();
+    check_pem_text(arguments) catch return show_usage();
+    const is_done = run_command(init, arguments, output) catch |err| return if (err == error.Usage) show_usage() else err;
     return if (is_done) 0 else 1;
 }
 
@@ -112,6 +121,25 @@ fn check_pem_text(arguments: []const []const u8) error{Usage}!void {
     for (arguments) |argument| {
         if (castor.has_pem_text(argument)) return refuse_usage("An argument has the text of a PEM file. Give the path of the file", "");
     }
+}
+
+fn run_secrets(init: std.process.Init, arguments: []const [:0]const u8, output: *Io.Writer) !u8 {
+    if (asks_for_help(arguments)) {
+        try output.writeAll(secret_commands.usage);
+        return 0;
+    }
+    var io = init.io;
+    const crypto = stdx.crypto.init(.detect(), .init(&io, fill_with_entropy));
+    const commands: secret_commands.SecretCommands = .{ .io = init.io, .arena = init.arena.allocator(), .environment = init.environ_map, .crypto = &crypto };
+    return commands.run(arguments);
+}
+
+/// Gives the random bytes of the operating system alone. A key is secret for years, so castor stops when there are none.
+fn fill_with_entropy(io: *Io, bytes: []u8) void {
+    io.randomSecure(bytes) catch |err| {
+        std.debug.print("castor: the operating system gave no random numbers: {s}\n", .{@errorName(err)});
+        std.process.exit(1);
+    };
 }
 
 fn show_usage() u8 {
@@ -317,6 +345,7 @@ fn run_file(init: std.process.Init, command: Command, output: *Io.Writer) !bool 
     const source = files.read_source(file_name) catch |err| return reporter.refuse_file(command.path, source_files.reason(err));
     const random: std.Random.IoSource = .{ .io = init.io };
     var layers: LayerFiles = .{ .sources = &files, .crypto = stdx.crypto.init(.detect(), random.interface()) };
+    var secrets: SecretFiles = .{ .sources = &files };
 
     var configuration: castor.Configuration = undefined;
     var file_run: FileRun = .{
@@ -328,7 +357,7 @@ fn run_file(init: std.process.Init, command: Command, output: *Io.Writer) !bool 
         .arguments_path = command.arguments_path,
         .arguments = .{ .arena = arena, .evaluator = &configuration.evaluator },
     };
-    try configuration.init(init.gpa, .{ .loader = files.loader(), .file_reader = layers.reader(), .printer = .{ .context = &file_run, .write = FileRun.print } });
+    try configuration.init(init.gpa, .{ .loader = files.loader(), .file_reader = layers.reader(), .secret_reader = secrets.reader(), .printer = .{ .context = &file_run, .write = FileRun.print } });
     defer configuration.deinit(init.gpa);
     if (!try file_run.run()) return false;
     // Without this, the output of a run that lost the option looks complete.

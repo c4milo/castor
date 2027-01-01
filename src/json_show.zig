@@ -19,6 +19,7 @@ const resource = @import("resources/resource.zig");
 const resource_list = @import("resources/resource_list.zig");
 const show = @import("show.zig");
 const show_data_source = @import("show_data_source.zig");
+const encrypted_secret = @import("builtin/encrypted_secret.zig");
 const uikit = @import("uikit");
 
 const Comparison = comparison_module.Comparison;
@@ -294,6 +295,17 @@ fn write_maskable(line: *Line, value: mask.MaskableText) Error!void {
     try line.json.endObject();
 }
 
+/// Writes where the secret is.
+fn write_secret(line: *Line, resources: *const ResourceList, reference: encrypted_secret.SecretReference) Error!void {
+    try line.json.beginObject();
+    try line.member("secret", encrypted_secret.function);
+    try line.name("file");
+    try line.exact(reference.file);
+    try line.name("names");
+    try write_argument(line, resources, reference.names);
+    try line.json.endObject();
+}
+
 fn write_dict(line: *Line, resources: *const ResourceList, dict: anytype) Error!void {
     try line.json.beginObject();
     for (dict.entries) |entry| {
@@ -318,6 +330,7 @@ fn write_record(line: *Line, resources: *const ResourceList, record: anytype) Er
 /// Writes what a handle stands for. The account and the region, or the zone, are always there, because two of them can have
 /// a resource with the same name.
 fn write_reference(line: *Line, resources: *const ResourceList, handle: anytype) Error!void {
+    if (@TypeOf(handle) == alondra.Handle(encrypted_secret.Secret)) return write_secret(line, resources, resources.secrets.get(handle));
     if (data_source.find(resources, handle)) |source| return show_data_source.write_json_reference(line, resources, source);
     const target = resources.target_of(handle);
     const Target = @TypeOf(target);

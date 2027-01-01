@@ -204,7 +204,7 @@ you replace it. These rules apply:
 | --- | --- |
 | `aws_s3_bucket` * | `name`, `region`, `versioning?`, and the [settings of the bucket](#buckets) |
 | `aws_s3_bucket_policy` | `bucket`, `statements` |
-| `aws_secrets_manager_secret` * | `name`, `region`, `description?`, `kms_key_id?` |
+| `aws_secrets_manager_secret` * | `name`, `region`, `description?`, `kms_key_id?`, `secret_string?` |
 | `aws_iam_role` * | `name`, `account`, `assume_role_policy`, `policies?`, `managed_policies?`, `managed_policy_arns?`, `path?`, `description?`, `max_session_duration?`, `permissions_boundary?`, `permissions_boundary_arn?` |
 | `aws_iam_managed_policy` | `name`, `account`, `statements`, `path?`, `description?` |
 | `aws_iam_instance_profile` | `name`, `role`, `path?` |
@@ -214,10 +214,26 @@ you replace it. These rules apply:
 castor has no function for an IAM user, a group or an access key. An access key works until somebody deletes it. Give a
 program or a person a role instead, whose credentials end after 12 hours at most.
 
-`aws_secrets_manager_secret` declares a secret without its value. A file cannot hold the value, because each person who
-can read the file could read the secret too. Set the value with the AWS CLI or the console. `kms_key_id` is the ID, the
-ARN or the alias of a KMS key in the same region. Without it, AWS uses its own key, and then no other account can read
-the secret.
+`aws_secrets_manager_secret` takes no plain text as `secret_string`, because each person who can read the file could read
+the secret too. It takes a value from an [encrypted file](secrets.md):
+
+```python
+aws_secrets_manager_secret(
+    name          = "shop/payment-key",
+    region        = virginia,
+    secret_string = encrypted_secret(file = "secrets.json", names = ["payment_provider", "api_key"]),
+)
+```
+
+For a secret with several fields, such as the login of a database, encrypt the whole JSON text as one value:
+`castor secrets set secrets.json database < login.json`. Then delete `login.json`.
+
+castor changes nothing in AWS yet. It checks that the file has an encrypted string at these names, and it does not decrypt
+or send it. Until castor can apply changes, set the value with the AWS CLI or the console, even if the file has
+`secret_string`.
+
+`kms_key_id` is the ID, the ARN or the alias of a KMS key in the same region. Without it, AWS uses its own key, and then no
+other account can read the secret.
 
 To let a role read the secret, give its ARN to a statement. AWS adds a hyphen and six characters to the name:
 `arn:aws:secretsmanager:us-east-1:222222222222:secret:shop/payment-key-??????`.
