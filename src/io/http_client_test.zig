@@ -275,7 +275,8 @@ const TlsServer = struct {
     }
 };
 
-var tls_server: TlsServer = undefined;
+/// The explicit alignment is necessary: in a Debug build for x86-64, Zig 0.16 aligns this variable to 16 bytes without it.
+var tls_server: TlsServer align(@alignOf(TlsServer)) = undefined;
 
 /// Sends two requests to a server with `certificate`.
 fn send_over_tls(http: *HttpClient, certificate: []const u8, root: []const u8, server_name: []const u8) !void {
