@@ -21,18 +21,33 @@ pub const function = "oci_image";
 /// From the path of each file in the image to its path on this computer.
 pub const ImageFiles = alondra.Dict([]const u8, []const u8);
 
+/// All files of an image.
+pub const ImageContent = struct {
+    /// The path on this computer of a tar file with a root file system.
+    rootfs: ?[]const u8 = null,
+    /// A file of this list takes the place of one in `rootfs`.
+    files: ImageFiles,
+};
+
 /// The arguments of `oci_image`.
 pub const Declaration = struct {
     name: []const u8,
-    files: ImageFiles,
+    /// The path on this computer of a tar file.
+    rootfs: ?[]const u8 = null,
+    files: ImageFiles = .{ .entries = &.{} },
     architecture: oci.Architecture,
     entrypoint: []const []const u8,
 
     pub const rules = .{
         .name = Rule.custom,
+        .rootfs = Rule{ .text = .{ .characters_max = limits.image_path_characters_max } },
         .files = Rule.custom,
         .entrypoint = Rule{ .text = .{ .characters_max = limits.image_path_characters_max } },
     };
+
+    pub fn content(image: Declaration) ImageContent {
+        return .{ .rootfs = image.rootfs, .files = image.files };
+    }
 
     fn check(image: Declaration, scope: Scope) Error!void {
         if (!is_image_name(image.name)) return scope.refuse("name", name_rule, .{ image.name, limits.image_name_bytes_max });
@@ -59,10 +74,13 @@ pub const OciImage = struct {
 /// Reads the files of an image, by their paths on this computer. The library does no I/O, so its host does.
 pub const FileReader = struct {
     context: ?*anyopaque,
-    read_program: *const fn (context: ?*anyopaque, path: []const u8) Program,
-    hash_layer: *const fn (context: ?*anyopaque, files: ImageFiles) Layer,
+    /// Reads the start of the program at a path of the image. The path can have symbolic links of `rootfs`.
+    read_program: *const fn (context: ?*anyopaque, content: ImageContent, path: []const u8) Program,
+    hash_layer: *const fn (context: ?*anyopaque, content: ImageContent) ImageLayer,
     /// Reads the first `bytes_max` bytes of a file, or all of a shorter one.
     read_start: *const fn (context: ?*anyopaque, path: []const u8, bytes_max: usize) Start,
+    /// Hashes a whole file.
+    hash_file: *const fn (context: ?*anyopaque, path: []const u8) Layer,
     /// Hashes a disk image as `castor build` writes it, but without its signature: first the bytes of the certificate, if it
     /// has one, and then the disk up to the end of its partition.
     hash_disk: *const fn (context: ?*anyopaque, disk: *const disk_image.Disk) Layer,
@@ -75,7 +93,18 @@ pub const FileReader = struct {
             /// The first `oci.executable.header_bytes` of the file, or all of a shorter one.
             header: []const u8,
         },
+        /// The image has no file at the path.
+        missing,
         /// Also for a file that is not executable.
+        refused: Refusal,
+    };
+
+    pub const ImageLayer = union(enum) {
+        layer: struct {
+            descriptor: oci.Descriptor,
+            /// The first name in `rootfs` that a system for boot needs for itself, such as `init`.
+            reserved_name: ?[]const u8 = null,
+        },
         refused: Refusal,
     };
 
@@ -106,6 +135,8 @@ pub const FileReader = struct {
 pub const Image = struct {
     declaration: Declaration,
     layer: oci.Descriptor,
+    /// As in `FileReader.ImageLayer`.
+    reserved_name: ?[]const u8,
     digest: oci.Digest,
     /// The calls that declared it. The innermost is the first.
     trace: alondra.StackTrace,
@@ -155,11 +186,11 @@ pub const ImageList = struct {
         if (images.entries.items.len == limits.images_max) return scope.fail("the files declare more than {d} images", .{limits.images_max});
         const reader = images.reader orelse return scope.fail("this program cannot read the files of an image", .{});
         try check_program(scope, reader, declaration);
-        const layer = switch (reader.hash_layer(reader.context, declaration.files)) {
-            .descriptor => |descriptor| descriptor,
-            .refused => |refusal| return refuse_file(scope, declaration.files, refusal),
+        const layer = switch (reader.hash_layer(reader.context, declaration.content())) {
+            .layer => |layer| layer,
+            .refused => |refusal| return refuse_file(scope, declaration, refusal),
         };
-        var image: Image = .{ .declaration = declaration, .layer = layer, .digest = undefined, .trace = try evaluator.capture_trace() };
+        var image: Image = .{ .declaration = declaration, .layer = layer.descriptor, .reserved_name = layer.reserved_name, .digest = undefined, .trace = try evaluator.capture_trace() };
         var memory: [limits.image_documents_bytes]u8 = undefined;
         const documents = image.write_documents(reader.crypto, &memory) catch return scope.refuse("entrypoint", "the arguments are too long", .{});
         image.digest = documents.digest;
@@ -223,10 +254,10 @@ fn is_in_folder(path: []const u8, folder: []const u8) bool {
 fn check_program(scope: Scope, reader: FileReader, declaration: Declaration) Error!void {
     const program = declaration.entrypoint[0];
     scope.mistake.value = program;
-    const source = source_of(declaration.files, program) orelse return scope.refuse("entrypoint", "the image has no file \"{s}\"", .{program});
-    const file = switch (reader.read_program(reader.context, source)) {
+    const file = switch (reader.read_program(reader.context, declaration.content(), program)) {
         .file => |file| file,
-        .refused => |refusal| return refuse_file(scope, declaration.files, refusal),
+        .missing => return scope.refuse("entrypoint", "the image has no file \"{s}\"", .{program}),
+        .refused => |refusal| return refuse_file(scope, declaration, refusal),
     };
     const problem = oci.executable.check(file.header, declaration.architecture) orelse return;
     switch (problem) {
@@ -241,23 +272,29 @@ fn check_program(scope: Scope, reader: FileReader, declaration: Declaration) Err
 fn find_source(files: ImageFiles, refused: []const u8) ?[]const u8 {
     var found: ?[]const u8 = null;
     for (files.entries) |file| {
-        const folder = std.mem.cutSuffix(u8, refused, file.value) orelse continue;
-        if (folder.len > 0 and !std.mem.endsWith(u8, folder, "/")) continue;
+        if (!is_shown_path(refused, file.value)) continue;
         if (found != null) return null;
         found = file.value;
     }
     return found;
 }
 
-fn refuse_file(scope: Scope, files: ImageFiles, refusal: FileReader.Refusal) Error {
-    scope.mistake.value = find_source(files, refusal.path);
+fn refuse_file(scope: Scope, declaration: Declaration, refusal: FileReader.Refusal) Error {
+    const source = find_source(declaration.files, refusal.path);
+    if (declaration.rootfs) |rootfs| {
+        // For `root.tar` and `old/root.tar`, the longer path is the right one.
+        const is_file = if (source) |file| file.len > rootfs.len else false;
+        if (!is_file and is_shown_path(refusal.path, rootfs)) {
+            scope.mistake.value = rootfs;
+            return scope.refuse_file("rootfs", refusal.path, refusal.reason);
+        }
+    }
+    scope.mistake.value = source;
     return scope.refuse_file("files", refusal.path, refusal.reason);
 }
 
-/// The path on this computer of a file of the image.
-fn source_of(files: ImageFiles, path: []const u8) ?[]const u8 {
-    for (files.entries) |file| {
-        if (std.mem.eql(u8, file.key, path)) return file.value;
-    }
-    return null;
+/// Whether a message shows `path` as `shown`, which can start with the folder of the file.
+fn is_shown_path(shown: []const u8, path: []const u8) bool {
+    const folder = std.mem.cutSuffix(u8, shown, path) orelse return false;
+    return folder.len == 0 or std.mem.endsWith(u8, folder, "/");
 }

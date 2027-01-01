@@ -3,6 +3,7 @@ const std = @import("std");
 const aws_client = @import("io").aws_client;
 const alondra = @import("alondra");
 const castor = @import("castor");
+const adopt_command = @import("cli/adopt_command.zig");
 const FileRun = @import("cli/file_run.zig").FileRun;
 const standard_input = @import("cli/arguments_file.zig").standard_input;
 const build_images = @import("cli/build_images.zig");
@@ -22,7 +23,7 @@ pub const std_options: std.Options = .{ .http_disable_tls = true };
 const usage =
     \\castor formats Starlark files, shows the resources of AWS and CoreWeave that a file declares,
     \\builds its OCI images, ISO images and disk images, and compares the resources of AWS with those of an
-    \\emulator.
+    \\emulator. It also prints the code for resources that exist, so that castor can manage them.
     \\
     \\Usage:
     \\  castor show [--json] <file>    Check the file, and print each resource and image that it declares
@@ -34,17 +35,30 @@ const usage =
     \\                                 Print what castor would create, change or replace in an AWS emulator, and
     \\                                 in which order. It changes nothing.
     \\                                 castor cannot change a resource yet, so apply needs this option
+    \\  castor adopt [--json] <filter>...
+    \\                                 Print the code that declares the network resources that the filter finds in an
+    \\                                 AWS emulator. What castor leaves out goes to the standard error
     \\  castor fmt [--check] <path>... Format each file, or each .star file in a folder. With --check, only list them
     \\  castor help                    Print this text
     \\
     \\show, build and apply also take --arguments <values.json>. castor then calls the function main of the file,
     \\with the members of the JSON object in values.json as its arguments. For the standard input, write - as the path.
     \\
-    \\With --json, show and apply print JSON Lines: one JSON object on each line, for a program to read.
+    \\With --json, show, apply and adopt print JSON Lines: one JSON object on each line, for a program to read.
     \\
-    \\castor does not call AWS yet. For apply, start an emulator on this computer, and set
+    \\adopt needs at least one of these filters. Each can repeat, but only one of --vpc, --id and --tag can be in a
+    \\command. Without --region, castor searches each region that the account has enabled:
+    \\  --region <region>              The resources in this region
+    \\  --vpc <ID>                     This VPC, and what is in it
+    \\  --id <ID>                      This resource
+    \\  --tag <key>=<value>            The resources with this tag. With several, a resource needs all
+    \\adopt also takes --account <ID>, which says which account is yours when the resources belong to several, and
+    \\--account-name <name>, the name of the account in the code.
+    \\
+    \\castor does not call AWS yet. For apply and adopt, start an emulator on this computer, and set
     \\AWS_ENDPOINT_URL to its URL, such as http://127.0.0.1:4566, and AWS_SHARED_CREDENTIALS_FILE to a
     \\file with temporary credentials. Set AWS_PROFILE to use a profile other than default.
+    \\adopt asks the region in AWS_REGION, or us-east-1, for the regions of the account.
     \\
 ;
 
@@ -66,12 +80,23 @@ fn run(init: std.process.Init, output: *Io.Writer) !u8 {
         return 0;
     }
     check_pem_text(arguments[1..]) catch return show_usage();
-    const is_done = if (arguments.len > 1 and std.mem.eql(u8, arguments[1], "fmt")) blk: {
-        const paths = parse_format(arguments[2..]) catch return show_usage();
-        break :blk try format(init, paths, output);
-    } else try run_file(init, parse_command(arguments[1..]) catch return show_usage(), output);
+    const is_done = run_command(init, arguments[1..], output) catch |err| return if (err == error.Usage) show_usage() else err;
     try output.flush();
     return if (is_done) 0 else 1;
+}
+
+/// Runs the command that `arguments` starts with. Returns whether all of it was right.
+fn run_command(init: std.process.Init, arguments: []const []const u8, output: *Io.Writer) !bool {
+    const name = if (arguments.len > 0) arguments[0] else "";
+    if (std.mem.eql(u8, name, "fmt")) return format(init, try parse_format(arguments[1..]), output);
+    if (std.mem.eql(u8, name, "adopt")) return adopt(init, arguments[1..], output);
+    return run_file(init, try parse_command(arguments), output);
+}
+
+fn adopt(init: std.process.Init, texts: []const []const u8, output: *Io.Writer) !bool {
+    var arguments: adopt_command.Arguments = .{};
+    arguments.parse(texts) catch return refuse_usage(arguments.mistake[0], arguments.mistake[1]);
+    return adopt_command.run(init, &arguments, try reporter_of(init, output, if (arguments.is_json) "." else null, .adopt));
 }
 
 /// Refuses the text of a private key in place of its path, because the other messages show the arguments.
@@ -93,7 +118,7 @@ const arguments_option = "--arguments";
 const key_option = build_images.key_option;
 
 /// The arguments of `castor fmt`, or an error after it has printed what is wrong with them.
-fn parse_format(arguments: []const [:0]const u8) error{Usage}![]const [:0]const u8 {
+fn parse_format(arguments: []const []const u8) error{Usage}![]const []const u8 {
     var paths_len: usize = 0;
     for (arguments) |argument| {
         if (std.mem.eql(u8, argument, check_option)) continue;
@@ -104,7 +129,7 @@ fn parse_format(arguments: []const [:0]const u8) error{Usage}![]const [:0]const 
 }
 
 /// Formats each path, and returns whether each file is right.
-fn format(init: std.process.Init, arguments: []const [:0]const u8, output: *Io.Writer) !bool {
+fn format(init: std.process.Init, arguments: []const []const u8, output: *Io.Writer) !bool {
     var is_check = false;
     for (arguments) |argument| {
         if (std.mem.eql(u8, argument, check_option)) is_check = true;
@@ -241,18 +266,24 @@ fn asks_for_help(arguments: []const []const u8) bool {
     return false;
 }
 
-/// Runs the file, and then does what the command says, or prints what is wrong. Returns whether all of it was right.
-fn run_file(init: std.process.Init, command: Command, output: *Io.Writer) !bool {
-    const folder_path = std.fs.path.dirname(command.path) orelse ".";
-    const file_name = std.fs.path.basename(command.path);
-    const reporter: Reporter = .{
+/// `json_folder_path` is the folder of the first file for JSON Lines, or null for text.
+fn reporter_of(init: std.process.Init, output: *Io.Writer, json_folder_path: ?[]const u8, command: @FieldType(Reporter, "command")) !Reporter {
+    return .{
         .io = init.io,
         .gpa = init.gpa,
         .output = .{ .writer = output, .mode = try find_mode(init, .stdout()) },
         .stderr_mode = try find_mode(init, .stderr()),
         .stderr_columns = terminal_width.find(init.io, .stderr()),
-        .json = if (command.is_json) .{ .writer = output, .folder_path = folder_path } else null,
+        .json = if (json_folder_path) |path| .{ .writer = output, .folder_path = path } else null,
+        .command = command,
     };
+}
+
+/// Runs the file, and then does what the command says, or prints what is wrong. Returns whether all of it was right.
+fn run_file(init: std.process.Init, command: Command, output: *Io.Writer) !bool {
+    const folder_path = std.fs.path.dirname(command.path) orelse ".";
+    const file_name = std.fs.path.basename(command.path);
+    const reporter = try reporter_of(init, output, if (command.is_json) folder_path else null, .apply);
     var folder = Io.Dir.cwd().openDir(init.io, folder_path, .{}) catch |err| return reporter.refuse_file(command.path, source_files.reason(err));
     defer folder.close(init.io);
     const arena = init.arena.allocator();
@@ -305,8 +336,8 @@ fn compare(init: std.process.Init, file_run: *FileRun, crypto: stdx.crypto.Conte
         try reporter.show_comparison(configuration, &comparison);
         return true;
     }
-    const options = aws_client.AwsClient.Options.from_environment(init.environ_map, crypto) catch |err| return reporter.refuse_comparison(aws_client.reason(err));
-    if (resources.providers.aws.accounts.items.len > 1) return reporter.refuse_comparison("the files name more than one account, and castor can compare only one");
+    const options = aws_client.AwsClient.Options.from_environment(init.environ_map, crypto) catch |err| return reporter.refuse_command(aws_client.reason(err));
+    if (resources.providers.aws.accounts.items.len > 1) return reporter.refuse_command("the files name more than one account, and castor can compare only one");
     var client: aws_client.AwsClient = undefined;
     try client.init(init.gpa, init.io, options);
     defer client.deinit(init.gpa);
@@ -316,7 +347,8 @@ fn compare(init: std.process.Init, file_run: *FileRun, crypto: stdx.crypto.Conte
     if (resources.providers.aws.data_sources.items.len > 0 and !try read_data_sources(file_run, &reader, &client)) return false;
     comparison.run(resources, &client) catch |err| {
         if (comparison.same_name) |same_name| return reporter.refuse_same_name(configuration, same_name);
-        if (err != error.ServiceError) return reporter.refuse_comparison(aws_client.reason(err));
+        if (comparison.refused_adoption) |refused| return reporter.refuse_adoption(configuration, refused);
+        if (err != error.ServiceError) return reporter.refuse_command(aws_client.reason(err));
         return reporter.refuse_answer(client.service_error);
     };
     try reporter.show_comparison(configuration, &comparison);
@@ -327,7 +359,7 @@ fn compare(init: std.process.Init, file_run: *FileRun, crypto: stdx.crypto.Conte
 fn read_data_sources(file_run: *FileRun, reader: *castor.DataSourceReader, client: *aws_client.AwsClient) !bool {
     const reporter = file_run.reporter;
     reader.read(&file_run.configuration.resources, client) catch |err| {
-        if (err != error.ServiceError) return reporter.refuse_comparison(aws_client.reason(err));
+        if (err != error.ServiceError) return reporter.refuse_command(aws_client.reason(err));
         return reporter.refuse_answer(client.service_error);
     };
     if (reader.problems.items.len > 0) return reporter.refuse_data_sources(file_run.configuration, reader, file_run.files);
@@ -347,6 +379,7 @@ fn find_mode(init: std.process.Init, file: Io.File) !Io.Terminal.Mode {
 test {
     // `-Dtest-filter` can leave out every test that uses castor, and castor names what stdx needs to link.
     _ = castor;
+    _ = adopt_command;
     _ = @import("cli/arguments_file.zig");
     _ = @import("cli/terminal_width.zig");
 }

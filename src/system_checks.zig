@@ -16,6 +16,8 @@ pub const System = struct {
     image: *const Image,
     /// The path of its kernel on this computer.
     kernel: []const u8,
+    /// The digest of the kernel when castor checked it. `castor build` refuses a kernel with another one.
+    kernel_digest: oci.Digest,
 };
 
 pub const Systems = std.EnumMap(oci.Architecture, System);
@@ -50,30 +52,30 @@ pub fn check_same_key(scope: Scope, certificate: []const u8, public_key: oci.Dig
     return scope.refuse("certificate", "{s} and {s}, the certificate of the {s} {s}, are for different private keys. Use certificates for the same key, or put the images in different files", .{ certificate, other.certificate, other.kind, other.name });
 }
 
-/// Refuses a system that castor cannot start.
-pub fn check_system(scope: Scope, reader: FileReader, system: System, parameters: Parameters) Error!void {
-    try check_files(scope, system.image, parameters.image);
-    try check_kernel(scope, reader, system, parameters);
+/// Returns the system of an image and the kernel at `path`. Refuses one that castor cannot start.
+pub fn check_system(scope: Scope, reader: FileReader, image: *const Image, path: []const u8, parameters: Parameters) Error!System {
+    try check_files(scope, image, parameters.image);
+    try check_kernel(scope, reader, image, path, parameters);
+    return switch (reader.hash_file(reader.context, path)) {
+        .descriptor => |kernel| .{ .image = image, .kernel = path, .kernel_digest = kernel.digest },
+        .refused => |refusal| refuse_kernel_file(scope, parameters.kernel, path, refusal),
+    };
 }
 
 /// Refuses an image with a file where the system needs one of its own.
 fn check_files(scope: Scope, image: *const Image, parameter: []const u8) Error!void {
+    if (image.reserved_name) |name| return scope.refuse(parameter, "the rootfs of the OCI image {s} has /{s}, but castor needs this path for the start of the system", .{ image.declaration.name, name });
     for (image.declaration.files.entries) |file| {
         const name = boot.initramfs.reserved_name(file.key) orelse continue;
         return scope.refuse(parameter, "the OCI image {s} has the file {s}, but castor needs the path /{s} for the start of the system", .{ image.declaration.name, file.key, name });
     }
 }
 
-fn check_kernel(scope: Scope, reader: FileReader, system: System, parameters: Parameters) Error!void {
-    const path = system.kernel;
-    const image = system.image;
+fn check_kernel(scope: Scope, reader: FileReader, image: *const Image, path: []const u8, parameters: Parameters) Error!void {
     const parameter = parameters.kernel;
     const file = switch (reader.read_start(reader.context, path, boot.pe.header_bytes_max)) {
         .file => |file| file,
-        .refused => |refusal| {
-            scope.mistake.value = path;
-            return scope.refuse_file(parameter, refusal.path, refusal.reason);
-        },
+        .refused => |refusal| return refuse_kernel_file(scope, parameter, path, refusal),
     };
     const architecture = image.declaration.architecture;
     if (boot.pe.check_kernel(file.bytes, file.size, architecture)) |problem| switch (problem) {
@@ -87,6 +89,11 @@ fn check_kernel(scope: Scope, reader: FileReader, system: System, parameters: Pa
     if (file.size > limits.kernel_bytes_max) return refuse_kernel(scope, parameter, path, "{s} has more than {d} MiB", .{ file.path, limits.kernel_bytes_max >> 20 });
     // The files take a little less space in the system than in the layer of the image.
     if (file.size + image.layer.size > limits.system_bytes_max) return scope.refuse(parameters.image, "the files of {s} and its kernel have more than {d} MiB together, and the system must fit in memory", .{ image.declaration.name, limits.system_bytes_max >> 20 });
+}
+
+fn refuse_kernel_file(scope: Scope, parameter: []const u8, path: []const u8, refusal: FileReader.Refusal) Error {
+    scope.mistake.value = path;
+    return scope.refuse_file(parameter, refusal.path, refusal.reason);
 }
 
 /// Refuses the path of a kernel, so that castor can show where the file has it.

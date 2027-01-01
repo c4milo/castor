@@ -125,21 +125,22 @@ test "changed tags" {
     const vpc_id = try make_vpc(session, "10.0.0.0/16");
     try session.call(ec2.CreateTags{ .resources = &.{vpc_id}, .tags = &.{ .{ .key = "Name", .value = "by hand" }, .{ .key = "team", .value = "api" } } });
     try self.compare();
-    try testing.expectEqual(2, self.differences(0).len);
-    try expect_text("name", "by hand", .in_place, self.differences(0)[0]);
-    const tags = self.differences(0)[1].actual.tags.entries;
-    try testing.expectEqual(2, tags.len);
+    // castor treats `Name` like any other tag.
+    try testing.expectEqual(1, self.differences(0).len);
+    const tags = self.differences(0)[0].actual.tags.entries;
+    try testing.expectEqual(3, tags.len);
     try testing.expectEqualStrings("team", tags[1].key);
     try testing.expectEqualStrings("api", tags[1].value);
+    try testing.expectEqualStrings("Name", tags[2].key);
+    try testing.expectEqualStrings("by hand", tags[2].value);
 }
 
-test "a resource without the tag of the console" {
-    const self = try Test.start("region = aws_region(account = aws_account(name = \"production\", id = \"111122223333\"), name = \"us-east-1\")\naws_internet_gateway(name = \"web\", region = region)");
+test "the tag Name of a file" {
+    const self = try Test.start("region = aws_region(account = aws_account(name = \"production\", id = \"111122223333\"), name = \"us-east-1\")\naws_internet_gateway(name = \"web\", region = region, tags = {\"Name\": \"Web gateway\"})");
     defer self.end();
-    _ = try make_gateway(self.client.virginia, &.{.{ .key = "castor:name", .value = "web" }});
+    _ = try make_gateway(self.client.virginia, &.{ .{ .key = "Name", .value = "Web gateway" }, .{ .key = "castor:name", .value = "web" } });
     try self.compare();
-    try testing.expectEqual(1, self.differences(0).len);
-    try expect_text("name", "", .in_place, self.differences(0)[0]);
+    try testing.expectEqual(0, self.differences(0).len);
 }
 
 test "a tag that the file does not declare" {
@@ -291,6 +292,10 @@ test "the second page" {
 }
 
 test {
+    _ = @import("adopt_lookup_test.zig");
+    _ = @import("adopt_refusal_test.zig");
+    _ = @import("adopt_test.zig");
+    _ = @import("adoption_test.zig");
     _ = @import("connection_comparison_test.zig");
     _ = @import("ec2_image_comparison_test.zig");
     _ = @import("ec2_instance_comparison_test.zig");

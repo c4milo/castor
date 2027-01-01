@@ -8,7 +8,7 @@
 //!
 //! - `region` and `account` are castor's own. They say where the resource belongs.
 //! - `name` is `RoleName`, `BucketName`, `GroupName` and so on, where AWS puts the type in the name of the property. Where
-//!   AWS has no name for the resource, it becomes the tags `Name` and `castor:name`.
+//!   AWS has no name for the resource, it becomes the tag `castor:name`.
 //! - EC2: `description` of a security group is `GroupDescription`, and `ingress` and `egress` are `SecurityGroupIngress`
 //!   and `SecurityGroupEgress`. castor adds `self`. `internet_gateway` and `vpn_gateway` of a route are
 //!   `GatewayId`, and `eip` is `AllocationId`. `security_groups` of a network interface is `GroupSet`. `tags` of a launch

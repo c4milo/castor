@@ -14,7 +14,7 @@ To install an OCI image on a server, make an [ISO image](iso_images.md) instead.
 You need:
 
 - The program to run, and the other files of its OCI image. They must not need a shared library that the image does not
-  have.
+  have. For a system with packages, such as systemd, use [a root file system](images.md#start-from-a-root-file-system).
 - A Linux kernel for the architecture of the image, with the options of [The kernel](#the-kernel).
 - For Secure Boot only: a certificate, its private key, and [a file with the keys of the firmware](#secure-boot).
 
@@ -108,7 +108,7 @@ On an instance, these points are also important:
 - **`user_data`.** The image has no cloud-init, so nothing reads the user data unless your program does.
 - **Data.** To keep data, attach an `aws_volume`, and let your program mount it.
 - **The console.** With `console=ttyS0`, the messages of Linux are in the system log of the instance.
-- **A login.** The image has no SSH server and no shell, unless you list their files.
+- **A login.** The image has no SSH server and no shell, unless `files` or `rootfs` has them.
 
 > [!CAUTION]
 > Put no secret in a disk image. Each person who can use the AMI or read its snapshot can read its files.
@@ -201,7 +201,7 @@ aws ec2 register-image --region us-east-1 --name "$name" \
     --architecture arm64 --virtualization-type hvm --boot-mode uefi --ena-support --imds-support v2.0 \
     --root-device-name /dev/xvda \
     --block-device-mappings "DeviceName=/dev/xvda,Ebs={SnapshotId=$snapshot,VolumeType=gp3,DeleteOnTermination=true}" \
-    --tag-specifications 'ResourceType=image,Tags=[{Key=castor:name,Value=web},{Key=Name,Value=web}]'
+    --tag-specifications 'ResourceType=image,Tags=[{Key=castor:name,Value=web}]'
 ```
 
 A signed disk also needs its private key for the build, and `--uefi-data` for the AMI:
@@ -214,7 +214,7 @@ aws ec2 register-image --region us-east-1 --name "$name" \
     --architecture arm64 --virtualization-type hvm --boot-mode uefi --ena-support --imds-support v2.0 \
     --root-device-name /dev/xvda --uefi-data "$(cat uefi_data.bin)" \
     --block-device-mappings "DeviceName=/dev/xvda,Ebs={SnapshotId=$snapshot,VolumeType=gp3,DeleteOnTermination=true}" \
-    --tag-specifications 'ResourceType=image,Tags=[{Key=castor:name,Value=web},{Key=Name,Value=web}]'
+    --tag-specifications 'ResourceType=image,Tags=[{Key=castor:name,Value=web}]'
 ```
 
 For amd64, write `--architecture x86_64`. When the file declares more than one `aws_image`, also select by `.name` and

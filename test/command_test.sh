@@ -55,6 +55,13 @@ expect_usage 'castor: Unexpected argument: more' apply --dry-run app/image.star 
 expect_usage 'castor: build needs a folder to write the images into' build app/image.star
 expect_usage 'castor: Unexpected argument: more' build app/image.star out more
 
+expect 0 "$usage" adopt --help
+expect_usage 'castor: Unknown option: --all' adopt --all
+expect_usage 'castor: --region needs a value' adopt --region
+expect_usage 'castor: Give only one of --vpc, --id and --tag' adopt --vpc vpc-0123456789abcdef0 --tag team=web
+expect_usage 'castor: adopt needs a filter. Give --region, --vpc, --id or --tag' adopt
+expect_usage 'castor: Unexpected argument: web.star' adopt --region us-east-1 web.star
+
 expect 1 'castor: app/empty.star declares no image. Declare one with oci_image' build app/empty.star out
 expect 0 '0 resources' show app/empty.star
 
@@ -287,7 +294,7 @@ expect 1 'castor: the file declares no ISO image, and no disk image with a certi
 
 # The example needs a program, a kernel and a certificate, and the repository has none of its own.
 mkdir -p rack/build rack/machines
-cp "$repository"/examples/{install_images,ami}.star rack/
+cp "$repository"/examples/{install_images,ami,host_system}.star rack/
 for architecture in amd64 arm64; do
   cp app/server rack/build/server-$architecture
   cp app/kernel rack/build/vmlinuz-$architecture
@@ -305,6 +312,23 @@ diff -u "$repository/examples/install_images.txt" install_images.txt
 diff -u "$repository/examples/ami.txt" ami.txt
 "$castor" build rack/ami.star ami_out > build.txt
 [[ $(cut -d ' ' -f 3 build.txt | tr '\n' ' ') == 'ami_out/web ami_out/web.img ' ]] || exit 1
+# The layer of an image is a tar file with a root file system.
+cat > rack/root.star <<'STAR'
+oci_image(name = "root", files = {"/usr/lib/systemd/systemd": "build/server-amd64"}, architecture = "amd64", entrypoint = ["/usr/lib/systemd/systemd"])
+STAR
+"$castor" build rack/root.star root_out > root.txt
+for blob in root_out/root/blobs/sha256/*; do
+  if tar -tf "$blob" > /dev/null 2>&1; then cp "$blob" rack/build/root.tar; fi
+done
+cp app/kernel rack/build/vmlinuz
+mkdir rack/host
+printf '[Match]\nType=ether\n\n[Network]\nDHCP=yes\n' > rack/host/10-dhcp.network
+echo 'pool pool.ntp.org iburst' > rack/host/our.sources
+echo 'nameserver 192.0.2.53' > rack/host/resolv.conf
+"$castor" show rack/host_system.star > host_system.txt
+diff -u "$repository/examples/host_system.txt" host_system.txt
+"$castor" build --secure-boot-key "$test_keys/test_key.pem" rack/host_system.star host_out > build.txt
+[[ $(cut -d ' ' -f 3 build.txt | tr '\n' ' ') == 'host_out/host host_out/host.iso ' ]] || exit 1
 
 ln -s empty.star app/link.star
 # The person names this file, so it can be a link.

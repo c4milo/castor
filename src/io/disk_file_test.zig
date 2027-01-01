@@ -78,6 +78,11 @@ test "a build writes a disk, and refuses files that changed after castor read th
 
     try fixture.add("kernel", &boot.pe.test_program(.amd64), 0o644);
     try testing.expectError(error.KernelChanged, plain.write(testing.allocator, files, folder, "other.img"));
+    // Another kernel that castor can start.
+    var other_kernel = boot.pe.test_program(.arm64);
+    other_kernel[other_kernel.len - 1] = 1;
+    try fixture.add("kernel", &other_kernel, 0o644);
+    try testing.expectError(error.KernelChanged, plain.write(testing.allocator, files, folder, "other.img"));
     try fixture.add("kernel", &boot.pe.test_program(.arm64), 0o644);
     try fixture.add("text", "two", 0o644);
     try testing.expectError(error.FilesChanged, plain.write(testing.allocator, files, folder, "other.img"));
@@ -134,7 +139,15 @@ test "a disk that changes before castor hashes it" {
     try fixture.add("text", "two", 0o644);
     try expect_refused(files, signed, "web", "the files of the image changed while castor ran");
     try fixture.add("text", "one", 0o644);
-    try fixture.add("kernel", &boot.pe.test_program(.amd64), 0o644);
+    // Another kernel that castor can start.
+    var other_kernel = boot.pe.test_program(.arm64);
+    other_kernel[other_kernel.len - 1] = 1;
+    try fixture.add("kernel", &other_kernel, 0o644);
+    try expect_refused(files, signed, "kernel", "the kernel changed while castor ran");
+    // The kernel changed after castor checked its header and before castor computed its digest.
+    const unsuitable = boot.pe.test_program(.amd64);
+    try fixture.add("kernel", &unsuitable, 0o644);
+    signed.system.kernel_digest = oci.Descriptor.of(files.crypto, &unsuitable).digest;
     try expect_refused(files, signed, "kernel", "the kernel changed while castor ran");
     try fixture.add("certificate.pem", "text", 0o644);
     try expect_refused(files, signed, "certificate.pem", "the certificate changed while castor ran");

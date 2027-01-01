@@ -73,8 +73,8 @@ pub const Differences = struct {
     }
 
     pub fn check_tags(differences: Differences, name: []const u8, declared: Tags, actual: anytype) Comparison.Error!void {
-        // A person can change the tag `Name` in the console of AWS.
-        try differences.check_text("name", name, find_tag(actual, checks.name_tag) orelse "", .in_place);
+        // An adopted resource does not have the tag before the first apply.
+        try differences.check_optional_text(checks.castor_name_tag, name, find_tag(actual, checks.castor_name_tag), .in_place);
         if (has_same_tags(declared, actual)) return;
         const tags = &differences.comparison.tags;
         const start = tags.items.len;

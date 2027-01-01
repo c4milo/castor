@@ -53,7 +53,7 @@ fn write_layer(files: *LayerFiles, image: *const castor.Image, blobs: Dir) !void
     defer file.deinit(files.sources.io);
     var buffer: [4096]u8 = undefined;
     var writer = file.file.writer(files.sources.io, &buffer);
-    const written = files.write(image.declaration.files, &writer.interface) catch |err| return write_error(&writer, err);
+    const written = files.write(image.declaration.content(), &writer.interface) catch |err| return write_error(&writer, err);
     writer.interface.flush() catch |err| return write_error(&writer, err);
     if (!std.meta.eql(written, image.layer)) return error.FilesChanged;
     try file.replace(files.sources.io);

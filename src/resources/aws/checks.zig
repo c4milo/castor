@@ -21,9 +21,8 @@ const text_module = dique.text;
 /// The rule for the name of a resource that AWS has no name for. The name becomes a tag.
 pub const tag_name_rule: dique.Rule = .{ .text = .{ .characters_max = limits.tag_value_characters_max } };
 
-/// The tag that the console of AWS shows as the name of a resource.
-pub const name_tag = "Name";
-/// The tag by which castor finds a resource again. It holds the name of the resource in the files.
+/// The tag by which castor finds a resource again. It holds the name of the resource in the files. castor never sets `Name`,
+/// the tag that the console of AWS shows as the name. A file can give it like any other tag.
 pub const castor_name_tag = "castor:name";
 
 /// The starts of the keys that a file cannot give a tag. AWS keeps the first for itself, and castor the second.
@@ -147,6 +146,16 @@ const Subject = struct {
     }
 };
 
+/// The rule for an ID of EC2 that starts with `prefix`.
+pub fn id_rule(comptime prefix: []const u8) dique.Rule {
+    const Prefixed = struct {
+        fn is_valid(text: []const u8) bool {
+            return is_id(text, prefix);
+        }
+    };
+    return .{ .format = .{ .is_valid = Prefixed.is_valid, .description = "an ID such as " ++ prefix ++ "0123456789abcdef0" } };
+}
+
 /// Whether the text is an ID of EC2: a prefix such as `ami-`, and then 17 hexadecimal digits, or 8 in the older IDs.
 pub fn is_id(text: []const u8, prefix: []const u8) bool {
     const digits = std.mem.cutPrefix(u8, text, prefix) orelse return false;
@@ -179,7 +188,6 @@ fn is_tag_byte(byte: u8) bool {
 
 /// Whether castor or AWS sets the tag with this key.
 pub fn is_reserved_tag(key: []const u8) bool {
-    if (std.mem.eql(u8, key, name_tag)) return true;
     for (reserved_tag_prefixes) |prefix| {
         if (std.ascii.startsWithIgnoreCase(key, prefix)) return true;
     }

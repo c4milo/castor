@@ -21,6 +21,8 @@ pub const Reporter = struct {
     stderr_columns: usize,
     /// Null for text.
     json: ?castor.JsonShow,
+    /// What the messages say that castor cannot do.
+    command: enum { apply, adopt } = .apply,
 
     pub fn show(reporter: Reporter, configuration: *const Configuration) !void {
         if (reporter.json) |json| try json.show_all(configuration) else try castor.show(configuration, reporter.output);
@@ -75,8 +77,13 @@ pub const Reporter = struct {
         return false;
     }
 
-    pub fn refuse_comparison(reporter: Reporter, reason: []const u8) !bool {
-        if (reporter.json) |json| try json.show_refusal("apply", reason, null) else std.debug.print("castor: cannot compare: {s}\n", .{reason});
+    /// Reports why castor cannot do what `command` says.
+    pub fn refuse_command(reporter: Reporter, reason: []const u8) !bool {
+        const verb = switch (reporter.command) {
+            .apply => "compare",
+            .adopt => "adopt",
+        };
+        if (reporter.json) |json| try json.show_refusal(@tagName(reporter.command), reason, null) else std.debug.print("castor: cannot {s}: {s}\n", .{ verb, reason });
         return false;
     }
 
@@ -85,7 +92,15 @@ pub const Reporter = struct {
         var reason: Io.Writer.Allocating = .init(reporter.gpa);
         defer reason.deinit();
         try castor.show_same_name(configuration, same_name, &reason.writer);
-        return reporter.refuse_comparison(reason.written());
+        return reporter.refuse_command(reason.written());
+    }
+
+    /// Prints which adoption of the files castor cannot do.
+    pub fn refuse_adoption(reporter: Reporter, configuration: *const Configuration, refused: castor.Comparison.RefusedAdoption) !bool {
+        var reason: Io.Writer.Allocating = .init(reporter.gpa);
+        defer reason.deinit();
+        try castor.show_refused_adoption(configuration, refused, &reason.writer);
+        return reporter.refuse_command(reason.written());
     }
 
     /// Prints the error that the emulator answered with.
@@ -95,6 +110,6 @@ pub const Reporter = struct {
         try reason.writer.print("the emulator answered with the status {d}", .{answer.status});
         // A proxy, or moto for a wrong signature, answers without an error in the form of EC2.
         if (answer.code.len > 0) try reason.writer.print(" and {f}: {f}", .{ VisibleText{ .text = answer.code }, VisibleText{ .text = answer.message } });
-        return reporter.refuse_comparison(reason.written());
+        return reporter.refuse_command(reason.written());
     }
 };

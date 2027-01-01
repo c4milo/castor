@@ -40,6 +40,7 @@ pub const Vpc = struct {
         .cidr_block = Rule.custom,
     };
 
+    pub const id_rule = checks.id_rule("vpc-");
     pub const key: Key = .{ .fields = &.{"name"} };
 
     pub fn check(vpc: Vpc, scope: Scope) Error!void {
@@ -78,6 +79,7 @@ pub const Subnet = struct {
         .ipv6_cidr_block_index = Rule{ .range = limits.subnet_ipv6_cidr_block_index },
     };
 
+    pub const id_rule = checks.id_rule("subnet-");
     pub const key: Key = .{ .fields = &.{"name"} };
     pub const parent = "vpc";
     /// In a shared VPC, AWS lets only the owner make it.
@@ -156,6 +158,7 @@ pub const InternetGateway = struct {
         .name = checks.tag_name_rule,
     };
 
+    pub const id_rule = checks.id_rule("igw-");
     pub const key: Key = .{ .fields = &.{"name"} };
 };
 
@@ -169,6 +172,7 @@ pub const EgressOnlyInternetGateway = struct {
         .name = checks.tag_name_rule,
     };
 
+    pub const id_rule = checks.id_rule("eigw-");
     pub const key: Key = .{ .fields = &.{"name"} };
     pub const parent = "vpc";
     /// In a shared VPC, AWS lets only the owner make it.

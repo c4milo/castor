@@ -19,6 +19,7 @@ test {
     _ = source_files;
     _ = system_files;
     _ = @import("disk_file_test.zig");
+    _ = @import("image_tree_test.zig");
     _ = @import("iso_file_test.zig");
     _ = @import("layer_files_test.zig");
 }

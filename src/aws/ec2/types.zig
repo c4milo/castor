@@ -681,6 +681,22 @@ pub const DescribeNetworkInterfaces = struct {
     pub const Output = outputs.DescribeNetworkInterfacesResult;
 };
 
+pub const DescribeRegions = struct {
+    region_names: []const []const u8 = &.{},
+    all_regions: ?bool = null,
+    dry_run: ?bool = null,
+    filters: []const Filter = &.{},
+
+    pub const query_names = .{
+        .region_names = "RegionName",
+        .filters = "Filter",
+    };
+
+    pub const service = service_metadata;
+    pub const action = "DescribeRegions";
+    pub const Output = outputs.DescribeRegionsResult;
+};
+
 pub const DescribeRouteTables = struct {
     next_token: ?[]const u8 = null,
     max_results: ?i32 = null,

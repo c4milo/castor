@@ -46,6 +46,8 @@ pub const AwsClient = struct {
     request_body: []u8,
     /// Holds the body of the response.
     response_body: []u8,
+    /// The body of the last answer. It is in `response_body`.
+    last_body: []const u8 = "",
     /// What the service answered, after `error.ServiceError`. Its texts are in the memory of that answer.
     service_error: aws.ServiceError = .{ .status = 0 },
 
@@ -96,6 +98,7 @@ pub const AwsClient = struct {
         const text = Io.Dir.cwd().readFile(client.http.io, client.options.credentials_path, &file) catch return error.CredentialsUnreadable;
         const credentials: Credentials = try .parse(text, client.options.profile);
         const response = try client.send(&credentials, region, operation);
+        client.last_body = response.body;
         return switch (try response.read(@TypeOf(operation), client.options.crypto.features, answer)) {
             .output => |output| output,
             .service_error => |service_error| {
@@ -103,6 +106,11 @@ pub const AwsClient = struct {
                 return error.ServiceError;
             },
         };
+    }
+
+    /// Gives each element of the last answer that `known` does not have to `context.take`. See unknown_elements.zig of `src/aws/`.
+    pub fn find_unknown(client: *const AwsClient, list: []const u8, known: []const aws.unknown_elements.KnownElement, context: anytype) !void {
+        return aws.unknown_elements.find(client.last_body, list, known, client.options.crypto.features, context);
     }
 
     fn send(client: *AwsClient, credentials: *const Credentials, region: []const u8, operation: anytype) !aws.Response {

@@ -9,24 +9,34 @@ const oci = @import("oci");
 pub const Reader = struct {
     layer_size: u64 = 1024,
     kernel_size: u64 = 1024,
+    /// A name in the root file systems of the images that a system for boot needs.
+    reserved_name: ?[]const u8 = null,
     /// What the disk images hold, in place of their bytes.
     disk_byte: u8 = 0,
+    /// Why castor cannot read the whole kernel, after it read the start.
+    kernel_refusal: ?castor.FileReader.Refusal = null,
     disk_refusal: ?castor.FileReader.Refusal = null,
     /// How often castor hashed a disk image.
     disk_hashes: usize = 0,
     memory: [uefi_text_max + 4]u8 = undefined,
 
     pub fn file_reader(reader: *Reader) castor.FileReader {
-        return .{ .context = reader, .read_program = read_program, .hash_layer = hash_layer, .read_start = read_start, .hash_disk = hash_disk, .crypto = oci.test_crypto() };
+        return .{ .context = reader, .read_program = read_program, .hash_layer = hash_layer, .read_start = read_start, .hash_file = hash_file, .hash_disk = hash_disk, .crypto = oci.test_crypto() };
     }
 
-    fn read_program(_: ?*anyopaque, path: []const u8) castor.FileReader.Program {
+    fn read_program(_: ?*anyopaque, _: castor.ImageContent, path: []const u8) castor.FileReader.Program {
         return .{ .file = .{ .path = path, .header = &program_header } };
     }
 
-    fn hash_layer(context: ?*anyopaque, _: castor.ImageFiles) castor.FileReader.Layer {
+    fn hash_layer(context: ?*anyopaque, _: castor.ImageContent) castor.FileReader.ImageLayer {
         const reader: *const Reader = @ptrCast(@alignCast(context.?));
-        return .{ .descriptor = .{ .digest = .{ .bytes = @splat(0) }, .size = reader.layer_size } };
+        return .{ .layer = .{ .descriptor = .{ .digest = .{ .bytes = @splat(0) }, .size = reader.layer_size }, .reserved_name = reader.reserved_name } };
+    }
+
+    fn hash_file(context: ?*anyopaque, path: []const u8) castor.FileReader.Layer {
+        const reader: *const Reader = @ptrCast(@alignCast(context.?));
+        if (reader.kernel_refusal) |refusal| return .{ .refused = refusal };
+        return .{ .descriptor = .of(oci.test_crypto(), path) };
     }
 
     fn hash_disk(context: ?*anyopaque, disk: *const castor.Disk) castor.FileReader.Layer {

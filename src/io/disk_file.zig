@@ -63,13 +63,13 @@ fn plan_disk(arena: Allocator, source: system_files.Source, disk: *const castor.
         .crypto = source.files.crypto,
         .signer = signer,
         .cmdline = disk.declaration.cmdline,
-        .system = try source.read_parts(arena, disk.image.declaration.architecture),
+        .system = try source.read_parts(arena, disk.system.image.declaration.architecture),
     });
 }
 
 fn source_of(files: *LayerFiles, disk: *const castor.Disk) system_files.Source {
     var systems: castor.Systems = .{};
-    systems.put(disk.image.declaration.architecture, .{ .image = disk.image, .kernel = disk.declaration.kernel });
+    systems.put(disk.system.image.declaration.architecture, disk.system);
     return .{ .files = files, .systems = systems };
 }
 
@@ -82,7 +82,7 @@ pub fn hash_disk(context: ?*anyopaque, disk: *const castor.Disk) castor.FileRead
             .refused = switch (err) {
                 error.Refused => files.refusal,
                 // No single file is known, so the message names the OCI image.
-                error.FilesChanged => .{ .path = disk.image.declaration.name, .reason = source_files.reason(err) },
+                error.FilesChanged => .{ .path = disk.system.image.declaration.name, .reason = source_files.reason(err) },
                 error.InvalidCertificate, error.UnsupportedKey => files.explain(disk.declaration.certificate.?, err),
                 else => files.explain(disk.declaration.kernel, err),
             },
