@@ -88,10 +88,10 @@ test "cidr_overlaps" {
 }
 
 test "the results are arguments of a resource" {
-    const second_subnet = "second = aws_subnet(name = 'b', vpc = vpc, cidr_block = cidr_subnet(cidr_block = '10.0.0.0/16', prefix_length = 24, index = 1), availability_zone = 'us-east-1b')\n";
-    try expect_success(second_subnet ++ "aws_network_interface(name = 'b', subnet = second, security_groups = [group], private_ip_address = cidr_address(cidr_block = '10.0.1.0/24', index = 10))");
+    const second_subnet = "second = aws.subnet(name = 'b', vpc = vpc, cidr_block = cidr_subnet(cidr_block = '10.0.0.0/16', prefix_length = 24, index = 1), availability_zone = 'us-east-1b')\n";
+    try expect_success(second_subnet ++ "aws.network_interface(name = 'b', subnet = second, security_groups = [group], private_ip_address = cidr_address(cidr_block = '10.0.1.0/24', index = 10))");
 }
 
 test "two subnets with one index are a mistake" {
-    try expect_failure("[aws_subnet(name = name, vpc = other_vpc, cidr_block = cidr_subnet(cidr_block = '10.1.0.0/16', prefix_length = 24, index = 3), availability_zone = 'us-east-1a') for name in ['x', 'y']]", "aws_subnet: for parameter cidr_block: 10.1.3.0/24 overlaps 10.1.3.0/24, the block of the subnet x");
+    try expect_failure("[aws.subnet(name = name, vpc = other_vpc, cidr_block = cidr_subnet(cidr_block = '10.1.0.0/16', prefix_length = 24, index = 3), availability_zone = 'us-east-1a') for name in ['x', 'y']]", "aws.subnet: for parameter cidr_block: 10.1.3.0/24 overlaps 10.1.3.0/24, the block of the subnet x");
 }

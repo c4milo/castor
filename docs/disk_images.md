@@ -2,7 +2,7 @@
 
 A virtual machine starts from a disk. `disk_image` declares the disk: an [OCI image](images.md) and a Linux kernel, in a file
 that a virtual machine with UEFI firmware can start. UEFI is the standard for the program that starts a computer.
-`aws_image` declares an AMI with that disk, and `aws_instance` can use the AMI. `castor build` makes the disk on Linux and on
+`aws.image` declares an AMI with that disk, and `aws.instance` can use the AMI. `castor build` makes the disk on Linux and on
 macOS, without root and without an instance. It needs Docker or Podman only to compile a kernel.
 
 castor does not call AWS yet. It writes the file, and you [upload it](#make-the-ami-by-hand) with two other tools.
@@ -24,8 +24,8 @@ You need:
 Write this into `web.star`:
 
 ```python
-production = aws_account(name = "production", id = "222222222222")
-virginia = aws_region(account = production, name = "us-east-1")
+production = aws.account(name = "production", id = "222222222222")
+virginia = aws.region(account = production, name = "us-east-1")
 
 system = oci_image(
     name         = "web",
@@ -39,13 +39,13 @@ disk = disk_image(
     kernel  = linux_kernel(),
     cmdline = "console=ttyS0 panic=10 ip=dhcp",
 )
-image = aws_image(name = "web", region = virginia, disk_image = disk)
+image = aws.image(name = "web", region = virginia, disk_image = disk)
 ```
 
-An instance then takes the result of `aws_image`:
+An instance then takes the result of `aws.image`:
 
 ```python
-aws_instance(
+aws.instance(
     name            = "web-1",
     subnet          = subnet,
     image           = image,
@@ -54,7 +54,7 @@ aws_instance(
 )
 ```
 
-`aws_launch_template` has the argument `image` too. An AMI that no file declares, such as one of Ubuntu, goes in `image_id`.
+`aws.launch_template` has the argument `image` too. An AMI that no file declares, such as one of Ubuntu, goes in `image_id`.
 [examples/ami.star](../examples/ami.star) is a complete file with the network.
 
 These are the arguments of `disk_image`:
@@ -67,7 +67,7 @@ These are the arguments of `disk_image`:
 | `cmdline` | The command line, which has the options of Linux: 2047 printable ASCII characters at most. The default is empty |
 | `certificate` | Optional. The path of a certificate for [Secure Boot](#secure-boot) on this computer, a PEM file |
 
-And these are the arguments of `aws_image`:
+And these are the arguments of `aws.image`:
 
 | Argument | Value |
 | --- | --- |
@@ -78,7 +78,7 @@ And these are the arguments of `aws_image`:
 | `tags` | As for [each resource](aws.md#functions) |
 
 The paths start at the folder of the file that you give to castor. For an AMI in two regions, call `disk_image` once and
-`aws_image` twice.
+`aws.image` twice.
 
 ## Build the disk
 
@@ -92,7 +92,7 @@ The same version of castor and the same files give the same disk on each compute
 GiB, because AWS sells volumes in GiB. castor does not write the empty part, so the file takes less space on your computer
 than its size. `ls -ls` shows both numbers.
 
-When a file declares an `aws_image`, `castor show` and `castor apply --dry-run` also read all files of the disk, because
+When a file declares an `aws.image`, `castor show` and `castor apply --dry-run` also read all files of the disk, because
 the [name of the AMI](#the-name-of-the-ami) has their digest.
 
 ## The system
@@ -107,7 +107,7 @@ On an instance, these points are also important:
 - **The network.** castor configures none. With `ip=dhcp` in `cmdline`, Linux gets its address from the VPC before it
   starts your program.
 - **`user_data`.** The image has no cloud-init, so nothing reads the user data unless your program does.
-- **Data.** To keep data, attach an `aws_volume`, and let your program mount it.
+- **Data.** To keep data, attach an `aws.volume`, and let your program mount it.
 - **The console.** With `console=ttyS0`, the messages of Linux are in the system log of the instance.
 - **A login.** The image has no SSH server and no shell, unless `files` or `rootfs` has them.
 
@@ -168,7 +168,7 @@ that has no keys. To turn it on, sign the disk, and give the AMI the certificate
        cmdline     = "console=ttyS0 panic=10 ip=dhcp",
        certificate = "secure_boot.pem",
    )
-   image = aws_image(name = "web", region = virginia, disk_image = disk, uefi_data = "uefi_data.bin")
+   image = aws.image(name = "web", region = virginia, disk_image = disk, uefi_data = "uefi_data.bin")
    ```
 
 4. Build the disk with the private key:
@@ -203,7 +203,7 @@ name would then belong to another disk:
 
 ```sh
 castor build web.star out
-name=$(castor show --json web.star | jq -r 'select(.function == "aws_image").ami_name')
+name=$(castor show --json web.star | jq -r 'select(.function == "aws.image").ami_name')
 snapshot=$(coldsnap --region us-east-1 upload --wait out/web.img)
 aws ec2 register-image --region us-east-1 --name "$name" \
     --architecture arm64 --virtualization-type hvm --boot-mode uefi --ena-support --imds-support v2.0 \
@@ -216,7 +216,7 @@ A signed disk also needs its private key for the build, and `--uefi-data` for th
 
 ```sh
 castor build --secure-boot-key secure_boot.key web.star out
-name=$(castor show --json web.star | jq -r 'select(.function == "aws_image").ami_name')
+name=$(castor show --json web.star | jq -r 'select(.function == "aws.image").ami_name')
 snapshot=$(coldsnap --region us-east-1 upload --wait out/web.img)
 aws ec2 register-image --region us-east-1 --name "$name" \
     --architecture arm64 --virtualization-type hvm --boot-mode uefi --ena-support --imds-support v2.0 \
@@ -225,7 +225,7 @@ aws ec2 register-image --region us-east-1 --name "$name" \
     --tag-specifications 'ResourceType=image,Tags=[{Key=castor:name,Value=web}]'
 ```
 
-For amd64, write `--architecture x86_64`. When the file declares more than one `aws_image`, also select by `.name` and
+For amd64, write `--architecture x86_64`. When the file declares more than one `aws.image`, also select by `.name` and
 `.region`.
 
 ### Make a new version

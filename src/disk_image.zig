@@ -1,5 +1,5 @@
 //! `disk_image`: a disk with an OCI image and a Linux kernel, for a virtual machine that starts from it. The call checks the
-//! kernel and the certificate. `castor build` writes the disk to a file, and `aws_image` declares an AMI with it.
+//! kernel and the certificate. `castor build` writes the disk to a file, and `aws.image` declares an AMI with it.
 const std = @import("std");
 const alondra = @import("alondra");
 const dique = @import("dique");

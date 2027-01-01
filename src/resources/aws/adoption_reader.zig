@@ -66,48 +66,48 @@ const types = .{
 
 /// The functions that a draft can have, in the order of the code. Each one comes after those that it names.
 const functions = [_][]const u8{
-    "aws_vpc",
-    "aws_vpc_cidr_block",
-    "aws_subnet",
-    "aws_internet_gateway",
-    "aws_vpc_gateway_attachment",
-    "aws_egress_only_internet_gateway",
-    "aws_eip",
-    "aws_nat_gateway",
-    "aws_route_table",
-    "aws_route",
-    "aws_subnet_route_table_association",
-    "aws_security_group",
+    "aws.vpc",
+    "aws.vpc_cidr_block",
+    "aws.subnet",
+    "aws.internet_gateway",
+    "aws.vpc_gateway_attachment",
+    "aws.egress_only_internet_gateway",
+    "aws.eip",
+    "aws.nat_gateway",
+    "aws.route_table",
+    "aws.route",
+    "aws.subnet_route_table_association",
+    "aws.security_group",
 };
 
 /// The types that can be in a VPC, or that connect one, and that castor can declare but does not look for yet.
 pub const not_searched = [_][]const u8{
-    "aws_network_acl",
-    "aws_dhcp_options",
-    "aws_flow_log",
-    "aws_vpc_peering_connection",
-    "aws_transit_gateway",
-    "aws_transit_gateway_attachment",
-    "aws_transit_gateway_route_table",
-    "aws_customer_gateway",
-    "aws_vpn_gateway",
-    "aws_vpn_connection",
-    "aws_vpc_endpoint",
-    "aws_vpc_endpoint_service",
-    "aws_prefix_list",
-    "aws_instance",
-    "aws_network_interface",
-    "aws_volume",
-    "aws_load_balancer",
-    "aws_target_group",
-    "aws_auto_scaling_group",
-    "aws_launch_template",
-    "aws_db_subnet_group",
-    "aws_db_instance",
+    "aws.network_acl",
+    "aws.dhcp_options",
+    "aws.flow_log",
+    "aws.vpc_peering_connection",
+    "aws.transit_gateway",
+    "aws.transit_gateway_attachment",
+    "aws.transit_gateway_route_table",
+    "aws.customer_gateway",
+    "aws.vpn_gateway",
+    "aws.vpn_connection",
+    "aws.vpc_endpoint",
+    "aws.vpc_endpoint_service",
+    "aws.prefix_list",
+    "aws.instance",
+    "aws.network_interface",
+    "aws.volume",
+    "aws.load_balancer",
+    "aws.target_group",
+    "aws.auto_scaling_group",
+    "aws.launch_template",
+    "aws.db_subnet_group",
+    "aws.db_instance",
 };
 
 /// The functions that change what they name.
-const changing_functions = [_][]const u8{ "aws_vpc_cidr_block", "aws_vpc_gateway_attachment", "aws_subnet_route_table_association" };
+const changing_functions = [_][]const u8{ "aws.vpc_cidr_block", "aws.vpc_gateway_attachment", "aws.subnet_route_table_association" };
 
 fn changes_references(comptime function: []const u8) bool {
     for (changing_functions) |changing| {
@@ -135,14 +135,14 @@ pub fn is_adoptable_id(id: []const u8) bool {
 /// its type.
 pub fn data_source_of(id: []const u8) ?[]const u8 {
     inline for (@typeInfo(@TypeOf(data_source.functions)).@"struct".fields) |field| {
-        if (is_id_of(@FieldType(resource_list.Resource, "aws_" ++ field.name), id)) return "aws.data." ++ field.name;
+        if (is_id_of(@FieldType(resource_list.Resource, "aws." ++ field.name), id)) return "aws.data." ++ field.name;
     }
     return null;
 }
 
 pub const is_account_id = location.is_account_id;
 
-/// Whether `aws_account` takes this name.
+/// Whether `aws.account` takes this name.
 pub fn is_account_name(name: []const u8) bool {
     const count = dique.text.count_characters(name) orelse return false;
     return count > 0 and count <= limits.tag_value_characters_max;

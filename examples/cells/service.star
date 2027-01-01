@@ -19,7 +19,7 @@ def service(
     shared = access(name, account, vpc, ingress, policies)
     for index in range(count):
         zone = index % len(subnets)
-        instance = aws_instance(
+        instance = aws.instance(
             name                 = "%s-%d" % (name, index + 1),
             subnet               = subnets[zone],
             image_id             = image_id,
@@ -27,11 +27,11 @@ def service(
             security_groups      = [shared.group],
             iam_instance_profile = shared.profile,
         )
-        volume = aws_volume(
+        volume = aws.volume(
             name              = "%s-%d" % (name, index + 1),
             region            = region,
             availability_zone = zones[zone],
             size              = volume_size,
         )
-        aws_volume_attachment(volume = volume, instance = instance, device = "/dev/sdf")
+        aws.volume_attachment(volume = volume, instance = instance, device = "/dev/sdf")
     return shared.group

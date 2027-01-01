@@ -59,7 +59,7 @@ fn overlap_of(resources: *const ResourceList, block: Ipv4Block, vpc: Handle(Vpc)
     return if (is_same == null) .{ .unknown = "vpc" } else .yes;
 }
 
-/// Refuses an `aws_subnet` whose block overlaps that of a subnet that castor only reads.
+/// Refuses an `aws.subnet` whose block overlaps that of a subnet that castor only reads.
 pub fn check_subnet(scope: Scope, subnet: network.Subnet) Error!void {
     const parameter = "cidr_block";
     if (data_source.position_of(subnet.vpc)) |position| try scope.leave_unchecked(parameter, position, "subnet", .not_read);
@@ -77,7 +77,7 @@ pub fn check_subnet(scope: Scope, subnet: network.Subnet) Error!void {
     }
 }
 
-/// Refuses a data source whose block overlaps that of an earlier `aws_subnet`.
+/// Refuses a data source whose block overlaps that of an earlier `aws.subnet`.
 pub fn check_read_subnet(scope: Scope, position: u32) Error!void {
     const source = &scope.resources.providers.aws.data_sources.items[position];
     const waiting = find_waiting(scope);
@@ -85,13 +85,13 @@ pub fn check_read_subnet(scope: Scope, position: u32) Error!void {
         const declared = entry.as(network.Subnet) orelse continue;
         switch (overlap_of(scope.resources, declared.block(), declared.vpc, source)) {
             .no => {},
-            .yes => return scope.fail("{s}, the block of the subnet {s}, overlaps {s}, the block of the aws_subnet {s}", .{ source.known.subnet.cidr_block.?, source.known.name(), declared.cidr_block, declared.name }),
+            .yes => return scope.fail("{s}, the block of the subnet {s}, overlaps {s}, the block of the aws.subnet {s}", .{ source.known.subnet.cidr_block.?, source.known.name(), declared.cidr_block, declared.name }),
             .unknown => |needs| if (!waiting.isSet(index)) try wait_for_overlap(scope, @intCast(index), position, needs),
         }
     }
 }
 
-/// The indices of each `aws_subnet` that has the line of `wait_for_overlap`.
+/// The indices of each `aws.subnet` that has the line of `wait_for_overlap`.
 fn find_waiting(scope: Scope) std.StaticBitSet(limits.resources_max) {
     var waiting: std.StaticBitSet(limits.resources_max) = .initEmpty();
     for (scope.unchecked.items) |unchecked| {
@@ -101,7 +101,7 @@ fn find_waiting(scope: Scope) std.StaticBitSet(limits.resources_max) {
     return waiting;
 }
 
-/// Records that the overlap waits for the read. An `aws_subnet` gets one such line for all data sources, because it can wait
+/// Records that the overlap waits for the read. An `aws.subnet` gets one such line for all data sources, because it can wait
 /// for each of them.
 fn wait_for_overlap(scope: Scope, resource: u32, position: u32, needs: []const u8) Error!void {
     try scope.add_unchecked(.{ .resource = resource, .parameter = "cidr_block", .data_source = position, .needs = needs, .reason = .after_read });

@@ -54,7 +54,7 @@ fn hash_file(_: ?*anyopaque, _: []const u8) castor.FileReader.Layer {
     unreachable;
 }
 
-/// No file of these tests has an `aws_image`.
+/// No file of these tests has an `aws.image`.
 fn hash_disk(_: ?*anyopaque, _: *const castor.Disk) castor.FileReader.Layer {
     unreachable;
 }

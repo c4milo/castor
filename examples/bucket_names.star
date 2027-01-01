@@ -1,8 +1,8 @@
 # The buckets of a company. Each name has the team, the content and the environment, such as payments-invoices-prod.
 # A team and a content can have hyphens too, so a split at each hyphen cannot tell the parts apart.
 
-production = aws_account(name = "production", id = "222222222222")
-virginia = aws_region(account = production, name = "us-east-1")
+production = aws.account(name = "production", id = "222222222222")
+virginia = aws.region(account = production, name = "us-east-1")
 
 BUCKET_NAME = r"^(?P<team>payments|data-platform)-(?P<content>[a-z0-9-]+)-(?P<environment>prod|staging)$"
 
@@ -11,7 +11,7 @@ def bucket(name: str) -> S3Bucket:
     match = regex.search(BUCKET_NAME, name)
     if match == None:
         fail("%s is not a team, a content and an environment" % name)
-    return aws_s3_bucket(
+    return aws.s3_bucket(
         name       = name,
         region     = virginia,
         versioning = "Enabled" if match.named["environment"] == "prod" else None,

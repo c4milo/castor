@@ -28,28 +28,28 @@ ACCOUNT = "123456789012"
 OTHER_ACCOUNT = "444444444444"
 REGION = "us-east-1"
 FILE = """
-production = aws_account(name = "production", id = "123456789012")
-region = aws_region(account = production, name = "us-east-1")
-web = aws_vpc(name = "web", region = region, cidr_block = "10.0.0.0/16", tags = {"team": "web"})
-subnet = aws_subnet(name = "web-a", vpc = web, cidr_block = "10.0.0.0/24", availability_zone = "us-east-1a")
-gateway = aws_internet_gateway(name = "web", region = region)
-attachment = aws_vpc_gateway_attachment(vpc = web, internet_gateway = gateway)
-group = aws_security_group(
+production = aws.account(name = "production", id = "123456789012")
+region = aws.region(account = production, name = "us-east-1")
+web = aws.vpc(name = "web", region = region, cidr_block = "10.0.0.0/16", tags = {"team": "web"})
+subnet = aws.subnet(name = "web-a", vpc = web, cidr_block = "10.0.0.0/24", availability_zone = "us-east-1a")
+gateway = aws.internet_gateway(name = "web", region = region)
+attachment = aws.vpc_gateway_attachment(vpc = web, internet_gateway = gateway)
+group = aws.security_group(
     name = "web",
     vpc = web,
     description = "web",
     ingress = [Ingress(from_port = 443, to_port = 443, cidr_ip = "0.0.0.0/0")],
     egress = [Egress(cidr_ip = "0.0.0.0/0")],
 )
-aws_eip(name = "web", region = region)
-server = aws_instance(
+aws.eip(name = "web", region = region)
+server = aws.instance(
     name = "server",
     subnet = subnet,
     image_id = "ami-0123456789abcdef0",
     instance_type = "m7a.large",
     security_groups = [group],
 )
-router = aws_network_interface(
+router = aws.network_interface(
     name = "router",
     subnet = subnet,
     security_groups = [group],
@@ -58,30 +58,30 @@ router = aws_network_interface(
     source_dest_check = False,
 )
 # moto ignores a request that changes `DeleteOnTermination`, so this file has the value that moto gives.
-aws_network_interface_attachment(network_interface = router, instance = server, device_index = 1, delete_on_termination = False)
-public = aws_eip(name = "router", region = region)
-aws_eip_association(eip = public, network_interface = router)
-aws_volume(name = "data", region = region, availability_zone = "us-east-1a", size = 10)
+aws.network_interface_attachment(network_interface = router, instance = server, device_index = 1, delete_on_termination = False)
+public = aws.eip(name = "router", region = region)
+aws.eip_association(eip = public, network_interface = router)
+aws.volume(name = "data", region = region, availability_zone = "us-east-1a", size = 10)
 """
 
 # What connects VPCs. It is in another region, where the resources of FILE do not count.
 CONNECTIONS = """
-production = aws_account(name = "production", id = "123456789012")
-region = aws_region(account = production, name = "eu-west-1")
-app = aws_vpc(name = "app", region = region, cidr_block = "10.0.0.0/16")
-data = aws_vpc(name = "data", region = region, cidr_block = "10.1.0.0/16")
-subnet = aws_subnet(name = "app-a", vpc = app, cidr_block = "10.0.0.0/24", availability_zone = "eu-west-1a")
-peering = aws_vpc_peering_connection(name = "app-data", vpc = app, peer_vpc = data)
-hub = aws_transit_gateway(name = "hub", region = region, description = "The hub")
-aws_transit_gateway_attachment(name = "app", transit_gateway = hub, vpc = app, subnets = [subnet])
-offices = aws_prefix_list(
+production = aws.account(name = "production", id = "123456789012")
+region = aws.region(account = production, name = "eu-west-1")
+app = aws.vpc(name = "app", region = region, cidr_block = "10.0.0.0/16")
+data = aws.vpc(name = "data", region = region, cidr_block = "10.1.0.0/16")
+subnet = aws.subnet(name = "app-a", vpc = app, cidr_block = "10.0.0.0/24", availability_zone = "eu-west-1a")
+peering = aws.vpc_peering_connection(name = "app-data", vpc = app, peer_vpc = data)
+hub = aws.transit_gateway(name = "hub", region = region, description = "The hub")
+aws.transit_gateway_attachment(name = "app", transit_gateway = hub, vpc = app, subnets = [subnet])
+offices = aws.prefix_list(
     name = "offices",
     region = region,
     address_family = "IPv4",
     max_entries = 5,
     entries = [PrefixListEntry(cidr = "192.0.2.0/24", description = "Lisbon"), PrefixListEntry(cidr = "198.51.100.0/24")],
 )
-group = aws_security_group(
+group = aws.security_group(
     name = "app",
     vpc = app,
     description = "app",
@@ -92,87 +92,87 @@ group = aws_security_group(
     ],
     egress = [Egress(cidr_ip = "0.0.0.0/0")],
 )
-balancer = aws_load_balancer(name = "app", type = "network", scheme = "internal", subnet_mappings = [SubnetMapping(subnet = subnet)], security_groups = [group])
-service = aws_vpc_endpoint_service(name = "app", network_load_balancers = [balancer])
-aws_vpc_endpoint_service_permissions(service = service, allowed_principals = ["arn:aws:iam::111122223333:root"])
-aws_vpc_endpoint(name = "ec2", vpc = app, vpc_endpoint_type = "Interface", service_name = "com.amazonaws.eu-west-1.ec2", subnets = [subnet], security_groups = [group])
-routes = aws_route_table(name = "app", vpc = app)
-aws_vpc_endpoint(name = "s3", vpc = app, service_name = "com.amazonaws.eu-west-1.s3", route_tables = [routes])
-aws_route(route_table = routes, destination_cidr_block = "10.1.0.0/16", vpc_peering_connection = peering)
-aws_route(route_table = routes, destination_cidr_block = "10.2.0.0/16", transit_gateway = hub)
+balancer = aws.load_balancer(name = "app", type = "network", scheme = "internal", subnet_mappings = [SubnetMapping(subnet = subnet)], security_groups = [group])
+service = aws.vpc_endpoint_service(name = "app", network_load_balancers = [balancer])
+aws.vpc_endpoint_service_permissions(service = service, allowed_principals = ["arn:aws:iam::111122223333:root"])
+aws.vpc_endpoint(name = "ec2", vpc = app, vpc_endpoint_type = "Interface", service_name = "com.amazonaws.eu-west-1.ec2", subnets = [subnet], security_groups = [group])
+routes = aws.route_table(name = "app", vpc = app)
+aws.vpc_endpoint(name = "s3", vpc = app, service_name = "com.amazonaws.eu-west-1.s3", route_tables = [routes])
+aws.route(route_table = routes, destination_cidr_block = "10.1.0.0/16", vpc_peering_connection = peering)
+aws.route(route_table = routes, destination_cidr_block = "10.2.0.0/16", transit_gateway = hub)
 """
 
 # The IPv6 blocks of a VPC, and what uses them. It is in a third region.
 IPV6 = """
-production = aws_account(name = "production", id = "123456789012")
-region = aws_region(account = production, name = "us-west-2")
-web = aws_vpc(name = "web", region = region, cidr_block = "10.0.0.0/16")
-aws_vpc_cidr_block(vpc = web, cidr_block = "10.8.0.0/16")
-aws_vpc_cidr_block(vpc = web, amazon_provided_ipv6_cidr_block = True)
-subnet = aws_subnet(name = "web-a", vpc = web, cidr_block = "10.8.0.0/24", availability_zone = "us-west-2a", ipv6_cidr_block_index = 10)
-outbound = aws_egress_only_internet_gateway(name = "web", vpc = web)
-routes = aws_route_table(name = "web", vpc = web)
-aws_route(route_table = routes, destination_ipv6_cidr_block = "::/0", egress_only_internet_gateway = outbound)
+production = aws.account(name = "production", id = "123456789012")
+region = aws.region(account = production, name = "us-west-2")
+web = aws.vpc(name = "web", region = region, cidr_block = "10.0.0.0/16")
+aws.vpc_cidr_block(vpc = web, cidr_block = "10.8.0.0/16")
+aws.vpc_cidr_block(vpc = web, amazon_provided_ipv6_cidr_block = True)
+subnet = aws.subnet(name = "web-a", vpc = web, cidr_block = "10.8.0.0/24", availability_zone = "us-west-2a", ipv6_cidr_block_index = 10)
+outbound = aws.egress_only_internet_gateway(name = "web", vpc = web)
+routes = aws.route_table(name = "web", vpc = web)
+aws.route(route_table = routes, destination_ipv6_cidr_block = "::/0", egress_only_internet_gateway = outbound)
 """
 
 # What controls and records the traffic of a VPC. It is in a fourth region.
 CONTROLS = """
-production = aws_account(name = "production", id = "123456789012")
-region = aws_region(account = production, name = "ap-southeast-2")
-web = aws_vpc(name = "web", region = region, cidr_block = "10.0.0.0/16")
-subnet = aws_subnet(name = "web-a", vpc = web, cidr_block = "10.0.0.0/24", availability_zone = "ap-southeast-2a")
-options = aws_dhcp_options(name = "web", region = region, domain_name = "example.com", domain_name_servers = ["10.0.0.2", "10.0.0.3"])
-aws_vpc_dhcp_options_association(vpc = web, dhcp_options = options)
-acl = aws_network_acl(name = "web", vpc = web)
-aws_network_acl_entry(network_acl = acl, rule_number = 100, protocol = "tcp", rule_action = "allow", cidr_block = "10.0.0.0/8", from_port = 443, to_port = 443)
-aws_network_acl_entry(network_acl = acl, egress = True, rule_number = 100, protocol = "-1", rule_action = "allow", cidr_block = "0.0.0.0/0")
-aws_subnet_network_acl_association(subnet = subnet, network_acl = acl)
-writer = aws_iam_role(name = "writer", account = production, assume_role_policy = [Statement(actions = ["sts:AssumeRole"], principal_service = "vpc-flow-logs.amazonaws.com")])
-aws_flow_log(name = "web", vpc = web, traffic_type = "ALL", log_group_name = "web", deliver_logs_permission = writer)
+production = aws.account(name = "production", id = "123456789012")
+region = aws.region(account = production, name = "ap-southeast-2")
+web = aws.vpc(name = "web", region = region, cidr_block = "10.0.0.0/16")
+subnet = aws.subnet(name = "web-a", vpc = web, cidr_block = "10.0.0.0/24", availability_zone = "ap-southeast-2a")
+options = aws.dhcp_options(name = "web", region = region, domain_name = "example.com", domain_name_servers = ["10.0.0.2", "10.0.0.3"])
+aws.vpc_dhcp_options_association(vpc = web, dhcp_options = options)
+acl = aws.network_acl(name = "web", vpc = web)
+aws.network_acl_entry(network_acl = acl, rule_number = 100, protocol = "tcp", rule_action = "allow", cidr_block = "10.0.0.0/8", from_port = 443, to_port = 443)
+aws.network_acl_entry(network_acl = acl, egress = True, rule_number = 100, protocol = "-1", rule_action = "allow", cidr_block = "0.0.0.0/0")
+aws.subnet_network_acl_association(subnet = subnet, network_acl = acl)
+writer = aws.iam_role(name = "writer", account = production, assume_role_policy = [Statement(actions = ["sts:AssumeRole"], principal_service = "vpc-flow-logs.amazonaws.com")])
+aws.flow_log(name = "web", vpc = web, traffic_type = "ALL", log_group_name = "web", deliver_logs_permission = writer)
 """
 
 # A VPN to each type of gateway of AWS, and the route tables of the transit gateway. It is in a fifth region.
 VPN = """
-production = aws_account(name = "production", id = "123456789012")
-region = aws_region(account = production, name = "us-east-2")
-web = aws_vpc(name = "web", region = region, cidr_block = "10.0.0.0/16")
-subnet = aws_subnet(name = "web-a", vpc = web, cidr_block = "10.0.0.0/24", availability_zone = "us-east-2a")
-office = aws_customer_gateway(name = "office", region = region, ip_address = "192.0.2.1", bgp_asn = 65010)
-side = aws_vpn_gateway(name = "web", region = region)
-aws_vpc_gateway_attachment(vpc = web, vpn_gateway = side)
-aws_vpn_connection(name = "side", customer_gateway = office, vpn_gateway = side)
-hub = aws_transit_gateway(name = "hub", region = region, default_route_table_association = "disable", default_route_table_propagation = "disable")
-attachment = aws_transit_gateway_attachment(name = "web", transit_gateway = hub, vpc = web, subnets = [subnet])
-link = aws_vpn_connection(name = "hub", customer_gateway = office, transit_gateway = hub)
-table = aws_transit_gateway_route_table(name = "main", transit_gateway = hub)
-aws_transit_gateway_route_table_association(transit_gateway_route_table = table, transit_gateway_attachment = attachment)
-aws_transit_gateway_route_table_propagation(transit_gateway_route_table = table, transit_gateway_attachment = attachment)
-aws_transit_gateway_route(transit_gateway_route_table = table, destination_cidr_block = "10.8.0.0/16", transit_gateway_attachment = attachment)
-aws_transit_gateway_route(transit_gateway_route_table = table, destination_cidr_block = "10.9.0.0/16", blackhole = True)
+production = aws.account(name = "production", id = "123456789012")
+region = aws.region(account = production, name = "us-east-2")
+web = aws.vpc(name = "web", region = region, cidr_block = "10.0.0.0/16")
+subnet = aws.subnet(name = "web-a", vpc = web, cidr_block = "10.0.0.0/24", availability_zone = "us-east-2a")
+office = aws.customer_gateway(name = "office", region = region, ip_address = "192.0.2.1", bgp_asn = 65010)
+side = aws.vpn_gateway(name = "web", region = region)
+aws.vpc_gateway_attachment(vpc = web, vpn_gateway = side)
+aws.vpn_connection(name = "side", customer_gateway = office, vpn_gateway = side)
+hub = aws.transit_gateway(name = "hub", region = region, default_route_table_association = "disable", default_route_table_propagation = "disable")
+attachment = aws.transit_gateway_attachment(name = "web", transit_gateway = hub, vpc = web, subnets = [subnet])
+link = aws.vpn_connection(name = "hub", customer_gateway = office, transit_gateway = hub)
+table = aws.transit_gateway_route_table(name = "main", transit_gateway = hub)
+aws.transit_gateway_route_table_association(transit_gateway_route_table = table, transit_gateway_attachment = attachment)
+aws.transit_gateway_route_table_propagation(transit_gateway_route_table = table, transit_gateway_attachment = attachment)
+aws.transit_gateway_route(transit_gateway_route_table = table, destination_cidr_block = "10.8.0.0/16", transit_gateway_attachment = attachment)
+aws.transit_gateway_route(transit_gateway_route_table = table, destination_cidr_block = "10.9.0.0/16", blackhole = True)
 """
 
 # An AMI of a disk image, and an instance of it. It is in a sixth region.
 IMAGES = """
-production = aws_account(name = "production", id = "123456789012")
-region = aws_region(account = production, name = "eu-central-1")
-web = aws_vpc(name = "web", region = region, cidr_block = "10.0.0.0/16")
-subnet = aws_subnet(name = "web-a", vpc = web, cidr_block = "10.0.0.0/24", availability_zone = "eu-central-1a")
-group = aws_security_group(name = "web", vpc = web, description = "web", ingress = [], egress = [Egress(cidr_ip = "0.0.0.0/0")])
+production = aws.account(name = "production", id = "123456789012")
+region = aws.region(account = production, name = "eu-central-1")
+web = aws.vpc(name = "web", region = region, cidr_block = "10.0.0.0/16")
+subnet = aws.subnet(name = "web-a", vpc = web, cidr_block = "10.0.0.0/24", availability_zone = "eu-central-1a")
+group = aws.security_group(name = "web", vpc = web, description = "web", ingress = [], egress = [Egress(cidr_ip = "0.0.0.0/0")])
 files = oci_image(name = "web", files = {"/server": "server"}, architecture = "amd64", entrypoint = ["/server"])
-image = aws_image(name = "web", region = region, disk_image = disk_image(name = "web", image = files, kernel = "kernel"))
-aws_instance(name = "web", subnet = subnet, image = image, instance_type = "m7a.large", security_groups = [group])
+image = aws.image(name = "web", region = region, disk_image = disk_image(name = "web", image = files, kernel = "kernel"))
+aws.instance(name = "web", subnet = subnet, image = image, instance_type = "m7a.large", security_groups = [group])
 """
 
 
 # castor only reads the VPC, the subnet and the first group. It declares the others in them.
 DATA_SOURCES_FILE = """
-account = aws_account(name = "production", id = "123456789012")
-stockholm = aws_region(account = account, name = "eu-north-1")
+account = aws.account(name = "production", id = "123456789012")
+stockholm = aws.region(account = account, name = "eu-north-1")
 shared = aws.data.vpc(region = stockholm, tags = {"Name": "shared"}, cidr_block = "%s")
 private = aws.data.subnet(region = stockholm, id = "%s", vpc = shared)
 office = aws.data.security_group(region = stockholm, id = "%s")
-aws_subnet(name = "web-a", vpc = shared, cidr_block = "%s", availability_zone = "eu-north-1a")
-aws_security_group(
+aws.subnet(name = "web-a", vpc = shared, cidr_block = "%s", availability_zone = "eu-north-1a")
+aws.security_group(
     name = "web",
     vpc = shared,
     description = "The web servers",
@@ -184,14 +184,14 @@ aws_security_group(
 
 # Two accounts, and a role in each one.
 ACCOUNTS = """
-production = aws_account(name = "production", id = "123456789012", role_name = "deploy/production")
-staging = aws_account(name = "staging", id = "444444444444", role_name = "staging")
-aws_vpc(name = "web", region = aws_region(account = production, name = "ca-central-1"), cidr_block = "10.0.0.0/16", enable_dns_hostnames = False)
-aws_vpc(name = "web", region = aws_region(account = staging, name = "ca-central-1"), cidr_block = "10.0.0.0/16", enable_dns_hostnames = False)
+production = aws.account(name = "production", id = "123456789012", role_name = "deploy/production")
+staging = aws.account(name = "staging", id = "444444444444", role_name = "staging")
+aws.vpc(name = "web", region = aws.region(account = production, name = "ca-central-1"), cidr_block = "10.0.0.0/16", enable_dns_hostnames = False)
+aws.vpc(name = "web", region = aws.region(account = staging, name = "ca-central-1"), cidr_block = "10.0.0.0/16", enable_dns_hostnames = False)
 """
 # The policy of the role `castor` does not let it assume this role.
 REFUSED_ROLE = """
-aws_region(account = aws_account(name = "test", id = "555555555555", role_name = "refused"), name = "ca-central-1")
+aws.region(account = aws.account(name = "test", id = "555555555555", role_name = "refused"), name = "ca-central-1")
 """
 
 
@@ -577,14 +577,14 @@ def run(program, folder):
             "source_dest_check  True → False",
             "map_public_ip_on_launch  True → False",
             'tags.team  "other" → "web"',
-            " + aws_volume data  web.star:",
-            " ? aws_vpc old  vpc-",
+            " + aws.volume data  web.star:",
+            " ? aws.vpc old  vpc-",
             "= 8 the same, ~ 3 to change, + 1 new, ? 1 not declared\n",
         )
 
         lines = castor.read_json("apply")
         assert lines[-1] == {"type": "summary", "create": 1, "change": 3, "replace": 0, "same": 8, "different": 3, "missing": 1, "not_compared": 0, "undeclared": 1, "data_sources": 0, "unchecked": 0}, lines
-        subnet = next(line for line in lines if line.get("function") == "aws_subnet")
+        subnet = next(line for line in lines if line.get("function") == "aws.subnet")
         assert subnet["id"] == ids["subnet"], subnet
         assert subnet["differences"] == [{"field": "map_public_ip_on_launch", "declared": False, "actual": True, "change": "in_place"}], subnet
 
@@ -637,7 +637,7 @@ def check_accounts(castor, vpc):
     assert (error["reason"], error["account"], error["role"]) == ("role_refused", "555555555555", "arn:aws:iam::555555555555:role/refused"), error
 
     # Without a role, the credentials belong to one account only.
-    file.write_text('aws_account(name = "staging", id = "444444444444")')
+    file.write_text('aws.account(name = "staging", id = "444444444444")')
     castor.expect(1, "The credentials belong to another account", f"arn:aws:sts::{ACCOUNT}:assumed-role/castor/castor")
 
 
@@ -650,7 +650,7 @@ def compare_connections(castor, ec2, elb):
     castor.expect(
         0,
         "network_load_balancers  [arn:aws:elasticloadbalancing:",
-        "[aws_load_balancer \"app\"]\n",
+        "[aws.load_balancer \"app\"]\n",
         "= 14 the same, ~ 1 to change, · 1 not compared\n",
     )
     # moto removes the name of the list when the request does not repeat it.
@@ -663,7 +663,7 @@ def compare_connections(castor, ec2, elb):
         0,
         "entries  + 192.0.2.0/24",
         "acceptance_required     False → True",
-        " + aws_vpc_peering_connection app-data  web.star:",
+        " + aws.vpc_peering_connection app-data  web.star:",
         "= 11 the same, ~ 3 to change, + 1 new, · 1 not compared\n",
     )
 
@@ -684,7 +684,7 @@ def compare_ipv6(castor, ec2):
     castor.expect(
         0,
         "assign_ipv6_address_on_creation  True → False",
-        " + aws_egress_only_internet_gateway web  web.star:",
+        " + aws.egress_only_internet_gateway web  web.star:",
         "+ 1 new\n",
     )
 
@@ -699,12 +699,20 @@ def compare_vpn(castor, ec2):
         0,
         "transit_gateway_route_table  ",
         "forces replacement\n",
-        "transit_gateway_attachment  None → aws_transit_gateway_attachment \"web\"",
+        "transit_gateway_attachment  None → aws.transit_gateway_attachment \"web\"",
         "= 12 the same, ~ 1 to change, ± 1 to replace\n",
     )
     ec2.delete_transit_gateway_route(TransitGatewayRouteTableId=ids["table"], DestinationCidrBlock="10.9.0.0/16")
     ec2.delete_vpn_connection(VpnConnectionId=ids["side-link"])
-    castor.expect(0, " + aws_vpn_connection side  web.star:", "= 10 the same, ~ 1 to change, ± 1 to replace, + 2 new\n")
+    castor.expect(0, " + aws.vpn_connection side  web.star:", "= 10 the same, ~ 1 to change, ± 1 to replace, + 2 new\n")
+    # A connection to the transit gateway, where the file declares the virtual private gateway.
+    ec2.create_vpn_connection(
+        Type="ipsec.1", CustomerGatewayId=ids["office"], TransitGatewayId=ids["hub"], TagSpecifications=tags("vpn-connection", "side")
+    )
+    castor.expect(0, f"vpn_gateway  {ids['hub']} → aws.vpn_gateway \"web\"", "= 10 the same, ~ 2 to change, ± 1 to replace, + 1 new\n")
+    side = next(line for line in castor.read_json("apply") if line.get("function") == "aws.vpn_connection" and line.get("name") == "side")
+    declared = {"ref": "aws.vpn_gateway", "name": "web", "account": side["account"], "region": "us-east-2"}
+    assert side["differences"] == [{"field": "vpn_gateway", "declared": declared, "actual": ids["hub"], "change": "in_place"}], side
 
 
 def compare_images(castor, ec2):
@@ -714,7 +722,7 @@ def compare_images(castor, ec2):
     castor.expect(0, "\n+ 5 new\n")
     show = subprocess.run([castor.program, "show", "--json", str(castor.folder / "web.star")], capture_output=True, text=True, check=True)
     lines = [json.loads(line) for line in show.stdout.splitlines()]
-    ami_name = next(line["ami_name"] for line in lines if line.get("function") == "aws_image")
+    ami_name = next(line["ami_name"] for line in lines if line.get("function") == "aws.image")
     ids = make_images(ec2, ami_name)
     castor.expect(0, "= 5 the same\n")
     ec2.deregister_image(ImageId=ids["image"])
@@ -723,7 +731,7 @@ def compare_images(castor, ec2):
         0,
         'ami_name  "web-old" →',
         f'"{ami_name}"  forces replacement\n',
-        "± aws_instance ",
+        "± aws.instance ",
         "= 3 the same, ± 2 to replace\n",
     )
 
@@ -771,7 +779,7 @@ def compare_controls(castor, ec2):
         "protocol  \"udp\" → \"tcp\"",
         "to_port   444 → 443",
         "dhcp_options  ",
-        " + aws_flow_log web  web.star:",
+        " + aws.flow_log web  web.star:",
         "= 6 the same, ~ 2 to change, + 1 new, · 1 not compared\n",
     )
 

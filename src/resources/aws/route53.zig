@@ -1,4 +1,4 @@
-//! DNS: `aws_route53_hosted_zone` and `aws_route53_record_set`.
+//! DNS: `aws.route53_hosted_zone` and `aws.route53_record_set`.
 const std = @import("std");
 const alondra = @import("alondra");
 const dique = @import("dique");

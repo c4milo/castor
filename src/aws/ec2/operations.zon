@@ -179,7 +179,7 @@
         .{ .name = "VpcPeeringConnectionVpcInfo", .members = .{"VpcId"} },
         .{ .name = "VpcAttachment", .required = .{"VpcId"} },
         // CustomerGatewayConfiguration and PreSharedKey have the keys of the tunnels. castor must never read them.
-        .{ .name = "VpnConnection", .members = .{ "VpnConnectionId", "State", "CustomerGatewayId", "VpnGatewayId", "TransitGatewayId", "Options", "Routes", "PreSharedKeyArn", "Tags" }, .required = .{ "VpnConnectionId", "State" } },
+        .{ .name = "VpnConnection", .members = .{ "VpnConnectionId", "State", "CustomerGatewayId", "VpnGatewayId", "TransitGatewayId", "VpnConcentratorId", "CoreNetworkArn", "Options", "Routes", "PreSharedKeyArn", "Tags" }, .required = .{ "VpnConnectionId", "State" } },
         .{ .name = "VpnConnectionOptions", .members = .{ "StaticRoutesOnly", "EnableAcceleration", "OutsideIpAddressType", "TunnelInsideIpVersion", "TunnelBandwidth", "LocalIpv4NetworkCidr", "RemoteIpv4NetworkCidr", "LocalIpv6NetworkCidr", "RemoteIpv6NetworkCidr", "TunnelOptions" } },
         .{ .name = "TunnelOption", .members = .{ "TunnelInsideCidr", "TunnelInsideIpv6Cidr", "IkeVersions", "Phase1DHGroupNumbers", "Phase1EncryptionAlgorithms", "Phase1IntegrityAlgorithms", "Phase1LifetimeSeconds", "Phase2DHGroupNumbers", "Phase2EncryptionAlgorithms", "Phase2IntegrityAlgorithms", "Phase2LifetimeSeconds", "RekeyMarginTimeSeconds", "RekeyFuzzPercentage", "ReplayWindowSize", "DpdTimeoutAction", "DpdTimeoutSeconds", "StartupAction", "EnableTunnelLifecycleControl" } },
         .{ .name = "VpnGateway", .members = .{ "VpnGatewayId", "State", "AmazonSideAsn", "VpcAttachments", "Tags" }, .required = .{ "VpnGatewayId", "State" } },

@@ -1,4 +1,4 @@
-//! `aws_secrets_manager_secret`. A file declares the secret and never its value, because everyone who can read the file
+//! `aws.secrets_manager_secret`. A file declares the secret and never its value, because everyone who can read the file
 //! could read the value too.
 const alondra = @import("alondra");
 const dique = @import("dique");

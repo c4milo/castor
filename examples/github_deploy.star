@@ -1,12 +1,12 @@
 # A role that GitHub Actions assumes to deploy a website to a bucket. GitHub keeps no AWS access key.
 
-production = aws_account(name = "production", id = "222222222222")
-virginia = aws_region(account = production, name = "us-east-1")
+production = aws.account(name = "production", id = "222222222222")
+virginia = aws.region(account = production, name = "us-east-1")
 
-website = aws_s3_bucket(name = "example-website", region = virginia, versioning = "Enabled")
+website = aws.s3_bucket(name = "example-website", region = virginia, versioning = "Enabled")
 
 # GitHub signs a token for each job. AWS checks the signature with the keys that this URL gives.
-github = aws_iam_oidc_provider(
+github = aws.iam_oidc_provider(
     name           = "github",
     account        = production,
     url            = "https://token.actions.githubusercontent.com",
@@ -15,7 +15,7 @@ github = aws_iam_oidc_provider(
 
 # Only the branch main of one repository can assume the role. The numbers are the IDs of the organization and of the
 # repository, so a new owner of either name gets no access.
-deploy = aws_iam_role(
+deploy = aws.iam_role(
     name                 = "website",
     account              = production,
     path                 = "/deploy/",
@@ -46,7 +46,7 @@ deploy = aws_iam_role(
 
 # Nobody else can change the website, and nobody can use HTTP without TLS. An administrator who must change an object
 # first changes this policy.
-aws_s3_bucket_policy(
+aws.s3_bucket_policy(
     bucket     = website,
     statements = [
         Statement(

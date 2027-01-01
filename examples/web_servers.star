@@ -1,15 +1,15 @@
 # Two web servers that cloud-init sets up from the same function. Each one shows its own name.
 
-production = aws_account(name = "production", id = "222222222222")
-virginia = aws_region(account = production, name = "us-east-1")
+production = aws.account(name = "production", id = "222222222222")
+virginia = aws.region(account = production, name = "us-east-1")
 
-vpc = aws_vpc(name = "web", region = virginia, cidr_block = "10.0.0.0/16")
-gateway = aws_internet_gateway(name = "web", region = virginia)
-aws_vpc_gateway_attachment(vpc = vpc, internet_gateway = gateway)
-routes = aws_route_table(name = "web", vpc = vpc)
-aws_route(route_table = routes, destination_cidr_block = "0.0.0.0/0", internet_gateway = gateway)
+vpc = aws.vpc(name = "web", region = virginia, cidr_block = "10.0.0.0/16")
+gateway = aws.internet_gateway(name = "web", region = virginia)
+aws.vpc_gateway_attachment(vpc = vpc, internet_gateway = gateway)
+routes = aws.route_table(name = "web", vpc = vpc)
+aws.route(route_table = routes, destination_cidr_block = "0.0.0.0/0", internet_gateway = gateway)
 
-web = aws_security_group(
+web = aws.security_group(
     name        = "web",
     vpc         = vpc,
     description = "Lets anybody open the website, and the office log in",
@@ -65,7 +65,7 @@ def web_server_setup(name: str) -> str:
 
 def web_server(index: int, zone: str) -> None:
     name = "web-%d" % (index + 1)
-    subnet = aws_subnet(
+    subnet = aws.subnet(
         name                    = name,
         vpc                     = vpc,
         cidr_block              = cidr_subnet(
@@ -77,8 +77,8 @@ def web_server(index: int, zone: str) -> None:
         # cloud-init needs the internet at the first start, to install nginx.
         map_public_ip_on_launch = True,
     )
-    aws_subnet_route_table_association(subnet = subnet, route_table = routes)
-    aws_instance(
+    aws.subnet_route_table_association(subnet = subnet, route_table = routes)
+    aws.instance(
         name            = name,
         subnet          = subnet,
         image_id        = "ami-0123456789abcdef0",

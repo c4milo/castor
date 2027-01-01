@@ -3,6 +3,7 @@ const std = @import("std");
 const alondra = @import("alondra");
 const masked_messages = @import("masked_messages.zig");
 const mistake_module = @import("mistake.zig");
+const resource_module = @import("resources/resource.zig");
 
 const find_sentence_end = mistake_module.find_sentence_end;
 const Mistake = mistake_module.Mistake;
@@ -73,7 +74,7 @@ pub const MessageParts = struct {
         // alondra takes `load` for the start of the problem, because it is a statement and not a function.
         if (std.mem.cutPrefix(u8, known.problem, "load: ")) |problem| return .{ .headline = problem, .function = "load" };
         var parts: MessageParts = .{ .headline = known.problem, .function = known.function };
-        if (known.suggestion != null) parts.help = try std.fmt.allocPrint(arena, "D{s}", .{suggestion_in(message, known)});
+        parts.help = try help_of(arena, message, known);
         if (starts_with_parameter(known)) {
             parts.parameter = known.parameter;
             if (!std.mem.startsWith(u8, known.problem, "got ")) return parts;
@@ -92,6 +93,14 @@ pub const MessageParts = struct {
         return parts;
     }
 };
+
+/// The right name, when alondra or castor knows it.
+fn help_of(arena: Allocator, message: []const u8, known: alondra.MessageParts) Allocator.Error!?[]const u8 {
+    if (std.mem.cutPrefix(u8, known.problem, "undefined: ")) |name| {
+        if (resource_module.name_in_module(name)) |right| return try std.fmt.allocPrint(arena, "Write {s}", .{right});
+    }
+    return if (known.suggestion != null) try std.fmt.allocPrint(arena, "D{s}", .{suggestion_in(message, known)}) else null;
+}
 
 /// The text such as `id you mean "Enabled"?` after the problem. The suggestion of alondra has no quotes and no dot, which show
 /// that the name is a value or an attribute.

@@ -1,14 +1,16 @@
 # AWS resources
 
-This page has the arguments and the rules of each `aws_` function. The [README](../README.md) shows how to run a file.
+This page has the arguments and the rules of each function in the module `aws`. The [README](../README.md) shows how to run a file.
+
+Only the functions are in the module. Write a record or a type without `aws.`, such as `Ingress` or `Vpc`.
 
 ## Accounts and regions
 
 Two functions say where the resources belong. They declare no resource, and castor never creates an account:
 
 ```python
-production = aws_account(name = "production", id = "222222222222")
-virginia = aws_region(account = production, name = "us-east-1")
+production = aws.account(name = "production", id = "222222222222")
+virginia = aws.region(account = production, name = "us-east-1")
 ```
 
 - The `id` of an account has 12 digits. Its `name` appears only in the files and in castor's messages.
@@ -69,62 +71,62 @@ A resource can have 48 tags. A file cannot set a key that starts with `aws:` or 
 An argument that names another resource takes the result of its function, and not an ID. For a resource that the files do
 not declare, use a [data source](#data-sources).
 
-Most names are those of the resource types of AWS CloudFormation, with underscores: `MapPublicIpOnLaunch` is
-`map_public_ip_on_launch`. [src/resources/aws/aws.zig](../src/resources/aws/aws.zig) lists the names that differ.
+Most names are those of the resource types and properties of AWS CloudFormation, with underscores: `AWS::EC2::VPCEndpoint`
+is `aws.vpc_endpoint`, and `MapPublicIpOnLaunch` is `map_public_ip_on_launch`. [src/resources/aws/aws.zig](../src/resources/aws/aws.zig) lists the names that differ.
 
 ### Networks
 
 | Function | Arguments |
 | --- | --- |
-| `aws_vpc` * | `name`, `region`, `cidr_block`, `enable_dns_support?`, `enable_dns_hostnames?` |
-| [`aws_vpc_cidr_block`](#more-blocks-and-ipv6) | `vpc`, and either `cidr_block` or `amazon_provided_ipv6_cidr_block = True` |
-| `aws_subnet` * | `name`, `vpc`, `cidr_block`, `availability_zone`, `map_public_ip_on_launch?`, [`ipv6_cidr_block_index?`, `assign_ipv6_address_on_creation?`](#more-blocks-and-ipv6) |
-| `aws_internet_gateway` * | `name`, `region` |
-| [`aws_egress_only_internet_gateway`](#more-blocks-and-ipv6) * | `name`, `vpc` |
-| `aws_vpc_gateway_attachment` | `vpc`, and either `internet_gateway` or `vpn_gateway` |
-| `aws_nat_gateway` * | `name`, `subnet`, `eip` |
-| `aws_route_table` * | `name`, `vpc` |
-| `aws_route` | `route_table`, and one [destination and one target](#routes) |
-| `aws_subnet_route_table_association` | `subnet`, `route_table` |
-| [`aws_vpc_peering_connection`](#connections-between-vpcs) * | `name`, `vpc`, `peer_vpc` |
-| [`aws_transit_gateway`](#connections-between-vpcs) * | `name`, `region`, `description?`, `amazon_side_asn?`, [`default_route_table_association?`, `default_route_table_propagation?`](#route-tables-of-a-transit-gateway) |
-| `aws_transit_gateway_attachment` * | `name`, `transit_gateway`, `vpc`, `subnets` |
-| [`aws_transit_gateway_route_table`](#route-tables-of-a-transit-gateway) * | `name`, `transit_gateway` |
-| `aws_transit_gateway_route_table_association` | `transit_gateway_route_table`, and either `transit_gateway_attachment` or `vpn_connection` |
-| `aws_transit_gateway_route_table_propagation` | `transit_gateway_route_table`, and either `transit_gateway_attachment` or `vpn_connection` |
-| `aws_transit_gateway_route` | `transit_gateway_route_table`, `destination_cidr_block`, and one of `transit_gateway_attachment`, `vpn_connection` and `blackhole = True` |
-| [`aws_customer_gateway`](#vpn-connections) * | `name`, `region`, `ip_address`, `bgp_asn?`, `device_name?` |
-| [`aws_vpn_gateway`](#vpn-connections) * | `name`, `region`, `amazon_side_asn?` |
-| [`aws_vpn_connection`](#vpn-connections) * | `name`, `customer_gateway`, either `vpn_gateway` or `transit_gateway`, and the [optional arguments](#options-of-a-vpn-connection) |
-| `aws_vpn_connection_route` | `vpn_connection`, `destination_cidr_block` |
-| `aws_vpc_endpoint` * | `name`, `vpc`, `vpc_endpoint_type?`, `service_name` or `service`, and the arguments of its [type](#vpc-endpoints) |
-| [`aws_vpc_endpoint_service`](#vpc-endpoints) * | `name`, `network_load_balancers`, `acceptance_required?` |
-| `aws_vpc_endpoint_service_permissions` | `service`, `allowed_principals` |
-| `aws_security_group` * | `name`, `vpc`, `description`, [`ingress`, `egress`](#security-group-rules) |
-| [`aws_prefix_list`](#prefix-lists) * | `name`, `region`, `address_family`, `max_entries`, `entries` |
-| [`aws_network_acl`](#network-acls) * | `name`, `vpc` |
-| [`aws_network_acl_entry`](#network-acls) | `network_acl`, `rule_number`, `protocol`, `rule_action`, `egress?`, either `cidr_block` or `ipv6_cidr_block`, `from_port?`, `to_port?` |
-| `aws_subnet_network_acl_association` | `subnet`, `network_acl` |
-| [`aws_dhcp_options`](#dhcp-options) * | `name`, `region`, `domain_name_servers`, `domain_name?`, `ntp_servers?`, `netbios_name_servers?`, `netbios_node_type?`, `ipv6_address_preferred_lease_time?` |
-| `aws_vpc_dhcp_options_association` | `vpc`, `dhcp_options` |
-| [`aws_flow_log`](#flow-logs) * | `name`, one [source](#flow-logs), `traffic_type?`, either `log_destination`, or `log_group_name` and `deliver_logs_permission`, `max_aggregation_interval?` |
+| `aws.vpc` * | `name`, `region`, `cidr_block`, `enable_dns_support?`, `enable_dns_hostnames?` |
+| [`aws.vpc_cidr_block`](#more-blocks-and-ipv6) | `vpc`, and either `cidr_block` or `amazon_provided_ipv6_cidr_block = True` |
+| `aws.subnet` * | `name`, `vpc`, `cidr_block`, `availability_zone`, `map_public_ip_on_launch?`, [`ipv6_cidr_block_index?`, `assign_ipv6_address_on_creation?`](#more-blocks-and-ipv6) |
+| `aws.internet_gateway` * | `name`, `region` |
+| [`aws.egress_only_internet_gateway`](#more-blocks-and-ipv6) * | `name`, `vpc` |
+| `aws.vpc_gateway_attachment` | `vpc`, and either `internet_gateway` or `vpn_gateway` |
+| `aws.nat_gateway` * | `name`, `subnet`, `eip` |
+| `aws.route_table` * | `name`, `vpc` |
+| `aws.route` | `route_table`, and one [destination and one target](#routes) |
+| `aws.subnet_route_table_association` | `subnet`, `route_table` |
+| [`aws.vpc_peering_connection`](#connections-between-vpcs) * | `name`, `vpc`, `peer_vpc` |
+| [`aws.transit_gateway`](#connections-between-vpcs) * | `name`, `region`, `description?`, `amazon_side_asn?`, [`default_route_table_association?`, `default_route_table_propagation?`](#route-tables-of-a-transit-gateway) |
+| `aws.transit_gateway_attachment` * | `name`, `transit_gateway`, `vpc`, `subnets` |
+| [`aws.transit_gateway_route_table`](#route-tables-of-a-transit-gateway) * | `name`, `transit_gateway` |
+| `aws.transit_gateway_route_table_association` | `transit_gateway_route_table`, and either `transit_gateway_attachment` or `vpn_connection` |
+| `aws.transit_gateway_route_table_propagation` | `transit_gateway_route_table`, and either `transit_gateway_attachment` or `vpn_connection` |
+| `aws.transit_gateway_route` | `transit_gateway_route_table`, `destination_cidr_block`, and one of `transit_gateway_attachment`, `vpn_connection` and `blackhole = True` |
+| [`aws.customer_gateway`](#vpn-connections) * | `name`, `region`, `ip_address`, `bgp_asn?`, `device_name?` |
+| [`aws.vpn_gateway`](#vpn-connections) * | `name`, `region`, `amazon_side_asn?` |
+| [`aws.vpn_connection`](#vpn-connections) * | `name`, `customer_gateway`, either `vpn_gateway` or `transit_gateway`, and the [optional arguments](#options-of-a-vpn-connection) |
+| `aws.vpn_connection_route` | `vpn_connection`, `destination_cidr_block` |
+| `aws.vpc_endpoint` * | `name`, `vpc`, `vpc_endpoint_type?`, `service_name` or `service`, and the arguments of its [type](#vpc-endpoints) |
+| [`aws.vpc_endpoint_service`](#vpc-endpoints) * | `name`, `network_load_balancers`, `acceptance_required?` |
+| `aws.vpc_endpoint_service_permissions` | `service`, `allowed_principals` |
+| `aws.security_group` * | `name`, `vpc`, `description`, [`ingress`, `egress`](#security-group-rules) |
+| [`aws.prefix_list`](#prefix-lists) * | `name`, `region`, `address_family`, `max_entries`, `entries` |
+| [`aws.network_acl`](#network-acls) * | `name`, `vpc` |
+| [`aws.network_acl_entry`](#network-acls) | `network_acl`, `rule_number`, `protocol`, `rule_action`, `egress?`, either `cidr_block` or `ipv6_cidr_block`, `from_port?`, `to_port?` |
+| `aws.subnet_network_acl_association` | `subnet`, `network_acl` |
+| [`aws.dhcp_options`](#dhcp-options) * | `name`, `region`, `domain_name_servers`, `domain_name?`, `ntp_servers?`, `netbios_name_servers?`, `netbios_node_type?`, `ipv6_address_preferred_lease_time?` |
+| `aws.vpc_dhcp_options_association` | `vpc`, `dhcp_options` |
+| [`aws.flow_log`](#flow-logs) * | `name`, one [source](#flow-logs), `traffic_type?`, either `log_destination`, or `log_group_name` and `deliver_logs_permission`, `max_aggregation_interval?` |
 
 ### Instances and volumes
 
 | Function | Arguments |
 | --- | --- |
-| [`aws_image`](disk_images.md) * | `name`, `region`, `disk_image`, `uefi_data?` |
-| `aws_instance` * | `name`, `subnet`, either `image` or `image_id`, `instance_type`, `security_groups`, `iam_instance_profile?`, `user_data?`, `disable_api_termination?` |
-| `aws_eip` * | `name`, `region`, `instance?` |
-| `aws_eip_association` | `eip`, `network_interface` |
-| `aws_network_interface` * | `name`, `subnet`, `security_groups`, `description?`, `private_ip_address?`, `source_dest_check?` |
-| `aws_network_interface_attachment` | `network_interface`, `instance`, `device_index`, `delete_on_termination?` |
-| `aws_volume` * | `name`, `region`, `availability_zone`, `size` in GiB, `volume_type?`, `iops?`, `throughput?`, `encrypted?` |
-| `aws_volume_attachment` | `volume`, `instance`, `device` |
-| `aws_launch_template` * | `name`, `region`, either `image` or `image_id`, `instance_type`, `security_groups`, `iam_instance_profile?`, `user_data?` |
-| `aws_auto_scaling_group` * | `name`, `launch_template`, `subnets`, `min_size`, `max_size`, `desired_capacity?`, `target_groups?`, `health_check_type?`, `health_check_grace_period?` |
+| [`aws.image`](disk_images.md) * | `name`, `region`, `disk_image`, `uefi_data?` |
+| `aws.instance` * | `name`, `subnet`, either `image` or `image_id`, `instance_type`, `security_groups`, `iam_instance_profile?`, `user_data?`, `disable_api_termination?` |
+| `aws.eip` * | `name`, `region`, `instance?` |
+| `aws.eip_association` | `eip`, `network_interface` |
+| `aws.network_interface` * | `name`, `subnet`, `security_groups`, `description?`, `private_ip_address?`, `source_dest_check?` |
+| `aws.network_interface_attachment` | `network_interface`, `instance`, `device_index`, `delete_on_termination?` |
+| `aws.volume` * | `name`, `region`, `availability_zone`, `size` in GiB, `volume_type?`, `iops?`, `throughput?`, `encrypted?` |
+| `aws.volume_attachment` | `volume`, `instance`, `device` |
+| `aws.launch_template` * | `name`, `region`, either `image` or `image_id`, `instance_type`, `security_groups`, `iam_instance_profile?`, `user_data?` |
+| `aws.auto_scaling_group` * | `name`, `launch_template`, `subnets`, `min_size`, `max_size`, `desired_capacity?`, `target_groups?`, `health_check_type?`, `health_check_grace_period?` |
 
-`image` is an AMI that a file declares with `aws_image`. `image_id` is the ID of any other AMI, such as
+`image` is an AMI that a file declares with `aws.image`. `image_id` is the ID of any other AMI, such as
 `ami-0123456789abcdef0`. [Disk images and AMIs](disk_images.md) explains how to make an AMI.
 
 `iops` is for the volume types `gp3`, `io1` and `io2`, and the last two need it. `throughput`, in MiB per second, is
@@ -149,17 +151,17 @@ castor accepts every other first line, because some images take another format, 
 file, in git and at AWS, so this does not make `user_data` a safe place for a secret.
 [Keep a value out of the output](functions.md#keep-a-value-out-of-the-output) explains `mask`.
 
-AWS makes the first network interface of an instance, with the `device_index` 0. An `aws_network_interface` is one more:
+AWS makes the first network interface of an instance, with the `device_index` 0. An `aws.network_interface` is one more:
 
 ```python
-router = aws_network_interface(
+router = aws.network_interface(
     name              = "router",
     subnet            = subnet,
     security_groups   = [group],
     source_dest_check = False,
 )
-aws_network_interface_attachment(network_interface = router, instance = server, device_index = 1)
-aws_eip_association(eip = address, network_interface = router)
+aws.network_interface_attachment(network_interface = router, instance = server, device_index = 1)
+aws.eip_association(eip = address, network_interface = router)
 ```
 
 [examples/network_interface.star](../examples/network_interface.star) uses them for a server that keeps its addresses when
@@ -169,52 +171,52 @@ you replace it. These rules apply:
 - `private_ip_address` must be in the block of the subnet, and cannot be one of its first four addresses or the last one.
   Without it, AWS chooses an address. Two network interfaces of one subnet cannot have the same address.
 - `device_index` is 1 or more, and each network interface of an instance has a different one.
-- A network interface can have only one `aws_network_interface_attachment` and one `aws_eip_association`.
+- A network interface can have only one `aws.network_interface_attachment` and one `aws.eip_association`.
 - `source_dest_check` is `True` by default. Set it to `False` for an instance that forwards traffic, such as a router or a
   NAT instance. A [route](#routes) can then lead to the network interface.
 - The operating system must set up the second network interface and its routes. Amazon Linux does this by itself. Put the
   second interface in another subnet than the first one. If both are in one subnet, the instance can send the answers
   through the wrong interface.
-- An `aws_eip` with an `instance` belongs to the first network interface of that instance. To give the address to an
-  `aws_network_interface`, leave out `instance` and use `aws_eip_association`.
+- An `aws.eip` with an `instance` belongs to the first network interface of that instance. To give the address to an
+  `aws.network_interface`, leave out `instance` and use `aws.eip_association`.
 - The number of network interfaces that an instance can have depends on its type. castor does not check it.
 
 ### Load balancers and DNS
 
 | Function | Arguments |
 | --- | --- |
-| `aws_load_balancer` * | `name`, `type`, `scheme`, `subnet_mappings`, `security_groups`, `load_balancer_attributes?` |
-| `aws_target_group` * | `name`, `vpc`, `protocol`, `port`, `protocol_version?`, `targets?`, `target_group_attributes?`, and the [health check](#load-balancers) |
-| `aws_listener` | `load_balancer`, `port`, `protocol`, `certificate_arn?`, `ssl_policy?`, and one [action](#listeners-and-rules) |
-| `aws_listener_rule` | `listener`, `priority`, `conditions`, and one [action](#listeners-and-rules) |
-| [`aws_route53_hosted_zone`](#hosted-zones) * | `name`, `account`, `vpcs?` |
-| `aws_route53_record_set` | `hosted_zone`, `name`, `type`, and either `ttl` and `resource_records`, or `alias_target` |
+| `aws.load_balancer` * | `name`, `type`, `scheme`, `subnet_mappings`, `security_groups`, `load_balancer_attributes?` |
+| `aws.target_group` * | `name`, `vpc`, `protocol`, `port`, `protocol_version?`, `targets?`, `target_group_attributes?`, and the [health check](#load-balancers) |
+| `aws.listener` | `load_balancer`, `port`, `protocol`, `certificate_arn?`, `ssl_policy?`, and one [action](#listeners-and-rules) |
+| `aws.listener_rule` | `listener`, `priority`, `conditions`, and one [action](#listeners-and-rules) |
+| [`aws.route53_hosted_zone`](#hosted-zones) * | `name`, `account`, `vpcs?` |
+| `aws.route53_record_set` | `hosted_zone`, `name`, `type`, and either `ttl` and `resource_records`, or `alias_target` |
 
 ### Databases
 
 | Function | Arguments |
 | --- | --- |
-| `aws_db_subnet_group` * | `name`, `description`, `subnets` |
-| `aws_db_parameter_group` * | `name`, `region`, `family`, `description`, `parameters?` |
-| `aws_db_instance` * | `name`, `engine`, `engine_version`, `db_instance_class`, `allocated_storage` in GiB, `db_subnet_group`, `vpc_security_groups`, `master_username`, and the optional arguments [below](#rds-databases) |
+| `aws.db_subnet_group` * | `name`, `description`, `subnets` |
+| `aws.db_parameter_group` * | `name`, `region`, `family`, `description`, `parameters?` |
+| `aws.db_instance` * | `name`, `engine`, `engine_version`, `db_instance_class`, `allocated_storage` in GiB, `db_subnet_group`, `vpc_security_groups`, `master_username`, and the optional arguments [below](#rds-databases) |
 
 ### Storage and access
 
 | Function | Arguments |
 | --- | --- |
-| `aws_s3_bucket` * | `name`, `region`, `versioning?`, and the [settings of the bucket](#buckets) |
-| `aws_s3_bucket_policy` | `bucket`, `statements` |
-| `aws_secrets_manager_secret` * | `name`, `region`, `description?`, `kms_key_id?` |
-| `aws_iam_role` * | `name`, `account`, `assume_role_policy`, `policies?`, `managed_policies?`, `managed_policy_arns?`, `path?`, `description?`, `max_session_duration?`, `permissions_boundary?`, `permissions_boundary_arn?` |
-| `aws_iam_managed_policy` | `name`, `account`, `statements`, `path?`, `description?` |
-| `aws_iam_instance_profile` | `name`, `role`, `path?` |
-| `aws_iam_oidc_provider` * | `name`, `account`, `url`, `client_id_list?`, `thumbprint_list?` |
-| `aws_iam_saml_provider` * | `name`, `account`, `saml_metadata_document` |
+| `aws.s3_bucket` * | `name`, `region`, `versioning?`, and the [settings of the bucket](#buckets) |
+| `aws.s3_bucket_policy` | `bucket`, `statements` |
+| `aws.secrets_manager_secret` * | `name`, `region`, `description?`, `kms_key_id?` |
+| `aws.iam_role` * | `name`, `account`, `assume_role_policy`, `policies?`, `managed_policies?`, `managed_policy_arns?`, `path?`, `description?`, `max_session_duration?`, `permissions_boundary?`, `permissions_boundary_arn?` |
+| `aws.iam_managed_policy` | `name`, `account`, `statements`, `path?`, `description?` |
+| `aws.iam_instance_profile` | `name`, `role`, `path?` |
+| `aws.iam_oidc_provider` * | `name`, `account`, `url`, `client_id_list?`, `thumbprint_list?` |
+| `aws.iam_saml_provider` * | `name`, `account`, `saml_metadata_document` |
 
 castor has no function for an IAM user, a group or an access key. An access key works until somebody deletes it. Give a
 program or a person a role instead, whose credentials end after 12 hours at most.
 
-`aws_secrets_manager_secret` declares a secret without its value. A file cannot hold the value, because each person who
+`aws.secrets_manager_secret` declares a secret without its value. A file cannot hold the value, because each person who
 can read the file could read the secret too. Set the value with the AWS CLI or the console. `kms_key_id` is the ID, the
 ARN or the alias of a KMS key in the same region. Without it, AWS uses its own key, and then no other account can read
 the secret.
@@ -250,7 +252,7 @@ changes it:
 network = aws.data.vpc(region = virginia, tags = {"team": "network", "stage": "production"})
 subnet = aws.data.subnet(region = virginia, id = "subnet-0a1b2c3d4e5f60718")
 
-web = aws_security_group(
+web = aws.security_group(
     name        = "web",
     vpc         = network,
     description = "The web servers",
@@ -265,7 +267,7 @@ web = aws_security_group(
 | `aws.data.subnet` | `region`, either `id` or `tags`, `vpc?`, `cidr_block?`, `availability_zone?` |
 | `aws.data.security_group` | `region`, either `id` or `tags`, `vpc?` |
 
-The result has the type of the declared resource, so `network` can go where the result of `aws_vpc` can.
+The result has the type of the declared resource, so `network` can go where the result of `aws.vpc` can.
 [examples/shared_network.star](../examples/shared_network.star) has a complete file.
 
 - `id` or `tags` selects the resource. Exactly one resource must match. With `tags`, it must have each of these tags with
@@ -279,9 +281,9 @@ The result has the type of the declared resource, so `network` can go where the 
 - A file cannot read a value of a data source in its own code yet, such as the block of the VPC.
 - A data source must not match a resource that the files declare. castor finds this after the read, by the tag
   `castor:name`. Use the result of the function that declares the resource.
-- These functions change a VPC or a subnet, so they refuse one that castor only reads: `aws_vpc_cidr_block`,
-  `aws_vpc_dhcp_options_association`, `aws_vpc_gateway_attachment`, `aws_subnet_route_table_association` and
-  `aws_subnet_network_acl_association`.
+- These functions change a VPC or a subnet, so they refuse one that castor only reads: `aws.vpc_cidr_block`,
+  `aws.vpc_dhcp_options_association`, `aws.vpc_gateway_attachment`, `aws.subnet_route_table_association` and
+  `aws.subnet_network_acl_association`.
 - In a VPC that another account shares, only the owner can add subnets, route tables, network ACLs, gateways, endpoints,
   peering connections, attachments to transit gateways, private zones, and flow logs of the VPC or of a subnet. castor
   refuses these after it has read the owner.
@@ -292,7 +294,7 @@ The result has the type of the declared resource, so `network` can go where the 
 for the read, and the checks that castor never does:
 
 ```text
-aws_subnet "web"  # web.star:5
+aws.subnet "web"  # web.star:5
     vpc                             = aws.data.vpc "vpc-0a1b2c3d4e5f60718"
     cidr_block                      = "10.1.0.0/24"
     ...
@@ -332,25 +334,25 @@ A resource does not wait for a data source, so the member `after` of `--json` ne
 
 castor differs from the defaults of AWS in these cases:
 
-- `aws_volume` has the type `gp3` and is encrypted, unless the file says otherwise.
-- `aws_db_instance` is encrypted and has the storage type `gp3`, unless the file says otherwise.
-- `aws_db_instance` needs `engine_version`. Without it, AWS chooses a version, and that choice changes with time.
-- `aws_vpc_endpoint` with the type `"Interface"` needs a security group. Without one, AWS uses the default group of the VPC.
-- `aws_security_group` needs `egress`. Without it, AWS lets all traffic out.
-- `aws_dhcp_options` needs `domain_name_servers`. Without them, the instances can have no DNS.
-- `aws_load_balancer` needs `type` and `scheme`. Without them, AWS makes a public application load balancer.
-- `aws_listener` with the protocol `"HTTPS"` or `"TLS"` has the `ssl_policy` that AWS recommends,
+- `aws.volume` has the type `gp3` and is encrypted, unless the file says otherwise.
+- `aws.db_instance` is encrypted and has the storage type `gp3`, unless the file says otherwise.
+- `aws.db_instance` needs `engine_version`. Without it, AWS chooses a version, and that choice changes with time.
+- `aws.vpc_endpoint` with the type `"Interface"` needs a security group. Without one, AWS uses the default group of the VPC.
+- `aws.security_group` needs `egress`. Without it, AWS lets all traffic out.
+- `aws.dhcp_options` needs `domain_name_servers`. Without them, the instances can have no DNS.
+- `aws.load_balancer` needs `type` and `scheme`. Without them, AWS makes a public application load balancer.
+- `aws.listener` with the protocol `"HTTPS"` or `"TLS"` has the `ssl_policy` that AWS recommends,
   `ELBSecurityPolicy-TLS13-1-2-Res-PQ-2025-09`. The default of the API is `ELBSecurityPolicy-2016-08`, which allows
   TLS 1.0.
-- `aws_instance`, `aws_launch_template`, `aws_network_interface`, `aws_db_instance` and `aws_load_balancer` need a
+- `aws.instance`, `aws.launch_template`, `aws.network_interface`, `aws.db_instance` and `aws.load_balancer` need a
   security group. Without one, AWS gives a network load balancer none, and the others the default group of the VPC.
-- `aws_network_interface_attachment` has `delete_on_termination = True`, as in CloudFormation: AWS deletes the network
+- `aws.network_interface_attachment` has `delete_on_termination = True`, as in CloudFormation: AWS deletes the network
   interface when it terminates the instance. The default of the EC2 API is `False`.
 
 castor keeps these defaults of AWS, which are weak for production:
 
-- `aws_db_instance` has `deletion_protection = False` and `backup_retention_period = 1`.
-- `aws_vpn_connection` has `pre_shared_key_storage = "Standard"`, and its tunnels also accept old algorithms, such as
+- `aws.db_instance` has `deletion_protection = False` and `backup_retention_period = 1`.
+- `aws.vpn_connection` has `pre_shared_key_storage = "Standard"`, and its tunnels also accept old algorithms, such as
   SHA-1. Set the algorithms in [`VpnTunnelOptionsSpecification`](#options-of-a-vpn-connection), and the storage as in
   [Pre-shared keys](#pre-shared-keys).
 
@@ -375,15 +377,15 @@ For security groups, RDS, and the roles, managed policies and instance profiles 
 yourself. `adopt` says which resource of AWS a declared one is:
 
 ```python
-web = aws_vpc(name = "web", region = virginia, cidr_block = "10.0.0.0/16")
+web = aws.vpc(name = "web", region = virginia, cidr_block = "10.0.0.0/16")
 adopt(resource = web, id = "vpc-0a1b2c3d4e5f60718")
 ```
 
 `castor apply --dry-run` then finds the VPC by this ID, and reports that the tag `castor:name` is missing. When the resource has the
 tag, the call does nothing, and you can delete it.
 
-`resource` is one of these: `aws_vpc`, `aws_subnet`, `aws_internet_gateway`, `aws_egress_only_internet_gateway`, `aws_eip`,
-`aws_nat_gateway`, `aws_route_table` and `aws_security_group`. The ID of an `aws_eip` is its allocation ID, such as
+`resource` is one of these: `aws.vpc`, `aws.subnet`, `aws.internet_gateway`, `aws.egress_only_internet_gateway`, `aws.eip`,
+`aws.nat_gateway`, `aws.route_table` and `aws.security_group`. The ID of an `aws.eip` is its allocation ID, such as
 `eipalloc-0a1b2c3d4e5f60718`. A resource without tags, such as a route, needs no `adopt`.
 
 castor stops with an error in these cases:
@@ -394,24 +396,24 @@ castor stops with an error in these cases:
 
 ## Order of the calls
 
-Six things need an earlier call of `aws_vpc_gateway_attachment` with an `internet_gateway` for their VPC, because AWS
+Six things need an earlier call of `aws.vpc_gateway_attachment` with an `internet_gateway` for their VPC, because AWS
 refuses them without it:
 
 - a NAT gateway
 - a public load balancer
-- an `aws_db_instance` with `publicly_accessible = True`
-- an `aws_eip` with an `instance`
-- an `aws_eip_association`
+- an `aws.db_instance` with `publicly_accessible = True`
+- an `aws.eip` with an `instance`
+- an `aws.eip_association`
 - a route to an internet gateway
 
 These also need an earlier call:
 
-- A route to a virtual private gateway needs the `aws_vpc_gateway_attachment` with that `vpn_gateway`.
-- A route to a transit gateway needs the `aws_transit_gateway_attachment` of its VPC.
-- A route to a part of its own VPC needs the `aws_subnet` with exactly that block.
-- A subnet in an additional IPv4 block of its VPC needs the `aws_vpc_cidr_block` with that block.
-- A subnet with `ipv6_cidr_block_index` needs the `aws_vpc_cidr_block` with the IPv6 block of its VPC.
-- A security group rule that names a group of another VPC needs the `aws_vpc_peering_connection` between the two.
+- A route to a virtual private gateway needs the `aws.vpc_gateway_attachment` with that `vpn_gateway`.
+- A route to a transit gateway needs the `aws.transit_gateway_attachment` of its VPC.
+- A route to a part of its own VPC needs the `aws.subnet` with exactly that block.
+- A subnet in an additional IPv4 block of its VPC needs the `aws.vpc_cidr_block` with that block.
+- A subnet with `ipv6_cidr_block_index` needs the `aws.vpc_cidr_block` with the IPv6 block of its VPC.
+- A security group rule that names a group of another VPC needs the `aws.vpc_peering_connection` between the two.
 - An interface endpoint for S3 with `private_dns_enabled = True` needs the gateway endpoint for S3 in its VPC.
 
 A resource waits for the resources that its arguments name, and for the calls above. `castor apply --dry-run --json`
@@ -420,18 +422,18 @@ prints them in [`after`](json.md#differences), and leaves out those that are the
 castor makes some resources wait for other calls too, when these are earlier in the file. It does not refuse a file
 without them:
 
-- `aws_instance` and `aws_auto_scaling_group` wait for the network of their subnets: the routes, the network ACL with its
+- `aws.instance` and `aws.auto_scaling_group` wait for the network of their subnets: the routes, the network ACL with its
   entries, and the DHCP options and endpoints of the VPC. When a route leads to a NAT gateway, they also wait for the
   network of its subnet. When a subnet has `map_public_ip_on_launch = True`, they wait for the internet gateway. AWS
   starts an instance without all this, but then its `user_data` can fail.
-- `aws_vpc_endpoint` with a `service` waits for the `aws_vpc_endpoint_service_permissions` of the service. AWS refuses an
+- `aws.vpc_endpoint` with a `service` waits for the `aws.vpc_endpoint_service_permissions` of the service. AWS refuses an
   endpoint from an account that the service does not allow.
-- `aws_vpc_cidr_block` and `aws_vpc_peering_connection` wait for the earlier `aws_vpc_cidr_block` calls of their VPCs,
+- `aws.vpc_cidr_block` and `aws.vpc_peering_connection` wait for the earlier `aws.vpc_cidr_block` calls of their VPCs,
   because AWS compares the blocks.
-- `aws_route` to a `network_interface` waits for the `aws_network_interface_attachment`. AWS drops the traffic of the route
+- `aws.route` to a `network_interface` waits for the `aws.network_interface_attachment`. AWS drops the traffic of the route
   without it.
-- `aws_s3_bucket` with a `logging_configuration`, and `aws_flow_log` with a `log_destination`, wait for the
-  `aws_s3_bucket_policy` of the bucket that gets the logs. The policy lets AWS write them. Read the warning in
+- `aws.s3_bucket` with a `logging_configuration`, and `aws.flow_log` with a `log_destination`, wait for the
+  `aws.s3_bucket_policy` of the bucket that gets the logs. The policy lets AWS write them. Read the warning in
   [Flow logs](#flow-logs) first.
 
 castor cannot see an order that only a text shows, such as the ARN of a role in a policy. When a resource needs a
@@ -440,12 +442,12 @@ one too.
 
 ## More blocks and IPv6
 
-`aws_vpc_cidr_block` gives a VPC one more IPv4 block, or an IPv6 block:
+`aws.vpc_cidr_block` gives a VPC one more IPv4 block, or an IPv6 block:
 
 ```python
-aws_vpc_cidr_block(vpc = vpc, cidr_block = "10.8.0.0/16")
-aws_vpc_cidr_block(vpc = vpc, amazon_provided_ipv6_cidr_block = True)
-aws_subnet(
+aws.vpc_cidr_block(vpc = vpc, cidr_block = "10.8.0.0/16")
+aws.vpc_cidr_block(vpc = vpc, amazon_provided_ipv6_cidr_block = True)
+aws.subnet(
     name                  = "web-a",
     vpc                   = vpc,
     cidr_block            = "10.0.0.0/24",
@@ -461,9 +463,9 @@ These rules apply to an IPv4 block:
 - It cannot overlap another block of the VPC, or a block of a VPC with a peering connection to it.
 - No route of the VPC can lead to the block or to a part of it.
 - A block in `10.0.0.0/8`, `172.16.0.0/12`, `192.168.0.0/16` or `198.19.0.0/16` needs a first block in the same range. The
-  first block is that of `aws_vpc`.
+  first block is that of `aws.vpc`.
 - It cannot be inside `172.31.0.0/16`. When the VPC has a block inside `10.0.0.0/15`, it cannot be inside `10.0.0.0/16`.
-- A subnet in the block needs the call of `aws_vpc_cidr_block` before its own.
+- A subnet in the block needs the call of `aws.vpc_cidr_block` before its own.
 - A VPC can have 50 IPv4 blocks. AWS allows five, until you ask it for more.
 - A VPC that asked for a peering connection can get no more blocks until the other side accepts the connection.
 
@@ -474,19 +476,19 @@ These rules apply to an IPv6 block:
 - `assign_ipv6_address_on_creation = True` gives each new network interface in the subnet an IPv6 address.
 - A subnet in a local zone or a Wavelength zone cannot have an IPv6 block yet.
 - An IPv6 address is public. To let servers open connections to the internet and accept none, lead their IPv6 traffic to
-  an `aws_egress_only_internet_gateway`. A VPC can have only one of these gateways.
+  an `aws.egress_only_internet_gateway`. A VPC can have only one of these gateways.
 
 `castor apply --dry-run` does not show a block that no file declares, because the blocks have no tags.
 
 ## Routes
 
-Each `aws_route` has exactly one of these destinations:
+Each `aws.route` has exactly one of these destinations:
 
 | Argument | Which traffic the route is for |
 | --- | --- |
 | `destination_cidr_block` | Traffic to an IPv4 block |
 | `destination_ipv6_cidr_block` | Traffic to an IPv6 block |
-| `destination_prefix_list` | Traffic to each block of an [`aws_prefix_list`](#prefix-lists) |
+| `destination_prefix_list` | Traffic to each block of an [`aws.prefix_list`](#prefix-lists) |
 | `destination_prefix_list_id` | Traffic to each block of a prefix list that no file declares |
 
 It also has exactly one of these targets:
@@ -495,7 +497,7 @@ It also has exactly one of these targets:
 | --- | --- |
 | `internet_gateway` | To the internet, through a gateway that is attached to the VPC |
 | `egress_only_internet_gateway` | To the internet, through a gateway that lets no connection in. Only for IPv6 |
-| `nat_gateway` | To the internet, through a NAT gateway in the VPC. For IPv6, only traffic to `64:ff9b::/96`, the block that NAT64 uses to reach IPv4 addresses. castor does not allow it with an `aws_prefix_list` of IPv6 blocks |
+| `nat_gateway` | To the internet, through a NAT gateway in the VPC. For IPv6, only traffic to `64:ff9b::/96`, the block that NAT64 uses to reach IPv4 addresses. castor does not allow it with an `aws.prefix_list` of IPv6 blocks |
 | `network_interface` | To an instance in the VPC that forwards traffic. The network interface needs `source_dest_check = False` |
 | `vpc_peering_connection` | To the other VPC of the connection |
 | `transit_gateway` | To the VPCs and the VPN connections that are attached to the gateway |
@@ -520,16 +522,16 @@ joins many, and each VPC needs one attachment to it. Use a transit gateway when 
 connection to many others.
 
 ```python
-peering = aws_vpc_peering_connection(name = "app-database", vpc = app, peer_vpc = database)
-aws_route(
+peering = aws.vpc_peering_connection(name = "app-database", vpc = app, peer_vpc = database)
+aws.route(
     route_table            = app_routes,
     destination_cidr_block = "10.1.0.0/16",
     vpc_peering_connection = peering,
 )
 
-hub = aws_transit_gateway(name = "hub", region = virginia)
-aws_transit_gateway_attachment(name = "app", transit_gateway = hub, vpc = app, subnets = [app_subnet])
-aws_route(route_table = app_routes, destination_cidr_block = "10.2.0.0/16", transit_gateway = hub)
+hub = aws.transit_gateway(name = "hub", region = virginia)
+aws.transit_gateway_attachment(name = "app", transit_gateway = hub, vpc = app, subnets = [app_subnet])
+aws.route(route_table = app_routes, destination_cidr_block = "10.2.0.0/16", transit_gateway = hub)
 ```
 
 [examples/connected_vpcs.star](../examples/connected_vpcs.star) uses both. These rules apply:
@@ -553,22 +555,22 @@ With the default route table, each network behind a transit gateway can reach ev
 can reach each other, disable the default route table, and declare others:
 
 ```python
-hub = aws_transit_gateway(
+hub = aws.transit_gateway(
     name                            = "hub",
     region                          = virginia,
     default_route_table_association = "disable",
     default_route_table_propagation = "disable",
 )
-table = aws_transit_gateway_route_table(name = "vpcs", transit_gateway = hub)
-aws_transit_gateway_route_table_association(
+table = aws.transit_gateway_route_table(name = "vpcs", transit_gateway = hub)
+aws.transit_gateway_route_table_association(
     transit_gateway_route_table = table,
     transit_gateway_attachment  = app_attachment,
 )
-aws_transit_gateway_route_table_propagation(
+aws.transit_gateway_route_table_propagation(
     transit_gateway_route_table = table,
     vpn_connection              = office_vpn,
 )
-aws_transit_gateway_route(
+aws.transit_gateway_route(
     transit_gateway_route_table = table,
     destination_cidr_block      = "10.100.0.0/15",
     blackhole                   = True,
@@ -578,8 +580,8 @@ aws_transit_gateway_route(
 - An association says which table the traffic from an attachment follows. An attachment has one table at most. Without a
   table, the transit gateway drops its traffic.
 - A propagation adds a route to each network behind the attachment. An attachment can have propagations to many tables.
-  A VPN connection with `static_routes_only = True` propagates nothing, so it needs an `aws_transit_gateway_route`.
-- `aws_transit_gateway_route` is a static route to an IPv4 or an IPv6 block. With `blackhole = True`, the transit gateway
+  A VPN connection with `static_routes_only = True` propagates nothing, so it needs an `aws.transit_gateway_route`.
+- `aws.transit_gateway_route` is a static route to an IPv4 or an IPv6 block. With `blackhole = True`, the transit gateway
   drops the traffic to that block. When a static route and a propagated one have the same block, AWS uses the static one.
 - An association needs `default_route_table_association = "disable"` in the transit gateway. Without it, AWS puts each
   attachment in the default route table first.
@@ -595,23 +597,23 @@ have no tags.
 A site-to-site VPN connects an office or another data center to AWS through two encrypted tunnels. It has a gateway at
 each end:
 
-- `aws_customer_gateway` is the device at your end. `ip_address` is its public address.
-- At the end of AWS, use an `aws_transit_gateway` to reach many VPCs, or an `aws_vpn_gateway` to reach one VPC. An
-  `aws_vpn_gateway` is a virtual private gateway, and it needs an `aws_vpc_gateway_attachment`.
+- `aws.customer_gateway` is the device at your end. `ip_address` is its public address.
+- At the end of AWS, use an `aws.transit_gateway` to reach many VPCs, or an `aws.vpn_gateway` to reach one VPC. An
+  `aws.vpn_gateway` is a virtual private gateway, and it needs an `aws.vpc_gateway_attachment`.
 
 ```python
-office = aws_customer_gateway(name = "lisbon", region = virginia, ip_address = "192.0.2.1", bgp_asn = 65010)
-app_gateway = aws_vpn_gateway(name = "app", region = virginia)
-aws_vpc_gateway_attachment(vpc = app, vpn_gateway = app_gateway)
-office_vpn = aws_vpn_connection(
+office = aws.customer_gateway(name = "lisbon", region = virginia, ip_address = "192.0.2.1", bgp_asn = 65010)
+app_gateway = aws.vpn_gateway(name = "app", region = virginia)
+aws.vpc_gateway_attachment(vpc = app, vpn_gateway = app_gateway)
+office_vpn = aws.vpn_connection(
     name                   = "lisbon",
     customer_gateway       = office,
     vpn_gateway            = app_gateway,
     static_routes_only     = True,
     pre_shared_key_storage = "SecretsManager",
 )
-aws_vpn_connection_route(vpn_connection = office_vpn, destination_cidr_block = "192.168.0.0/16")
-aws_route(route_table = app_routes, destination_cidr_block = "192.168.0.0/16", vpn_gateway = app_gateway)
+aws.vpn_connection_route(vpn_connection = office_vpn, destination_cidr_block = "192.168.0.0/16")
+aws.route(route_table = app_routes, destination_cidr_block = "192.168.0.0/16", vpn_gateway = app_gateway)
 ```
 
 [examples/office_vpn.star](../examples/office_vpn.star) uses a transit gateway with its own route tables. These rules
@@ -619,9 +621,9 @@ apply:
 
 - BGP is a protocol in which two networks tell each other their routes. A device that uses it tells AWS which networks
   are behind it. For a device without BGP, set `static_routes_only = True`. Then give a virtual private gateway one
-  `aws_vpn_connection_route` for each network, and a transit gateway one `aws_transit_gateway_route`.
+  `aws.vpn_connection_route` for each network, and a transit gateway one `aws.transit_gateway_route`.
 - A connection to a virtual private gateway can have 100 static routes. AWS does not raise this quota.
-- `castor apply --dry-run` does not print an `aws_vpn_connection_route` that no file declares, because these routes have
+- `castor apply --dry-run` does not print an `aws.vpn_connection_route` that no file declares, because these routes have
   no tags.
 - `bgp_asn` identifies the device in BGP. The default is 65000, as at AWS. castor refuses the numbers that AWS keeps
   for itself: 7224 in every region, 9059 in `eu-west-1`, 10124 in `ap-northeast-1` and 17943 in `ap-southeast-1`.
@@ -629,7 +631,7 @@ apply:
 - AWS makes no second customer gateway with the same `ip_address`, `bgp_asn` and `device_name` in one region.
 - A VPC can have one internet gateway and one virtual private gateway.
 - castor has no function for a route propagation from a virtual private gateway to the route table of a VPC. Declare an
-  `aws_route` instead.
+  `aws.route` instead.
 - castor has no arguments for the certificate of a device, for a VPN over AWS Direct Connect, and for the logs of the
   tunnels.
 
@@ -708,7 +710,7 @@ An interface endpoint uses AWS PrivateLink: it has a private address in each of 
 availability zone.
 
 ```python
-aws_vpc_endpoint(
+aws.vpc_endpoint(
     name                = "secrets",
     vpc                 = vpc,
     vpc_endpoint_type   = "Interface",
@@ -733,8 +735,8 @@ To offer a service of your own to other VPCs, put it behind an internal network 
 and each VPC with an endpoint for the service is a consumer:
 
 ```python
-service = aws_vpc_endpoint_service(name = "payments", network_load_balancers = [balancer])
-aws_vpc_endpoint_service_permissions(
+service = aws.vpc_endpoint_service(name = "payments", network_load_balancers = [balancer])
+aws.vpc_endpoint_service_permissions(
     service            = service,
     allowed_principals = ["arn:aws:iam::444455556666:root"],
 )
@@ -750,7 +752,7 @@ aws_vpc_endpoint_service_permissions(
   inside one account, because `us-east-1a` can be another place in another account.
 - A load balancer can belong to only one endpoint service.
 - `allowed_principals` has ARNs of accounts, roles and users. AWS does not take a role or a user with a path, such as
-  `role/teams/web`. Without `aws_vpc_endpoint_service_permissions`, no consumer can make an endpoint for the service.
+  `role/teams/web`. Without `aws.vpc_endpoint_service_permissions`, no consumer can make an endpoint for the service.
 - With `acceptance_required`, which is `True` by default, a person must accept each endpoint before it works.
 
 > [!WARNING]
@@ -774,7 +776,7 @@ Egress(cidr_ip = "0.0.0.0/0")
   | An IPv4 block | `cidr_ip` | `cidr_ip` |
   | An IPv6 block | `cidr_ipv6` | `cidr_ipv6` |
   | Another group | `source_security_group` | `destination_security_group` |
-  | An `aws_prefix_list` | `source_prefix_list` | `destination_prefix_list` |
+  | An `aws.prefix_list` | `source_prefix_list` | `destination_prefix_list` |
   | A prefix list that no file declares | `source_prefix_list_id` | `destination_prefix_list_id` |
   | The instances of the group itself | `self = True` | `self = True` |
 
@@ -792,7 +794,7 @@ Egress(cidr_ip = "0.0.0.0/0")
 A prefix list gives a name to a list of blocks, so that many rules and routes can use it:
 
 ```python
-offices = aws_prefix_list(
+offices = aws.prefix_list(
     name           = "offices",
     region         = virginia,
     address_family = "IPv4",
@@ -814,9 +816,9 @@ Ingress(from_port = 443, to_port = 443, source_prefix_list = offices)
 A network ACL filters the traffic of whole subnets. A security group filters that of single network interfaces.
 
 ```python
-acl = aws_network_acl(name = "servers", vpc = vpc)
-aws_subnet_network_acl_association(subnet = subnet, network_acl = acl)
-aws_network_acl_entry(
+acl = aws.network_acl(name = "servers", vpc = vpc)
+aws.subnet_network_acl_association(subnet = subnet, network_acl = acl)
+aws.network_acl_entry(
     network_acl = acl,
     rule_number = 100,
     protocol    = "tcp",
@@ -848,13 +850,13 @@ aws_network_acl_entry(
 A set of DHCP options tells the instances of a VPC which servers to use for names and for the time:
 
 ```python
-options = aws_dhcp_options(
+options = aws.dhcp_options(
     name                = "company",
     region              = virginia,
     domain_name         = "corp.example.com",
     domain_name_servers = ["10.0.8.10", "10.0.8.11"],
 )
-aws_vpc_dhcp_options_association(vpc = vpc, dhcp_options = options)
+aws.vpc_dhcp_options_association(vpc = vpc, dhcp_options = options)
 ```
 
 - `domain_name_servers`, `ntp_servers` and `netbios_name_servers` have at most four IPv4 addresses each. The order counts.
@@ -870,7 +872,7 @@ aws_vpc_dhcp_options_association(vpc = vpc, dhcp_options = options)
 A flow log records which addresses sent traffic to which, and whether AWS let it through:
 
 ```python
-aws_flow_log(name = "web", vpc = vpc, traffic_type = "ALL", log_destination = bucket)
+aws.flow_log(name = "web", vpc = vpc, traffic_type = "ALL", log_destination = bucket)
 ```
 
 - The source is one of `vpc`, `subnet`, `network_interface`, `transit_gateway` and `transit_gateway_attachment`.
@@ -885,7 +887,7 @@ aws_flow_log(name = "web", vpc = vpc, traffic_type = "ALL", log_destination = bu
 > [!WARNING]
 > When a flow log writes to a bucket of the same account, AWS can replace the policy of the bucket with its own. It does so
 > when the person or role that creates the flow log can change that policy. Do not use a bucket that has an
-> `aws_s3_bucket_policy`.
+> `aws.s3_bucket_policy`.
 
 A bucket in another account needs a policy that lets `delivery.logs.amazonaws.com` write to it, or AWS does not make the
 flow log. castor does not check this.
@@ -895,7 +897,7 @@ flow log. castor does not check this.
 A policy is a list of `Statement`. A role can have inline policies, in `policies`, and share managed policies:
 
 ```python
-read_files = aws_iam_managed_policy(
+read_files = aws.iam_managed_policy(
     name       = "read-files",
     account    = production,
     statements = [Statement(
@@ -903,7 +905,7 @@ read_files = aws_iam_managed_policy(
         resources = ["arn:aws:s3:::example-files/*"],
     )],
 )
-role = aws_iam_role(
+role = aws.iam_role(
     name                = "storage",
     account             = production,
     assume_role_policy  = [Statement(
@@ -921,7 +923,7 @@ role = aws_iam_role(
 )
 ```
 
-These arguments of `aws_iam_role` are optional:
+These arguments of `aws.iam_role` are optional:
 
 - `managed_policy_arns` is for policies that no file declares: those that AWS offers, and others in the account of the
   role.
@@ -947,8 +949,8 @@ The kind of policy decides which arguments a statement takes:
 | Policy | Principals | Actions | Resources |
 | --- | --- | --- | --- |
 | `assume_role_policy` of a role | Needs them | Start with `sts:`. It takes no `not_actions` | Takes none |
-| `policies` of a role, and `aws_iam_managed_policy` | Takes none | Any | Needs them |
-| `aws_s3_bucket_policy` | Needs them, but takes no identity provider | Start with `s3:`, or are `*` | The bucket, or its objects |
+| `policies` of a role, and `aws.iam_managed_policy` | Takes none | Any | Needs them |
+| `aws.s3_bucket_policy` | Needs them, but takes no identity provider | Start with `s3:`, or are `*` | The bucket, or its objects |
 
 A statement with `effect = "Allow"` and `not_actions` or `not_resources` also allows what AWS adds later. In most cases,
 these two are for `"Deny"`.
@@ -960,10 +962,10 @@ these two are for `"Deny"`.
 | Argument | Who |
 | --- | --- |
 | `service` | A service of AWS, such as `"ec2.amazonaws.com"` |
-| `account` | An `aws_account`. The policies of that account then decide which of its users and roles get the access |
-| `role` | An `aws_iam_role` |
-| `oidc_provider` | An `aws_iam_oidc_provider` |
-| `saml_provider` | An `aws_iam_saml_provider` |
+| `account` | An `aws.account`. The policies of that account then decide which of its users and roles get the access |
+| `role` | An `aws.iam_role` |
+| `oidc_provider` | An `aws.iam_oidc_provider` |
+| `saml_provider` | An `aws.iam_saml_provider` |
 | `aws` | A principal that no file declares: the ID of an account, the ARN of an account, a role, a user or a session, or `"*"` for everybody |
 | `federated` | A provider that no file declares: its ARN, or `"accounts.google.com"`, `"cognito-identity.amazonaws.com"`, `"graph.facebook.com"` or `"www.amazon.com"` |
 
@@ -999,13 +1001,13 @@ A program or a person outside AWS can assume a role with a token from an identit
 Actions:
 
 ```python
-github = aws_iam_oidc_provider(
+github = aws.iam_oidc_provider(
     name           = "github",
     account        = production,
     url            = "https://token.actions.githubusercontent.com",
     client_id_list = ["sts.amazonaws.com"],
 )
-deploy = aws_iam_role(
+deploy = aws.iam_role(
     name               = "website",
     account            = production,
     assume_role_policy = [Statement(
@@ -1104,7 +1106,7 @@ own, and its objects stay until somebody deletes them.
 ### Encryption
 
 ```python
-aws_s3_bucket(
+aws.s3_bucket(
     name              = "example-files",
     region            = virginia,
     bucket_encryption = BucketEncryption(
@@ -1151,10 +1153,10 @@ needs a [bucket policy](#bucket-policies) or an access control list.
 
 ### Bucket policies
 
-`aws_s3_bucket_policy` says who can use a bucket, also from another account. A bucket has one policy at most, of 20 KB:
+`aws.s3_bucket_policy` says who can use a bucket, also from another account. A bucket has one policy at most, of 20 KB:
 
 ```python
-aws_s3_bucket_policy(
+aws.s3_bucket_policy(
     bucket     = files,
     statements = [Statement(
         principals = [Principal(account = partner)],
@@ -1188,7 +1190,7 @@ even the root user of the account.
   `sse_algorithm = "AES256"` in it.
 - `log_file_prefix` is the start of the key of each log file, such as `"photos/"`.
 - The bucket for the logs needs a policy that lets `logging.s3.amazonaws.com` write to it. S3 writes no logs
-  without it. Declare it with [`aws_s3_bucket_policy`](#bucket-policies).
+  without it. Declare it with [`aws.s3_bucket_policy`](#bucket-policies).
 
 ### Lifecycle rules
 
@@ -1281,7 +1283,7 @@ CorsRule(
 S3 copies the new objects of a bucket to another bucket that the file declares:
 
 ```python
-aws_s3_bucket(
+aws.s3_bucket(
     name              = "example-files",
     region            = virginia,
     versioning        = "Enabled",
@@ -1325,7 +1327,7 @@ aws_s3_bucket(
 
 ## Auto scaling groups
 
-AWS starts, checks and replaces the instances of an `aws_auto_scaling_group`. The files declare the group and its
+AWS starts, checks and replaces the instances of an `aws.auto_scaling_group`. The files declare the group and its
 launch template, and not the instances. Use a group only for instances that keep no data, because AWS can terminate any
 of them.
 
@@ -1339,15 +1341,15 @@ castor offers two types. A load balancer with `type = "network"` forwards connec
 reads HTTP requests, and can choose a target group for each request. The `scheme` is `"internet-facing"` or `"internal"`.
 
 ```python
-balancer = aws_load_balancer(
+balancer = aws.load_balancer(
     name            = "web",
     type            = "network",
     scheme          = "internet-facing",
     subnet_mappings = [SubnetMapping(subnet = subnet, eip = address)],
     security_groups = [front],
 )
-targets = aws_target_group(name = "web", vpc = vpc, protocol = "TCP", port = 443)
-aws_listener(load_balancer = balancer, port = 443, protocol = "TCP", target_group = targets)
+targets = aws.target_group(name = "web", vpc = vpc, protocol = "TCP", port = 443)
+aws.listener(load_balancer = balancer, port = 443, protocol = "TCP", target_group = targets)
 ```
 
 - An application load balancer needs subnets in two availability zones or more, each with a block of /27 or larger.
@@ -1392,20 +1394,20 @@ A listener with the protocol `"HTTPS"` or `"TLS"` needs `certificate_arn`, the A
 Manager (ACM) in the same region, or of a server certificate of IAM. castor cannot declare a certificate yet.
 
 ```python
-aws_listener(
+aws.listener(
     load_balancer   = balancer,
     port            = 80,
     protocol        = "HTTP",
     redirect_config = RedirectConfig(status_code = "HTTP_301", protocol = "HTTPS", port = "443"),
 )
-secure = aws_listener(
+secure = aws.listener(
     load_balancer   = balancer,
     port            = 443,
     protocol        = "HTTPS",
     certificate_arn = CERTIFICATE_ARN,
     target_group    = pages,
 )
-aws_listener_rule(
+aws.listener_rule(
     listener     = secure,
     priority     = 20,
     conditions   = [RuleCondition(field = "path-pattern", values = ["/api/*"])],
@@ -1426,7 +1428,7 @@ A listener and a rule have exactly one action. A network load balancer takes onl
 - `fixed_response_config` answers without a target. `status_code` is a text such as `"404"`, and `content_type` and
   `message_body` are optional.
 
-`aws_listener_rule` is only for an application load balancer. AWS starts with the lowest `priority`, and the first rule
+`aws.listener_rule` is only for an application load balancer. AWS starts with the lowest `priority`, and the first rule
 whose conditions are all true takes the request. The action of the listener is for the other requests. The `field` of a
 `RuleCondition` is one of these, and one of its `values` is enough:
 
@@ -1447,12 +1449,12 @@ castor offers the engines `"postgres"`, `"mysql"` and `"mariadb"` of RDS. It doe
 other engines yet.
 
 ```python
-subnets = aws_db_subnet_group(
+subnets = aws.db_subnet_group(
     name        = "shop",
     description = "The private subnets of the shop",
     subnets     = [private_a, private_b],
 )
-aws_db_instance(
+aws.db_instance(
     name                = "shop",
     engine              = "postgres",
     engine_version      = "16.9",
@@ -1514,8 +1516,8 @@ A hosted zone holds the DNS records of one domain. A public zone answers the who
 private: it answers only the resources in those VPCs.
 
 ```python
-aws_route53_hosted_zone(name = "example.com", account = production)
-aws_route53_hosted_zone(name = "corp.example.com", account = production, vpcs = [app, database])
+aws.route53_hosted_zone(name = "example.com", account = production)
+aws.route53_hosted_zone(name = "corp.example.com", account = production, vpcs = [app, database])
 ```
 
 - The VPCs of a private zone can be in any region. Each one needs `enable_dns_support = True` and
@@ -1535,14 +1537,14 @@ name of the zone, or end with a dot and that name. A record with an `alias_targe
 balancer:
 
 ```python
-zone = aws_route53_hosted_zone(name = "example.com", account = production)
-aws_route53_record_set(
+zone = aws.route53_hosted_zone(name = "example.com", account = production)
+aws.route53_record_set(
     hosted_zone  = zone,
     name         = "www.example.com",
     type         = "A",
     alias_target = AliasTarget(load_balancer = balancer),
 )
-aws_route53_record_set(
+aws.route53_record_set(
     hosted_zone      = zone,
     name             = "example.com",
     type             = "TXT",

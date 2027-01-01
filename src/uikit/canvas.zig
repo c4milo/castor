@@ -8,7 +8,7 @@ const Terminal = std.Io.Terminal;
 /// The role of a text. The colors are the 16 colors of the terminal, so they follow its theme.
 pub const Style = enum {
     plain,
-    /// The kind of what a title names, such as `aws_vpc`.
+    /// The kind of what a title names, such as `aws.vpc`.
     kind,
     /// The same, where a value names it.
     kind_reference,

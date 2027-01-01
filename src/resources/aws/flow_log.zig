@@ -1,4 +1,4 @@
-//! Records of the traffic of a network: `aws_flow_log`.
+//! Records of the traffic of a network: `aws.flow_log`.
 const alondra = @import("alondra");
 const checks = @import("checks.zig");
 const dique = @import("dique");

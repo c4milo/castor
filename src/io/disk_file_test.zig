@@ -12,13 +12,13 @@ const testing = std.testing;
 
 const source =
     \\web = oci_image(name = 'web', files = {'/server': 'server', '/text': 'text'}, architecture = 'arm64', entrypoint = ['/server'])
-    \\account = aws_account(name = 'a', id = '111122223333')
-    \\region = aws_region(account = account, name = 'us-east-1')
+    \\account = aws.account(name = 'a', id = '111122223333')
+    \\region = aws.region(account = account, name = 'us-east-1')
     \\plain = disk_image(name = 'plain', image = web, kernel = 'kernel')
     \\signed = disk_image(name = 'signed', image = web, kernel = 'kernel', certificate = 'certificate.pem')
-    \\aws_image(name = 'plain', region = region, disk_image = plain)
-    \\aws_image(name = 'signed', region = region, disk_image = signed, uefi_data = 'uefi_data')
-    \\aws_image(name = 'other', region = region, disk_image = signed, uefi_data = 'other_uefi_data')
+    \\aws.image(name = 'plain', region = region, disk_image = plain)
+    \\aws.image(name = 'signed', region = region, disk_image = signed, uefi_data = 'uefi_data')
+    \\aws.image(name = 'other', region = region, disk_image = signed, uefi_data = 'other_uefi_data')
     \\
 ;
 
@@ -34,8 +34,8 @@ fn read_digests_of(files: anytype, text: []const u8) ![3][64]u8 {
     try configuration.run("a.star", text);
     var digests: [3][64]u8 = undefined;
     for (&digests, configuration.resources.entries.items) |*digest, entry| {
-        const name = entry.resource.aws_image.ami_name(&configuration.resources);
-        digest.* = name.slice()[entry.resource.aws_image.name.len + 1 ..][0..64].*;
+        const name = entry.resource.@"aws.image".ami_name(&configuration.resources);
+        digest.* = name.slice()[entry.resource.@"aws.image".name.len + 1 ..][0..64].*;
     }
     return digests;
 }

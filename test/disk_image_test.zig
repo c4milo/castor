@@ -10,17 +10,17 @@ const testing = std.testing;
 
 const image = image_with("web", "{'/bin/web': 'web'}");
 const region =
-    \\account = aws_account(name = 'a', id = '111122223333')
-    \\region = aws_region(account = account, name = 'us-east-1')
-    \\other_region = aws_region(account = account, name = 'eu-west-1')
+    \\account = aws.account(name = 'a', id = '111122223333')
+    \\region = aws.region(account = account, name = 'us-east-1')
+    \\other_region = aws.region(account = account, name = 'eu-west-1')
     \\
 ;
 const disk = image ++ region ++ "disk = " ++ call("web", "kernel", "");
 const signed_disk = image ++ region ++ "disk = " ++ call("web", "kernel", ", certificate = 'certificate'");
 const network =
-    \\vpc = aws_vpc(name = 'web', region = region, cidr_block = '10.0.0.0/16')
-    \\subnet = aws_subnet(name = 'web', vpc = vpc, cidr_block = '10.0.0.0/24', availability_zone = 'us-east-1a')
-    \\group = aws_security_group(name = 'web', vpc = vpc, description = 'Test', ingress = [], egress = [])
+    \\vpc = aws.vpc(name = 'web', region = region, cidr_block = '10.0.0.0/16')
+    \\subnet = aws.subnet(name = 'web', vpc = vpc, cidr_block = '10.0.0.0/24', availability_zone = 'us-east-1a')
+    \\group = aws.security_group(name = 'web', vpc = vpc, description = 'Test', ingress = [], egress = [])
     \\
 ;
 
@@ -33,9 +33,9 @@ inline fn call(comptime name: []const u8, comptime kernel: []const u8, comptime 
     return "disk_image(name = '" ++ name ++ "', image = web, kernel = '" ++ kernel ++ "'" ++ more ++ ")\n";
 }
 
-/// The source of a call of `aws_image` for `disk`.
+/// The source of a call of `aws.image` for `disk`.
 inline fn ami(comptime name: []const u8, comptime more: []const u8) []const u8 {
-    return "aws_image(name = '" ++ name ++ "', region = region, disk_image = disk" ++ more ++ ")\n";
+    return "aws.image(name = '" ++ name ++ "', region = region, disk_image = disk" ++ more ++ ")\n";
 }
 
 fn run(configuration: *castor.Configuration, reader: *Reader, source: []const u8) !void {
@@ -113,36 +113,36 @@ test "the limits of a disk image" {
 test "the mistakes in an AMI" {
     var reader: Reader = .{};
     for ([_][2][]const u8{
-        .{ disk ++ ami("", ""), "aws_image: for parameter name: the text is empty" },
-        .{ disk ++ ami("a" ** 64, ""), "aws_image: for parameter name: the text has 64 characters, and the limit is 63" },
-        .{ disk ++ "aws_image(name = 'web', region = region, disk_image = DiskImage(name = 'other'))", "aws_image: for parameter disk_image: it is not the result of a call of disk_image" },
-        .{ signed_disk ++ ami("web", ""), "aws_image: for parameter disk_image: the disk image web has a certificate, but Secure Boot stays off in an AMI without keys. Give the keys in uefi_data, or give disk_image no certificate" },
-        .{ disk ++ ami("web", ", uefi_data = 'uefi'"), "aws_image: for parameter uefi_data: the disk image web has no signature, so Secure Boot would refuse it. Give disk_image a certificate, or leave out uefi_data" },
-        .{ signed_disk ++ ami("web", ", uefi_data = ''"), "aws_image: for parameter uefi_data: the text is empty" },
-        .{ signed_disk ++ ami("web", ", uefi_data = 'none'"), "aws_image: for parameter uefi_data: none: there is no such file" },
-        .{ signed_disk ++ ami("web", ", uefi_data = '-----BEGIN PRIVATE KEY-----'"), "aws_image: for parameter uefi_data: it has the text of a PEM file. Give the path of the file" },
-        .{ signed_disk ++ ami("web", ", uefi_data = 'uefi_binary'"), "aws_image: for parameter uefi_data: uefi_binary is not a file with UEFI data in base64. Make the file with uefivars -o aws" },
-        .{ signed_disk ++ ami("web", ", uefi_data = 'uefi_short'"), "aws_image: for parameter uefi_data: uefi_short is not a file with UEFI data in base64. Make the file with uefivars -o aws" },
-        .{ signed_disk ++ ami("web", ", uefi_data = 'uefi_empty'"), "aws_image: for parameter uefi_data: uefi_empty is not a file with UEFI data in base64. Make the file with uefivars -o aws" },
-        .{ signed_disk ++ ami("web", ", uefi_data = 'uefi_padding'"), "aws_image: for parameter uefi_data: uefi_padding is not a file with UEFI data in base64. Make the file with uefivars -o aws" },
-        .{ signed_disk ++ ami("web", ", uefi_data = 'uefi_middle'"), "aws_image: for parameter uefi_data: uefi_middle is not a file with UEFI data in base64. Make the file with uefivars -o aws" },
-        .{ signed_disk ++ ami("web", ", uefi_data = 'uefi_long'"), "aws_image: for parameter uefi_data: uefi_long has more than 64000 characters" },
-        .{ disk ++ ami("web", "") ++ ami("web", ""), "aws_image: a.star:6:10 already declares one with the same name" },
+        .{ disk ++ ami("", ""), "aws.image: for parameter name: the text is empty" },
+        .{ disk ++ ami("a" ** 64, ""), "aws.image: for parameter name: the text has 64 characters, and the limit is 63" },
+        .{ disk ++ "aws.image(name = 'web', region = region, disk_image = DiskImage(name = 'other'))", "aws.image: for parameter disk_image: it is not the result of a call of disk_image" },
+        .{ signed_disk ++ ami("web", ""), "aws.image: for parameter disk_image: the disk image web has a certificate, but Secure Boot stays off in an AMI without keys. Give the keys in uefi_data, or give disk_image no certificate" },
+        .{ disk ++ ami("web", ", uefi_data = 'uefi'"), "aws.image: for parameter uefi_data: the disk image web has no signature, so Secure Boot would refuse it. Give disk_image a certificate, or leave out uefi_data" },
+        .{ signed_disk ++ ami("web", ", uefi_data = ''"), "aws.image: for parameter uefi_data: the text is empty" },
+        .{ signed_disk ++ ami("web", ", uefi_data = 'none'"), "aws.image: for parameter uefi_data: none: there is no such file" },
+        .{ signed_disk ++ ami("web", ", uefi_data = '-----BEGIN PRIVATE KEY-----'"), "aws.image: for parameter uefi_data: it has the text of a PEM file. Give the path of the file" },
+        .{ signed_disk ++ ami("web", ", uefi_data = 'uefi_binary'"), "aws.image: for parameter uefi_data: uefi_binary is not a file with UEFI data in base64. Make the file with uefivars -o aws" },
+        .{ signed_disk ++ ami("web", ", uefi_data = 'uefi_short'"), "aws.image: for parameter uefi_data: uefi_short is not a file with UEFI data in base64. Make the file with uefivars -o aws" },
+        .{ signed_disk ++ ami("web", ", uefi_data = 'uefi_empty'"), "aws.image: for parameter uefi_data: uefi_empty is not a file with UEFI data in base64. Make the file with uefivars -o aws" },
+        .{ signed_disk ++ ami("web", ", uefi_data = 'uefi_padding'"), "aws.image: for parameter uefi_data: uefi_padding is not a file with UEFI data in base64. Make the file with uefivars -o aws" },
+        .{ signed_disk ++ ami("web", ", uefi_data = 'uefi_middle'"), "aws.image: for parameter uefi_data: uefi_middle is not a file with UEFI data in base64. Make the file with uefivars -o aws" },
+        .{ signed_disk ++ ami("web", ", uefi_data = 'uefi_long'"), "aws.image: for parameter uefi_data: uefi_long has more than 64000 characters" },
+        .{ disk ++ ami("web", "") ++ ami("web", ""), "aws.image: a.star:6:10 already declares one with the same name" },
     }) |case| try expect_failure(case[0], &reader, case[1]);
     reader = .{ .disk_refusal = .{ .path = "kernel", .reason = "the kernel changed while castor ran" } };
-    try expect_failure(disk ++ ami("web", ""), &reader, "aws_image: for parameter disk_image: kernel: the kernel changed while castor ran");
+    try expect_failure(disk ++ ami("web", ""), &reader, "aws.image: for parameter disk_image: kernel: the kernel changed while castor ran");
 }
 
 test "an instance and a launch template need exactly one AMI, from their own region" {
     var reader: Reader = .{};
-    const source = disk ++ network ++ "image = " ++ ami("web", "") ++ "other = aws_image(name = 'web', region = other_region, disk_image = disk)\n";
-    const instance = "aws_instance(name = 'web', subnet = subnet, instance_type = 'm7g.large', security_groups = [group]";
-    const template = "aws_launch_template(name = 'web', region = region, instance_type = 'm7g.large', security_groups = [group]";
+    const source = disk ++ network ++ "image = " ++ ami("web", "") ++ "other = aws.image(name = 'web', region = other_region, disk_image = disk)\n";
+    const instance = "aws.instance(name = 'web', subnet = subnet, instance_type = 'm7g.large', security_groups = [group]";
+    const template = "aws.launch_template(name = 'web', region = region, instance_type = 'm7g.large', security_groups = [group]";
     for ([_][2][]const u8{
-        .{ source ++ instance ++ ")", "aws_instance: the call needs exactly one of image and image_id" },
-        .{ source ++ instance ++ ", image = image, image_id = 'ami-0123456789abcdef0')", "aws_instance: the call needs exactly one of image and image_id" },
-        .{ source ++ template ++ ")", "aws_launch_template: the call needs exactly one of image and image_id" },
-        .{ source ++ template ++ ", image = image, image_id = 'ami-0123456789abcdef0')", "aws_launch_template: the call needs exactly one of image and image_id" },
+        .{ source ++ instance ++ ")", "aws.instance: the call needs exactly one of image and image_id" },
+        .{ source ++ instance ++ ", image = image, image_id = 'ami-0123456789abcdef0')", "aws.instance: the call needs exactly one of image and image_id" },
+        .{ source ++ template ++ ")", "aws.launch_template: the call needs exactly one of image and image_id" },
+        .{ source ++ template ++ ", image = image, image_id = 'ami-0123456789abcdef0')", "aws.launch_template: the call needs exactly one of image and image_id" },
     }) |case| try expect_failure(case[0], &reader, case[1]);
     inline for (.{ instance, template }) |start| {
         var configuration: castor.Configuration = undefined;
@@ -158,7 +158,7 @@ test "an instance and a launch template need exactly one AMI, from their own reg
 /// The name at AWS of the resource at `index`.
 fn name_at(configuration: *const castor.Configuration, index: usize) castor.AmiName {
     const resources = &configuration.resources;
-    return resources.entries.items[index].resource.aws_image.ami_name(resources);
+    return resources.entries.items[index].resource.@"aws.image".ami_name(resources);
 }
 
 test "the name of an AMI has the digest of what it holds" {
@@ -197,8 +197,8 @@ test "castor shows a disk image and its AMI" {
         \\
     ) != null);
     try testing.expect(std.mem.endsWith(u8, output.written(), try std.fmt.bufPrint(&expected,
-        \\aws_image "web"  # a.star:6
-        \\    region     = aws_region "us-east-1" in aws_account "a" (111122223333)
+        \\aws.image "web"  # a.star:6
+        \\    region     = aws.region "us-east-1" in aws.account "a" (111122223333)
         \\    disk_image = disk_image "web"
         \\    tags       = {{"team": "web"}}
         \\    ami_name   = "web-{s}"

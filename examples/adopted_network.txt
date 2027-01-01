@@ -1,94 +1,94 @@
-aws_vpc "web"  # adopted_network.star:8
+aws.vpc "web"  # adopted_network.star:8
     adopt                = "vpc-cf708356884579196"
-    region               = aws_region "ca-central-1" in aws_account "production" (222222222222)
+    region               = aws.region "ca-central-1" in aws.account "production" (222222222222)
     cidr_block           = "10.0.0.0/16"
     enable_dns_support   = True
     enable_dns_hostnames = False
     tags                 = {"Name": "web"}
 
-aws_vpc_cidr_block  # adopted_network.star:15
-    vpc                             = aws_vpc "web"
+aws.vpc_cidr_block  # adopted_network.star:15
+    vpc                             = aws.vpc "web"
     cidr_block                      = "10.8.0.0/16"
     amazon_provided_ipv6_cidr_block = False
 
-aws_subnet "private"  # adopted_network.star:17
+aws.subnet "private"  # adopted_network.star:17
     adopt                           = "subnet-73989703ee3c8fa61"
-    vpc                             = aws_vpc "web"
+    vpc                             = aws.vpc "web"
     cidr_block                      = "10.8.0.0/24"
     availability_zone               = "ca-central-1a"
     map_public_ip_on_launch         = False
     assign_ipv6_address_on_creation = False
     tags                            = {"Name": "private"}
 
-aws_subnet "public"  # adopted_network.star:24
+aws.subnet "public"  # adopted_network.star:24
     adopt                           = "subnet-94b7f74feac082d78"
-    vpc                             = aws_vpc "web"
+    vpc                             = aws.vpc "web"
     cidr_block                      = "10.0.0.0/24"
     availability_zone               = "ca-central-1a"
     map_public_ip_on_launch         = True
     assign_ipv6_address_on_creation = False
     tags                            = {"Name": "public"}
 
-aws_internet_gateway "web"  # adopted_network.star:33
+aws.internet_gateway "web"  # adopted_network.star:33
     adopt  = "igw-69aba709f3638ec20"
-    region = aws_region "ca-central-1" in aws_account "production" (222222222222)
+    region = aws.region "ca-central-1" in aws.account "production" (222222222222)
     tags   = {"Name": "web"}
 
-aws_vpc_gateway_attachment  # adopted_network.star:39
-    vpc              = aws_vpc "web"
-    internet_gateway = aws_internet_gateway "web"
+aws.vpc_gateway_attachment  # adopted_network.star:39
+    vpc              = aws.vpc "web"
+    internet_gateway = aws.internet_gateway "web"
 
-aws_egress_only_internet_gateway "eigw-706c34724ac4c99a0"  # adopted_network.star:41
+aws.egress_only_internet_gateway "eigw-706c34724ac4c99a0"  # adopted_network.star:41
     adopt = "eigw-706c34724ac4c99a0"
-    vpc   = aws_vpc "web"
+    vpc   = aws.vpc "web"
 
-aws_eip "nat"  # adopted_network.star:46
+aws.eip "nat"  # adopted_network.star:46
     adopt  = "eipalloc-a9ecfd74f02a1a3b6"
-    region = aws_region "ca-central-1" in aws_account "production" (222222222222)
+    region = aws.region "ca-central-1" in aws.account "production" (222222222222)
     tags   = {"Name": "nat"}
 
-aws_nat_gateway "web"  # adopted_network.star:48
+aws.nat_gateway "web"  # adopted_network.star:48
     adopt  = "nat-5cddd92060ef27aa7"
-    subnet = aws_subnet "public"
-    eip    = aws_eip "nat"
+    subnet = aws.subnet "public"
+    eip    = aws.eip "nat"
     tags   = {"Name": "web"}
 
-aws_route_table "private"  # adopted_network.star:55
+aws.route_table "private"  # adopted_network.star:55
     adopt = "rtb-fd50658d0570684cb"
-    vpc   = aws_vpc "web"
+    vpc   = aws.vpc "web"
     tags  = {"Name": "private"}
 
-aws_route_table "public"  # adopted_network.star:56
+aws.route_table "public"  # adopted_network.star:56
     adopt = "rtb-8d3f1a381413b9695"
-    vpc   = aws_vpc "web"
+    vpc   = aws.vpc "web"
     tags  = {"Name": "public"}
 
-aws_route  # adopted_network.star:58
-    route_table            = aws_route_table "public"
+aws.route  # adopted_network.star:58
+    route_table            = aws.route_table "public"
     destination_cidr_block = "0.0.0.0/0"
-    internet_gateway       = aws_internet_gateway "web"
+    internet_gateway       = aws.internet_gateway "web"
 
-aws_route  # adopted_network.star:63
-    route_table            = aws_route_table "private"
+aws.route  # adopted_network.star:63
+    route_table            = aws.route_table "private"
     destination_cidr_block = "0.0.0.0/0"
-    nat_gateway            = aws_nat_gateway "web"
+    nat_gateway            = aws.nat_gateway "web"
 
-aws_route  # adopted_network.star:68
-    route_table                  = aws_route_table "private"
+aws.route  # adopted_network.star:68
+    route_table                  = aws.route_table "private"
     destination_ipv6_cidr_block  = "::/0"
-    egress_only_internet_gateway = aws_egress_only_internet_gateway "eigw-706c34724ac4c99a0"
+    egress_only_internet_gateway = aws.egress_only_internet_gateway "eigw-706c34724ac4c99a0"
 
-aws_subnet_route_table_association  # adopted_network.star:74
-    subnet      = aws_subnet "public"
-    route_table = aws_route_table "public"
+aws.subnet_route_table_association  # adopted_network.star:74
+    subnet      = aws.subnet "public"
+    route_table = aws.route_table "public"
 
-aws_subnet_route_table_association  # adopted_network.star:75
-    subnet      = aws_subnet "private"
-    route_table = aws_route_table "private"
+aws.subnet_route_table_association  # adopted_network.star:75
+    subnet      = aws.subnet "private"
+    route_table = aws.route_table "private"
 
-aws_security_group "web"  # adopted_network.star:77
+aws.security_group "web"  # adopted_network.star:77
     adopt       = "sg-a6d0797dec6a4aa94"
-    vpc         = aws_vpc "web"
+    vpc         = aws.vpc "web"
     description = "Web servers"
     ingress     = [Ingress(
         from_port   = 443,
@@ -98,14 +98,14 @@ aws_security_group "web"  # adopted_network.star:77
     )]
     egress      = [Egress(cidr_ip = "0.0.0.0/0")]
 
-aws_security_group "database"  # adopted_network.star:89
+aws.security_group "database"  # adopted_network.star:89
     adopt       = "sg-cd88255e428b5f70b"
-    vpc         = aws_vpc "web"
+    vpc         = aws.vpc "web"
     description = "Database"
     ingress     = [Ingress(
         from_port             = 5432,
         to_port               = 5432,
-        source_security_group = aws_security_group "web",
+        source_security_group = aws.security_group "web",
     )]
     egress      = [Egress(cidr_ip = "0.0.0.0/0")]
 

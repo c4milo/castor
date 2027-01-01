@@ -1,17 +1,17 @@
 # A server that sends its logs to a private address. mask() keeps the address out of castor's output, which more people
 # can read in the log of a CI job. The address is still in this file and in git.
 
-production = aws_account(name = "production", id = "222222222222")
-virginia = aws_region(account = production, name = "us-east-1")
+production = aws.account(name = "production", id = "222222222222")
+virginia = aws.region(account = production, name = "us-east-1")
 
-vpc = aws_vpc(name = "orders", region = virginia, cidr_block = "10.0.0.0/16")
-subnet = aws_subnet(
+vpc = aws.vpc(name = "orders", region = virginia, cidr_block = "10.0.0.0/16")
+subnet = aws.subnet(
     name              = "orders-a",
     vpc               = vpc,
     cidr_block        = "10.0.0.0/24",
     availability_zone = "us-east-1a",
 )
-orders = aws_security_group(
+orders = aws.security_group(
     name        = "orders",
     vpc         = vpc,
     description = "Lets the network of the company in",
@@ -20,7 +20,7 @@ orders = aws_security_group(
 )
 
 # mask() takes the whole text. castor also hides the strings inside its parentheses when it prints a line with a mistake.
-aws_instance(
+aws.instance(
     name            = "orders-1",
     subnet          = subnet,
     image_id        = "ami-0123456789abcdef0",

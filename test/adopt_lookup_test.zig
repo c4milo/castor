@@ -23,12 +23,12 @@ test "the code of a subnet looks up its VPC" {
     const subnet_id = try make_subnet(session, try make_vpc(session, &name_tags("web")));
     try adopt_ids(self, &.{subnet_id});
     try testing.expectEqualStrings(
-        \\account = aws_account(name = "111122223333", id = "111122223333")
-        \\us_east_1 = aws_region(account = account, name = "us-east-1")
+        \\account = aws.account(name = "111122223333", id = "111122223333")
+        \\us_east_1 = aws.region(account = account, name = "us-east-1")
         \\
         \\vpc_00000000000000001 = aws.data.vpc(region = us_east_1, id = "vpc-00000000000000001")
         \\
-        \\web_a_subnet = aws_subnet(
+        \\web_a_subnet = aws.subnet(
         \\    name              = "web-a",
         \\    vpc               = vpc_00000000000000001,
         \\    cidr_block        = "10.0.0.0/24",
@@ -86,8 +86,8 @@ test "castor attaches nothing to a VPC that it looks up" {
     const gateway_id = try support.make_gateway(session, &name_tags("web"));
     try session.call(ec2.AttachInternetGateway{ .vpc_id = vpc_id, .internet_gateway_id = gateway_id });
     try adopt_ids(self, &.{gateway_id});
-    try self.expect_source("aws_internet_gateway(");
-    try testing.expectEqual(null, std.mem.find(u8, self.adopter.source, "aws_vpc_gateway_attachment"));
+    try self.expect_source("aws.internet_gateway(");
+    try testing.expectEqual(null, std.mem.find(u8, self.adopter.source, "aws.vpc_gateway_attachment"));
     const attachment = self.adopter.draft.resources.items[1];
     try testing.expectEqual(.needs, attachment.left_out.?.reason);
     try testing.expectEqualStrings(vpc_id, attachment.left_out.?.detail);
@@ -115,7 +115,7 @@ test "the subnets that AWS made in a default VPC stay with it" {
         for ([_][]const u8{ vpc_id, subnet_id }) |id| session.service.find(id).?.is_default = true;
         const ids = [_][]const u8{vpc_id};
         try self.adopt(.{ .account_id = "111122223333", .find = .{ .vpc_ids = if (is_named) &ids else &.{} } });
-        if (is_named) try self.expect_source("aws_subnet(") else try self.expect_left_out(subnet_id, .default_vpc);
+        if (is_named) try self.expect_source("aws.subnet(") else try self.expect_left_out(subnet_id, .default_vpc);
         try testing.expectEqual(0, self.adopter.draft.lookups.items.len);
     }
 }
@@ -131,7 +131,7 @@ test "a VPC with the tag of castor and the name of an adopted one" {
     try adopt_ids(self, &.{ vpc_id, subnet_id });
     try self.expect_left_out(vpc_id, .same_name);
     try testing.expectEqualStrings(managed_id, self.adopter.draft.find(vpc_id).?.left_out.?.detail);
-    try self.expect_source("aws_subnet(");
+    try self.expect_source("aws.subnet(");
 }
 
 /// Hides the VPCs from the lookups, or refuses them.
@@ -186,7 +186,7 @@ test "the report names what castor looks up" {
     try report.write(&writer);
     try testing.expectEqualStrings(
         \\In the code, from us-east-1:
-        \\      1 aws_subnet
+        \\      1 aws.subnet
         \\
         \\In the code as data sources, because the resources refer to them. castor does not change them:
         \\    aws.data.vpc vpc-00000000000000001 in us-east-1

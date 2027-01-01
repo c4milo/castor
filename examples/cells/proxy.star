@@ -15,7 +15,7 @@ def proxy(
     image_id: str,
 ) -> SecurityGroup:
     anybody = [Ingress(from_port = POSTGRES, to_port = POSTGRES, cidr_ip = "0.0.0.0/0")]
-    front = aws_security_group(
+    front = aws.security_group(
         name        = name + "-front",
         vpc         = net.vpc,
         description = "Lets anybody reach the load balancer",
@@ -34,20 +34,20 @@ def proxy(
         policies = [],
     )
 
-    balancer = aws_load_balancer(
+    balancer = aws.load_balancer(
         name            = name,
         type            = "network",
         scheme          = "internet-facing",
         subnet_mappings = [
             SubnetMapping(
                 subnet = subnet,
-                eip    = aws_eip(name = "%s-%d" % (name, index + 1), region = region),
+                eip    = aws.eip(name = "%s-%d" % (name, index + 1), region = region),
             )
             for index, subnet in enumerate(net.public)
         ],
         security_groups = [front],
     )
-    targets = aws_target_group(
+    targets = aws.target_group(
         name                    = name,
         vpc                     = net.vpc,
         protocol                = "TCP",
@@ -55,20 +55,20 @@ def proxy(
         # AWS puts a proxy protocol header, with the address of the client, before the data of each connection.
         target_group_attributes = {"proxy_protocol_v2.enabled": "true"},
     )
-    aws_listener(
+    aws.listener(
         load_balancer = balancer,
         port          = POSTGRES,
         protocol      = "TCP",
         target_group  = targets,
     )
-    aws_route53_record_set(
+    aws.route53_record_set(
         hosted_zone  = zone,
         name         = "*." + domain,
         type         = "A",
         alias_target = AliasTarget(load_balancer = balancer),
     )
 
-    template = aws_launch_template(
+    template = aws.launch_template(
         name                 = name,
         region               = region,
         image_id             = image_id,
@@ -76,7 +76,7 @@ def proxy(
         security_groups      = [shared.group],
         iam_instance_profile = shared.profile,
     )
-    aws_auto_scaling_group(
+    aws.auto_scaling_group(
         name                      = name,
         launch_template           = template,
         subnets                   = net.private,

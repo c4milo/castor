@@ -22,16 +22,16 @@ const far_index = 8;
 const hub_link_index = 10;
 
 const source = support.vpc_source ++
-    \\office = aws_customer_gateway(name = "office", region = region, ip_address = "192.0.2.1", bgp_asn = 65010, device_name = "router")
-    \\side = aws_vpn_gateway(name = "web", region = region, amazon_side_asn = 64513)
-    \\aws_vpc_gateway_attachment(vpc = web, vpn_gateway = side)
-    \\link = aws_vpn_connection(name = "office", customer_gateway = office, vpn_gateway = side, static_routes_only = True, local_ipv4_network_cidr = "192.168.0.0/16")
-    \\aws_vpn_connection_route(vpn_connection = link, destination_cidr_block = "192.168.0.0/16")
-    \\private = aws_route_table(name = "private", vpc = web)
-    \\aws_route(route_table = private, destination_cidr_block = "192.168.0.0/16", vpn_gateway = side)
-    \\far = aws_customer_gateway(name = "far", region = region, ip_address = "2001:DB8:0::1", bgp_asn = 4200000000)
-    \\hub = aws_transit_gateway(name = "hub", region = region)
-    \\aws_vpn_connection(
+    \\office = aws.customer_gateway(name = "office", region = region, ip_address = "192.0.2.1", bgp_asn = 65010, device_name = "router")
+    \\side = aws.vpn_gateway(name = "web", region = region, amazon_side_asn = 64513)
+    \\aws.vpc_gateway_attachment(vpc = web, vpn_gateway = side)
+    \\link = aws.vpn_connection(name = "office", customer_gateway = office, vpn_gateway = side, static_routes_only = True, local_ipv4_network_cidr = "192.168.0.0/16")
+    \\aws.vpn_connection_route(vpn_connection = link, destination_cidr_block = "192.168.0.0/16")
+    \\private = aws.route_table(name = "private", vpc = web)
+    \\aws.route(route_table = private, destination_cidr_block = "192.168.0.0/16", vpn_gateway = side)
+    \\far = aws.customer_gateway(name = "far", region = region, ip_address = "2001:DB8:0::1", bgp_asn = 4200000000)
+    \\hub = aws.transit_gateway(name = "hub", region = region)
+    \\aws.vpn_connection(
     \\    name = "far",
     \\    customer_gateway = far,
     \\    transit_gateway = hub,
@@ -61,6 +61,13 @@ const hub_link_xml = "<state>available</state><customerGatewayId>{s}</customerGa
     "<tunnelOptionSet>{s}</tunnelOptionSet></options>";
 const first_tunnel = "<item><tunnelInsideCidr>169.254.10.0/30</tunnelInsideCidr><phase1DHGroupNumberSet><item><value>21</value></item><item><value>20</value></item></phase1DHGroupNumberSet><ikeVersionSet><item><value>ikev2</value></item></ikeVersionSet><startupAction>start</startupAction></item>";
 const second_tunnel = "<item><tunnelInsideCidr>169.254.10.4/30</tunnelInsideCidr><tunnelInsideIpv6Cidr>fd00::/126</tunnelInsideIpv6Cidr><replayWindowSize>128</replayWindowSize><enableTunnelLifecycleControl>true</enableTunnelLifecycleControl></item>";
+
+/// `hub_link_xml` with another element in the place of the transit gateway.
+fn replace_gateway(comptime element: []const u8) []const u8 {
+    const gateway = "<transitGatewayId>{s}</transitGatewayId>";
+    const start = std.mem.indexOf(u8, hub_link_xml, gateway).?;
+    return hub_link_xml[0..start] ++ element ++ hub_link_xml[start + gateway.len ..];
+}
 
 /// The IDs of what the test made at the fake EC2.
 const Ids = struct { vpc: []const u8, office: []const u8, side: []const u8, link: []const u8, far: []const u8, hub: []const u8, hub_link: []const u8 };
@@ -171,6 +178,38 @@ test "a connection with other values" {
     try expect_missing(self, link_route_index);
 }
 
+test "a connection to another type of gateway" {
+    const self = try Test.start(source);
+    defer self.end();
+    const session = self.client.virginia;
+    const ids = try make_all(session);
+    try change_xml(session, ids.link, "<state>available</state><customerGatewayId>{s}</customerGatewayId><transitGatewayId>{s}</transitGatewayId><options><staticRoutesOnly>true</staticRoutesOnly><localIpv4NetworkCidr>192.168.0.0/16</localIpv4NetworkCidr></options>", .{ ids.office, ids.hub });
+    try change_xml(session, ids.hub_link, comptime replace_gateway("<vpnGatewayId>{s}</vpnGatewayId>"), .{ ids.far, ids.side, first_tunnel ++ second_tunnel });
+    try self.compare();
+    try testing.expectEqual(1, self.differences(link_index).len);
+    try expect_text("vpn_gateway", ids.hub, .in_place, self.differences(link_index)[0]);
+    try testing.expectEqual(1, self.differences(hub_link_index).len);
+    try expect_text("transit_gateway", ids.side, .in_place, self.differences(hub_link_index)[0]);
+}
+
+test "a connection to a gateway that castor cannot declare" {
+    const Case = struct { []const u8, []const u8 };
+    inline for ([_]Case{
+        .{ "vpnConcentratorId", "vcn-1" },
+        .{ "coreNetworkArn", "arn:aws:networkmanager::111122223333:core-network/core-network-1" },
+    }) |case| {
+        const element, const id = case;
+        const self = try Test.start(source);
+        defer self.end();
+        const session = self.client.virginia;
+        const ids = try make_all(session);
+        try change_xml(session, ids.hub_link, comptime replace_gateway("<" ++ element ++ ">{s}</" ++ element ++ ">"), .{ ids.far, id, first_tunnel ++ second_tunnel });
+        try self.compare();
+        try testing.expectEqual(1, self.differences(hub_link_index).len);
+        try expect_text("transit_gateway", id, .in_place, self.differences(hub_link_index)[0]);
+    }
+}
+
 test "a connection that has only the defaults" {
     const self = try Test.start(source);
     defer self.end();
@@ -255,10 +294,10 @@ test "tunnels with other options" {
 
 test "a tunnel option that AWS leaves out has the default" {
     const self = try Test.start(support.vpc_source ++
-        \\office = aws_customer_gateway(name = "office", region = region, ip_address = "192.0.2.1")
-        \\side = aws_vpn_gateway(name = "web", region = region)
+        \\office = aws.customer_gateway(name = "office", region = region, ip_address = "192.0.2.1")
+        \\side = aws.vpn_gateway(name = "web", region = region)
         \\tunnel = VpnTunnelOptionsSpecification(startup_action = "add", dpd_timeout_action = "clear", phase1_lifetime_seconds = 28800, rekey_fuzz_percentage = 99)
-        \\aws_vpn_connection(name = "office", customer_gateway = office, vpn_gateway = side, vpn_tunnel_options_specifications = [tunnel])
+        \\aws.vpn_connection(name = "office", customer_gateway = office, vpn_gateway = side, vpn_tunnel_options_specifications = [tunnel])
         \\
     );
     defer self.end();
@@ -287,7 +326,7 @@ test "VPN connections that the files do not declare" {
     defer self.end();
     _ = try make_all(self.client.virginia);
     try self.compare();
-    const functions = [_][]const u8{ "aws_customer_gateway", "aws_customer_gateway", "aws_vpn_gateway", "aws_transit_gateway", "aws_vpn_connection", "aws_vpn_connection", "aws_route_table" };
+    const functions = [_][]const u8{ "aws.customer_gateway", "aws.customer_gateway", "aws.vpn_gateway", "aws.transit_gateway", "aws.vpn_connection", "aws.vpn_connection", "aws.route_table" };
     try testing.expectEqual(functions.len, self.comparison.undeclared.items.len);
     for (functions, self.comparison.undeclared.items) |function, undeclared| try testing.expectEqualStrings(function, undeclared.function);
 }

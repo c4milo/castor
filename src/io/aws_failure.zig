@@ -125,7 +125,7 @@ pub fn unreadable_answer(context: Context) ConnectionFailure {
 
 pub fn wrong_account(context: Context) ConnectionFailure {
     return context.failure(.wrong_account, "The credentials belong to another account", if (context.role == null)
-        "Use credentials of this account, or give its aws_account the role_name of a role in it"
+        "Use credentials of this account, or give its aws.account the role_name of a role in it"
     else
         "Check that the emulator has the role in this account");
 }
