@@ -1,0 +1,5 @@
+version = 2
+# The images and the layers of the containers. The rest of the system is in memory.
+root = "/srv/containerd"
+# This part is for Kubernetes.
+disabled_plugins = ["io.containerd.grpc.v1.cri"]

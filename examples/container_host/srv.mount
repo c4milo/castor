@@ -1,0 +1,10 @@
+[Unit]
+Description=The data of the containers
+Requires=prepare-disks.service
+After=prepare-disks.service
+
+[Mount]
+What=/dev/disk/by-label/data
+Where=/srv
+Type=xfs
+Options=noatime

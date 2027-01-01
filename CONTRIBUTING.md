@@ -59,6 +59,15 @@ images. Then update `iso_digest`, `disk_digest` and `signed_disk_digest` in `tes
 The test also needs Docker or Podman, because one of its systems has kernels that castor compiles. The first time, that takes
 more than half an hour.
 
+After a change to `examples/container_host/` or to the options of the kernel, start the hosts of that example. The test needs
+Ubuntu 26.04 and Docker, and CI runs it. The job `host` of [ci.yml](.github/workflows/ci.yml) shows the packages:
+
+```sh
+zig build
+docker build --platform linux/amd64 --output type=tar,dest=/tmp/root.tar examples/container_host
+test/host_test.sh zig-out/bin/castor amd64 /tmp/root.tar /bin/busybox
+```
+
 After a change to `src/linux_kernel/`, compile the default kernel for both architectures. `test/kernel_digests.txt` has the
 digests, and each computer must give the same. Write new ones into it when your change gives others, and CI then checks them on
 Linux for amd64 and arm64, with Docker and with Podman:

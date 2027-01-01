@@ -1,0 +1,166 @@
+#!/bin/bash
+# Joins the data disks into one array, and makes an XFS file system with the label "data" on it. It writes only to disks
+# that are blank. When the disks have the file system already, it keeps it.
+#
+# The command line of Linux has the settings:
+#   host.data_disks=<number>               how many data disks the host has
+#   host.raid_level=<raid0|raid1|none>     none is for one disk
+set -euo pipefail
+
+seconds_max=30
+mebibyte=1048576
+array=/dev/md/data
+
+fail() {
+  echo "prepare-disks: $1" >&2
+  exit 1
+}
+
+setting() {
+  tr ' ' '\n' < /proc/cmdline | sed -n "s/^host\.$1=//p" | tail -n 1
+}
+
+# Each disk of this computer, except the disk with the system. That one has an EFI system partition.
+find_data_disks() {
+  local disk partitions
+  for disk in $(lsblk --nodeps --noheadings --raw --paths --output NAME,TYPE,RM,RO | awk '$2 == "disk" && $3 == 0 && $4 == 0 { print $1 }' | sort); do
+    partitions=$(lsblk --noheadings --raw --output PARTTYPE "$disk")
+    [[ ${partitions,,} == *c12a7328-f81f-11d2-ba4b-00a0c93ec93b* ]] || echo "$disk"
+  done
+}
+
+# is_readable <device>: blkid does not tell a disk that it cannot read from a blank one.
+is_readable() {
+  head --bytes=$mebibyte "$1" > /dev/null && tail --bytes=$mebibyte "$1" > /dev/null
+}
+
+# property <TYPE|LABEL> <device>: prints nothing when the device has none.
+property() {
+  local status=0
+  blkid --probe --output value --match-tag "$1" "$2" || status=$?
+  [[ $status == 0 || $status == 2 ]] || fail "cannot read what $2 has"
+}
+
+# is_blank <device>: the device has no signature, and zeros in its first and its last MiB.
+is_blank() {
+  local signatures size bytes
+  signatures=$(wipefs --no-act --noheadings "$1") || fail "cannot read $1"
+  size=$(blockdev --getsize64 "$1")
+  bytes=$({ head --bytes=$mebibyte "$1" && tail --bytes=$mebibyte "$1"; } | tr --delete '\0' | wc --bytes) || fail "cannot read $1"
+  [[ -z $signatures && $size -gt $((2 * mebibyte)) && $bytes == 0 ]]
+}
+
+# array_of <disk>...: the name of the array that Linux made with these disks, such as md127. Prints nothing when there is
+# none. A disk that was away while the others changed has the signature of the array, and is not in it.
+array_of() {
+  local disk
+  for disk in "$@"; do ls "/sys/class/block/$(basename "$disk")/holders"; done | sed -n 1p
+}
+
+# start_array <disk>...: an array of raid1 also starts when a disk failed.
+start_array() {
+  local started
+  # udev adds each disk to the array when it finds the disk, and starts the array after the last one.
+  started=$(array_of "$@")
+  if [[ -n $started && $(< "/sys/class/block/$started/md/array_state") == inactive ]]; then
+    mdadm --stop "/dev/$started"
+    started=
+  fi
+  [[ -n $started ]] || mdadm --assemble --run $array "$@"
+}
+
+level=$(setting raid_level)
+number=$(setting data_disks)
+[[ $level =~ ^(raid0|raid1|none)$ ]] || fail 'the command line needs host.raid_level=raid0, raid1 or none'
+[[ $number =~ ^[1-9][0-9]*$ ]] || fail 'the command line needs host.data_disks=<number>'
+
+# A slow disk can appear after the others.
+for ((second = 0; second < seconds_max; second++)); do
+  udevadm settle
+  mapfile -t disks < <(find_data_disks)
+  [[ ${#disks[@]} -lt $number ]] || break
+  sleep 1
+done
+[[ ${#disks[@]} -le $number ]] || fail "found ${#disks[@]} data disks and not $number: ${disks[*]}. Nothing changed on them"
+
+members=()
+blank=()
+others=()
+for disk in "${disks[@]}"; do
+  if ! is_readable "$disk"; then
+    others+=("$disk (cannot read it)")
+    continue
+  fi
+  type=$(property TYPE "$disk")
+  if [[ $type == linux_raid_member ]]; then
+    [[ $(mdadm --examine --export "$disk") =~ MD_NAME=([^:]*:)?data($|$'\n') ]] || fail "$disk belongs to an array with another name than data. Nothing changed on the disks"
+    members+=("$disk")
+  elif is_blank "$disk"; then
+    blank+=("$disk")
+  else
+    others+=("$disk (has other data)")
+  fi
+done
+
+# check_late_disks: stops before the first write when one more disk appeared.
+check_late_disks() {
+  local now
+  sleep 5
+  udevadm settle
+  mapfile -t now < <(find_data_disks)
+  [[ ${now[*]} == "${disks[*]}" ]] || fail "the data disks changed from ${disks[*]} to ${now[*]}. Nothing changed on them"
+}
+
+is_new=
+if [[ $level == none ]]; then
+  [[ ${#disks[@]} == 1 ]] || fail 'found no data disk'
+  device=${disks[0]}
+elif [[ ${#members[@]} -gt 0 ]]; then
+  [[ $(for disk in "${members[@]}"; do mdadm --examine --export "$disk" | grep '^MD_UUID='; done | sort --unique | wc --lines) == 1 ]] ||
+    fail "these disks belong to different arrays: ${members[*]}. Nothing changed on them"
+  start_array "${members[@]}" || fail "cannot start the array of ${members[*]}"
+  device=/dev/$(array_of "${members[@]}")
+elif [[ ${#blank[@]} == "$number" ]]; then
+  check_late_disks
+  options=()
+  # --run leaves out the bitmap. With it, a disk that was away for a short time needs only the changes.
+  [[ $level != raid1 ]] || options=(--bitmap=internal)
+  # --homehost lets the same array start on a computer with another name.
+  mdadm --create $array --run --homehost=any --metadata=1.2 --level="$level" --raid-devices="$number" "${options[@]}" "${disks[@]}"
+  device=/dev/$(array_of "${disks[0]}")
+  is_new=yes
+else
+  fail "the host needs $number blank disks, and ${#blank[@]} are blank. The others: ${others[*]}. Nothing changed on them"
+fi
+udevadm settle
+
+if [[ $level != none ]]; then
+  found=$(< "/sys/class/block/$(basename "$device")/md/level")
+  [[ $found == "$level" ]] || fail "the array has the level $found, and the host needs $level. Nothing changed on the disks"
+  if [[ $level == raid1 && $(< "/sys/class/block/$(basename "$device")/md/degraded") != 0 ]]; then
+    outside=()
+    for disk in "${disks[@]}"; do
+      [[ -e /sys/class/block/$(basename "$device")/slaves/$(basename "$disk") ]] || outside+=("$disk")
+    done
+    echo "prepare-disks: the array is degraded. Disks outside the array: ${outside[*]:-none}. Cannot use: ${others[*]:-none}" >&2
+  fi
+fi
+
+type=$(property TYPE "$device")
+label=$(property LABEL "$device")
+if [[ -z $is_new && $type == xfs && $label == data ]]; then
+  echo "prepare-disks: $device has the file system" >&2
+else
+  # The label "preparing" means that the power failed before mkfs.xfs was ready. A new array can show old data of a disk,
+  # because its first block is not at the start of the disk.
+  if [[ -z $is_new && ! ($type == xfs && $label == preparing) ]]; then
+    is_blank "$device" || fail "$device has other data. Nothing changed on it"
+    check_late_disks
+  fi
+  # -K leaves out the discard of the blocks, which can take longer than systemd waits for the mount.
+  mkfs.xfs -q -f -K -L preparing "$device"
+  xfs_admin -L data "$device" > /dev/null
+  echo "prepare-disks: made a file system on $device" >&2
+fi
+udevadm trigger --settle "$device"
+[[ /dev/disk/by-label/data -ef $device ]] || fail "another disk than $device has a file system with the label data. Remove that disk"

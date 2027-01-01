@@ -396,6 +396,8 @@ in git. [Keep a value out of the output](docs/functions.md#keep-a-value-out-of-t
 [examples/compiled_kernel.star](examples/compiled_kernel.star) lets castor compile the kernel, with WireGuard in it.
 [Disk images and AMIs](docs/disk_images.md) explains `disk_image` and `aws.image`, and [examples/ami.star](examples/ami.star)
 declares an instance that starts from an AMI with one program and a kernel that castor compiles.
+[A host for containers](docs/container_host.md) explains [examples/container_host.star](examples/container_host.star): a small
+system with systemd and containerd, which joins its data disks with RAID.
 
 ## Compute the blocks of subnets
 

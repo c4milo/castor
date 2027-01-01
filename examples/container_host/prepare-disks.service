@@ -1,0 +1,13 @@
+[Unit]
+Description=Prepare the data disks
+DefaultDependencies=no
+Wants=systemd-udev-trigger.service
+After=systemd-udevd.service systemd-udev-trigger.service
+Before=shutdown.target
+Conflicts=shutdown.target
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/libexec/prepare-disks
+StandardError=journal+console

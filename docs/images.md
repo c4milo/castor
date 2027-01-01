@@ -87,7 +87,8 @@ system = oci_image(
 )
 ```
 
-[examples/host_system.star](../examples/host_system.star) makes an ISO image from this system.
+[examples/host_system.star](../examples/host_system.star) makes an ISO image from this system. [A host for
+containers](container_host.md) is a larger example, with containerd and disks for data.
 
 - castor keeps the mode, the numbers of the owner and the group, the symbolic links and the hard links. It leaves out the
   times, the other extended attributes, and the mode and the owner of the folder `/`.

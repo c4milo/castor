@@ -1,0 +1,55 @@
+oci_image "cache"  # container_host/host.star:30
+    rootfs       = "build/root.tar"
+    files        = {
+        "/etc/chrony/sources.d/host.sources":                "container_host/host.sources",
+        "/etc/containerd/config.toml":                       "container_host/containerd.toml",
+        "/etc/resolv.conf":                                  "container_host/resolv.conf",
+        "/etc/systemd/network/10-dhcp.network":              "container_host/10-dhcp.network",
+        "/etc/systemd/system/agent.service":                 "container_host/agent.service",
+        "/etc/systemd/system/containerd.service.d/srv.conf": "container_host/containerd.conf",
+        "/etc/systemd/system/multi-user.target.d/host.conf": "container_host/multi-user.conf",
+        "/etc/systemd/system/prepare-disks.service":         "container_host/prepare-disks.service",
+        "/etc/systemd/system/srv.mount":                     "container_host/srv.mount",
+        "/usr/bin/agent":                                    "build/agent",
+        "/usr/libexec/prepare-disks":                        "container_host/prepare-disks",
+    }
+    architecture = "amd64"
+    entrypoint   = ["/usr/lib/systemd/systemd"]
+    digest       = "sha256:758d144afb181f02770dca497db8cb420c7baf2e3c385471c89f5741f06243c4"
+
+oci_image "database"  # container_host/host.star:30
+    rootfs       = "build/root.tar"
+    files        = {
+        "/etc/chrony/sources.d/host.sources":                "container_host/host.sources",
+        "/etc/containerd/config.toml":                       "container_host/containerd.toml",
+        "/etc/resolv.conf":                                  "container_host/resolv.conf",
+        "/etc/systemd/network/10-dhcp.network":              "container_host/10-dhcp.network",
+        "/etc/systemd/system/agent.service":                 "container_host/agent.service",
+        "/etc/systemd/system/containerd.service.d/srv.conf": "container_host/containerd.conf",
+        "/etc/systemd/system/multi-user.target.d/host.conf": "container_host/multi-user.conf",
+        "/etc/systemd/system/prepare-disks.service":         "container_host/prepare-disks.service",
+        "/etc/systemd/system/srv.mount":                     "container_host/srv.mount",
+        "/usr/bin/agent":                                    "build/agent",
+        "/usr/libexec/prepare-disks":                        "container_host/prepare-disks",
+    }
+    architecture = "amd64"
+    entrypoint   = ["/usr/lib/systemd/systemd"]
+    digest       = "sha256:758d144afb181f02770dca497db8cb420c7baf2e3c385471c89f5741f06243c4"
+
+disk_image "cache"  # container_host/host.star:43
+    image   = oci_image "cache"
+    kernel  = linux_kernel(
+        version = "7.3.11",
+        sha256  = "8113b22d40f3b971283e134e5c666b3ad7f3874d9c1e9bbc0356ca3ff6cfc65e",
+    )
+    cmdline = "console=ttyS0 panic=10 systemd.machine_id=firmware systemd.hostname=cache host.raid_level=raid0 host.data_disks=3"
+
+disk_image "database"  # container_host/host.star:43
+    image   = oci_image "database"
+    kernel  = linux_kernel(
+        version = "7.3.11",
+        sha256  = "8113b22d40f3b971283e134e5c666b3ad7f3874d9c1e9bbc0356ca3ff6cfc65e",
+    )
+    cmdline = "console=ttyS0 panic=10 systemd.machine_id=firmware systemd.hostname=database host.raid_level=raid1 host.data_disks=2"
+
+4 images

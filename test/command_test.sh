@@ -382,6 +382,10 @@ echo 'nameserver 192.0.2.53' > rack/host/resolv.conf
 diff -u "$repository/examples/host_system.txt" host_system.txt
 "$castor" build --secure-boot-key "$test_keys/test_key.pem" rack/host_system.star host_out > build.txt
 [[ $(cut -d ' ' -f 3 build.txt | tr '\n' ' ') == 'host_out/host host_out/host.iso ' ]] || exit 1
+cp -R "$repository/examples/container_host.star" "$repository/examples/container_host" rack/
+cp app/server rack/build/agent
+"$castor" show rack/container_host.star > container_host.txt
+diff -u "$repository/examples/container_host.txt" container_host.txt
 
 # A kernel that castor compiles. The test runs a program in place of Docker, which only copies a finished kernel.
 mkdir -p gateway/build tools
