@@ -19,7 +19,9 @@ pub fn build(b: *std.Build) void {
     const target = b.standardTargetOptions(.{});
     const optimize = b.standardOptimizeOption(.{ .preferred_optimize_mode = .ReleaseSafe });
     const is_release = optimize != .Debug;
-    const colibri = b.dependency("colibri", .{ .target = target, .release = is_release });
+    const is_dependency = b.pkg_hash.len != 0;
+    // rotor runs the HTTP client of the program. The library `aws` sends nothing, so another project does not fetch rotor.
+    const colibri = b.dependency("colibri", .{ .target = target, .release = is_release, .rotor = !is_dependency });
     // The options of colibri, so that Zig builds one stdx. A program cannot have two, so each module that needs stdx gets this one.
     const stdx = b.dependency("stdx", .{ .target = target, .release = is_release, .crypto = true }).module("stdx");
     // A module of its own, because a tool prints the regions alone.
@@ -29,7 +31,6 @@ pub fn build(b: *std.Build) void {
     aws.addImport("region", region);
     aws.addImport("stdx", stdx);
     // Another project gets only `aws`, and does not fetch alondra, unless it asks for the module that runs files.
-    const is_dependency = b.pkg_hash.len != 0;
     if (is_dependency and !(b.option(bool, "starlark", "Export the module castor, which runs Starlark files") orelse false)) return;
     // Before the first return for a lazy dependency. The build of the other project needs the module while Zig has not fetched alondra yet.
     const castor = b.addModule("castor", .{ .root_source_file = b.path("src/castor.zig"), .target = target, .optimize = optimize });
@@ -64,6 +65,7 @@ pub fn build(b: *std.Build) void {
     io.addImport("aws", aws);
     io.addImport("boot", boot);
     io.addImport("castor", castor);
+    io.addImport("colibri", colibri.module("colibri"));
     io.addImport("oci", oci);
     io.addImport("redfish", redfish);
     io.addImport("secret_file", secret_file);

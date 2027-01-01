@@ -153,6 +153,12 @@ pub const request_buckets_max: usize = 48 * regions_max;
 pub const request_body_bytes: usize = 128 << 10;
 /// The memory for the body of a response, before castor reads its values.
 pub const response_body_bytes: usize = 8 << 20;
+/// The memory for the headers of a response.
+pub const http_header_bytes_max: usize = 16 << 10;
+pub const http_connect_seconds_max: u64 = 10;
+pub const http_handshake_seconds_max: u64 = 10;
+/// How long castor waits for the next byte of an answer.
+pub const http_read_seconds_max: u64 = 30;
 
 /// The memory for one answer of a BMC, and for all that castor keeps of them during one login.
 pub const redfish_answer_bytes: usize = 1 << 20;

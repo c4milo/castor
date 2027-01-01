@@ -4,10 +4,11 @@ const aws = @import("aws");
 const aws_pacer = @import("aws_pacer.zig");
 const castor = @import("castor");
 const stdx = @import("stdx");
+const HttpClient = @import("http_client.zig").HttpClient;
+const Header = @import("http_client.zig").Header;
 const has_secret = @import("secret_filter.zig").has_secret;
 const LocalEndpoint = @import("aws_endpoint.zig").LocalEndpoint;
 const Pacer = aws_pacer.Pacer;
-const WipingAllocator = @import("wiping_allocator.zig").WipingAllocator;
 
 const Allocator = std.mem.Allocator;
 const Credentials = aws.Credentials;
@@ -16,10 +17,8 @@ const limits = castor.limits;
 
 /// It must not move after `init`.
 pub const Transport = struct {
-    http: std.http.Client,
+    http: HttpClient,
     pacer: Pacer,
-    /// The memory of `http`, whose buffers can have a session token.
-    wiping: WipingAllocator,
     endpoint: LocalEndpoint,
     crypto: stdx.crypto.Context,
     /// Holds the body of a request.
@@ -35,18 +34,17 @@ pub const Transport = struct {
         const response_body = try gpa.alloc(u8, limits.response_body_bytes);
         errdefer gpa.free(response_body);
         transport.* = .{
-            .wiping = .{ .child = gpa },
-            .http = .{ .allocator = transport.wiping.allocator(), .io = io },
+            .http = undefined,
             .endpoint = endpoint,
             .crypto = crypto,
             .request_body = request_body,
             .response_body = response_body,
             .pacer = try .init(gpa, io),
         };
+        transport.http.init(io, .{ .addresses = endpoint.addresses, .port = endpoint.port, .authority = endpoint.authority }, crypto);
     }
 
     pub fn deinit(transport: *Transport, gpa: Allocator) void {
-        transport.http.deinit();
         transport.pacer.deinit(gpa);
         transport.wipe();
         gpa.free(transport.request_body);
@@ -54,8 +52,9 @@ pub const Transport = struct {
         transport.* = undefined;
     }
 
-    /// Clears the bodies after a request that gives credentials.
+    /// Clears the bodies after a request that gives credentials, and closes the connection, whose buffers have them too.
     pub fn wipe(transport: *Transport) void {
+        transport.http.close();
         std.crypto.secureZero(u8, transport.request_body);
         std.crypto.secureZero(u8, transport.response_body);
     }
@@ -83,10 +82,7 @@ pub const Transport = struct {
             .session_token = credentials.session_token,
             .crypto = transport.crypto,
         }, @intCast(transport.now()), operation);
-        var headers: [headers_max]std.http.Header = undefined;
-        const signed = request.headers().headers;
-        for (signed, headers[0..signed.len]) |field, *header| header.* = .{ .name = field.name, .value = field.value };
-        const response = try transport.fetch(headers[0..signed.len], request.body);
+        const response = try transport.fetch(request.headers().headers, request.body);
         return without_credentials(@TypeOf(operation), try response.read(@TypeOf(operation), transport.crypto.features, answer), &secrets_of(credentials));
     }
 
@@ -102,43 +98,12 @@ pub const Transport = struct {
         return without_credentials(aws.sts.AssumeRoleWithWebIdentity, read, &.{operation.web_identity_token});
     }
 
-    fn fetch(transport: *Transport, headers: []const std.http.Header, body: []const u8) !aws.Response {
-        var sent = try transport.http.request(.POST, transport.endpoint.uri, .{
-            // The signature covers the host and the type of the body.
-            .headers = .{ .host = .{ .override = transport.endpoint.authority }, .content_type = .omit, .accept_encoding = .omit },
-            // Zig 0.16 takes `privileged_headers` too, but does not send them.
-            .extra_headers = headers,
-            // Another host must not get the session token, and `extra_headers` go to each host of a redirect.
-            .redirect_behavior = .unhandled,
-        });
-        defer sent.deinit();
-        // `deinit` keeps a connection for the next request after a failed write. The next attempt needs a new one.
-        errdefer if (sent.connection) |connection| {
-            connection.closing = true;
-        };
-        // castor asks for no compression. Zig 0.16 panics on a compressed body that is not complete.
-        sent.accept_encoding = @splat(false);
-        sent.accept_encoding[@intFromEnum(std.http.ContentEncoding.identity)] = true;
-        sent.transfer_encoding = .{ .content_length = body.len };
-        var payload = try sent.sendBodyUnflushed(&.{});
-        try payload.writer.writeAll(body);
-        try payload.end();
-        try sent.connection.?.flush();
-        var response = try sent.receiveHead(&.{});
-        const status = @intFromEnum(response.head.status);
-        var transfer_buffer: [64]u8 = undefined;
-        var received: Io.Writer = .fixed(transport.response_body);
-        _ = response.reader(&transfer_buffer).streamRemaining(&received) catch |err| switch (err) {
-            error.ReadFailed => return response.bodyErr() orelse error.ReadFailed,
-            error.WriteFailed => return error.AnswerTooLong,
-        };
-        transport.last_body = received.buffered();
-        return .{ .status = status, .body = transport.last_body };
+    fn fetch(transport: *Transport, headers: []const Header, body: []const u8) !aws.Response {
+        const answer = try transport.http.send(.{ .headers = headers, .body = body }, transport.response_body);
+        transport.last_body = answer.body;
+        return .{ .status = answer.status, .body = answer.body };
     }
 };
-
-/// The type of the body, the date, the token and the signature.
-const headers_max = 4;
 
 /// What no output of castor may have.
 pub fn secrets_of(credentials: *const Credentials) [3][]const u8 {

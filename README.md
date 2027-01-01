@@ -64,7 +64,9 @@ subnet = aws.subnet(
 
 ## Try it
 
-You need Linux or macOS, git and Zig 0.16.0. CI tests castor on Linux only.
+You need Linux or macOS, git and Zig 0.16.0. CI tests castor on Linux only. The requests to an emulator use
+[rotor](https://github.com/c4milo/rotor), a library for network connections, which is tested on Linux 6.17 and later. The tests
+of these requests also pass on Linux 6.1. When the kernel does not allow io_uring, rotor uses epoll.
 
 ```sh
 git clone https://github.com/c4milo/castor

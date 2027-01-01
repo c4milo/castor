@@ -68,17 +68,11 @@ pub fn from_error(context: Context, err: anyerror) ?ConnectionFailure {
     return switch (err) {
         error.NoEndpoint => context.failure(.no_endpoint, "castor does not call AWS yet", emulator_help),
         error.NotLocalEndpoint => context.failure(.no_endpoint, "AWS_ENDPOINT_URL is not the http URL of this computer", emulator_help),
-        error.ConnectionRefused => context.failure(.no_network, "Nothing listens on the address in AWS_ENDPOINT_URL", "Start the emulator, or correct the URL"),
-        error.ConnectionResetByPeer,
-        error.HostUnreachable,
-        error.NetworkUnreachable,
-        error.NetworkDown,
-        error.Timeout,
-        error.UnknownHostName,
-        error.HttpConnectionClosing,
-        error.ReadFailed,
-        error.WriteFailed,
-        => context.failure(.no_network, "The connection to the address in AWS_ENDPOINT_URL failed", "Check that the emulator runs, and then run castor again"),
+        error.NotConnected => context.failure(.no_network, "Nothing listens on the address in AWS_ENDPOINT_URL", "Start the emulator, or correct the URL"),
+        error.ConnectionClosed => context.failure(.no_network, "The connection to the address in AWS_ENDPOINT_URL failed", "Check that the emulator runs, and then run castor again"),
+        error.Timeout => context.failure(.no_network, std.fmt.comptimePrint("The address in AWS_ENDPOINT_URL gave no whole answer in {d} seconds", .{castor.limits.http_read_seconds_max}), "Check that the emulator runs, and then run castor again"),
+        error.NoResources => context.failure(.no_network, "This computer has too little memory or too many open files for a connection", "Close other programs, and then run castor again"),
+        error.InvalidRequest => context.failure(.source_failed, "A credential is not one that a request can have", "Check that the session token has 8192 characters or fewer"),
         else => from_source_error(context, err),
     };
 }
@@ -286,9 +280,20 @@ test "a failure names the file only when the first credentials are wrong" {
     try testing.expectEqualStrings("/work/config", missing.source_file.?);
     try testing.expectEqualStrings("ci", missing.profile.?);
     try testing.expectEqual(null, missing.url);
-    const refused = from_error(context, error.ConnectionRefused).?;
+    const refused = from_error(context, error.NotConnected).?;
     try testing.expectEqualStrings("http://127.0.0.1:1", refused.url.?);
     try testing.expectEqual(null, refused.source_file);
+}
+
+test "each way in which a request can end without an answer has words" {
+    const context: Context = .{ .step = .request, .url = "http://127.0.0.1:1" };
+    for ([_]struct { anyerror, Reason }{
+        .{ error.NotConnected, .no_network },
+        .{ error.ConnectionClosed, .no_network },
+        .{ error.Timeout, .no_network },
+        .{ error.NoResources, .no_network },
+        .{ error.InvalidRequest, .source_failed },
+    }) |case| try testing.expectEqual(case[1], from_error(context, case[0]).?.reason);
 }
 
 test "each error of a source has words" {
