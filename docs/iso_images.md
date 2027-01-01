@@ -231,6 +231,8 @@ and common servers. The tests of castor start the kernel only in QEMU.
   Hyper-V and the PVSCSI disks of VMware.
 - Network cards: virtio, ENA, gVNIC, VMXNET3, Intel, Broadcom, NVIDIA (Mellanox) and Realtek. On amd64, also those of Hyper-V.
 - The network: `ip=` in `cmdline`, IPv6, VLANs, bonds, bridges and nftables.
+- RAID 0 and RAID 1 over several disks, and encrypted disks (dm-crypt). For another RAID level, give its option, such as
+  `"CONFIG_MD_RAID10": "y"`.
 - File systems: ext4, XFS, FAT, overlayfs and ISO 9660.
 - What containers need: cgroups, namespaces and seccomp. A program without root can make a user namespace. To forbid that,
   give `"CONFIG_USER_NS": "n"`.
@@ -262,14 +264,14 @@ build needs no container. castor compiles again when `version`, `sha256` or `con
 changes its own options or its compiler.
 
 **The cache.** It is the folder `castor/kernels` in `$XDG_CACHE_HOME`, in `~/Library/Caches` on macOS, or in `~/.cache` on Linux.
-castor signs the kernels in it, so only your user can have access to the folder. castor deletes no kernel, so delete the
+castor puts the kernels in it into your images, so only your user can have access to the folder. castor deletes no kernel, so delete the
 folder when it is too large. When you stop a build with Ctrl-C, a folder `build-...` stays in it, which you can delete too.
 
 Docker also keeps the compiler and the source. `docker builder prune` and `docker image prune` delete them, and also what your other
 projects left in the cache of Docker.
 
 **Security fixes.** You do not need a new version of castor for a newer Linux: give the newer `version` and its `sha256`. Then build
-the ISO image again, and install it.
+the image again, and install it. For an AMI, this is [a new version](disk_images.md#make-a-new-version).
 
 ### A finished kernel
 

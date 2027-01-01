@@ -3,6 +3,7 @@ const std = @import("std");
 const boot = @import("boot");
 const castor = @import("castor");
 const oci = @import("oci");
+const KernelCache = @import("kernel_cache.zig").KernelCache;
 const LayerFiles = @import("layer_files.zig").LayerFiles;
 const source_files = @import("source_files.zig");
 const system_files = @import("system_files.zig");
@@ -14,6 +15,8 @@ const Io = std.Io;
 pub const DiskBuild = struct {
     image: *const castor.Disk,
     signature: ?system_files.Signature,
+    /// Has each kernel that castor compiled. Null when no image of the file needs one.
+    kernels: ?*const KernelCache = null,
 
     /// Writes the file `name` in `folder`, and returns its digest. The file appears only when it is complete. castor writes no
     /// zeros after the partition, so the file takes less space than its size on a file system that has sparse files.
@@ -22,9 +25,10 @@ pub const DiskBuild = struct {
         // The kernel can have more than 100 MiB, so its memory is free again before the next disk image.
         var arena: std.heap.ArenaAllocator = .init(gpa);
         defer arena.deinit();
-        const source = source_of(files, build.image);
+        const source = source_of(files, build.image, build.kernels);
         const signer = if (build.signature) |signature| try signature.signer(files, arena.allocator()) else null;
-        const plan = try plan_disk(arena.allocator(), source, build.image, signer);
+        const parts = try source.read_parts(arena.allocator(), build.image.system.image.declaration.architecture);
+        const plan = try plan_disk(files, build.image, parts, signer);
         var file = try folder.createFileAtomic(io, name, .{ .replace = true });
         defer file.deinit(io);
         var file_buffer: [64 << 10]u8 = undefined;
@@ -57,20 +61,19 @@ fn write_all(plan: *const boot.disk_image.Image, files: *const LayerFiles, write
     return descriptor.digest;
 }
 
-/// Reads the system of a disk for boot. The result keeps memory of `arena`.
-fn plan_disk(arena: Allocator, source: system_files.Source, disk: *const castor.Disk, signer: ?boot.signature.Signer) !boot.disk_image.Image {
+fn plan_disk(files: *const LayerFiles, disk: *const castor.Disk, parts: boot.unified_kernel.Parts, signer: ?boot.signature.Signer) !boot.disk_image.Image {
     return .init(.{
-        .crypto = source.files.crypto,
+        .crypto = files.crypto,
         .signer = signer,
         .cmdline = disk.declaration.cmdline,
-        .system = try source.read_parts(arena, disk.system.image.declaration.architecture),
+        .system = parts,
     });
 }
 
-fn source_of(files: *LayerFiles, disk: *const castor.Disk) system_files.Source {
+fn source_of(files: *LayerFiles, disk: *const castor.Disk, kernels: ?*const KernelCache) system_files.Source {
     var systems: castor.Systems = .{};
     systems.put(disk.system.image.declaration.architecture, disk.system);
-    return .{ .files = files, .systems = systems };
+    return .{ .files = files, .systems = systems, .kernels = kernels };
 }
 
 /// The function `hash_disk` of a `castor.FileReader`.
@@ -82,13 +85,20 @@ pub fn hash_disk(context: ?*anyopaque, disk: *const castor.Disk) castor.FileRead
             .refused = switch (err) {
                 error.Refused => files.refusal,
                 // No single file is known, so the message names the OCI image.
-                error.FilesChanged => .{ .path = disk.system.image.declaration.name, .reason = source_files.reason(err) },
+                error.FilesChanged => explain_image(disk, err),
                 error.InvalidCertificate, error.UnsupportedKey => files.explain(disk.declaration.certificate.?, err),
-                else => files.explain(disk.declaration.kernel, err),
+                else => switch (disk.declaration.kernel) {
+                    .path => |path| files.explain(path, err),
+                    .linux_kernel => explain_image(disk, err),
+                },
             },
         };
     };
     return .{ .descriptor = descriptor };
+}
+
+fn explain_image(disk: *const castor.Disk, err: anyerror) castor.FileReader.Refusal {
+    return .{ .path = disk.system.image.declaration.name, .reason = source_files.reason(err) };
 }
 
 fn write_hash(files: *LayerFiles, disk: *const castor.Disk) !oci.Descriptor {
@@ -101,8 +111,18 @@ fn write_hash(files: *LayerFiles, disk: *const castor.Disk) !oci.Descriptor {
     var blob: oci.BlobWriter = .init(files.crypto, &discarding.writer, &buffer);
     const out = &blob.hashed.writer;
     if (disk.declaration.certificate) |path| try out.writeAll((try system_files.read_certificate(files, path)).bytes);
-    const source = source_of(files, disk);
-    const plan = try plan_disk(arena.allocator(), source, disk, null);
+    const source = source_of(files, disk, null);
+    const architecture = disk.system.image.declaration.architecture;
+    const kernel = switch (disk.system.kernel) {
+        .path => try source.read_kernel(arena.allocator(), architecture),
+        // castor has this kernel only after a build, so the digest of its recipe takes its place. A kernel never has these
+        // bytes, so a disk with the path of a kernel has another name.
+        .linux_kernel => |kernel| blk: {
+            const recipe: castor.KernelRecipe = .{ .kernel = kernel, .architecture = architecture };
+            break :blk try arena.allocator().dupe(u8, &recipe.digest(files.crypto).text());
+        },
+    };
+    const plan = try plan_disk(files, disk, try source.parts_with(architecture, kernel), null);
     try plan.write_start(out, source);
     return blob.finish();
 }

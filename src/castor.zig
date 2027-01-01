@@ -39,6 +39,8 @@ pub const KernelRecipe = @import("linux_kernel/linux_kernel.zig").Recipe;
 /// Writes the declared resources, a comparison or a failure as JSON Lines.
 pub const JsonShow = @import("json_show.zig").JsonShow;
 pub const is_account_id = @import("resources/aws/location.zig").is_account_id;
+/// A Linux kernel, and the image whose files it starts with.
+pub const System = @import("system_checks.zig").System;
 /// The systems of an ISO image or a disk image.
 pub const Systems = @import("system_checks.zig").Systems;
 pub const limits = @import("limits.zig");

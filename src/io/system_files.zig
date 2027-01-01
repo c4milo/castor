@@ -64,6 +64,11 @@ pub const Source = struct {
 
     /// Checks the files again, because they can change after castor ran the file that names them.
     pub fn read_parts(source: Source, arena: std.mem.Allocator, architecture: oci.Architecture) !boot.unified_kernel.Parts {
+        return source.parts_with(architecture, try source.read_kernel(arena, architecture));
+    }
+
+    /// The parts of a system with `kernel`: the checked bytes of a kernel, or the digest of its recipe for the name of an AMI.
+    pub fn parts_with(source: Source, architecture: oci.Architecture, kernel: []const u8) !boot.unified_kernel.Parts {
         const files = source.files;
         const system = source.systems.get(architecture).?;
         var buffer: [4096]u8 = undefined;
@@ -72,13 +77,18 @@ pub const Source = struct {
         // A file that changes after this gives another initramfs when castor writes it.
         const layer = try files.write(system.image.declaration.content(), &discarding.writer);
         if (!std.meta.eql(layer, system.image.layer)) return error.FilesChanged;
+        return .{ .architecture = architecture, .stub = programs_for(architecture).stub, .kernel = kernel, .initramfs = initramfs };
+    }
+
+    pub fn read_kernel(source: Source, arena: std.mem.Allocator, architecture: oci.Architecture) ![]const u8 {
+        const system = source.systems.get(architecture).?;
         const kernel = switch (system.kernel) {
-            .path => |path| try read_same_kernel(files, arena, path, system.kernel_digest.?),
+            .path => |path| try read_same_kernel(source.files, arena, path, system.kernel_digest.?),
             .linux_kernel => |kernel| try source.kernels.?.read(arena, .{ .kernel = kernel, .architecture = architecture }),
         };
         // The header can have changed between its check and the digest.
         if (boot.pe.check_kernel(kernel, kernel.len, architecture) != null) return error.KernelChanged;
-        return .{ .architecture = architecture, .stub = programs_for(architecture).stub, .kernel = kernel, .initramfs = initramfs };
+        return kernel;
     }
 
     pub fn write_initramfs(source: Source, architecture: oci.Architecture, out: *Io.Writer) !oci.Descriptor {

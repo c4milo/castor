@@ -81,8 +81,8 @@ pub const FileReader = struct {
     read_start: *const fn (context: ?*anyopaque, path: []const u8, bytes_max: usize) Start,
     /// Hashes a whole file.
     hash_file: *const fn (context: ?*anyopaque, path: []const u8) Layer,
-    /// Hashes a disk image as `castor build` writes it, but without its signature: first the bytes of the certificate, if it
-    /// has one, and then the disk up to the end of its partition.
+    /// Hashes a disk image without its signature: first the bytes of the certificate, if it has one, and then the disk up to
+    /// the end of its partition. The digest of its recipe takes the place of a kernel that castor compiles.
     hash_disk: *const fn (context: ?*anyopaque, disk: *const disk_image.Disk) Layer,
     crypto: stdx.crypto.Context,
 

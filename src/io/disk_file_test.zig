@@ -24,10 +24,14 @@ const source =
 
 /// The digest in the name of each AMI.
 fn read_digests(files: anytype) ![3][64]u8 {
+    return read_digests_of(files, source);
+}
+
+fn read_digests_of(files: anytype, text: []const u8) ![3][64]u8 {
     var configuration: castor.Configuration = undefined;
     try configuration.init(testing.allocator, .{ .file_reader = files.reader() });
     defer configuration.deinit(testing.allocator);
-    try configuration.run("a.star", source);
+    try configuration.run("a.star", text);
     var digests: [3][64]u8 = undefined;
     for (&digests, configuration.resources.entries.items) |*digest, entry| {
         const name = entry.resource.@"aws.image".ami_name(&configuration.resources);
@@ -106,6 +110,46 @@ test "the name of an AMI changes with the disk, the certificate and the keys, an
     for (before[1..], renewed[1..]) |old, new| try testing.expect(!std.mem.eql(u8, &old, &new));
     try fixture.add("text", "two", 0o644);
     for (renewed, try read_digests(&fixture.files)) |old, new| try testing.expect(!std.mem.eql(u8, &old, &new));
+}
+
+/// `source` with the Starlark expression `kernel` for both disks.
+inline fn source_with(comptime kernel: []const u8) []const u8 {
+    return comptime blk: {
+        @setEvalBranchQuota(100_000);
+        const old = "kernel = 'kernel'";
+        const new = "kernel = " ++ kernel;
+        var text: [std.mem.replacementSize(u8, source, old, new)]u8 = undefined;
+        std.debug.assert(std.mem.replace(u8, source, old, new, &text) == 2);
+        const result = text;
+        break :blk &result;
+    };
+}
+
+test "the name of an AMI has the recipe of a kernel that castor compiles, and needs no compiled kernel" {
+    var fixture: Fixture = undefined;
+    try fixture.init();
+    defer fixture.deinit();
+    try add_files(&fixture);
+    const files = &fixture.files;
+    const compiled = source_with("linux_kernel()");
+    const before = try read_digests_of(files, compiled);
+    try testing.expectEqual(before, try read_digests_of(files, compiled));
+    // No disk of these has the same name as another.
+    var all: [12][64]u8 = undefined;
+    all[0..3].* = before;
+    all[3..6].* = try read_digests(files);
+    all[6..9].* = try read_digests_of(files, source_with("linux_kernel(config = {'CONFIG_WIREGUARD': 'y'})"));
+    all[9..12].* = try read_digests_of(files, source_with("linux_kernel(version = '7.3.10', sha256 = '" ++ "ab" ** 32 ++ "')"));
+    for (all, 0..) |digest, index| {
+        for (all[0..index]) |other| try testing.expect(!std.mem.eql(u8, &digest, &other));
+    }
+    // The name still covers the files and the certificate.
+    try fixture.add("certificate.pem", other_certificate(), 0o644);
+    const renewed = try read_digests_of(files, compiled);
+    try testing.expectEqual(before[0], renewed[0]);
+    for (before[1..], renewed[1..]) |old, new| try testing.expect(!std.mem.eql(u8, &old, &new));
+    try fixture.add("text", "two", 0o644);
+    for (renewed, try read_digests_of(files, compiled)) |old, new| try testing.expect(!std.mem.eql(u8, &old, &new));
 }
 
 fn other_certificate() []const u8 {

@@ -71,6 +71,9 @@ test/kernel_test.sh zig-out/bin/castor arm64
 
 To take a newer Linux, change `default_version` and `default_sha256` in `src/linux_kernel/linux_kernel.zig`, and do the same.
 
+Both changes also change the kernel of `examples/ami.star`. Then update `ami_name` in `examples/ami.txt`. For a newer Linux, also
+update its version and its SHA-256 there.
+
 ## Add a resource
 
 1. Write a struct with the arguments of the function. For AWS, put it in `src/resources/aws/`, and use the names of the

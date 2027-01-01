@@ -2,6 +2,7 @@
 const std = @import("std");
 const alondra = @import("alondra");
 const boot = @import("boot");
+const dique = @import("dique");
 const limits = @import("limits.zig");
 const LinuxKernel = @import("linux_kernel/linux_kernel.zig").LinuxKernel;
 const oci = @import("oci");
@@ -11,12 +12,29 @@ const Error = alondra.Error;
 const FileReader = oci_image.FileReader;
 const Image = oci_image.Image;
 const Scope = @import("image_scope.zig").Scope;
+const has_pem_text = @import("secret_names.zig").has_pem_text;
 
 pub const Kernel = union(enum) {
     /// The path of a finished kernel on this computer.
     path: []const u8,
     /// A kernel that castor compiles.
     linux_kernel: LinuxKernel,
+
+    /// `element` is where the file has the kernel.
+    pub fn check(kernel: Kernel, scope: Scope, element: Scope.Element) Error!void {
+        switch (kernel) {
+            .path => |path| try dique.check_text(scope, element.list, path, limits.image_path_characters_max),
+            .linux_kernel => |linux_kernel| try linux_kernel.check(scope.at(element)),
+        }
+    }
+
+    /// Whether the path has the text of a PEM file. `check` looks at the texts of a kernel that castor compiles.
+    pub fn has_pem_path(kernel: Kernel) bool {
+        return switch (kernel) {
+            .path => |path| has_pem_text(path),
+            .linux_kernel => false,
+        };
+    }
 };
 
 /// A Linux kernel, and the image whose files it starts with.

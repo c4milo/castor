@@ -22,8 +22,7 @@ pub const function = "disk_image";
 pub const Declaration = struct {
     name: []const u8,
     image: oci_image.OciImage,
-    /// The path on this computer.
-    kernel: []const u8,
+    kernel: system_checks.Kernel,
     cmdline: []const u8 = "",
     /// The path on this computer. Without a certificate, castor does not sign the disk.
     certificate: ?[]const u8 = null,
@@ -31,7 +30,7 @@ pub const Declaration = struct {
     fn check(disk: Declaration, scope: Scope) Error!void {
         try disk.check_pem_text(scope);
         if (!oci_image.is_image_name(disk.name)) return scope.refuse("name", oci_image.name_rule, .{ disk.name, limits.image_name_bytes_max });
-        try dique.check_text(scope, "kernel", disk.kernel, limits.image_path_characters_max);
+        try disk.kernel.check(scope, .{ .list = "kernel" });
         if (disk.certificate) |path| try dique.check_text(scope, "certificate", path, limits.image_path_characters_max);
         try system_checks.check_cmdline(scope, disk.cmdline);
     }
@@ -39,7 +38,7 @@ pub const Declaration = struct {
     /// The messages of the other checks show these texts, so this check comes before them.
     fn check_pem_text(disk: Declaration, scope: Scope) Error!void {
         if (has_pem_text(disk.name)) return scope.refuse("name", system_checks.pem_name_reason, .{});
-        if (has_pem_text(disk.kernel)) return scope.refuse("kernel", system_checks.pem_text_reason, .{});
+        if (disk.kernel.has_pem_path()) return scope.refuse("kernel", system_checks.pem_text_reason, .{});
         if (has_pem_text(disk.certificate orelse "")) return scope.refuse("certificate", system_checks.pem_text_reason, .{});
     }
 };
@@ -117,7 +116,7 @@ pub const DiskList = struct {
         const image = disks.images.find(declaration.image) orelse return scope.refuse("image", "it is not the result of a call of oci_image", .{});
         // The list has an image only when there is a reader.
         const reader = disks.images.reader.?;
-        const system = try system_checks.check_system(scope, reader, image, .{ .path = declaration.kernel }, .{ .image = "image", .kernel = "kernel" });
+        const system = try system_checks.check_system(scope, reader, image, declaration.kernel, .{ .image = "image", .kernel = "kernel" });
         const public_key = if (declaration.certificate) |path| try system_checks.read_public_key(scope, reader, path) else null;
         if (public_key) |key| {
             if (disks.isos.signed_image() orelse disks.signed_image()) |other| try system_checks.check_same_key(scope, declaration.certificate.?, key, other);
