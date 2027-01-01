@@ -518,9 +518,10 @@ It says so again after about 5 more seconds of waiting:
 castor: waiting for the limit of DescribeInstanceAttribute in us-east-1. 130 requests sent
 ```
 
-castor sends a request up to 5 times when AWS refuses it because of a limit, when AWS cannot answer, or when the
-connection breaks. Between two attempts, it waits for a random time. The longest possible wait doubles after each attempt.
-After AWS refuses a request because of a limit, castor also sends that operation more slowly for a while:
+castor sends a request up to 5 times when AWS refuses it because of a limit, when AWS cannot answer, when the connection
+breaks, or when no byte of the answer comes for 30 seconds. Between two attempts, it waits for a random time. The
+longest possible wait doubles after each attempt. After AWS refuses a request because of a limit, castor also sends that
+operation more slowly for a while:
 
 ```text
 castor: AWS refused DescribeInstanceAttribute in us-east-1. Attempt 3 of 5 in 2 seconds

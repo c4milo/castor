@@ -10,10 +10,10 @@
             .hash = "alondra-0.1.0-ZFmVPeeQEABSPbrxFDQuEyRYRwIkiqTQeMk0pV7qebie",
             .lazy = true,
         },
-        // Writes and signs the requests to AWS, for the library `aws` and its tests.
+        // Writes and signs the requests to AWS for the library `aws`, and sends the requests of castor.
         .colibri = .{
-            .url = "git+https://github.com/c4milo/colibri#b4364791486c1c9f9658fe79ac866dce4512ef4b",
-            .hash = "colibri-0.30.0-Wo-AvpYy4wR9Jmi2DkH2oJBoJRcOjS2nT4qte7LNMTnh",
+            .url = "git+https://github.com/c4milo/colibri#2e7e37c2e8ed8fd9c42f01bee77a7aa34ad41c2c",
+            .hash = "colibri-0.30.0-Wo-Avu5g4wQOrKnQtrWx6Lqp_otQFdnLAkuyuOkOZ-ON",
         },
         // The commit that alondra and colibri pin too, because one program can link only one stdx.
         .stdx = .{
