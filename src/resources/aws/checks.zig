@@ -3,6 +3,8 @@ const std = @import("std");
 const alondra = @import("alondra");
 const aws_region = @import("aws").region;
 const cidr = @import("../../builtin/cidr.zig");
+const data_source = @import("data_source.zig");
+const database = @import("database.zig");
 const dique = @import("dique");
 const ipv4_block = @import("../ipv4_block.zig");
 const limits = @import("../../limits.zig");
@@ -87,12 +89,21 @@ pub fn check_same_location(scope: Scope, declared: anytype, parameter: ?[]const 
     return scope.refuse(parameter, "{s} is in another account or region", .{resource.name});
 }
 
+/// Refuses a list with a resource in another account or region than `declared`.
+pub fn check_list_in_location(scope: Scope, declared: anytype, list: []const u8, handles: anytype) Error!void {
+    for (handles, 0..) |handle, index| try check_same_location(scope.at(.{ .list = list, .index = index }), declared, null, handle);
+}
+
 /// Refuses a resource in another VPC than `declared`.
 pub fn check_same_vpc(scope: Scope, declared: anytype, parameter: ?[]const u8, handle: anytype) Error!void {
     const other = scope.resources.get(handle);
     const vpc = network.vpc_of(scope.resources, declared);
     const other_vpc = network.vpc_of(scope.resources, other);
-    if (other_vpc.index == vpc.index) return;
+    const is_same = data_source.is_same_vpc(scope.resources, vpc, other_vpc) orelse return data_source.wait_for_vpc(scope, parameter, vpc, other_vpc);
+    if (is_same) return;
+    if (comptime can_associate_group(@TypeOf(declared), @TypeOf(other))) if (data_source.position_of(handle)) |position| {
+        if (std.meta.eql(location.of(scope.resources, declared), location.of(scope.resources, other))) return scope.leave_unchecked(parameter, position, "security_group_vpc_association", .not_read);
+    };
     const subject: Subject = .{ .scope = scope, .parameter = parameter };
     const name = scope.resources.get(vpc).name;
     const other_name = scope.resources.get(other_vpc).name;
@@ -100,6 +111,11 @@ pub fn check_same_vpc(scope: Scope, declared: anytype, parameter: ?[]const u8, h
         scope.mistake.headline.print("{f} is in another VPC with the name {s}", .{ subject, name });
     } else scope.mistake.headline.print("{f} is in the VPC {s}, and not in {s}", .{ subject, other_name, name });
     return scope.refuse(parameter, "{s} is in the VPC {s}, and not in {s}", .{ other.name, scope.resources.get(other_vpc).name, scope.resources.get(vpc).name });
+}
+
+/// Whether AWS takes a security group of another VPC that is associated with the VPC of the resource. RDS takes none.
+fn can_associate_group(comptime Declared: type, comptime Other: type) bool {
+    return Other == data_source.KnownSecurityGroup and Declared != database.DbInstance;
 }
 
 /// Refuses a list with a resource in another VPC than `declared`, or with the same resource twice.

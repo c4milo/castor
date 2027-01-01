@@ -3,6 +3,7 @@ const std = @import("std");
 const alondra = @import("alondra");
 const aws_region = @import("aws").region;
 const checks = @import("checks.zig");
+const data_source = @import("data_source.zig");
 const dique = @import("dique");
 const limits = @import("../../limits.zig");
 const location = @import("location.zig");
@@ -46,6 +47,8 @@ pub const VpcEndpoint = struct {
 
     pub const key: Key = .{ .fields = &.{"name"} };
     pub const parent = "vpc";
+    /// In a shared VPC, AWS lets only the owner make it.
+    pub const owner_parameters = .{"vpc"};
 
     pub fn type_of(endpoint: VpcEndpoint) VpcEndpointType {
         return endpoint.vpc_endpoint_type orelse .Gateway;
@@ -92,11 +95,11 @@ pub const VpcEndpoint = struct {
     fn check_private_dns(endpoint: VpcEndpoint, scope: Scope) Error!void {
         const name = endpoint.service_name orelse return scope.refuse("private_dns_enabled", "a service that a file declares has no private DNS name", .{});
         const vpc = scope.resources.get(endpoint.vpc);
-        if (!vpc.enable_dns_support or !vpc.enable_dns_hostnames) return scope.refuse("private_dns_enabled", "the VPC {s} needs enable_dns_support and enable_dns_hostnames", .{vpc.name});
+        if (!try network.has_dns(scope, "private_dns_enabled", endpoint.vpc)) return scope.refuse("private_dns_enabled", "the VPC {s} needs enable_dns_support and enable_dns_hostnames", .{vpc.name});
         const region = location.region_name_of(scope, endpoint);
         // For S3, AWS gives the DNS name to the gateway endpoint inside the VPC, and refuses the call without one.
         if (is_service(name, region, "s3")) {
-            _ = try scope.need(find_gateway_endpoint(scope, endpoint.vpc, name), "private_dns_enabled", "for S3, the VPC {s} needs an earlier call of aws_vpc_endpoint with the type \"Gateway\" and the same service_name", .{vpc.name});
+            try data_source.need_in_vpc(scope, endpoint.vpc, "vpc_endpoint", find_gateway_endpoint(scope, endpoint.vpc, name), "private_dns_enabled", "for S3, the VPC {s} needs an earlier call of aws_vpc_endpoint with the type \"Gateway\" and the same service_name", .{vpc.name});
         }
     }
 
@@ -139,8 +142,9 @@ pub const VpcEndpoint = struct {
         // The same name of a zone can stand for two places in two accounts.
         if (location.of(scope.resources, endpoint).account.index != location.of(scope.resources, service).account.index) return;
         for (endpoint.subnets, 0..) |subnet_handle, index| {
-            const subnet = scope.resources.get(subnet_handle);
-            if (!service.has_zone(scope, subnet.availability_zone)) return scope.at(.{ .list = "subnets", .index = index }).fail("the subnet {s} is in {s}, where the service {s} has no load balancer", .{ subnet.name, subnet.availability_zone, service.name });
+            const element = scope.at(.{ .list = "subnets", .index = index });
+            const zone = try data_source.value_of(element, null, subnet_handle, "availability_zone") orelse continue;
+            if (!try service.has_zone(scope, "service", zone)) return element.fail("the subnet {s} is in {s}, where the service {s} has no load balancer", .{ scope.resources.get(subnet_handle).name, zone, service.name });
         }
     }
 

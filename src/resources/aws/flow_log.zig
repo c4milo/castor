@@ -52,6 +52,8 @@ pub const FlowLog = struct {
     };
 
     pub const key: Key = .{ .fields = &.{"name"} };
+    /// In a shared VPC, AWS lets only the owner make one for these. Each account can have one for its own network interface.
+    pub const owner_parameters = .{ "vpc", "subnet" };
     /// The fields that say whose traffic it is.
     pub const parents = .{ "vpc", "subnet", "network_interface", "transit_gateway", "transit_gateway_attachment" };
 

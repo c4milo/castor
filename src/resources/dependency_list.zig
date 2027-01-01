@@ -28,6 +28,8 @@ pub const DependencyList = struct {
     }
 
     pub fn add(list: *DependencyList, index: u32) void {
+        // castor only reads a data source, so it is ready.
+        if (index >= resource_list.first_data_source) return;
         list.of_checked_resource.set(index);
     }
 

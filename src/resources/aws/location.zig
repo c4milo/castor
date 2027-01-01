@@ -3,6 +3,7 @@ const std = @import("std");
 const alondra = @import("alondra");
 const aws_region = @import("aws").region;
 const checks = @import("checks.zig");
+const data_source = @import("data_source.zig");
 const dique = @import("dique");
 const limits = @import("../../limits.zig");
 const resource_list = @import("../resource_list.zig");
@@ -38,32 +39,49 @@ pub const Region = struct {
     pub const rules = .{ .name = Rule.custom };
 };
 
-/// The accounts and the regions that the files name. The index of a handle is a position in one of the lists.
+/// The accounts, the regions and the data sources that the files name. The index of a handle is a position in one of the lists.
 pub const Locations = struct {
     accounts: std.ArrayList(Account),
     regions: std.ArrayList(Region),
+    data_sources: std.ArrayList(data_source.DataSource),
+    /// What AWS has for each data source, in the second run of the files.
+    answers: ?[]const data_source.Answer = null,
 
     pub const types = [_]type{ Account, Region };
 
     pub fn init(gpa: Allocator) Allocator.Error!Locations {
         var accounts: std.ArrayList(Account) = try .initCapacity(gpa, limits.accounts_max);
         errdefer accounts.deinit(gpa);
-        return .{ .accounts = accounts, .regions = try .initCapacity(gpa, limits.regions_max) };
+        var regions: std.ArrayList(Region) = try .initCapacity(gpa, limits.regions_max);
+        errdefer regions.deinit(gpa);
+        return .{ .accounts = accounts, .regions = regions, .data_sources = try .initCapacity(gpa, limits.data_sources_max) };
     }
 
     pub fn deinit(locations: *Locations, gpa: Allocator) void {
         locations.accounts.deinit(gpa);
         locations.regions.deinit(gpa);
+        locations.data_sources.deinit(gpa);
         locations.* = undefined;
     }
 
     pub fn clear(locations: *Locations) void {
         locations.accounts.clearRetainingCapacity();
         locations.regions.clearRetainingCapacity();
+        locations.data_sources.clearRetainingCapacity();
+        locations.answers = null;
     }
 
     pub fn get(locations: *const Locations, comptime Type: type, index: u32) Type {
         return if (Type == Account) locations.accounts.items[index] else locations.regions.items[index];
+    }
+
+    /// The VPC of a subnet or of a security group is the first handle for it. A later call can declare this VPC.
+    pub fn get_data_source(locations: *const Locations, resources: *const ResourceList, comptime Known: type, index: u32) Known {
+        const known = locations.data_sources.items[index].known;
+        if (Known == data_source.KnownVpc) return known.vpc;
+        var with_vpc = if (Known == data_source.KnownSubnet) known.subnet else known.security_group;
+        with_vpc.vpc = data_source.first_handle(resources, with_vpc.vpc);
+        return with_vpc;
     }
 };
 

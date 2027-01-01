@@ -5,10 +5,13 @@ test {
     _ = @import("aws_required_test.zig");
     _ = @import("comparison_test.zig");
     _ = @import("configuration_test.zig");
+    _ = @import("data_source_reader_test.zig");
+    _ = @import("data_source_test.zig");
     _ = @import("dependency_test.zig");
     _ = @import("disk_image_test.zig");
     _ = @import("iso_image_test.zig");
     _ = @import("library_test.zig");
     _ = @import("oci_image_test.zig");
+    _ = @import("show_data_source_test.zig");
     _ = @import("show_test.zig");
 }

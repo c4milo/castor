@@ -38,6 +38,8 @@ pub const Scope = struct {
     function: []const u8,
     /// The element of a list or a dict, or the record in a parameter, that the check looks at, if any.
     element: ?Element = null,
+    /// Gets the checks that need an unknown value.
+    unchecked: *std.ArrayList(resource_list.Unchecked),
 
     // The declarations that dique needs.
     pub const Error = alondra.Error;
@@ -60,6 +62,12 @@ pub const Scope = struct {
             if (element.index) |index| try writer.print("[{d}]", .{index});
         }
 
+        fn outermost(element: *const Element) *const Element {
+            var outer = element;
+            while (outer.parent) |parent| outer = parent;
+            return outer;
+        }
+
         /// Adds the way to this element, from the outermost one.
         pub fn add_steps(element: Element, mistake: *Mistake) void {
             if (element.parent) |parent| parent.add_steps(mistake);
@@ -70,7 +78,7 @@ pub const Scope = struct {
     };
 
     pub fn init(resources: *resource_list.ResourceList, evaluator: *alondra.Evaluator, function: []const u8) Scope {
-        return .{ .evaluator = evaluator, .resources = resources, .dependencies = &resources.dependencies, .mistake = &resources.mistake, .function = function };
+        return .{ .evaluator = evaluator, .resources = resources, .dependencies = &resources.dependencies, .mistake = &resources.mistake, .function = function, .unchecked = &resources.unchecked };
     }
 
     /// The scope for the check of one element. It points to `scope`, which must stay valid as long.
@@ -158,6 +166,28 @@ pub const Scope = struct {
             path_len += @intFromBool(path_len > 0) + name.len;
         }
         scope.mistake.keep_reason(scope.function, path_len, format, arguments);
+    }
+
+    /// Records that castor cannot check `parameter`, because it does not know `needs` of the data source. When the scope has an
+    /// element, the parameter is the outermost list, and `parameter` has no effect.
+    pub fn leave_unchecked(scope: Scope, parameter: ?[]const u8, data_source: u32, needs: []const u8, reason: resource_list.Unchecked.Reason) Error!void {
+        return scope.add_unchecked(.{
+            // The list gets the resource after its check.
+            .resource = @intCast(scope.resources.entries.items.len),
+            .parameter = if (scope.element) |*element| element.outermost().list else parameter.?,
+            .data_source = data_source,
+            .needs = needs,
+            .reason = reason,
+        });
+    }
+
+    /// Records a check that castor cannot do, once.
+    pub fn add_unchecked(scope: Scope, unchecked: resource_list.Unchecked) Error!void {
+        const list = scope.unchecked;
+        for (list.items) |other| {
+            if (other.resource == unchecked.resource and other.data_source == unchecked.data_source and std.mem.eql(u8, other.parameter, unchecked.parameter) and std.mem.eql(u8, other.needs, unchecked.needs)) return;
+        }
+        list.appendBounded(unchecked) catch return scope.fail("the files have more than {d} checks that castor cannot do", .{limits.unchecked_max});
     }
 
     /// Refuses a list with the same resource or the same text twice.

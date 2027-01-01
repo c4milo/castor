@@ -3,7 +3,7 @@ const std = @import("std");
 const aws_client = @import("io").aws_client;
 const alondra = @import("alondra");
 const castor = @import("castor");
-const ArgumentsFile = @import("cli/arguments_file.zig").ArgumentsFile;
+const FileRun = @import("cli/file_run.zig").FileRun;
 const standard_input = @import("cli/arguments_file.zig").standard_input;
 const build_images = @import("cli/build_images.zig");
 const format_files = @import("cli/format_files.zig");
@@ -262,15 +262,24 @@ fn run_file(init: std.process.Init, command: Command, output: *Io.Writer) !bool 
     var layers: LayerFiles = .{ .sources = &files, .crypto = stdx.crypto.init(.detect(), random.interface()) };
 
     var configuration: castor.Configuration = undefined;
-    try configuration.init(init.gpa, .{ .loader = files.loader(), .file_reader = layers.reader(), .printer = .{ .write = print } });
+    var file_run: FileRun = .{
+        .file_name = file_name,
+        .source = source,
+        .configuration = &configuration,
+        .files = &files,
+        .reporter = reporter,
+        .arguments_path = command.arguments_path,
+        .arguments = .{ .arena = arena, .evaluator = &configuration.evaluator },
+    };
+    try configuration.init(init.gpa, .{ .loader = files.loader(), .file_reader = layers.reader(), .printer = .{ .context = &file_run, .write = FileRun.print } });
     defer configuration.deinit(init.gpa);
-    if (!try run_source(init, command, source, &configuration, &files, reporter)) return false;
+    if (!try file_run.run()) return false;
     // Without this, the output of a run that lost the option looks complete.
     const skips_main = command.arguments_path == null and configuration.defines_main and declares_nothing(&configuration);
     if (skips_main) std.debug.print("castor: {f} declares nothing. It has a function main, which castor calls only with --arguments <values.json>\n", .{castor.VisibleText{ .text = command.path }});
     switch (command.action) {
         .show => try reporter.show(&configuration),
-        .apply => return compare(init, &configuration, layers.crypto, reporter),
+        .apply => return compare(init, &file_run, layers.crypto, reporter),
         .build => |options| {
             if (configuration.images.entries.items.len > 0) return build_images.build(.{ .gpa = init.gpa, .layers = &layers, .options = options, .output = output }, &configuration);
             if (!skips_main) std.debug.print("castor: {f} declares no image. Declare one with oci_image\n", .{castor.VisibleText{ .text = command.path }});
@@ -284,24 +293,9 @@ fn declares_nothing(configuration: *const castor.Configuration) bool {
     return configuration.resources.entries.items.len == 0 and configuration.images.entries.items.len == 0;
 }
 
-/// Runs the source of the file, and calls `main` when the command has arguments for it. Returns whether all of it was right.
-fn run_source(init: std.process.Init, command: Command, source: []const u8, configuration: *castor.Configuration, files: *source_files.SourceFiles, reporter: Reporter) !bool {
-    const file_name = std.fs.path.basename(command.path);
-    const path = command.arguments_path orelse {
-        configuration.run(file_name, source) catch return reporter.refuse_configuration(configuration, files);
-        return true;
-    };
-    var file: ArgumentsFile = .{ .arena = files.arena, .evaluator = &configuration.evaluator };
-    const arguments = file.read(init.io, path) catch |err| switch (err) {
-        error.Refused => return reporter.refuse_file(path, file.reason),
-        error.OutOfMemory => return err,
-    };
-    configuration.call(file_name, source, "main", arguments) catch return reporter.refuse_configuration(configuration, files);
-    return true;
-}
-
 /// Compares the resources with those of the emulator, and prints what castor would do. Returns whether castor could compare them.
-fn compare(init: std.process.Init, configuration: *const castor.Configuration, crypto: stdx.crypto.Context, reporter: Reporter) !bool {
+fn compare(init: std.process.Init, file_run: *FileRun, crypto: stdx.crypto.Context, reporter: Reporter) !bool {
+    const configuration = file_run.configuration;
     var comparison: castor.Comparison = try .init(init.gpa);
     defer comparison.deinit(init.gpa);
     const resources = &configuration.resources;
@@ -316,6 +310,10 @@ fn compare(init: std.process.Init, configuration: *const castor.Configuration, c
     var client: aws_client.AwsClient = undefined;
     try client.init(init.gpa, init.io, options);
     defer client.deinit(init.gpa);
+    // The second run points into it.
+    var reader: castor.DataSourceReader = try .init(init.gpa);
+    defer reader.deinit(init.gpa);
+    if (resources.providers.aws.data_sources.items.len > 0 and !try read_data_sources(file_run, &reader, &client)) return false;
     comparison.run(resources, &client) catch |err| {
         if (comparison.same_name) |same_name| return reporter.refuse_same_name(configuration, same_name);
         if (err != error.ServiceError) return reporter.refuse_comparison(aws_client.reason(err));
@@ -323,6 +321,17 @@ fn compare(init: std.process.Init, configuration: *const castor.Configuration, c
     };
     try reporter.show_comparison(configuration, &comparison);
     return true;
+}
+
+/// Reads the data sources of the files, and runs the files again with them. Returns whether all of it was right.
+fn read_data_sources(file_run: *FileRun, reader: *castor.DataSourceReader, client: *aws_client.AwsClient) !bool {
+    const reporter = file_run.reporter;
+    reader.read(&file_run.configuration.resources, client) catch |err| {
+        if (err != error.ServiceError) return reporter.refuse_comparison(aws_client.reason(err));
+        return reporter.refuse_answer(client.service_error);
+    };
+    if (reader.problems.items.len > 0) return reporter.refuse_data_sources(file_run.configuration, reader, file_run.files);
+    return file_run.run_again(reader);
 }
 
 /// Whether what castor writes to the file has colors. An empty variable counts as one that is not set.
@@ -333,11 +342,6 @@ fn find_mode(init: std.process.Init, file: Io.File) !Io.Terminal.Mode {
     // The terminal of an editor, for example, can show no colors.
     const is_dumb = std.mem.eql(u8, init.environ_map.get("TERM") orelse "", "dumb");
     return .detect(init.io, file, no_color.len > 0 or (is_dumb and !is_forced), is_forced);
-}
-
-/// What a file prints goes to the standard error, so that the standard output has only what the command writes.
-fn print(_: ?*anyopaque, line: []const u8) void {
-    std.debug.print("{f}\n", .{castor.VisibleText{ .text = line, .context = .printed }});
 }
 
 test {

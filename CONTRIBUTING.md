@@ -145,6 +145,7 @@ explains how to take a newer schema, and how to refuse a key.
 | --- | --- |
 | [src/main.zig](src/main.zig) and [src/cli/format_files.zig](src/cli/format_files.zig) | The program: its command line, and `castor fmt` |
 | [src/cli/build_images.zig](src/cli/build_images.zig) | `castor build` |
+| [src/cli/file_run.zig](src/cli/file_run.zig) | The run of the first file, and the second run after castor has read the data sources |
 | [src/cli/arguments_file.zig](src/cli/arguments_file.zig) | The part that reads the JSON of `--arguments` |
 | [src/io/source_files.zig](src/io/source_files.zig) | The part that reads the Starlark files |
 | [src/oci_image.zig](src/oci_image.zig) | `oci_image`, its checks, and the list of images |
@@ -161,10 +162,11 @@ explains how to take a newer schema, and how to refuse a key.
 | [src/limits.zig](src/limits.zig) | The limits |
 | [src/show.zig](src/show.zig) | The output of `castor show` |
 | [src/plan.zig](src/plan.zig) | What castor has to do for each resource, and what each one waits for |
+| [src/show_data_source.zig](src/show_data_source.zig) and [src/lookup_report.zig](src/lookup_report.zig) | The output for data sources, and for what is wrong with them |
 | [src/show_comparison.zig](src/show_comparison.zig) | The output of `castor apply --dry-run` |
 | [src/json_show.zig](src/json_show.zig) and [src/json_lines.zig](src/json_lines.zig) | The output of both with `--json`. After a change, also change [docs/json.md](docs/json.md) |
 | [src/cli/reporter.zig](src/cli/reporter.zig) | The choice between text and JSON |
-| [src/resources/](src/resources) | The resources and their checks, with a folder for each provider. [aws/](src/resources/aws) also has the comparison with what AWS has. The files outside the folders serve all providers |
+| [src/resources/](src/resources) | The resources and their checks, with a folder for each provider. [aws/](src/resources/aws) also has the comparison with what AWS has, and the data sources. The files outside the folders serve all providers |
 | [src/aws/](src/aws) | The library that writes and signs requests to AWS, reads the answers and a credentials file, and makes login tokens for RDS. Its tests have a fake EC2 |
 | [src/oci/](src/oci) | The library that writes the documents of an OCI image. It knows nothing about castor, and does no I/O |
 | [src/boot/](src/boot) | The library that makes an ISO image and a disk image: the initramfs, the EFI programs and their signatures. It does no I/O |

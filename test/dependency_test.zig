@@ -216,6 +216,28 @@ test "a writer of logs waits for the policy of their bucket" {
     try expect_dependencies(logs ++ "aws_flow_log(name = 'a', vpc = vpc, traffic_type = 'ALL', log_destination = logs)", &.{ "aws_vpc", "aws_s3_bucket", "aws_s3_bucket_policy" });
 }
 
+test "castor waits for no data source, and for what the files add around one" {
+    const read =
+        \\shared = aws.data.vpc(region = virginia, id = "vpc-0123456789abcdef0")
+        \\near = aws.data.subnet(region = virginia, id = "subnet-0123456789abcdef0", vpc = shared)
+        \\office = aws.data.security_group(region = virginia, id = "sg-0123456789abcdef0", vpc = shared)
+        \\
+    ;
+    try expect_dependencies(read ++ "aws_security_group(name = 'b', vpc = shared, description = 'b', ingress = [Ingress(from_port = 80, to_port = 80, source_security_group = office)], egress = [])", &.{});
+    const server = "web = aws_launch_template(name = 'web', region = virginia, image_id = 'ami-0123456789abcdef0', instance_type = 'm7a.large', security_groups = [office])\naws_auto_scaling_group(name = 'a', launch_template = web, subnets = [near], min_size = 1, max_size = 1)";
+    try expect_dependencies(read ++ server, &.{"aws_launch_template"});
+    const endpoint = "aws_vpc_endpoint(name = 'a', vpc = shared, service_name = 'com.amazonaws.us-east-1.s3', route_tables = [aws_route_table(name = 'b', vpc = shared)])\n";
+    try expect_dependencies(read ++ endpoint ++ server, &.{ "aws_vpc_endpoint", "aws_launch_template" });
+    // The traffic of the subnet goes through a NAT gateway in a subnet that castor only reads.
+    try expect_dependencies(read ++
+        \\far = aws_subnet(name = "b", vpc = shared, cidr_block = "10.1.0.0/24", availability_zone = "us-east-1a")
+        \\out = aws_route_table(name = "b", vpc = shared)
+        \\aws_subnet_route_table_association(subnet = far, route_table = out)
+        \\aws_route(route_table = out, destination_cidr_block = "0.0.0.0/0", nat_gateway = aws_nat_gateway(name = "b", subnet = near, eip = address))
+        \\aws_instance(name = "b", subnet = far, image_id = "ami-0123456789abcdef0", instance_type = "m7a.large", security_groups = [office])
+    , &.{ "aws_subnet", "aws_subnet_route_table_association", "aws_route" });
+}
+
 test "a second run starts with no dependencies" {
     const gpa = testing.allocator;
     var configuration: castor.Configuration = undefined;

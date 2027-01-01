@@ -37,6 +37,12 @@ pub const show_comparison = @import("show_comparison.zig").show_comparison;
 pub const show_same_name = @import("show_comparison.zig").show_same_name;
 pub const VisibleText = @import("uikit").VisibleText;
 
+/// Reads the resources that the files use and do not declare.
+pub const DataSourceProblem = @import("resources/aws/data_source_reader.zig").Problem;
+pub const DataSourceReader = @import("resources/aws/data_source_reader.zig").DataSourceReader;
+/// Writes what is wrong with the data sources, for a person to read.
+pub const LookupReport = @import("lookup_report.zig").LookupReport;
+
 /// The type of the resources that a function declares, such as `ResourceType("aws_subnet")`.
 pub fn ResourceType(comptime function: []const u8) type {
     return @FieldType(@import("resources/resource.zig").Resource, function);
@@ -66,6 +72,7 @@ test {
     _ = @import("resources/aws/database_window.zig");
     _ = @import("resources/aws/kms_key.zig");
     _ = @import("resources/aws/policy_document.zig");
+    _ = @import("resources/aws/resource_reader.zig");
     _ = @import("resources/aws/server_certificate.zig");
     _ = @import("resources/aws/trust_policy.zig");
     _ = @import("resources/aws/vpc_endpoint_comparison.zig");
