@@ -5,7 +5,6 @@ const alondra = @import("alondra");
 const dique = @import("dique");
 const limits = @import("../limits.zig");
 const Mistake = @import("../mistake.zig").Mistake;
-const has_pem_text = @import("../secret_names.zig").has_pem_text;
 const oci = @import("oci");
 const recipe = @import("recipe.zig");
 
@@ -42,7 +41,6 @@ pub const LinuxKernel = struct {
     /// A file can also make this value without a call of `linux_kernel`, so `iso_image` and `disk_image` check it again.
     pub fn check(kernel: LinuxKernel, scope: Scope) Error!void {
         _ = try read_version(scope, kernel.version);
-        if (has_pem_text(kernel.sha256)) return scope.refuse("sha256", "it has the text of a PEM file. Give the SHA-256 of the source", .{});
         if (!is_sha256(kernel.sha256)) return scope.refuse("sha256", "\"{s}\" is not a SHA-256: 64 digits and letters from a to f", .{kernel.sha256});
         if (kernel.config.entries.len > limits.list_elements_max) return scope.refuse("config", "{d} options are more than {d}", .{ kernel.config.entries.len, limits.list_elements_max });
         for (kernel.config.entries) |option| try check_option(scope, option.key, option.value);
@@ -50,7 +48,6 @@ pub const LinuxKernel = struct {
 };
 
 fn check_option(scope: Scope, name: []const u8, value: []const u8) Error!void {
-    if (has_pem_text(name) or has_pem_text(value)) return scope.refuse("config", "it has the text of a PEM file. An image must have no secret", .{});
     if (!is_option_name(name)) return refuse_option(scope, name, "\"{s}\" is not the name of an option, such as CONFIG_WIREGUARD", .{name});
     if (value.len > limits.kernel_cmdline_characters_max) return refuse_option(scope, name, "the value of {s} has {d} characters, and the limit is {d}", .{ name, value.len, limits.kernel_cmdline_characters_max });
     if (std.mem.eql(u8, name, "CONFIG_MODULES")) {
@@ -95,7 +92,6 @@ fn declare(mistake: *Mistake, evaluator: *alondra.Evaluator, declaration: Declar
 
 /// Returns the first two numbers of a version that castor can compile.
 fn read_version(scope: Scope, text: []const u8) Error![2]u32 {
-    if (has_pem_text(text)) return scope.refuse("version", "it has the text of a PEM file. Give a version such as " ++ default_version, .{});
     const version = parse_version(text) orelse return scope.refuse("version", "\"{s}\" is not a version of Linux, such as " ++ default_version, .{text});
     if (std.mem.order(u32, &version, &oldest_version) == .lt) return scope.refuse("version", "Linux {s} is older than {d}.{d}, the oldest that castor compiles", .{ text, oldest_version[0], oldest_version[1] });
     return version;

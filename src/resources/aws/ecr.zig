@@ -2,12 +2,10 @@
 const std = @import("std");
 const alondra = @import("alondra");
 const dique = @import("dique");
-const has_pem_text = @import("../../secret_names.zig").has_pem_text;
 const limits = @import("../../limits.zig");
 const location = @import("location.zig");
 const oci = @import("oci");
 const oci_image = @import("../../oci_image.zig");
-const pem_name_reason = @import("../../system_checks.zig").pem_name_reason;
 const scope_module = @import("../scope.zig");
 
 const Error = alondra.Error;
@@ -30,8 +28,6 @@ pub const EcrRepository = struct {
     pub const key: Key = .{ .fields = &.{"name"} };
 
     pub fn check(repository: EcrRepository, scope: Scope) Error!void {
-        // The next message shows the name.
-        if (has_pem_text(repository.name)) return scope.refuse("name", pem_name_reason, .{});
         if (!is_repository_name(repository.name)) return scope.refuse("name", name_rule, .{repository.name});
     }
 };

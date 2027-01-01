@@ -37,7 +37,6 @@ pub const is_project_name = @import("resources/project.zig").is_name;
 pub const SourcePath = @import("resources/source_path.zig").SourcePath;
 /// Writes what is wrong in the files, for a person to read.
 pub const FailureReport = @import("failure_report.zig").FailureReport;
-pub const has_pem_text = @import("secret_names.zig").has_pem_text;
 /// Writes the identity that castor uses at each provider.
 pub const IdentityShow = @import("identity_show.zig").IdentityShow;
 pub const Image = oci_image.Image;
@@ -111,12 +110,12 @@ test {
     _ = @import("builtin/cidr.zig");
     _ = @import("builtin/cloud_init/cloud_config.zig");
     _ = @import("hidden_strings.zig");
+    _ = @import("secret_arguments.zig");
     _ = @import("json_lines.zig");
     _ = @import("long_quotes.zig");
     _ = @import("masked_calls.zig");
     _ = @import("masked_messages.zig");
     _ = @import("message_parts.zig");
-    _ = @import("secret_names.zig");
     _ = @import("source_tokens.zig");
     _ = @import("value_finder.zig");
     _ = @import("resources/aws/checks.zig");

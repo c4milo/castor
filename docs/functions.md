@@ -227,14 +227,18 @@ Two arguments take a masked value: `user_data` of `aws.instance` and `aws.launch
 
 castor also prints lines of a file, beside a mistake in them. There it shows asterisks for each string and comment
 between the parentheses of `mask(...)`. The message of a mistake between them, such as a wrong name for `format`, can have
-a part of the text. castor then says only that the text has a mistake.
+a part of the text. castor then says only that the text has a mistake. It does the same for a problem with a data source
+that the file calls between them, or in a function that runs there. Only the message about a missing permission stays,
+because it has no part of the text.
 
 castor cannot hide the text in these cases, so write it as a string directly between the parentheses:
 
 - The string is in another place. With `proxy = "http://10.0.0.5:3128"` and then `mask(proxy)`, a mistake on the first
-  line shows it. castor hides the lines of some names, such as `token`, and
-  [Storage and access](aws.md#storage-and-access) has the list.
-- The call has another name, as in `m = mask` and then `m("...")`, or a wrong one, as in `maks("...")`.
+  line shows it, because [a text in a file is public](secrets.md#a-text-in-a-file-is-public).
+- The call has another form, as in `(mask)("...")`, or another name, as in `m = mask` and then `m("...")`, or a wrong one,
+  as in `maks("...")`.
 - The text has no quotes, or you give it to `print`, `fail` or another function before you mask it.
+- The text is an argument of a data source, as in `mask(str(aws.data.vpc(tags = {"team": "..."}, ...)))`. castor prints the
+  data sources that it reads, with their tags.
 
 [examples/masked_values.star](../examples/masked_values.star) keeps the address of a log server out of the output.

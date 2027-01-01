@@ -283,29 +283,6 @@ test "a syntax error, an unknown name and a text of the file" {
     );
 }
 
-test "a secret in the lines before the wrong value" {
-    try expect_report(
-        \\def f(password: str, size: int) -> None:
-        \\    pass
-        \\
-        \\f(
-        \\    password = """hunter2
-        \\hunter3""", # hunter4
-        \\    size = "a",
-        \\)
-    ,
-        \\  ✗ size has the wrong type
-        \\
-        \\    a.star:9:12  f
-        \\
-        \\    6 │ f(
-        \\    7 │     password = """*******
-        \\    8 │ *******""", #********
-        \\    9 │     size = "*",
-        \\      │            ^^^ got str, want int
-    );
-}
-
 test "a function that keeps no mistake has its argument marked" {
     try expect_report(
         \\x = cidr_subnet(cidr_block = "10.0.0.5/16", prefix_length = 24, index = 0)
@@ -337,8 +314,8 @@ test "a wrong argument of cloud_config" {
         \\
         \\    4 │     package_update = True,
         \\    5 │     write_files = [
-        \\    6 │         cloud_init.WriteFile(path = "**"),
-        \\    7 │         cloud_init.WriteFile(path = "*****"),
+        \\    6 │         cloud_init.WriteFile(path = "/a"),
+        \\    7 │         cloud_init.WriteFile(path = "etc/b"),
         \\      │                                     ^^^^^^^
         \\
         \\    in    write_files[1].path
@@ -351,7 +328,7 @@ test "a wrong argument of cloud_config" {
         \\
         \\    a.star:3:47  cloud_config
         \\
-        \\    3 │ cloud_config(yum_repos = {"****": {"*******": "*"}})
+        \\    3 │ cloud_config(yum_repos = {"a: b": {"baseurl": "c"}})
         \\      │                                               ^^^
         \\
         \\    in    yum_repos.a: b.baseurl
@@ -373,7 +350,7 @@ test "a wrong argument of cloud_config" {
     );
 }
 
-test "a secret in the arguments of cloud_config" {
+test "castor shows a plain text, also one that cloud_config refuses as a secret" {
     try expect_report(
         \\cloud_config(
         \\    apt = cloud_init.Apt(proxy = "http://a:hunter2@b.example.com"),
@@ -386,9 +363,9 @@ test "a secret in the arguments of cloud_config" {
         \\    a.star:6:37  cloud_config
         \\
         \\    3 │ cloud_config(
-        \\    4 │     apt = cloud_init.Apt(proxy = "******************************"),
-        \\    5 │     bootcmd = ["*******************"],  #********
-        \\    6 │     user = cloud_init.User(passwd = "*******"),
+        \\    4 │     apt = cloud_init.Apt(proxy = "http://a:hunter2@b.example.com"),
+        \\    5 │     bootcmd = ["curl -u a:hunter2 b"],  # hunter2
+        \\    6 │     user = cloud_init.User(passwd = "hunter2"),
         \\      │                                     ^^^^^^^^^
         \\
         \\    in    user.passwd
@@ -396,7 +373,7 @@ test "a secret in the arguments of cloud_config" {
     );
 }
 
-test "a secret in a record of cloud-init outside cloud_config" {
+test "a mistake in a record of cloud-init outside cloud_config" {
     try expect_report(
         \\apt = cloud_init.Apt(
         \\    proxy = "http://a:hunter2@b",
@@ -408,7 +385,7 @@ test "a secret in a record of cloud-init outside cloud_config" {
         \\    a.star:5:5  Apt
         \\
         \\    3 │ apt = cloud_init.Apt(
-        \\    4 │     proxy = "******************",
+        \\    4 │     proxy = "http://a:hunter2@b",
         \\    5 │     primry = [],
         \\      │     ^^^^^^
         \\
@@ -427,7 +404,7 @@ test "parentheses around a list do not count as a step" {
         \\    a.star:4:24  cloud_config
         \\
         \\    3 │ cloud_config(salt_minion = cloud_init.SaltMinion(
-        \\    4 │     conf = {"*": ([[0, float("***")], 1])},
+        \\    4 │     conf = {"a": ([[0, float("nan")], 1])},
         \\      │                        ^^^^^^^^^^^^
         \\
         \\    in    salt_minion.conf.a[0][1]
@@ -443,7 +420,7 @@ test "parentheses around a list do not count as a step" {
         \\    a.star:4:23  cloud_config
         \\
         \\    3 │ cloud_config(salt_minion = cloud_init.SaltMinion(
-        \\    4 │     conf = {"*": ([0, float("***")],)},
+        \\    4 │     conf = {"a": ([0, float("nan")],)},
         \\      │                       ^^^^^^^^^^^^
         \\
         \\    in    salt_minion.conf.a[0][1]

@@ -7,9 +7,10 @@ set -euo pipefail
 castor=$(realpath "$1")
 repository=$(cd "$(dirname "$0")/.." && pwd)
 test_keys=$repository/src/boot
-folder=$(mktemp -d)
-trap 'rm -rf "$folder"' EXIT
-cd "$folder"
+work=$(mktemp -d)
+readonly work
+trap 'rm -rf "$work"' EXIT
+cd "$work"
 
 # expect <status> <expected output, both streams> <arguments of castor>...
 expect() {
@@ -122,7 +123,7 @@ expect_usage 'castor: Give --arguments only once' show --arguments values.json -
 
 # apply and identity must not call AWS, and must not read the files with the credentials of the person.
 unset ${!AWS_@}
-export HOME=$folder/home
+export HOME=$work/home
 mkdir -p home/.aws
 printf '[default]\naws_access_key_id = ASIAHOME\naws_secret_access_key = hunter2\naws_session_token = hunter2\n' > home/.aws/credentials
 expect 1 '{"type":"error","kind":"connection","reason":"no_endpoint","provider":"aws","message":"castor does not call AWS yet","help":"Set AWS_ENDPOINT_URL to the URL of an emulator on this computer, such as http://127.0.0.1:4566"}' apply --dry-run --json app/empty.star
@@ -225,51 +226,20 @@ printf '[profile ci]\ncredential_process = /bin/sh -c "echo hunter2; echo hunter
 AWS_CONFIG_FILE=config AWS_PROFILE=ci connection 'The program of credential_process failed' identity app/two.star
 unset AWS_ENDPOINT_URL
 
-# The log of a run must not have a secret that somebody put into a file.
+# A plain text in the place of a `Secret` is in no output. Each other text is public.
 cat > app/secret.star <<'STAR'
 production = aws.account(name = "production", id = "222222222222")
 virginia = aws.region(account = production, name = "us-east-1")
 aws.secrets_manager_secret(name = "web", region = virginia, secret_string = "hunter2")
 STAR
-refused=$("$castor" show app/secret.star 2>&1) && exit 1
-[[ $refused == *'secret_string has the wrong type'*'secret_string = "*******")'* && $refused != *hunter2* ]] || exit 1
-cat > app/secret.star <<'STAR'
-coreweave.observability_telemetry_relay_endpoint_s3(
-    slug = "logs",
-    credentials = {"secret_access_key": "hunter2"},
-)
-STAR
-refused=$("$castor" show app/secret.star 2>&1) && exit 1
-[[ $refused == *'Unexpected keyword argument credentials'*'credentials = {"*****************": "*******"}'* && $refused != *hunter2* ]] || exit 1
-printf 'password = \\\n    "hunter2" + 5\n' > app/secret.star
-refused=$("$castor" show app/secret.star 2>&1) && exit 1
-[[ $refused == *'"*******" + 5'* && $refused != *hunter2* ]] || exit 1
-
-# A secret in a string of several lines, above the wrong value.
-printf 'x = dict(password = \"\"\"\nhunter2\n\"\"\", size =\n 1 + \"a\")\n' > app/secret.star
-for command in show fmt; do
-  "$castor" $command app/secret.star > refused 2>&1 || true
-  ! grep -q hunter2 refused || exit 1
+for option in '' --json; do
+  refused=$("$castor" show $option app/secret.star 2>&1) && exit 1
+  [[ $refused == *'secret_string'*'encrypted_secret(...)'* && $refused != *hunter2* ]] || exit 1
 done
-# castor fmt shows a line of the file too.
-printf 'password = "hunter2" = 1\n' > app/secret.star
-refused=$("$castor" fmt app/secret.star 2>&1) && exit 1
-[[ $refused == *'password = "*******" = 1'* && $refused != *hunter2* ]] || exit 1
-# The key of a VPN tunnel, with the name of the EC2 API and with that of CloudFormation.
-for name in pre_shared_key PreSharedKey; do
-  echo "VpnTunnelOptionsSpecification($name = \"hunter2\")" > app/secret.star
-  refused=$("$castor" show app/secret.star 2>&1) && exit 1
-  [[ $refused == *"$name = \"*******\")"* && $refused != *hunter2* ]] || exit 1
-  echo "VpnTunnelOptionsSpecification($name = \"hunter2\" 5)" > app/secret.star
-  for command in show fmt; do
-    refused=$("$castor" $command app/secret.star 2>&1) && exit 1
-    [[ $refused == *'secret.star:1:'* && $refused != *hunter2* ]] || exit 1
-  done
-done
-# This argument has no secret, so the line stays readable.
-echo 'VpnTunnelOptionsSpecification(pre_shared_key_storage = "Standard")' > app/secret.star
+[[ $("$castor" show app/secret.star 2>&1) == *'name = "web"'*'secret_string = "*******")'* ]] || exit 1
+echo 'password = "public" + 5' > app/secret.star
 refused=$("$castor" show app/secret.star 2>&1) && exit 1
-[[ $refused == *'pre_shared_key_storage = "Standard")'* ]] || exit 1
+[[ $refused == *'password = "public" + 5'* ]] || exit 1
 
 refused=$("$castor" build app/image.star out 2>&1) && exit 1
 [[ $refused == *'✗ app/server: it is not executable'*'help  Run chmod +x on it'* ]] || exit 1
@@ -320,31 +290,14 @@ expect_usage 'castor: Unknown option: --secure-boot-key' show --secure-boot-key 
 expect 1 'castor: the file declares no ISO image, and no disk image with a certificate, so leave out --secure-boot-key' build --secure-boot-key key.pem app/image.star out
 openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:2048 -out other.pem 2> /dev/null
 refuse_key 'cannot sign server.iso with other.pem: it is not the RSA private key of the certificate app/certificate.pem' --secure-boot-key other.pem
-# No message shows a private key, even when somebody writes its text in place of a path.
+# No message shows what is in the file of a key, or the text of a key given to --secure-boot-key.
 printf -- '-----BEGIN PRIVATE KEY-----\nhunter2\n-----END PRIVATE KEY-----\n' > key.pem
-key_text=$(< key.pem)
 sed 's/certificate.pem/..\/key.pem/' app/iso.star > app/key_path.star
-for name in certificate cmdline note; do
-  { head -n 1 app/iso.star; printf 'iso_image(\n    name = "server", %s = """%s""",\n    images = 5,\n)\n' "$name" "$key_text"; } > "app/key_$name.star"
+for option in '' --json; do
+  refused=$("$castor" show $option app/key_path.star 2>&1) && exit 1
+  [[ -n $refused && $refused != *hunter2* ]] || { printf '%s\n' "$refused" >&2; exit 1; }
 done
-{ head -n 1 app/iso.star; printf 'iso_image(name = "server", images = [server], kernels = {"amd64": "kernel"}, certificate = """%s""")\n' "$key_text"; } > app/key_text.star
-one_line=${key_text//$'\n'/}
-sed "s|\"kernel\"|\"$one_line\"|" app/iso.star > app/key_kernel.star
-sed "s|\"amd64\": |\"$one_line\": |" app/iso.star > app/key_architecture.star
-sed "s|iso_image(name = \"server\"|iso_image(name = \"$one_line\"|" app/iso.star > app/key_name.star
-for file in app/key_*.star; do
-  for option in '' --json; do
-    refused=$("$castor" show $option "$file" 2>&1) && exit 1
-    [[ -n $refused && $refused != *hunter2* ]] || { printf '%s\n' "$refused" >&2; exit 1; }
-  done
-done
-pem_refusal='castor: An argument has the text of a PEM file. Give the path of the file'
-for argument in "$key_text" "a comment $key_text" "--secure-boot-key=$key_text" $'hunter2\n-----END PRIVATE KEY-----'; do
-  expect_usage "$pem_refusal" build app/iso.star out --secure-boot-key "$argument"
-  expect_usage "$pem_refusal" build app/iso.star "$argument"
-  expect_usage "$pem_refusal" fmt "$argument"
-  expect_usage "$pem_refusal" "$argument"
-done
+expect_usage 'castor: --secure-boot-key needs the file of a private key' build app/iso.star out --secure-boot-key "$(< key.pem)"
 expect_usage 'castor: Unknown option: --secure-boot-key' build app/iso.star out --secure-boot-key=hunter2
 refuse_key 'cannot sign server.iso with key.pem: it is not the RSA private key of the certificate app/certificate.pem' --secure-boot-key key.pem
 # The same files give the same ISO image on each computer. A change of a program in src/io/boot_programs/, a new

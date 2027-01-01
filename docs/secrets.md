@@ -94,6 +94,47 @@ Two arguments take a `Secret`: `secret_string` of [`aws.secrets_manager_secret`]
 [examples/database.star](../examples/database.star), and `password` of [`redfish.service`](redfish.md#redfishservice), as
 in [examples/boot_hosts.star](../examples/boot_hosts.star).
 
+## A text in a file is public
+
+castor knows a secret by its type, and never by its name or its text:
+
+- A plain text (`str`) is public. castor can print it in each message and each output, also when it is a password or a
+  private key, and others can read the log of a run. Keep secrets out of the files, and off the command line of `castor`.
+- A `Secret` is secret. Only `encrypted_secret` makes one, and no message and no output has its value.
+
+For a plain text in the place of a `Secret`, castor prints asterisks in the line that it shows:
+
+```text
+  ✗ secret_string has the wrong type
+
+    a.star:5:21  aws.secrets_manager_secret "shop/payment-key"
+
+    2 │ aws.secrets_manager_secret(
+    3 │     name = "shop/payment-key",
+    4 │     region = virginia,
+    5 │     secret_string = "*******",
+      │                     ^^^^^^^^^ got str, want Secret | None
+
+    help  Put the value in an encrypted file, and give encrypted_secret(...)
+```
+
+If you wrote a secret into a file, other people may have read it. Make a new value at the provider, and encrypt that one.
+
+castor hides only the value of `secret_string` in a call of `aws.secrets_manager_secret`, and of `password` in a call of
+`redfish.service`. It can show the text in these cases:
+
+- The name of the argument is wrong, as in `secret_strng = "..."`, or the text has no name.
+- The text is the value of `file` or `names` of `encrypted_secret`. Give only the path and the names there.
+- The text is in a variable or in a comment beside the value, and castor shows that line.
+- The call has another name, as in `make = aws.secrets_manager_secret` and then `make(...)`, or it is a call of your own
+  function that takes a `Secret`. castor then hides the value only when the message names the function of castor, or says
+  that it wants a `Secret` there.
+- The message repeats a part of the text, as for a key that a dict does not have.
+- A mistake in the syntax, such as a quote or a bracket too many, makes it unclear where the value ends.
+
+[`mask`](functions.md#keep-a-value-out-of-the-output) keeps a text that is no secret, such as an internal address, out of the
+output.
+
 ## Share a file with your team
 
 Each person has their own private key. Each reader of a file can read and change all its secrets, and can add and remove

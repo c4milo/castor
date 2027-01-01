@@ -28,7 +28,6 @@ test "the mistakes in a repository and its images" {
     var reader: Reader = .{};
     for ([_][2][]const u8{
         .{ region ++ "aws.ecr_repository(name = 'Web', region = region)", "aws.ecr_repository: for parameter name: \"Web\" is not a valid repository name. Write 2 to 256 characters: lowercase letters and digits, with \".\", \"_\", \"__\", hyphens or \"/\" between them, such as shop/web" },
-        .{ region ++ "aws.ecr_repository(name = '-----BEGIN PRIVATE KEY-----', region = region)", "aws.ecr_repository: for parameter name: it has the text of a PEM file. Give a name such as web-server" },
         .{ repository ++ "aws.ecr_repository(name = 'shop/web', region = region)", "aws.ecr_repository: a.star:4:32 already declares one with the same name" },
         .{ repository ++ image ++ "aws.ecr_image(repository = repository, oci_image = OciImage(name = 'web', digest = 'sha256:0'))", "aws.ecr_image: for parameter oci_image: it is not the result of a call of oci_image" },
         .{ repository ++ image ++ push ++ push, "aws.ecr_image: a.star:6:14 already declares one with the same repository and oci_image" },
