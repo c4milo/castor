@@ -1,10 +1,14 @@
 //! Where the emulator of AWS is.
 const std = @import("std");
+const http_client = @import("http_client.zig");
+
+const Address = http_client.Address;
 
 /// The slices are those of the text.
 pub const LocalEndpoint = struct {
-    /// Has the host in the form that std takes for an address, and not for a name to look up.
-    uri: std.Uri,
+    /// castor looks up no name, so that `localhost` cannot be another computer.
+    addresses: []const Address,
+    port: u16,
     /// The host and the port, as the request signs and sends them.
     authority: []const u8,
     /// For a message. It has no password, because `parse` refuses one.
@@ -13,30 +17,38 @@ pub const LocalEndpoint = struct {
     pub const Error = error{NotLocalEndpoint};
 
     const scheme = "http://";
-    const local_hosts = [_][]const u8{ "127.0.0.1", "[::1]", "localhost" };
+    const ipv4 = http_client.loopback_ipv4;
+    const ipv6 = http_client.loopback_ipv6;
+    const local_hosts = [_]struct { []const u8, []const Address }{
+        .{ "127.0.0.1", &.{ipv4} },
+        .{ "[::1]", &.{ipv6} },
+        .{ "localhost", &.{ ipv4, ipv6 } },
+    };
 
     /// Takes a URL such as `http://127.0.0.1:5000`. It refuses every host but this computer, because the connection has no TLS.
     pub fn parse(text: []const u8) Error!LocalEndpoint {
         const rest = std.mem.cutPrefix(u8, text, scheme) orelse return error.NotLocalEndpoint;
         const authority = std.mem.cutSuffix(u8, rest, "/") orelse rest;
         if (std.mem.findAny(u8, authority, "/?#@%") != null) return error.NotLocalEndpoint;
-        var uri = std.Uri.parse(text) catch return error.NotLocalEndpoint;
+        const uri = std.Uri.parse(text) catch return error.NotLocalEndpoint;
         for (local_hosts) |local| {
-            const port = std.mem.cutPrefix(u8, authority, local) orelse continue;
+            const port = std.mem.cutPrefix(u8, authority, local[0]) orelse continue;
             if (port.len > 0 and port[0] != ':') continue;
-            // Zig 0.16 asks a DNS server for the name `[::1]`, whose answer can be another computer.
-            uri.host = .{ .raw = std.mem.trim(u8, local, "[]") };
-            return .{ .uri = uri, .authority = authority, .url = text };
+            return .{ .addresses = local[1], .port = uri.port orelse 80, .authority = authority, .url = text };
         }
         return error.NotLocalEndpoint;
     }
 };
 
-test "the client connects to an address, and not to a name in brackets" {
+test "each name of this computer has its addresses" {
     const endpoint: LocalEndpoint = try .parse("http://[::1]:5000");
-    try std.testing.expectEqualStrings("::1", endpoint.uri.host.?.raw);
+    try std.testing.expectEqual(1, endpoint.addresses.len);
+    try std.testing.expectEqual(16, endpoint.addresses[0].len);
     try std.testing.expectEqualStrings("[::1]:5000", endpoint.authority);
-    try std.testing.expectEqual(5000, endpoint.uri.port.?);
+    try std.testing.expectEqual(5000, endpoint.port);
+    const named: LocalEndpoint = try .parse("http://localhost");
+    try std.testing.expectEqual(2, named.addresses.len);
+    try std.testing.expectEqual(80, named.port);
 }
 
 test "only this computer is a local endpoint" {

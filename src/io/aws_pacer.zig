@@ -152,19 +152,10 @@ fn cause_of(comptime Operation: type, result: anyerror!aws.Answer(Operation)) ?C
     };
 }
 
-/// A refused connection stays, because nothing listens there. So does a wrong host name, and an answer that
-/// castor cannot read.
+/// Another attempt does not help when nothing listens at the address, or when castor cannot read the answer.
 fn can_pass(err: anyerror) bool {
     return switch (err) {
-        error.ConnectionResetByPeer,
-        error.HostUnreachable,
-        error.NetworkUnreachable,
-        error.NetworkDown,
-        error.Timeout,
-        error.HttpConnectionClosing,
-        error.ReadFailed,
-        error.WriteFailed,
-        => true,
+        error.ConnectionClosed, error.Timeout => true,
         else => false,
     };
 }

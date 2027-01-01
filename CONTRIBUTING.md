@@ -34,14 +34,17 @@ CI compares its output with `expected.txt`:
 `zig build test -Dtest-filter="volumes"` leaves out the unit tests that do not have that text in
 their name. The lint, the example checks and `test/command_test.sh` still run.
 
-After a change to `castor apply --dry-run`, to `castor adopt`, to `castor identity` or to an `aws_` file in `src/io/`, also
-run castor against moto, an emulator of AWS. You need [uv](https://docs.astral.sh/uv/), which gets Python and moto. CI does
-not run this test:
+After a change to `castor apply --dry-run`, to `castor adopt`, to `castor identity`, to `src/io/http_client.zig` or to an
+`aws_` file in `src/io/`, also run castor against moto, an emulator of AWS. You need [uv](https://docs.astral.sh/uv/), which
+gets Python and moto. CI does not run this test:
 
 ```sh
 zig build
 uv run test/emulator_test.py zig-out/bin/castor
 ```
+
+The tests of the HTTP client use the certificates and the key in `src/io/test_tls/`. To make new ones, run
+`src/io/test_tls/make.sh`. It needs OpenSSL 3.4 or later.
 
 After a change to `src/boot/`, `src/disk/` or `src/io/boot_programs/`, also start an ISO image and disk images in virtual
 machines. The test needs Ubuntu 26.04, and CI runs it. `boot_files.sh` adds the other architecture to apt on your computer. The job
@@ -182,6 +185,7 @@ explains how to take a newer schema, and how to refuse a key.
 | [src/io/aws_credential_source.zig](src/io/aws_credential_source.zig) and [src/io/credential_process.zig](src/io/credential_process.zig) | Where the first credentials come from |
 | [src/io/aws_identity.zig](src/io/aws_identity.zig) | The AWS identity of credentials, and the parts of its ARN |
 | [src/io/aws_transport.zig](src/io/aws_transport.zig) and [src/io/secret_filter.zig](src/io/secret_filter.zig) | The part that sends each request and reads its answer, and the part that hides a credential in an answer |
+| [src/io/http_client.zig](src/io/http_client.zig) | The HTTP client, which keeps a connection to one server |
 | [src/connection_failure.zig](src/connection_failure.zig) and [src/io/aws_failure.zig](src/io/aws_failure.zig) | Why castor could not connect to a provider, and the words for AWS |
 | [src/configuration.zig](src/configuration.zig) | The run of the files |
 | [src/builtin/](src/builtin) | The [built-in functions](docs/functions.md) that belong to no cloud provider, and the computation under them |

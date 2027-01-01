@@ -24,8 +24,8 @@ test {
     _ = @import("aws_pacer.zig");
     _ = @import("aws_sessions.zig");
     _ = @import("credential_process.zig");
+    _ = @import("http_client.zig");
     _ = @import("secret_filter.zig");
-    _ = @import("wiping_allocator.zig");
     _ = disk_file;
     _ = image_layout;
     _ = iso_file;

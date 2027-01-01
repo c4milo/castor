@@ -118,7 +118,7 @@ pub fn reason(err: anyerror) []const u8 {
     return switch (err) {
         error.TooManyPages, error.TooManyResults, error.AnswerTooLong, error.NoSpaceLeft => "the answers are larger than castor's limits",
         error.IncompleteAnswer, error.MissingField => "an answer left out a value that AWS always gives",
-        error.HttpHeadersInvalid, error.HttpContentEncodingUnsupported => not_aws,
+        error.InvalidHttp, error.CompressedAnswer => not_aws,
         else => if (is_unreadable_answer(err)) not_aws else @errorName(err),
     };
 }
@@ -135,6 +135,6 @@ fn is_unreadable_answer(err: anyerror) bool {
 test "an answer that castor cannot read has a reason for the person" {
     try std.testing.expectEqualStrings(not_aws, reason(error.Truncated));
     try std.testing.expectEqualStrings(not_aws, reason(error.InvalidAnswer));
-    try std.testing.expectEqualStrings(not_aws, reason(error.HttpContentEncodingUnsupported));
+    try std.testing.expectEqualStrings(not_aws, reason(error.CompressedAnswer));
     try std.testing.expectEqualStrings("the answers are larger than castor's limits", reason(error.NoSpaceLeft));
 }
