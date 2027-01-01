@@ -1,4 +1,4 @@
-//! The network of CoreWeave: `coreweave_networking_vpc`.
+//! The network of CoreWeave: `coreweave.networking_vpc`.
 const std = @import("std");
 const alondra = @import("alondra");
 const block_checks = @import("block_checks.zig");

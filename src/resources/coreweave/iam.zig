@@ -1,5 +1,5 @@
-//! The access of people and programs to CoreWeave: `coreweave_iam_service_account`, `coreweave_iam_access_policy`,
-//! `coreweave_workload_federation_oidc_config` and `coreweave_iam_service_account_oidc_trust_config`.
+//! The access of people and programs to CoreWeave: `coreweave.iam_service_account`, `coreweave.iam_access_policy`,
+//! `coreweave.workload_federation_oidc_config` and `coreweave.iam_service_account_oidc_trust_config`.
 const std = @import("std");
 const alondra = @import("alondra");
 const checks = @import("../checks.zig");

@@ -1,4 +1,4 @@
-coreweave_networking_vpc "sandboxes"  # coreweave_sandbox.star:5
+coreweave.networking_vpc "sandboxes"  # coreweave_sandbox.star:5
     zone                    = "US-EAST-04A"
     disable_public_services = True
     disable_public_access   = False
@@ -8,9 +8,9 @@ coreweave_networking_vpc "sandboxes"  # coreweave_sandbox.star:5
         VpcPrefix(name = "load-balancers", value = "10.32.4.0/22", type = "LOAD_BALANCER"),
     ]
 
-coreweave_cks_cluster "sandboxes"  # coreweave_sandbox.star:18
+coreweave.cks_cluster "sandboxes"  # coreweave_sandbox.star:18
     zone                   = "US-EAST-04A"
-    vpc                    = coreweave_networking_vpc "sandboxes"
+    vpc                    = coreweave.networking_vpc "sandboxes"
     version                = "v1.38"
     pod_cidr_name          = "pods"
     service_cidr_name      = "services"
@@ -21,8 +21,8 @@ coreweave_cks_cluster "sandboxes"  # coreweave_sandbox.star:18
     )
     kubelet                = "{\"maxPods\": 200}"
 
-coreweave_sandbox_managed_runner "agents"  # coreweave_sandbox.star:33
-    cluster         = coreweave_cks_cluster "sandboxes"
+coreweave.sandbox_managed_runner "agents"  # coreweave_sandbox.star:33
+    cluster         = coreweave.cks_cluster "sandboxes"
     runner_group_id = "default"
     display_name    = "Code of agents"
     spec            = SandboxRunnerSpec(

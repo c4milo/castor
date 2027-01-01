@@ -45,6 +45,8 @@ pub const System = @import("system_checks.zig").System;
 pub const Systems = @import("system_checks.zig").Systems;
 pub const limits = @import("limits.zig");
 pub const path = @import("path.zig");
+/// The provider of a type of resources, such as `.aws` for `ResourceType("aws.subnet")`.
+pub const provider_of = @import("resources/resource.zig").provider_of;
 /// Writes what `castor adopt` found, for a person or a program to read.
 pub const AdoptionReport = @import("adopt/report.zig").AdoptionReport;
 pub const request_retry = @import("request_retry.zig");

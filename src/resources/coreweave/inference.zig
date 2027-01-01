@@ -1,5 +1,5 @@
-//! What the models of CoreWeave Inference run on and behind: `coreweave_inference_capacity_claim` and
-//! `coreweave_inference_gateway`.
+//! What the models of CoreWeave Inference run on and behind: `coreweave.inference_capacity_claim` and
+//! `coreweave.inference_gateway`.
 const std = @import("std");
 const alondra = @import("alondra");
 const block_checks = @import("block_checks.zig");

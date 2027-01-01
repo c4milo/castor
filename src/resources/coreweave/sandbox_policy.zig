@@ -1,4 +1,4 @@
-//! What the sandboxes on a runner can do: the argument `policy` of `coreweave_sandbox_managed_runner`.
+//! What the sandboxes on a runner can do: the argument `policy` of `coreweave.sandbox_managed_runner`.
 const std = @import("std");
 const alondra = @import("alondra");
 const block_checks = @import("block_checks.zig");

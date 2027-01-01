@@ -1,4 +1,4 @@
-//! CoreWeave Kubernetes Service: `coreweave_cks_cluster`.
+//! CoreWeave Kubernetes Service: `coreweave.cks_cluster`.
 const std = @import("std");
 const alondra = @import("alondra");
 const block_checks = @import("block_checks.zig");

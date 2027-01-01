@@ -1,4 +1,4 @@
-//! A model that CoreWeave Inference serves: `coreweave_inference_deployment` and `coreweave_inference_hot_load`.
+//! A model that CoreWeave Inference serves: `coreweave.inference_deployment` and `coreweave.inference_hot_load`.
 const std = @import("std");
 const alondra = @import("alondra");
 const block_checks = @import("block_checks.zig");
@@ -149,7 +149,7 @@ pub const InferenceEgress = struct {
 
 pub const InferenceTransitionMode = enum { TRANSITION_MODE_ASYNC };
 
-/// Where the snapshots are that `coreweave_inference_hot_load` loads into the running model.
+/// Where the snapshots are that `coreweave.inference_hot_load` loads into the running model.
 pub const InferenceHotLoadSource = struct {
     bucket: Handle(object_storage.ObjectStorageBucket),
     path_prefix: ?[]const u8 = null,

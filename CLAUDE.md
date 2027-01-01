@@ -42,7 +42,7 @@ general tool: it names no organization that uses it.
 ## Conventions
 
 - A resource and an argument have the provider's own names, in lower case with underscores. The functions of AWS are in
-  the module `aws`, such as `aws.vpc`.
+  the module `aws`, such as `aws.vpc`, and those of CoreWeave in `coreweave`.
 - The files of each provider are in their own folder: `src/resources/aws/` and `src/resources/coreweave/`. They import
   nothing of another provider. A file directly in `src/resources/` holds no rule of one provider, and only
   `resource.zig` imports from the folders. The lint rule `provider-imports` checks the imports.
