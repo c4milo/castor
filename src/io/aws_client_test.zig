@@ -461,3 +461,26 @@ test "an answer of another program is no identity" {
     try testing.expectError(error.ConnectionFailed, fixture.describe(no_role, "us-east-1"));
     try fixture.expect_failure(.other_answer, null);
 }
+
+test "a region that cannot answer gets each attempt, and the failure says so" {
+    const unavailable: Answer = .{ .status = .service_unavailable, .body = "<Response><Errors><Error><Code>Unavailable</Code><Message>try later</Message></Error></Errors><RequestID>r</RequestID></Response>" };
+    var fixture: Fixture = undefined;
+    try fixture.init(first, &(.{ role_identity, vpcs } ++ @as([5]Answer, @splat(unavailable))));
+    defer fixture.deinit();
+    try fixture.describe(no_role, "us-east-1");
+    try testing.expectError(error.ConnectionFailed, fixture.describe(no_role, "us-east-1"));
+    try fixture.expect_failure(.service_unavailable, "Unavailable: try later");
+    const failure = fixture.client.failure();
+    try testing.expectEqualStrings("DescribeVpcs", failure.operation.?);
+    try testing.expectEqual(5, failure.attempts.?);
+    // The identity counts too, and five attempts are one request.
+    try testing.expectEqual(3, fixture.client.usage().requests);
+}
+
+test "a request that fails once goes out again" {
+    var fixture: Fixture = undefined;
+    try fixture.init(first, &.{ .{ .status = .internal_server_error, .body = "" }, role_identity, .{ .status = .internal_server_error, .body = "" }, vpcs });
+    defer fixture.deinit();
+    try fixture.describe(no_role, "us-east-1");
+    try fixture.expect_requests(&.{ "GetCallerIdentity ASIAFIRST us-east-1", "GetCallerIdentity ASIAFIRST us-east-1", "DescribeVpcs ASIAFIRST us-east-1", "DescribeVpcs ASIAFIRST us-east-1" });
+}

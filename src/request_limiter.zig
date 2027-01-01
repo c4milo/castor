@@ -103,16 +103,21 @@ pub const RequestLimiter = struct {
     }
 
     pub const Usage = struct {
-        requests: u64,
+        requests: u64 = 0,
         /// The least time that all the requests need, one after the other, in a run that starts with full buckets. It comes from the
         /// limits and not from a clock, so it is the same for the same requests.
-        duration_ms: u64,
+        duration_ms: u64 = 0,
         /// The operation that needs most of that time, or null when no request has to wait.
-        slowest_operation: ?[]const u8,
+        slowest_operation: ?[]const u8 = null,
+
+        /// The time in whole seconds.
+        pub fn seconds(total: Usage) u64 {
+            return std.math.divCeil(u64, total.duration_ms, 1_000) catch unreachable;
+        }
     };
 
     pub fn usage(limiter: *const RequestLimiter) Usage {
-        var total: Usage = .{ .requests = 0, .duration_ms = 0, .slowest_operation = null };
+        var total: Usage = .{};
         var longest_ms: u64 = 0;
         for (limiter.buckets.items) |*bucket| {
             const duration_ms = bucket.duration_ms();

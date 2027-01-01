@@ -32,6 +32,10 @@ pub const ConnectionFailure = struct {
     url: ?[]const u8 = null,
     /// The ARN of the credentials, when castor knows it.
     identity: ?[]const u8 = null,
+    /// The request that failed each time, when castor sent it more than once.
+    operation: ?[]const u8 = null,
+    /// How many times castor sent it.
+    attempts: ?usize = null,
 
     pub const Provider = @import("resources/resource.zig").Provider;
 
@@ -54,7 +58,7 @@ pub const ConnectionFailure = struct {
         other_answer,
     };
 
-    const facts = .{ "account", "account_name", "region", "role", "source", "source_file", "profile", "url", "identity" };
+    const facts = .{ "account", "account_name", "region", "role", "source", "source_file", "profile", "url", "identity", "operation", "attempts" };
 
     /// Writes one line of JSON.
     pub fn write_json(failure: ConnectionFailure, writer: *std.Io.Writer) json_lines.Error!void {
@@ -84,10 +88,12 @@ test "a failure as JSON escapes what the provider wrote" {
         .account_name = "production",
         .region = "us-east-1",
         .source = "AWS_CONFIG_FILE",
+        .operation = "DescribeVpcs",
+        .attempts = 5,
     };
     try failure.write_json(&writer);
     try std.testing.expectEqualStrings(
-        \\{"type":"error","kind":"connection","reason":"wrong_account","provider":"aws","message":"The credentials belong to another account","detail":"a\u001b[31m","account":"123456789012","account_name":"production","region":"us-east-1","source":"AWS_CONFIG_FILE","help":"Use credentials of the account"}
+        \\{"type":"error","kind":"connection","reason":"wrong_account","provider":"aws","message":"The credentials belong to another account","detail":"a\u001b[31m","account":"123456789012","account_name":"production","region":"us-east-1","source":"AWS_CONFIG_FILE","operation":"DescribeVpcs","attempts":5,"help":"Use credentials of the account"}
         \\
     , writer.buffered());
 }

@@ -205,6 +205,7 @@ pub const Sessions = struct {
     /// Keeps the failure when the error has to do with the connection. Any other error stays as it is.
     pub fn explain(all: *Sessions, account: Account, region: []const u8, err: anyerror) anyerror {
         all.failure = aws_failure.from_error(all.context_of(.request, account, region), err) orelse return err;
+        all.record_attempts();
         return error.ConnectionFailed;
     }
 
@@ -313,7 +314,7 @@ pub const Sessions = struct {
         defer all.wipe();
         defer all.transport.wipe();
         const operation: sts.AssumeRole = .{ .role_arn = all.role_arn.slice(), .role_session_name = all.options.role_session_name };
-        const answer = all.transport.send(&all.first.credentials, home_of(region), operation, all.answer) catch |err| return all.fail(context, err);
+        const answer = all.transport.send(&all.first.credentials, .{ .region = home_of(region) }, operation, all.answer) catch |err| return all.fail(context, err);
         return all.hold(&session.role, answer, context);
     }
 
@@ -336,7 +337,7 @@ pub const Sessions = struct {
 
     /// Asks AWS for the identity of the credentials.
     fn identify(all: *Sessions, credentials: *const Credentials, region: []const u8, context: Context, identity: *Identity) Error!void {
-        const answer = all.transport.send(credentials, region, sts.GetCallerIdentity{}, all.answer) catch |err| return all.fail(context, err);
+        const answer = all.transport.send(credentials, .{ .region = region }, sts.GetCallerIdentity{}, all.answer) catch |err| return all.fail(context, err);
         const output = switch (answer) {
             .output => |output| output,
             .service_error => |service_error| return all.refuse_identity(region, context, service_error),
@@ -364,11 +365,25 @@ pub const Sessions = struct {
             detail.print("{s}: {s}", .{ service_error.code, service_error.message }) catch {};
         } else detail.print("the status {d}", .{service_error.status}) catch {};
         all.failure = aws_failure.from_service(context, service_error, detail.buffered());
+        all.record_attempts();
+    }
+
+    /// Says how many times castor sent the last request. Only a request fails for these reasons.
+    fn record_attempts(all: *Sessions) void {
+        switch (all.failure.reason) {
+            .no_network, .throttled, .service_unavailable => {},
+            else => return,
+        }
+        const last = all.transport.pacer.last;
+        if (last.attempts < 2) return;
+        all.failure.operation = last.operation;
+        all.failure.attempts = last.attempts;
     }
 
     fn fail(all: *Sessions, context: Context, err: anyerror) Error {
         if (err == error.Canceled) return error.Canceled;
         all.failure = aws_failure.from_error(context, err) orelse aws_failure.unreadable_answer(context);
+        all.record_attempts();
         return error.ConnectionFailed;
     }
 };
