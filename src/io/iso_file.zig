@@ -3,6 +3,7 @@ const std = @import("std");
 const boot = @import("boot");
 const castor = @import("castor");
 const oci = @import("oci");
+const KernelCache = @import("kernel_cache.zig").KernelCache;
 const LayerFiles = @import("layer_files.zig").LayerFiles;
 const system_files = @import("system_files.zig");
 
@@ -12,6 +13,8 @@ const Io = std.Io;
 pub const IsoBuild = struct {
     image: *const castor.Iso,
     signature: system_files.Signature,
+    /// Has each kernel that castor compiled for the ISO image. Null when it needs none.
+    kernels: ?*const KernelCache = null,
 
     /// Writes the file `name` in `folder`, and returns its digest. The file appears only when it is complete.
     pub fn write(build: IsoBuild, gpa: std.mem.Allocator, files: *LayerFiles, folder: Io.Dir, name: []const u8) !oci.Digest {
@@ -19,7 +22,7 @@ pub const IsoBuild = struct {
         // Each kernel can have more than 100 MiB, so its memory is free again before the next ISO image.
         var arena: std.heap.ArenaAllocator = .init(gpa);
         defer arena.deinit();
-        const source: system_files.Source = .{ .files = files, .systems = build.image.systems };
+        const source: system_files.Source = .{ .files = files, .systems = build.image.systems, .kernels = build.kernels };
         var memory: [boot.iso.systems_max]boot.iso.SystemParts = undefined;
         var systems: std.ArrayList(boot.iso.SystemParts) = .initBuffer(&memory);
         var declared = build.image.systems;

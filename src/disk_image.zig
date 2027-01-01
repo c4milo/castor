@@ -117,7 +117,7 @@ pub const DiskList = struct {
         const image = disks.images.find(declaration.image) orelse return scope.refuse("image", "it is not the result of a call of oci_image", .{});
         // The list has an image only when there is a reader.
         const reader = disks.images.reader.?;
-        const system = try system_checks.check_system(scope, reader, image, declaration.kernel, .{ .image = "image", .kernel = "kernel" });
+        const system = try system_checks.check_system(scope, reader, image, .{ .path = declaration.kernel }, .{ .image = "image", .kernel = "kernel" });
         const public_key = if (declaration.certificate) |path| try system_checks.read_public_key(scope, reader, path) else null;
         if (public_key) |key| {
             if (disks.isos.signed_image() orelse disks.signed_image()) |other| try system_checks.check_same_key(scope, declaration.certificate.?, key, other);

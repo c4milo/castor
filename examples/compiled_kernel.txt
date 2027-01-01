@@ -1,0 +1,22 @@
+oci_image "vpn-gateway"  # compiled_kernel.star:12
+    files        = {
+        "/usr/bin/gateway":  "build/gateway",
+        "/etc/gateway.toml": "gateway.toml",
+    }
+    architecture = "amd64"
+    entrypoint   = ["/usr/bin/gateway", "--config", "/etc/gateway.toml"]
+    digest       = "sha256:9f7de55d45930d0e3abe1f77ecc659a98c2bc723a1b80d8bd7b4bca81e1c7d61"
+
+iso_image "vpn-gateway"  # compiled_kernel.star:22
+    images      = [oci_image "vpn-gateway"]
+    kernels     = {
+        "amd64": linux_kernel(
+            version = "7.3.11",
+            sha256  = "8113b22d40f3b971283e134e5c666b3ad7f3874d9c1e9bbc0356ca3ff6cfc65e",
+            config  = {"CONFIG_WIREGUARD": "y", "CONFIG_XFS_FS": "n"},
+        ),
+    }
+    cmdline     = "console=ttyS0 panic=10 ip=dhcp"
+    certificate = "secure_boot.pem"
+
+2 images

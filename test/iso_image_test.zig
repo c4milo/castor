@@ -64,6 +64,91 @@ test "the mistakes in an ISO image" {
     }) |case| try expect_failure(case[0], &reader, case[1]);
 }
 
+/// An ISO image whose kernel is the Starlark expression `kernel`.
+inline fn compiled(comptime kernel: []const u8) []const u8 {
+    return image ++ "iso_image(name = 'web', images = [web], kernels = {'arm64': " ++ kernel ++ "}, certificate = 'certificate')\n";
+}
+
+const sha256 = "ab" ** 32;
+
+test "the mistakes in a kernel that castor compiles" {
+    var reader: Reader = .{};
+    const versioned = "linux_kernel(version = '7.3.11', sha256 = '" ++ sha256 ++ "', config = ";
+    for ([_][2][]const u8{
+        .{ compiled("linux_kernel(version = '7.3.11')"), "linux_kernel: for parameter version: it needs the SHA-256 of its source. Give sha256 too, from https://cdn.kernel.org/pub/linux/kernel/v7.x/sha256sums.asc" },
+        .{ compiled("linux_kernel(sha256 = '" ++ sha256 ++ "')"), "linux_kernel: for parameter sha256: it needs the version that it belongs to. Give version too" },
+        .{ compiled("linux_kernel(version = '7.4-rc1', sha256 = '" ++ sha256 ++ "')"), "linux_kernel: for parameter version: \"7.4-rc1\" is not a version of Linux, such as 7.3.11" },
+        .{ compiled("linux_kernel(version = '7', sha256 = '" ++ sha256 ++ "')"), "linux_kernel: for parameter version: \"7\" is not a version of Linux, such as 7.3.11" },
+        .{ compiled("linux_kernel(version = '7.03', sha256 = '" ++ sha256 ++ "')"), "linux_kernel: for parameter version: \"7.03\" is not a version of Linux, such as 7.3.11" },
+        .{ compiled("linux_kernel(version = '7.3.0', sha256 = '" ++ sha256 ++ "')"), "linux_kernel: for parameter version: \"7.3.0\" is not a version of Linux, such as 7.3.11" },
+        .{ compiled("linux_kernel(version = '7.3.1.1', sha256 = '" ++ sha256 ++ "')"), "linux_kernel: for parameter version: \"7.3.1.1\" is not a version of Linux, such as 7.3.11" },
+        .{ compiled("linux_kernel(version = '6.6.167', sha256 = '" ++ sha256 ++ "')"), "linux_kernel: for parameter version: Linux 6.6.167 is older than 6.12, the oldest that castor compiles" },
+        .{ compiled("linux_kernel(version = '7.3.11', sha256 = 'ABC')"), "linux_kernel: for parameter sha256: \"ABC\" is not a SHA-256: 64 digits and letters from a to f" },
+        .{ compiled("linux_kernel(version = '-----BEGIN PRIVATE KEY-----', sha256 = 'a')"), "linux_kernel: for parameter version: it has the text of a PEM file. Give a version such as 7.3.11" },
+        .{ compiled(versioned ++ "{'WIREGUARD': 'y'})"), "linux_kernel: for parameter config: \"WIREGUARD\" is not the name of an option, such as CONFIG_WIREGUARD" },
+        .{ compiled(versioned ++ "{'CONFIG_A=y\\nCONFIG_B': 'y'})"), "linux_kernel: for parameter config: \"CONFIG_A=y\nCONFIG_B\" is not the name of an option, such as CONFIG_WIREGUARD" },
+        .{ compiled(versioned ++ "{'CONFIG_WIREGUARD': 'm'})"), "linux_kernel: for parameter config: CONFIG_WIREGUARD = m needs kernel modules, and castor builds none. Use \"y\" to put the driver into the kernel" },
+        .{ compiled(versioned ++ "{'CONFIG_MODULES': 'y'})"), "linux_kernel: for parameter config: castor builds no kernel modules, so CONFIG_MODULES must be \"n\". Leave it out, and set each driver to \"y\"" },
+        .{ compiled(versioned ++ "{'CONFIG_EFI_STUB': 'n'})"), "linux_kernel: for parameter config: castor needs CONFIG_EFI_STUB to start the system, so it must be \"y\"" },
+        .{ compiled(versioned ++ "{'CONFIG_HZ': 'yes'})"), "linux_kernel: for parameter config: CONFIG_HZ = yes is not a value that Linux takes. Use \"y\", \"n\", a number such as \"8\", or a text with its own quotes such as '\"text\"'" },
+        .{ compiled(versioned ++ "{'CONFIG_A': '\"" ++ "a" ** 2046 ++ "\"'})"), "linux_kernel: for parameter config: the value of CONFIG_A has 2048 characters, and the limit is 2047" },
+        .{ compiled(versioned ++ "{'CONFIG_A': '-----BEGIN PRIVATE KEY-----'})"), "linux_kernel: for parameter config: it has the text of a PEM file. An ISO image must have no secret" },
+        .{ compiled("LinuxKernel(version = '7.3.11 && false', sha256 = '" ++ sha256 ++ "')"), "iso_image: for parameter kernels.arm64: \"7.3.11 && false\" is not a version of Linux, such as 7.3.11" },
+        .{ image ++ "iso_image(name = 'web', images = [web], kernels = {'arm64': 'kernel', 'amd64': linux_kernel()}, certificate = 'certificate')", "iso_image: for parameter kernels: castor would compile a kernel for amd64, but no image has that architecture" },
+    }) |case| try expect_failure(case[0], &reader, case[1]);
+    reader.layer_size = castor.limits.system_bytes_max + 1;
+    try expect_failure(compiled("linux_kernel()"), &reader, "iso_image: for parameter images: the files of web and its kernel have more than 1024 MiB together, and the system must fit in memory");
+}
+
+test "a kernel option has no character that could run a command in the container" {
+    var reader: Reader = .{};
+    inline for (.{ "$", "`", "\\\\", "\"", "\\'", "#", ";", "|", "&", "<", ">", "(", ")", "{", "}", "[", "]", "*", "?", "!", "~", "^", "\\n", "\\r", "\\t", "\\0", "\u{e9}" }) |character| {
+        const text = "linux_kernel(config = {'CONFIG_LOCALVERSION': '\"a" ++ character ++ "b\"'})";
+        try expect_failure(compiled(text), &reader, "linux_kernel: for parameter config: the value of CONFIG_LOCALVERSION has a character that castor does not allow. Use only letters, digits, spaces and _-+.,:/=@%");
+    }
+    // The name of an option has fewer characters still.
+    inline for (.{ "$", "`", "\"", "#", ";", " ", "=", "-", "." }) |character| {
+        const name = "CONFIG_A" ++ character ++ "B";
+        try expect_failure(compiled("linux_kernel(config = {'" ++ name ++ "': 'y'})"), &reader, "linux_kernel: for parameter config: \"" ++ name ++ "\" is not the name of an option, such as CONFIG_WIREGUARD");
+    }
+}
+
+test "castor shows a kernel that it compiles" {
+    var reader: Reader = .{};
+    var configuration: castor.Configuration = undefined;
+    try configuration.init(testing.allocator, .{ .file_reader = reader.file_reader() });
+    defer configuration.deinit(testing.allocator);
+    const kernel = "linux_kernel(version = '6.18.71', sha256 = '" ++ sha256 ++ "', config = {'CONFIG_WIREGUARD': 'y', 'CONFIG_LOG_BUF_SHIFT': '18', 'CONFIG_LOCALVERSION': '\"-web\"', 'CONFIG_MODULES': 'n', 'CONFIG_XFS_FS': 'n'})";
+    try configuration.run("a.star", "kernel: LinuxKernel = " ++ kernel ++ "\n" ++ compiled("kernel"));
+    var output: std.Io.Writer.Allocating = .init(testing.allocator);
+    defer output.deinit();
+    try castor.show(&configuration, .{ .writer = &output.writer, .mode = .no_color });
+    try testing.expect(std.mem.find(u8, output.written(),
+        \\    kernels     = {
+        \\        "arm64": linux_kernel(
+        \\            version = "6.18.71",
+        \\            sha256  = "
+    ++ sha256 ++
+        \\",
+        \\            config  = {
+        \\                "CONFIG_WIREGUARD":     "y",
+        \\                "CONFIG_LOG_BUF_SHIFT": "18",
+        \\                "CONFIG_LOCALVERSION":  "\"-web\"",
+        \\                "CONFIG_MODULES":       "n",
+        \\                "CONFIG_XFS_FS":        "n",
+        \\            },
+        \\        ),
+        \\    }
+    ) != null);
+    output.clearRetainingCapacity();
+    try (castor.JsonShow{ .writer = &output.writer, .folder_path = "." }).show_all(&configuration);
+    try testing.expect(std.mem.find(u8, output.written(),
+        \\"kernels":{"arm64":{"version":"6.18.71","sha256":"
+    ++ sha256 ++
+        \\","config":{"CONFIG_WIREGUARD":"y","CONFIG_LOG_BUF_SHIFT":"18","CONFIG_LOCALVERSION":"\"-web\"","CONFIG_MODULES":"n","CONFIG_XFS_FS":"n"}}}
+    ) != null);
+}
+
 test "the limits of an ISO image" {
     // The headers of the kernel say that it has 512 bytes, and one kernel has only a part of them.
     var reader: Reader = .{ .kernel_size = 511 };

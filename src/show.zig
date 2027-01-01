@@ -8,6 +8,7 @@ const data_source = @import("resources/aws/data_source.zig");
 const disk_image = @import("disk_image.zig");
 const ec2_image = @import("resources/aws/ec2_image.zig");
 const iso_image = @import("iso_image.zig");
+const linux_kernel = @import("linux_kernel/linux_kernel.zig");
 const mask = @import("builtin/mask.zig");
 const oci_image = @import("oci_image.zig");
 const resource = @import("resources/resource.zig");
@@ -154,6 +155,7 @@ pub const Printer = struct {
     fn write_split(printer: Printer, value: anytype, depth: usize) Error!void {
         const Type = @TypeOf(value);
         if (Type == []const u8 or function_of_image(Type) != null) return printer.write_value(value);
+        if (Type == iso_image.Kernel) return printer.write_kernel_split(value, depth);
         switch (@typeInfo(Type)) {
             .optional => if (value) |inner| return printer.write_split(inner, depth),
             .pointer => if (value.len == 1) return printer.write_only_item(value[0], depth) else if (value.len > 1) return printer.write_list_lines(value, depth),
@@ -247,6 +249,7 @@ pub const Printer = struct {
         if (Type == []const u8) return canvas.write_quoted(.string, value);
         if (comptime function_of_image(Type)) |function| return (uikit.Title{ .kind = function, .name = value.name, .is_reference = true }).write(canvas);
         if (Type == mask.MaskableText) return write_maskable(canvas, value);
+        if (Type == iso_image.Kernel) return printer.write_kernel(value);
         switch (@typeInfo(Type)) {
             .bool => try canvas.write(.literal, if (value) "True" else "False"),
             .int => try canvas.print(.literal, "{d}", .{value}),
@@ -259,6 +262,18 @@ pub const Printer = struct {
                 try printer.write_record(value);
             },
             else => comptime unreachable,
+        }
+    }
+
+    fn write_kernel(printer: Printer, kernel: iso_image.Kernel) Error!void {
+        switch (kernel) {
+            inline else => |value| try printer.write_value(value),
+        }
+    }
+
+    fn write_kernel_split(printer: Printer, kernel: iso_image.Kernel, depth: usize) Error!void {
+        switch (kernel) {
+            inline else => |value| try printer.write_split(value, depth),
         }
     }
 
@@ -414,8 +429,9 @@ fn is_in_record(comptime field: std.builtin.Type.StructField, record: anytype) b
     return has_value(field, value);
 }
 
-/// `Ingress`, for the type `aws.security_group.Ingress`.
+/// `Ingress`, for the type `aws.security_group.Ingress`. Files make some records with a function of another name.
 fn name_of_record(comptime Record: type) []const u8 {
+    if (Record == linux_kernel.LinuxKernel) return linux_kernel.function;
     const full_name = @typeName(Record);
     return full_name[std.mem.findScalarLast(u8, full_name, '.').? + 1 ..];
 }

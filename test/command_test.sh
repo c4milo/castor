@@ -330,6 +330,97 @@ diff -u "$repository/examples/host_system.txt" host_system.txt
 "$castor" build --secure-boot-key "$test_keys/test_key.pem" rack/host_system.star host_out > build.txt
 [[ $(cut -d ' ' -f 3 build.txt | tr '\n' ' ') == 'host_out/host host_out/host.iso ' ]] || exit 1
 
+# A kernel that castor compiles. The test runs a program in place of Docker, which only copies a finished kernel.
+mkdir -p gateway/build tools
+cp "$repository/examples/compiled_kernel.star" gateway/
+cp app/server gateway/build/gateway
+cp app/certificate.pem gateway/secure_boot.pem
+echo 'name = "gateway"' > gateway/gateway.toml
+"$castor" show gateway/compiled_kernel.star > compiled_kernel.txt
+diff -u "$repository/examples/compiled_kernel.txt" compiled_kernel.txt
+cat > tools/docker <<SH
+#!/bin/bash
+[[ \$1 != --version ]] || exit 0
+echo "\$(basename "\$0") \$*" >> "$PWD/calls"
+case \$1 in
+  build)
+    echo 'the progress of the container'
+    cat Dockerfile kernel.config > "$PWD/recipe"
+    [[ ! -e "$PWD/fails" ]] || exit 1
+    echo sha256:123 > image
+    ;;
+  run) cat "$PWD/app/\$(< "$PWD/result")" ;;
+esac
+SH
+chmod +x tools/docker
+echo kernel > result
+build_gateway() { XDG_CACHE_HOME=$PWD/cache PATH=$1:/usr/bin:/bin "$castor" build "${@:3}" --secure-boot-key "$test_keys/test_key.pem" gateway/compiled_kernel.star "$2"; }
+refuse_gateway() {
+  local reason=$1
+  shift
+  refused=$(build_gateway "$1" gateway_out "${@:2}" 2>&1) && exit 1
+  [[ $refused == *"castor: cannot compile Linux "*" for amd64: $reason" && ! -e gateway_out && -z $(ls cache/castor/kernels) ]] || { printf '%s\n' "$refused" >&2; exit 1; }
+}
+# Without a container program. The folder /usr/bin of some computers has one.
+if [[ ! -x /usr/bin/docker && ! -x /usr/bin/podman ]]; then
+  refuse_gateway 'this needs Docker or Podman, and this computer has neither. Install one, or give iso_image the path of a finished kernel' "$PWD/none"
+  refuse_gateway 'this computer has no podman. Install it, or leave out --container-program' "$PWD/tools" --container-program podman
+fi
+touch fails
+refuse_gateway 'docker failed. Look above for a line with "castor:", which says what to change. When there is none, the last error of docker says why' "$PWD/tools"
+rm fails
+echo server > result
+refuse_gateway 'the result is not a kernel that UEFI can start. Check the options in config' "$PWD/tools"
+echo large > result
+cp app/kernel app/large
+dd if=/dev/zero of=app/large bs=1 count=1 seek=$((128 << 20)) conv=notrunc 2> /dev/null
+refuse_gateway 'the result has more than 128 MiB. Leave out some options' "$PWD/tools"
+echo kernel > result
+# The kernel and the files are too large only together. castor knows it after it compiled the kernel, and before it writes.
+dd if=/dev/zero of=app/large bs=1 count=1 seek=$((1000 << 20)) 2> /dev/null
+sed -e 's/"kernel"}/linux_kernel()}/' -e 's|files *= {|&"/large": "large", |' app/iso.star > app/large.star
+cp app/kernel kernel_copy
+dd if=/dev/zero of=app/kernel bs=1 count=1 seek=$((30 << 20)) conv=notrunc 2> /dev/null
+refused=$(XDG_CACHE_HOME=$PWD/large_cache PATH=$PWD/tools:/usr/bin:/bin "$castor" build --secure-boot-key "$test_keys/test_key.pem" app/large.star large_out 2>&1) && exit 1
+[[ $refused == *'the kernel and the files of the image have more than 1024 MiB together, and the system must fit in memory' && ! -e large_out ]] || { printf '%s\n' "$refused" >&2; exit 1; }
+mv kernel_copy app/kernel
+rm -r app/large app/large.star large_cache
+# castor signs what is in the cache, so another user must not write there.
+chmod 755 cache/castor/kernels
+refused=$(build_gateway "$PWD/tools" gateway_out 2>&1) && exit 1
+[[ $refused == 'castor: cannot open the cache of the kernels: other users have access to its folder castor/kernels, '* && ! -e gateway_out ]] || { printf '%s\n' "$refused" >&2; exit 1; }
+chmod 700 cache/castor/kernels
+: > calls
+# The second build finds the kernel in the cache.
+for folder in gateway_one gateway_two; do
+  built=$(build_gateway "$PWD/tools" $folder 2> errors)
+  [[ $(cut -d ' ' -f 3 <<< "$built" | tr '\n' ' ') == "$folder/vpn-gateway $folder/vpn-gateway.iso " ]] || exit 1
+done
+cmp gateway_one/vpn-gateway.iso gateway_two/vpn-gateway.iso
+run='docker run --rm --network none sha256:123'
+sha256=$(grep -oE '[0-9a-f]{64}' "$repository/src/linux_kernel/linux_kernel.zig" | head -n 1)
+arguments="--build-arg LINUX_VERSION=7.3.11 --build-arg LINUX_SHA256=$sha256 --build-arg LINUX_ARCHITECTURE=x86_64 --build-arg LINUX_IMAGE=arch/x86/boot/bzImage"
+[[ $(< calls) == "docker build --file Dockerfile --iidfile image $arguments --load ."$'\n'"$run" && ! -s errors ]] || exit 1
+grep -qxF 'CONFIG_WIREGUARD=y' recipe && grep -qxF '# CONFIG_XFS_FS is not set' recipe && ! grep -qF 'CONFIG_XFS_FS=y' recipe || exit 1
+# A kernel that is not complete, as after a loss of power. castor compiles it again.
+cached=$(echo cache/castor/kernels/*)
+head -c 100 "$cached" > cut && cat cut > "$cached"
+build_gateway "$PWD/tools" gateway_one > /dev/null 2>&1
+[[ $(tail -n 1 calls) == "$run" ]] && cmp "$cached" app/kernel && cmp gateway_one/vpn-gateway.iso gateway_two/vpn-gateway.iso || exit 1
+mv tools/docker tools/podman
+rm -r cache
+build_gateway "$PWD/tools" gateway_one --container-program podman > /dev/null 2>&1
+[[ $(tail -n 1 calls) == 'podman run '* ]] || exit 1
+expect_usage 'castor: --container-program takes docker or podman, and not lxc' build --container-program lxc app/iso.star out
+expect_usage 'castor: --container-program needs docker or podman' build --container-program
+expect_usage 'castor: Give --container-program only once' build --container-program docker --container-program podman app/iso.star out
+expect 1 'castor: no ISO image of the file has a linux_kernel, so leave out --container-program' build --container-program docker app/image.star no_kernel
+[[ ! -e no_kernel ]] || exit 1
+expect_usage 'castor: Unknown option: --container-program' show --container-program docker app/iso.star
+sed 's/"kernel"}/linux_kernel()}/' app/iso.star > app/no_cache.star
+refused=$(env -u HOME -u XDG_CACHE_HOME "$castor" build --secure-boot-key "$test_keys/test_key.pem" app/no_cache.star no_cache 2>&1) && exit 1
+[[ $refused == 'castor: cannot open the cache of the kernels: HOME is not set to an absolute path. Set HOME, or set XDG_CACHE_HOME to an absolute path' ]] || exit 1
+
 ln -s empty.star app/link.star
 # The person names this file, so it can be a link.
 expect 0 '0 resources' show app/link.star

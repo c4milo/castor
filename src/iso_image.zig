@@ -19,13 +19,15 @@ const has_pem_text = @import("secret_names.zig").has_pem_text;
 
 pub const function = "iso_image";
 
+pub const Kernel = system_checks.Kernel;
+
 /// The arguments of `iso_image`.
 pub const Declaration = struct {
     name: []const u8,
     /// One for each architecture.
     images: []const oci_image.OciImage,
-    /// From each architecture to the path of its kernel on this computer.
-    kernels: alondra.Dict([]const u8, []const u8),
+    /// From each architecture to its kernel.
+    kernels: alondra.Dict([]const u8, Kernel),
     cmdline: []const u8 = "",
     /// The path on this computer.
     certificate: []const u8,
@@ -36,7 +38,10 @@ pub const Declaration = struct {
         if (iso.images.len == 0) return scope.refuse("images", "the list is empty", .{});
         for (iso.kernels.entries) |kernel| {
             if (std.meta.stringToEnum(oci.Architecture, kernel.key) == null) return scope.refuse("kernels", "\"{s}\" is not an architecture. Use \"amd64\" or \"arm64\"", .{kernel.key});
-            try dique.check_text(scope, "kernels", kernel.value, limits.image_path_characters_max);
+            switch (kernel.value) {
+                .path => |path| try dique.check_text(scope, "kernels", path, limits.image_path_characters_max),
+                .linux_kernel => |linux_kernel| try linux_kernel.check(scope.at(.{ .list = "kernels", .key = kernel.key })),
+            }
         }
         try dique.check_text(scope, "certificate", iso.certificate, limits.image_path_characters_max);
         try system_checks.check_cmdline(scope, iso.cmdline);
@@ -48,11 +53,15 @@ pub const Declaration = struct {
         if (has_pem_text(iso.name)) return scope.refuse("name", system_checks.pem_name_reason, .{});
         if (has_pem_text(iso.certificate)) return scope.refuse("certificate", reason, .{});
         for (iso.kernels.entries) |kernel| {
-            if (has_pem_text(kernel.key) or has_pem_text(kernel.value)) return scope.refuse("kernels", reason, .{});
+            const has_text = has_pem_text(kernel.key) or switch (kernel.value) {
+                .path => |path| has_pem_text(path),
+                .linux_kernel => false,
+            };
+            if (has_text) return scope.refuse("kernels", reason, .{});
         }
     }
 
-    fn kernel_for(iso: Declaration, architecture: oci.Architecture) ?[]const u8 {
+    fn kernel_for(iso: Declaration, architecture: oci.Architecture) ?Kernel {
         for (iso.kernels.entries) |kernel| {
             if (std.mem.eql(u8, kernel.key, @tagName(architecture))) return kernel.value;
         }
@@ -145,8 +154,15 @@ pub const IsoList = struct {
             systems.put(architecture, try system_checks.check_system(scope, isos.images.reader.?, image, kernel, .{ .image = "images", .kernel = "kernels" }));
         }
         for (declaration.kernels.entries) |kernel| {
-            if (!systems.contains(std.meta.stringToEnum(oci.Architecture, kernel.key).?)) return system_checks.refuse_kernel(scope, "kernels", kernel.value, "the kernel {s} is for {s}, but no image has that architecture", .{ kernel.value, kernel.key });
+            if (!systems.contains(std.meta.stringToEnum(oci.Architecture, kernel.key).?)) return refuse_unused(scope, kernel.key, kernel.value);
         }
         return systems;
     }
 };
+
+fn refuse_unused(scope: Scope, architecture: []const u8, kernel: Kernel) Error {
+    switch (kernel) {
+        .path => |path| return system_checks.refuse_kernel(scope, "kernels", path, "the kernel {s} is for {s}, but no image has that architecture", .{ path, architecture }),
+        .linux_kernel => return scope.refuse("kernels", "castor would compile a kernel for {s}, but no image has that architecture", .{architecture}),
+    }
+}

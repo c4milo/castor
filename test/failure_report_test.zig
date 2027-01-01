@@ -79,6 +79,24 @@ test "a value inside a record, and one inside a dict" {
         \\
         \\    in    tags
     );
+    try expect_report(
+        \\kernel = linux_kernel(config = {
+        \\    "CONFIG_WIREGUARD": "y",
+        \\    "CONFIG_XFS_FS": "m",
+        \\})
+    ,
+        \\  ✗ CONFIG_XFS_FS = m needs kernel modules, and castor builds none
+        \\
+        \\    a.star:5:5  linux_kernel
+        \\
+        \\    3 │ kernel = linux_kernel(config = {
+        \\    4 │     "CONFIG_WIREGUARD": "y",
+        \\    5 │     "CONFIG_XFS_FS": "m",
+        \\      │     ^^^^^^^^^^^^^^^
+        \\
+        \\    in    config
+        \\    help  Use "y" to put the driver into the kernel
+    );
 }
 
 test "a check can name the field of a record" {
