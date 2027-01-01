@@ -26,6 +26,8 @@ def install_image(machine: str, address: str) -> IsoImage:
         cmdline     = "console=ttyS0 console=ttyAMA0 panic=10 ip=%s::10.0.1.1:255.255.255.0::eth0:off"
             % address,
         certificate = "secure_boot.pem",
+        # Each machine also has larger disks, for its data.
+        install_on  = "smallest_disk",
     )
 
 [install_image(machine, address) for machine, address in MACHINES.items()]

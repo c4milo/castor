@@ -54,6 +54,21 @@ iso_image(
     cmdline     = "console=ttyS0 console=ttyAMA0 panic=1 ip=dhcp",
     certificate = "certificate.pem",
 )
+def installer(name: str, install_on: str) -> IsoImage:
+    return iso_image(
+        name        = name,
+        images      = systems,
+        kernels     = {"amd64": "vmlinuz-amd64", "arm64": "vmlinuz-arm64"},
+        cmdline     = "console=ttyS0 console=ttyAMA0 panic=1",
+        certificate = "certificate.pem",
+        install_on  = install_on,
+    )
+
+installer("smallest", "smallest_disk")
+# The first disk of each test. The firmware of both architectures writes the same path.
+installer("slot", "PciRoot(0x0)/Pci(0x10,0x0)")
+installer("other_slot", "PciRoot(0x0)/Pci(0x1,0x0)")
+installer("all_slots", "PciRoot(0x0)")
 # This kernel for arm64 is not compressed. Without a command line, Linux has no console here.
 iso_image(
     name        = "plain",
@@ -94,7 +109,8 @@ owner=77fa9abd-0359-4d32-bd60-28f4e78f784b
 
 # start <name> <keys of the firmware> <medium: cd, usb or none> <text that ends the test> <disk>...
 # Writes what the computer prints into <name>.log, and how QEMU ends into <name>.status. The variable `iso` is the ISO image, and
-# `network` is the network card, if any. A disk with 4096 in its name has blocks of 4096 bytes.
+# `network` is the network card, if any. A disk with 4096 in its name has blocks of 4096 bytes. The first disk
+# is the PCI device 0x10, the second one 0x11, and so on. QEMU reads `addr` as a hexadecimal number.
 start() {
   local name=$1 keys=$2 medium=$3 last=$4 disk options index=0 devices=(${network:+-nic "user,model=$network"}) machine_id status=0
   shift 4
@@ -111,7 +127,7 @@ start() {
     [[ $disk != *4096* ]] || options=,logical_block_size=4096,physical_block_size=4096
     # The firmware starts from the first disk. It can leave out the others until a program asks for them.
     [[ $index != 1 ]] || options+=,bootindex=1
-    devices+=(-drive "if=none,id=disk$index,file=$disk,format=raw,cache=unsafe" -device "nvme,serial=$index,drive=disk$index$options")
+    devices+=(-drive "if=none,id=disk$index,file=$disk,format=raw,cache=unsafe" -device "nvme,addr=1$((index - 1)),serial=$index,drive=disk$index$options")
   done
   timeout 300 "${machine[@]}" -m 512 -smp 2 -nodefaults -display none -serial stdio "${devices[@]}" \
     -drive "if=pflash,format=raw,unit=0,readonly=on,file=$code" -drive "if=pflash,format=raw,unit=1,file=$name.fd" \
@@ -198,11 +214,11 @@ test_architecture() {
   expect_same data.img
   expect middle 'castor: this disk has data' 'castor wrote only where the disk had zeros'
   [[ $(dd if=middle.img bs=1M skip=9 count=1 status=none | head -n 1 | tr -d '\0') == 'my data' ]] || fail 'castor changed the data in the middle of a disk'
-  expect small 'castor: this disk is too small for the system' 'castor: nothing changed on the disk'
+  expect small 'castor: this disk is too small' 'castor: nothing changed on the disk'
   expect_same small.img
   expect damaged 'castor: the ISO image has wrong bytes'
   [[ $({ head -c 1M damaged.img; tail -c 1M damaged.img; } | tr -d '\0' | wc -c) == 0 ]] || fail 'castor made a disk with wrong bytes a system'
-  expect two_disks 'castor: found 2 disks. castor installs only when there is exactly one' 'castor: nothing changed'
+  expect two_disks 'castor: found 2 disks. Without install_on, castor needs exactly one' 'castor: nothing changed'
   expect_same second.img
   ! grep -aq 'castor: ' foreign_keys.log || fail 'the firmware started a program that its keys do not sign'
   grep -aqE 'Access Denied|Security Violation' foreign_keys.log || fail 'the firmware did not refuse the ISO image'
@@ -242,6 +258,31 @@ test_architecture() {
     # The system uses only its memory, so the disk stays the same.
     expect_same $disk.img
   done
+
+  # Each ISO image names the disk that gets the system. castor must not write to the others.
+  for disk in large{1,2,3,4,5,6}; do truncate -s 256M $disk.img; done
+  truncate -s 128M equal1.img equal2.img other1.img other2.img other3.img
+  cp --sparse=always data.img least.img
+  cp --sparse=always empty.img installed.img
+  for disk in large{1,2,4,5,6} equal2 other1 other2 other3 least; do cp --sparse=always $disk.img $disk.img.before; done
+  iso=$folder/out/smallest.iso start smallest own_keys.fd cd 'address:|the firmware goes on' large1.img equal1.img equal2.img &
+  iso=$folder/out/smallest.iso start smallest_data own_keys.fd cd "$refused" large2.img least.img &
+  iso=$folder/out/slot.iso start slot own_keys.fd cd 'address:|the firmware goes on' large3.img other1.img &
+  iso=$folder/out/other_slot.iso start other_slot own_keys.fd cd "$refused" large4.img other2.img &
+  iso=$folder/out/all_slots.iso start all_slots own_keys.fd cd "$refused" large5.img other3.img &
+  # Another disk than the one of `install_on` has this system already.
+  iso=$folder/out/slot.iso start installed own_keys.fd cd 'address:|the firmware goes on' large6.img installed.img &
+  wait
+  expect smallest 'castor: found 3 disks. castor installs on the smallest one' 'castor: disk of 128 MiB:' 'castor: PciRoot(0x0)/Pci(0x11,0x0)/' \
+    'castor: installed. The computer starts again' 'castor: the disk has this system already, so castor starts it' "${greeting[@]}"
+  expect smallest_data 'castor: disk of 128 MiB:' 'castor: PciRoot(0x0)/Pci(0x11,0x0)/' 'castor: this disk has data' 'castor: nothing changed on the disk'
+  expect slot 'castor: disk of 256 MiB:' 'castor: PciRoot(0x0)/Pci(0x10,0x0)/' \
+    'castor: installed. The computer starts again' 'castor: the disk has this system already, so castor starts it' "${greeting[@]}"
+  expect other_slot 'castor: no disk is in the slot that install_on names:' 'castor: PciRoot(0x0)/Pci(0x1,0x0)' \
+    'castor: PciRoot(0x0)/Pci(0x10,0x0)/' 'castor: PciRoot(0x0)/Pci(0x11,0x0)/' 'castor: nothing changed'
+  expect all_slots 'castor: 2 disks are in this slot. Add the next part of the path to install_on:' 'castor: nothing changed'
+  expect installed 'castor: the disk has this system already, so castor starts it' "${greeting[@]}"
+  for disk in large{1,2,4,5,6} equal2 other1 other2 other3 least; do expect_same $disk.img; done
   popd > /dev/null
   echo "The ISO image installs and starts on $architecture, and the disk images start"
 }

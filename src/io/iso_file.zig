@@ -34,6 +34,7 @@ pub const IsoBuild = struct {
         const plan: boot.iso.Image = try .init(.{
             .signer = try build.signature.signer(files, arena.allocator()),
             .cmdline = build.image.declaration.cmdline,
+            .install_on = build.image.declaration.install_on,
             .systems = systems.items,
         });
         var file = try folder.createFileAtomic(io, name, .{ .replace = true });

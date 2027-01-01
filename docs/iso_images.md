@@ -63,6 +63,7 @@ iso_image(
 | `kernels` | A dict from each architecture, `"amd64"` or `"arm64"`, to its Linux kernel: the result of `linux_kernel`, or the path of a finished kernel on this computer |
 | `cmdline` | The command line, which has the options of Linux: 2047 printable ASCII characters at most. The default is empty |
 | `certificate` | The path of the certificate on this computer, a PEM file. All ISO images and disk images of one run need the same key |
+| `install_on` | The disk that gets the system: `"smallest_disk"`, or a slot such as `"PciRoot(0x0)/Pci(0x2,0x0)"`. [The disk](#the-disk) explains both. Without it, the computer must have exactly one disk |
 
 The paths start at the folder of the file that you give to castor. The result has the field `name`.
 
@@ -135,6 +136,8 @@ image on each computer. `castor show` needs no key.
    back to check it, and starts the computer again:
 
    ```text
+   castor: disk of 953869 MiB:
+   castor: PciRoot(0x0)/Pci(0x2,0x0)/NVMe(0x1,00-25-38-5A-91-B0-12-34)
    castor: installing 18 MiB
    castor: 10%
    ...
@@ -156,12 +159,53 @@ image on each computer. `castor show` needs no key.
 
 ### The disk
 
+`install_on` says which disk gets the system when the computer has more than one:
+
+| `install_on` | The disk |
+| --- | --- |
+| Not given | The only disk. With more disks, the installer lists them and changes nothing |
+| `"smallest_disk"` | The smallest one. When several disks have that size, it is the one whose path comes first in alphabetical order |
+| A slot, such as `"PciRoot(0x0)/Pci(0x2,0x0)"` | The one disk in that slot. When the slot has no disk or more than one, the installer lists all disks and changes nothing |
+
+Use `"smallest_disk"` when the disk for the system is smaller than the disks for data. Use a slot when the disks have the same
+size, or when the disk for the system is not the smallest.
+
+> [!WARNING]
+> `"smallest_disk"` takes the smallest disk that the firmware shows at that moment. When the disk for the system is missing or
+> broken, that is a disk for data, and it gets the system if it is blank. An internal SD card can also be the smallest disk.
+> Use a slot if that can happen.
+
+To find the slot, start the computer once from an ISO image without `install_on`. The installer then lists the disks. The list
+can disappear after 10 seconds, so take a photo of the screen, or record the serial console:
+
+```text
+castor: found 2 disks. Without install_on, castor needs exactly one
+castor: disk of 953869 MiB:
+castor: PciRoot(0x0)/Pci(0x2,0x0)/NVMe(0x1,00-25-38-5A-91-B0-12-34)
+castor: disk of 953869 MiB:
+castor: PciRoot(0x0)/Pci(0x3,0x0)/NVMe(0x1,00-25-38-5A-91-B0-56-78)
+castor: nothing changed. Set install_on of iso_image, and build the image again
+```
+
+The line after each size is the path of the disk in the firmware. The last part of an NVMe path has the number of the disk
+itself, so leave it out. The rest is the slot, which stays the same when you replace the disk:
+
+```python
+install_on = "PciRoot(0x0)/Pci(0x2,0x0)"
+```
+
+The last part of a SATA path is the port, so keep it: `"PciRoot(0x0)/Pci(0x17,0x0)/Sata(0x0,0xFFFF,0x0)"`. With another disk
+controller, several disks share the first parts of the path. Then give as many parts as you need to name one disk.
+Computers of the same model with the same cards usually have the same slots. The names of Linux, such as `/dev/sda`, do not
+work here, because the installer runs before Linux.
+
+A disk that the firmware reports as removable, such as most USB sticks, does not count. When any disk has this system already,
+the installer starts that system and installs nothing, also when `install_on` names another disk.
+
 The installer never erases data:
 
-- It installs only when the computer has exactly one disk besides the ISO image. With more disks, it lists them and
-  changes nothing. A disk that the firmware reports as removable, such as most USB sticks, does not count.
-- It writes only where the disk has zeros. When it finds data, it stops. If that data is in the middle of the disk, the
-  installer can have filled a part of the zeros before it.
+- It writes only where the disk has zeros. When it finds data, it stops, and it does not try another disk. If that data
+  is in the middle of the disk, the installer can have filled a part of the zeros before it.
 - When an installation stops early, for example because the power fails, start from the ISO image again, and the installer
   completes it. When castor says that the ISO image has wrong bytes, erase the disk first.
 
@@ -337,6 +381,7 @@ the kernel, the command line and each file of the image. The signature does not 
 - An OCI image `web.iso` next to an ISO image `web`, because both would be `out/web.iso`.
 - A key that does not belong to the certificate, that is not RSA, or that a password protects. For a key in the older form
   `BEGIN RSA PRIVATE KEY`, castor prints the command that converts it.
-- For the installer: a disk that is too small, and a medium whose bytes changed since the build.
+- An `install_on` that is not `"smallest_disk"` and does not have the form of a slot.
+- For the installer: a choice that is not exactly one disk, a disk that has data or is too small, and a medium whose bytes changed since the build.
 
 castor does not support BIOS firmware, 32-bit UEFI firmware, or an update of a system that is installed.

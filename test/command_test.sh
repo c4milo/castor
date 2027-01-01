@@ -331,7 +331,7 @@ expect_usage 'castor: Unknown option: --secure-boot-key' build app/iso.star out 
 refuse_key 'cannot sign server.iso with key.pem: it is not the RSA private key of the certificate app/certificate.pem' --secure-boot-key key.pem
 # The same files give the same ISO image on each computer. A change of a program in src/io/boot_programs/, a new
 # release of Zig or a new stdx changes this digest.
-iso_digest=sha256:ce703adf6708d3c42d3ab89fe3b32360e9f5fcedaba742d795eb552cfe15a0e2
+iso_digest=sha256:633470e49bdf4f15d8d4c15805403294d526abe0e1bedb9f731a84872a958e07
 for folder in iso iso iso_again; do
   expect 0 "$digest  $folder/server"$'\n'"$iso_digest  $folder/server.iso" build --secure-boot-key "$test_keys/test_key.pem" app/iso.star "$folder"
 done

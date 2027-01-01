@@ -1,9 +1,9 @@
 //! The program that the firmware starts from an ISO image of castor. It copies the system to the disk of the computer, and
 //! starts the computer again. It uses the disk drivers of the firmware, so it needs no Linux.
 //!
-//! It never overwrites data. It installs only when the computer has exactly one disk besides the medium, and it writes only
-//! where that disk has zeros. When a disk has this system already, it starts that. So a computer whose ISO image stays
-//! attached does not install again and again.
+//! It never overwrites data: it writes only where the disk has zeros. The argument `install_on` of the file says which disk gets
+//! the system. Without it, the computer must have exactly one disk besides the medium. When a disk has this system already,
+//! it starts that. So a computer whose ISO image stays attached does not install again and again.
 const std = @import("std");
 const builtin = @import("builtin");
 const disk_formats = @import("disk");
@@ -13,6 +13,7 @@ const target_disk = @import("target_disk.zig");
 const allocate = firmware.allocate;
 const BlockIo = uefi.protocol.BlockIo;
 const BootServices = uefi.tables.BootServices;
+const device_path = disk_formats.device_path;
 const DevicePath = uefi.protocol.DevicePath;
 const Disk = target_disk.Disk;
 const fat = disk_formats.fat;
@@ -24,6 +25,8 @@ const uefi = std.os.uefi;
 const utf16 = std.unicode.utf8ToUtf16LeStringLiteral;
 
 const disks_max = 64;
+/// Of a path. A line of `firmware.print` can have 256 characters.
+const path_characters_shown = 160;
 
 const is_amd64 = builtin.cpu.arch == .x86_64;
 const system_name: *const fat.Name = if (is_amd64) "BOOTX64 EFI" else "BOOTAA64EFI";
@@ -61,11 +64,14 @@ fn run(services: *BootServices) !void {
     for (disks) |*disk| {
         const found = try disk.read_guid() orelse continue;
         if (!std.mem.eql(u8, &found, &gpt.guid_of(digest))) continue;
-        return start_system(services, handles, disk, digest) catch |err| refuse_system(err);
+        return start_system(services, handles, disk, digest) catch |err| {
+            print_disk(services, disk);
+            return refuse_system(err);
+        };
     }
-    if (disks.len != 1) return refuse_disks(services, disks);
-    const disk = &disks[0];
-    install(services, disk, medium, digest) catch |err| return refuse_installation(services, disk, err);
+    const disk = choose_disk(services, disks, firmware.section(program, ".disk")) orelse return;
+    print_disk(services, disk);
+    install(services, disk, medium, digest) catch |err| return refuse_installation(disk, err);
     print("installed. The computer starts again", .{});
     uefi.system_table.runtime_services.resetSystem(.cold, .success, null);
 }
@@ -77,30 +83,82 @@ fn connect_disks(services: *BootServices) !void {
     for (handles) |handle| services.connectController(handle, null, null, true) catch {};
 }
 
-fn refuse_disks(services: *BootServices, disks: []const Disk) void {
+/// Returns null after a message, when no disk or more than one is right. `install_on` is the argument of `iso_image`.
+fn choose_disk(services: *BootServices, disks: []Disk, install_on: ?[]const u8) ?*Disk {
     if (disks.len == 0) {
         print("found no disk. Nothing changed", .{});
-        return print("check that the firmware shows the disk. A RAID card can hide it", .{});
+        print("check that the firmware shows the disk. A RAID card can hide it", .{});
+        return null;
     }
-    print("found {d} disks. castor installs only when there is exactly one", .{disks.len});
+    const choice = install_on orelse {
+        if (disks.len == 1) return &disks[0];
+        print("found {d} disks. Without install_on, castor needs exactly one", .{disks.len});
+        print_disks(services, disks);
+        print("nothing changed. Set install_on of iso_image, and build the image again", .{});
+        return null;
+    };
+    if (std.mem.eql(u8, choice, "smallest_disk")) return smallest_disk(services, disks);
+    return disk_in_slot(services, disks, choice);
+}
+
+fn smallest_disk(services: *BootServices, disks: []Disk) ?*Disk {
+    var memory: [disks_max]device_path.Candidate = undefined;
+    for (memory[0..disks.len], disks) |*candidate, *disk| candidate.* = .{ .size = disk.size(), .path = text_of(services, disk.path) };
+    if (device_path.smallest(memory[0..disks.len])) |index| {
+        if (disks.len > 1) print("found {d} disks. castor installs on the smallest one", .{disks.len});
+        return &disks[index];
+    }
+    print("the firmware gives the smallest disks one path, so castor cannot choose", .{});
+    print_disks(services, disks);
+    print("nothing changed. Disconnect one of them, and start again", .{});
+    return null;
+}
+
+fn disk_in_slot(services: *BootServices, disks: []Disk, slot: []const u8) ?*Disk {
+    var found: ?*Disk = null;
+    var count: usize = 0;
+    for (disks) |*disk| {
+        if (!device_path.is_in_slot(text_of(services, disk.path), slot)) continue;
+        found = disk;
+        count += 1;
+    }
+    if (count == 1) return found;
+    if (count == 0) {
+        print("no disk is in the slot that install_on names:", .{});
+    } else print("{d} disks are in this slot. Add the next part of the path to install_on:", .{count});
+    print("{s}", .{slot[0..@min(slot.len, path_characters_shown)]});
+    print("the computer has these disks:", .{});
+    print_disks(services, disks);
+    print("nothing changed. Correct install_on, and build the image again", .{});
+    return null;
+}
+
+fn print_disks(services: *BootServices, disks: []const Disk) void {
     for (disks) |*disk| print_disk(services, disk);
-    print("nothing changed. Disconnect the other disks, and start again", .{});
 }
 
 fn print_disk(services: *BootServices, disk: *const Disk) void {
-    var text: [160]u8 = undefined;
-    print("disk of {d} MiB: {s}", .{ disk.size() >> 20, write_path(services, disk.path, &text) });
+    var text: [path_characters_shown]u8 = undefined;
+    print("disk of {d} MiB:", .{disk.size() >> 20});
+    // On its own line, a path fits in 80 columns more often, and a person copies it.
+    print("{s}", .{write_path(services, disk.path, &text)});
 }
 
 /// Writes the path as ASCII.
 fn write_path(services: *BootServices, path: *const DevicePath, text: []u8) []const u8 {
-    var protocol: ?*const anyopaque = null;
-    if (services._locateProtocol(&DevicePathToText.guid, null, &protocol) != .success) return "";
-    const converter: *const DevicePathToText = @ptrCast(@alignCast(protocol.?));
-    const characters = std.mem.span(converter.convert_path(path, true, true) orelse return "");
+    const characters = text_of(services, path);
     const length = @min(characters.len, text.len);
     for (text[0..length], characters[0..length]) |*byte, character| byte.* = std.math.cast(u7, character) orelse '?';
     return text[0..length];
+}
+
+/// The path in the text form of the firmware. The short form for a display can leave out the port of a
+/// disk. The text is empty when the firmware has no memory or no such protocol.
+fn text_of(services: *BootServices, path: *const DevicePath) []const u16 {
+    var protocol: ?*const anyopaque = null;
+    if (services._locateProtocol(&DevicePathToText.guid, null, &protocol) != .success) return &.{};
+    const converter: *const DevicePathToText = @ptrCast(@alignCast(protocol.?));
+    return std.mem.span(converter.convert_path(path, false, true) orelse return &.{});
 }
 
 fn refuse_system(err: anyerror) void {
@@ -116,17 +174,20 @@ fn refuse_system(err: anyerror) void {
     print("castor did not change the disk", .{});
 }
 
-fn refuse_installation(services: *BootServices, disk: *const Disk, err: anyerror) void {
-    print_disk(services, disk);
+fn refuse_installation(disk: *const Disk, err: anyerror) void {
     switch (err) {
         error.DiskHasData => print("this disk has data, for example another version of the system", .{}),
-        error.DiskTooSmall => print("this disk is too small for the system. Use a larger one", .{}),
+        error.DiskTooSmall => print("this disk is too small. Use a larger one, or change install_on", .{}),
         error.MediumIsDamaged => print("the ISO image has wrong bytes. Attach it or copy it again", .{}),
         error.DiskIsDamaged => return print("this disk does not return the bytes that castor wrote. Replace it", .{}),
         else => print("cannot install: {t}", .{err}),
     }
     print("{s}", .{if (disk.is_changed) "castor wrote only where the disk had zeros" else "nothing changed on the disk"});
-    if (err == error.DiskHasData or (err == error.MediumIsDamaged and disk.is_changed)) {
+    if (err == error.DiskHasData) {
+        // When the disk for the system is missing, the smallest disk can be one for data.
+        print("if this is the right disk, erase all of it. This deletes all its data", .{});
+        print("if it is not, change install_on, and build the image again", .{});
+    } else if (err == error.MediumIsDamaged and disk.is_changed) {
         print("to install, first erase the whole disk. This deletes all its data", .{});
     } else if (disk.is_changed) print("to repeat, start the computer from the ISO image again", .{});
 }
