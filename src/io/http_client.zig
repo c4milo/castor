@@ -1,5 +1,5 @@
 //! Sends HTTP requests to one server, one at a time, and keeps the connection for the next one. It knows nothing of a provider.
-//! Over TLS, it accepts only a server with the post-quantum key exchange X25519MLKEM768, and it has no option for another one.
+//! Over TLS, it accepts only a server with the post-quantum key exchange X25519MLKEM768, except when `Server` allows another one.
 const std = @import("std");
 const castor = @import("castor");
 const colibri = @import("colibri");
@@ -9,18 +9,18 @@ const Io = std.Io;
 const limits = castor.limits;
 
 pub const Address = colibri.client.Address;
+pub const AlertReport = colibri.tls_provider.AlertReport;
 pub const Header = colibri.http.Field;
+/// The SHA-256 of the public key of a server.
+pub const Pin = colibri.tls.Pin;
 
 /// The addresses of this computer.
 pub const loopback_ipv4: Address = .init(&.{ 127, 0, 0, 1 }, 0);
 pub const loopback_ipv6: Address = .init(&(@as([15]u8, @splat(0)) ++ .{1}), 0);
 
-/// Who the server must be.
-pub const Trust = struct {
-    roots: []const colibri.tls.Anchor,
-    /// The name that the certificate must have.
-    server_name: []const u8,
-};
+/// Who the server must be. colibri compares a name with the certificate, and no IP address. So a server with an IP address needs
+/// `pins`, which name its own key.
+pub const Trust = colibri.tls.Trust;
 
 /// Its slices must live as long as the client.
 pub const Server = struct {
@@ -31,6 +31,9 @@ pub const Server = struct {
     authority: []const u8,
     /// Null for HTTP without TLS, which only a server on this computer may have.
     trust: ?Trust = null,
+    /// Also takes the key exchanges X25519 and P-256 of TLS 1.3, which a quantum computer could break. Only the Redfish client
+    /// sets it, for a BMC whose `redfish.service` has `allow_classical_key_exchange`.
+    allow_classical_key_exchange: bool = false,
     /// How long the client waits for the next byte of an answer.
     read_seconds_max: u64 = limits.http_read_seconds_max,
 };
@@ -84,7 +87,7 @@ pub const HttpClient = struct {
     is_open: bool,
     watcher: Watcher,
     /// Why the last request gave `TlsRefused`.
-    alert: ?colibri.tls_provider.AlertReport,
+    alert: ?AlertReport,
     header_memory: [limits.http_header_bytes_max]u8,
 
     const Client = colibri.Client(.{ .quic = false, .requests = 1, .connection_requests = 1 });
@@ -170,9 +173,9 @@ pub const HttpClient = struct {
             .destination = .{ .addresses = http.server.addresses, .port = http.server.port },
             .pool = .{
                 .tls = if (http.server.trust) |trust| .{
-                    .trust = .{ .web_pki = .{ .anchors = trust.roots, .server_name = trust.server_name } },
+                    .trust = trust,
                     .crypto = http.crypto,
-                    .require_pq = true,
+                    .require_pq = !http.server.allow_classical_key_exchange,
                 } else null,
                 .protocols = .{ .h3 = false },
                 .authority = http.server.authority,

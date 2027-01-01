@@ -8,14 +8,14 @@ This page calls the server the host. Virtual media is an image that the BMC show
 [Redfish](https://www.dmtf.org/standards/redfish) is the HTTP interface of most BMCs.
 
 > [!WARNING]
-> castor cannot connect with HTTPS yet, so it cannot reach a real BMC. Today it works only with an emulator on your
-> computer, and [no public emulator that we tested](#what-we-tested) starts a host from the image. castor checks and shows a
-> file with `https` URLs. It refuses to apply it, and to run an action.
+> We tested this only with emulators, and [no public emulator that we tested](#what-we-tested) starts a host from the image.
+> Try castor first with a host that has no data.
 
 ## Before you start
 
 - Check that your BMC has virtual media. Some vendors sell it as a license.
 - Make an account at the BMC that can change virtual media, change the boot device and restart the host.
+- Check that the BMC has TLS 1.3. castor refuses [a BMC with only TLS 1.2](#the-connection-to-the-bmc).
 - Make the ISO image. castor can [build one](iso_images.md), which needs a host with UEFI.
 - Put the image on a web server that the BMC can reach. A BMC often has a network of its own. castor does not serve the image.
 
@@ -29,10 +29,11 @@ longer uses the image. Give each version of the image its own URL, because casto
 
 ```python
 bmc = redfish.service(
-    name     = "bmc-1",
-    url      = "https://192.0.2.11",
-    username = "castor",
-    password = encrypted_secret(file = "secrets.json", names = ["bmc", "web-1"]),
+    name        = "bmc-1",
+    url         = "https://192.0.2.11",
+    username    = "castor",
+    password    = encrypted_secret(file = "secrets.json", names = ["bmc", "web-1"]),
+    certificate = "certificates/web-1.pem",
 )
 host = redfish.computer_system(
     name          = "web-1",
@@ -54,8 +55,16 @@ castor secrets keygen ana
 castor secrets set secrets.json bmc web-1
 ```
 
-castor cannot connect to the `https` URL of this BMC today. To try the commands below, start an emulator. Use its URL, such as
-`http://127.0.0.1:8000`, and the `uuid` or the `serial_number` that it gives.
+Save the certificate of the BMC in `certificates/web-1.pem`, also in the folder of `rack.star`. Many BMCs let you download it
+in their web interface. You can also ask the BMC for it:
+
+```sh
+openssl s_client -connect 192.0.2.11:443 < /dev/null | openssl x509 > certificates/web-1.pem
+openssl x509 -in certificates/web-1.pem -noout -fingerprint -sha256
+```
+
+The first command takes the certificate of any computer that answers. So compare the fingerprint of the second command with
+the one that the web interface or the console of the BMC shows. Commit the file with `rack.star`. It has no secret.
 
 > [!CAUTION]
 > `castor apply` and `castor run` send the password to the `url` in the file, also with `--dry-run`. Read a file from another
@@ -136,17 +145,32 @@ The BMC, and how castor logs in to it.
 | Argument | Default | Meaning |
 | --- | --- | --- |
 | `name` | | What the files and the messages call the BMC. The BMC does not know it |
-| `url` | | `https`, a host and an optional port. castor accepts `http` only for `localhost`, `127.0.0.1` and `[::1]` |
+| `url` | | `https`, an IP address and an optional port. castor cannot look up a name yet, so it checks and shows a file with one, and refuses to connect. It accepts `http` only for `localhost`, `127.0.0.1` and `[::1]` |
 | `username` | | The account at the BMC. It must be able to change virtual media, change the boot device and restart the host |
 | `password` | | The result of [`encrypted_secret`](secrets.md). A plain text is a mistake |
-| `certificate` | None | The path of a PEM file, from the folder of the file that you give to castor. It has the certificate of the BMC, or of the authority that signed it. Without it, castor will trust the authorities of your computer. It has no effect yet |
-| `allow_classical_key_exchange` | False | Allows a TLS 1.3 key exchange that a quantum computer could break, for this BMC. It has no effect yet |
+| `certificate` | None | The path of a PEM file with the certificate of the BMC itself, from the folder of the file that you give to castor. castor needs it for each `https` URL. The file can have 4 certificates, for example the old one and the new one while you replace it |
+| `allow_classical_key_exchange` | False | Lets this BMC use [a key exchange that a quantum computer could break](#the-connection-to-the-bmc) |
 
-castor has no HTTPS yet, so it does not check that the file of `certificate` exists. When castor has HTTPS, it will work like
-this. castor will use TLS 1.3 with a post-quantum key exchange, so that nobody can record a password today and decrypt it
-later. Many BMCs do not have it. `allow_classical_key_exchange` will make an exception for one BMC. castor will refuse a BMC
-that has only TLS 1.2, also with the exception. The certificate of a BMC has an RSA or an ECDSA key, so the proof of who the
-BMC is will not resist a quantum computer.
+#### The connection to the BMC
+
+castor sends the password only after the BMC has proved that it has the private key of `certificate`. castor does not compare
+the name, the address or the dates in the certificate. So the certificate that a BMC makes for itself works. When the BMC gets
+a certificate with a new key, castor refuses the BMC until you replace the file. The certificate of the authority that signed
+the one of the BMC does not work, because castor cannot compare an IP address with a certificate yet.
+
+castor uses TLS 1.3 with the post-quantum key exchange X25519MLKEM768. Otherwise somebody could record the connection today,
+and read the password later with a quantum computer. Many BMCs do not have this key exchange. Update the firmware of the BMC
+first. If that does not help, `allow_classical_key_exchange = True` also lets this BMC use X25519 or P-256. `castor apply` and
+`castor run` then name the BMC in their output:
+
+```console
+$ castor apply rack.star
+bmc-1: allow_classical_key_exchange lets this BMC use a key exchange that a quantum computer could break
+0 changed, 1 the same. castor restarted no host
+```
+
+castor refuses a BMC that has only TLS 1.2, also with this argument. The certificate of a BMC has an RSA or an ECDSA key. So
+the proof of who the BMC is does not resist a quantum computer.
 
 castor makes a session at the BMC, and deletes it at the end. A BMC without sessions gets the password with each request.
 
@@ -186,7 +210,7 @@ A BMC can refuse a scheme. OpenBMC, for example, takes neither `http` nor `nfs`.
 | BMC | Result |
 | --- | --- |
 | The BMC in memory of castor's own tests | All commands |
-| [sushy-tools](https://docs.openstack.org/sushy-tools/latest/) with its fake driver | `castor apply`, also with `--dry-run`. castor refuses `boot_iso`, because the emulator would start from the image at every boot |
+| [sushy-tools](https://docs.openstack.org/sushy-tools/latest/) with its fake driver, over HTTP and HTTPS | `castor apply`, also with `--dry-run`. castor refuses `boot_iso`, because the emulator would start from the image at every boot |
 | [Redfish Interface Emulator](https://github.com/DMTF/Redfish-Interface-Emulator) of DMTF | `castor apply --dry-run`. The emulator accepts neither a new image from castor nor a new boot device |
 
 We tested no real BMC. castor's rules for real ones come from the Redfish schemas, the documents of the vendors and the

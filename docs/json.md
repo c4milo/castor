@@ -220,6 +220,13 @@ In this `summary`, `changed` counts the drives that castor changed, and `same` t
 {"type":"action","action":"boot_iso","host":"web-1","image":"https://images.example.com/web-1.iso","reset_type":"GracefulRestart"}
 ```
 
+Before these lines, `castor apply`, also with `--dry-run`, and `castor run` write an `exception` line for each BMC with
+[`allow_classical_key_exchange`](redfish.md#the-connection-to-the-bmc) that they connect to:
+
+```json
+{"type":"exception","exception":"classical_key_exchange","function":"redfish.service","name":"bmc-1","file":"rack.star","line":1,"column":22}
+```
+
 ## Adopted resources
 
 `castor adopt --json` prints a line for each resource that it found. `adopted` is one that is in the code, and `left_out`

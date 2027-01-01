@@ -208,7 +208,8 @@ explains how to take a newer schema, and how to refuse a key.
 | [src/io/aws_transport.zig](src/io/aws_transport.zig) and [src/io/secret_filter.zig](src/io/secret_filter.zig) | The part that sends each request and reads its answer, and the part that hides a credential in an answer |
 | [src/io/http_client.zig](src/io/http_client.zig) | The HTTP client, which keeps a connection to one server |
 | [src/connection_failure.zig](src/connection_failure.zig) and [src/io/aws_failure.zig](src/io/aws_failure.zig) | Why castor could not connect to a provider, and the words for AWS |
-| [src/io/redfish_client.zig](src/io/redfish_client.zig) | The part that sends requests to an emulator of a BMC |
+| [src/io/redfish_client.zig](src/io/redfish_client.zig) | The part that sends requests to a BMC |
+| [src/cli/bmc_trust.zig](src/cli/bmc_trust.zig) and [src/io/server_certificates.zig](src/io/server_certificates.zig) | How castor knows that a server is the BMC of the file, and why TLS failed |
 | [src/cli/redfish_commands.zig](src/cli/redfish_commands.zig) | What `castor apply` and `castor run` do with a BMC |
 | [src/configuration.zig](src/configuration.zig) | The run of the files |
 | [src/builtin/](src/builtin) | The [built-in functions](docs/functions.md) that belong to no cloud provider, and the computation under them |

@@ -20,11 +20,10 @@ pub const RedfishService = struct {
     url: []const u8,
     username: []const u8,
     password: alondra.Handle(Secret),
-    /// The path of a PEM file with the certificate of the BMC, or of the authority that signed it. It starts at the folder of
-    /// the first Starlark file. Without it, castor trusts the authorities of the computer.
-    /// It has no effect until castor has HTTPS.
+    /// The path of a PEM file with the certificate of the BMC itself. It starts at the folder of the first Starlark file. The
+    /// commands that connect to the BMC read it, and they refuse an https URL without it.
     certificate: ?[]const u8 = null,
-    /// Lets this BMC use a TLS 1.3 key exchange that a quantum computer could break. It has no effect until castor has HTTPS.
+    /// Lets this BMC use a TLS 1.3 key exchange that a quantum computer could break.
     allow_classical_key_exchange: bool = false,
 
     pub const rules = .{

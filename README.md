@@ -23,8 +23,7 @@ These are the main differences from Terraform:
 > machine starts from. With `castor apply --dry-run`, it also prints what it would create, change or replace in an emulator
 > of AWS on your computer. `castor adopt` prints the code for networks that the emulator has. castor does not call AWS or
 > CoreWeave yet, so it cannot create or change a resource there. Through [Redfish](docs/redfish.md), it can attach an ISO
-> image to an emulator of a server. It cannot reach a real server until it has HTTPS for it, and we tested the start from the
-> image only with the emulator in castor's own tests.
+> image to a server, and start the server from it. We tested that only with emulators.
 
 This 43-second video shows the [JSON](docs/json.md) that castor prints for files with mistakes and for a correct file.
 Since the video, an error has more members, such as `headline` and `help`, and the function `aws_vpc` is now `aws.vpc`:

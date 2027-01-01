@@ -2,8 +2,8 @@
 
 castor is a tool in Zig 0.16 that will make a cloud account match the Starlark files that declare it. Today it formats,
 checks and shows the files, builds the images in them, and compares the resources with those of an AWS emulator. It also
-has commands that attach an ISO image to a server through Redfish and start the server from it. They work only with an
-emulator until castor has HTTPS. It is a general tool: it names no organization that uses it.
+has commands that attach an ISO image to a server through Redfish and start the server from it. It is a general tool: it
+names no organization that uses it.
 
 ## Read before you change behaviour
 
@@ -40,7 +40,7 @@ emulator until castor has HTTPS. It is a general tool: it names no organization 
    - The signature of an ISO image or a disk image for Secure Boot is RSA, because the firmware of today checks RSA. Only
      `src/boot/PrivateKey.zig` makes it.
    - A file can name one BMC that may use another TLS 1.3 key exchange. The output of castor must then say so. The
-     argument is `allow_classical_key_exchange` of `redfish.service`. It has no effect until castor has HTTPS.
+     argument is `allow_classical_key_exchange` of `redfish.service`.
 
 ## Conventions
 

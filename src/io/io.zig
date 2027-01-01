@@ -2,13 +2,16 @@
 //! sends signed requests to an emulator of AWS, and requests to a Redfish service. It knows nothing about the command line.
 pub const aws_client = @import("aws_client.zig");
 pub const disk_file = @import("disk_file.zig");
+pub const http_client = @import("http_client.zig");
 pub const image_layout = @import("image_layout.zig");
 pub const iso_file = @import("iso_file.zig");
 pub const kernel_cache = @import("kernel_cache.zig");
 pub const LayerFiles = @import("layer_files.zig").LayerFiles;
-pub const RedfishClient = @import("redfish_client.zig").RedfishClient;
+pub const redfish_client = @import("redfish_client.zig");
+pub const RedfishClient = redfish_client.RedfishClient;
 pub const secret_files = @import("secret_files.zig");
 pub const SecretFiles = secret_files.SecretFiles;
+pub const ServerCertificates = @import("server_certificates.zig").ServerCertificates;
 pub const source_files = @import("source_files.zig");
 pub const system_files = @import("system_files.zig");
 pub const PrivateKey = @import("boot").PrivateKey;
@@ -25,7 +28,7 @@ test {
     _ = @import("aws_pacer.zig");
     _ = @import("aws_sessions.zig");
     _ = @import("credential_process.zig");
-    _ = @import("http_client.zig");
+    _ = http_client;
     _ = @import("secret_filter.zig");
     _ = disk_file;
     _ = image_layout;
@@ -33,6 +36,7 @@ test {
     _ = kernel_cache;
     _ = RedfishClient;
     _ = secret_files;
+    _ = ServerCertificates;
     _ = source_files;
     _ = system_files;
     _ = @import("disk_file_test.zig");
