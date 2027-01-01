@@ -1,5 +1,5 @@
-//! Who can use the object storage of an organization: `coreweave_object_storage_access_key` and
-//! `coreweave_object_storage_organization_access_policy`.
+//! Who can use the object storage of an organization: `coreweave.object_storage_access_key` and
+//! `coreweave.object_storage_organization_access_policy`.
 const std = @import("std");
 const alondra = @import("alondra");
 const checks = @import("../checks.zig");

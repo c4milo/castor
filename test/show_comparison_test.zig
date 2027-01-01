@@ -84,20 +84,20 @@ test "what each resource waits for" {
 
 test "a resource of CoreWeave beside those of AWS is not compared" {
     const self = try Test.start(support.vpc_source ++
-        \\coreweave_object_storage_bucket(name = "files", zone = "US-EAST-04A")
+        \\coreweave.object_storage_bucket(name = "files", zone = "US-EAST-04A")
     );
     defer self.end();
     _ = try support.make_vpc(self.client.virginia, "10.0.0.0/16");
     try expect_output(self,
         \\CoreWeave
         \\
-        \\ · coreweave_object_storage_bucket files  a.star:4
+        \\ · coreweave.object_storage_bucket files  a.star:4
         \\
         \\= 1 the same, · 1 not compared
         \\
     );
     try expect_lines(self,
-        \\{"type":"resource","function":"coreweave_object_storage_bucket","name":"files","file":"a.star","line":4,"column":32,"provider":"coreweave","zone":"US-EAST-04A","status":"not_compared","arguments":{"zone":"US-EAST-04A"}}
+        \\{"type":"resource","function":"coreweave.object_storage_bucket","name":"files","file":"a.star","line":4,"column":32,"provider":"coreweave","zone":"US-EAST-04A","status":"not_compared","arguments":{"zone":"US-EAST-04A"}}
         \\{"type":"summary","create":0,"change":0,"replace":0,"same":1,"different":0,"missing":0,"not_compared":1,"undeclared":0,"data_sources":0,"unchecked":0,"requests":0,"seconds_min":0}
         \\
     );

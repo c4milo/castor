@@ -4,11 +4,9 @@ const std = @import("std");
 const resource = @import("resources/resource.zig");
 const source_tokens = @import("source_tokens.zig");
 
+const Provider = resource.Provider;
 const Token = source_tokens.Token;
 const Tokens = source_tokens.Tokens;
-
-/// The module with the functions for the resources of AWS.
-const aws_module = "aws";
 
 /// Whether the token is the name of a variable for a resource, as in `key_secret = aws.secrets_manager_secret(`. The resource
 /// is no secret.
@@ -16,34 +14,24 @@ pub fn is_resource_name(source: []const u8, token: Token) bool {
     if (token.kind != .name) return false;
     var tokens: Tokens = .{ .source = source, .position = token.end };
     const equals = tokens.next() orelse return false;
-    var function = tokens.next() orelse return false;
-    const is_in_module = function.is_name(source, aws_module);
-    if (is_in_module) {
-        const dot = tokens.next() orelse return false;
-        if (!std.mem.eql(u8, dot.text(source), ".")) return false;
-        function = tokens.next() orelse return false;
-    }
+    const module = tokens.next() orelse return false;
+    const dot = tokens.next() orelse return false;
+    const function = tokens.next() orelse return false;
     const bracket = tokens.next() orelse return false;
     const is_call = equals.kind == .equals and bracket.kind == .open and source[bracket.start] == '(';
-    return is_call and if (is_in_module) is_aws_function(function.text(source)) else is_coreweave_function(function.text(source));
+    if (!is_call or !std.mem.eql(u8, dot.text(source), ".")) return false;
+    const provider = std.meta.stringToEnum(Provider, module.text(source)) orelse return false;
+    return resource.find_in_module(provider, function.text(source)) != null;
 }
 
-/// Whether the name is that of a function for a resource of castor, as in `aws.vpc` or `coreweave_networking_vpc`.
+/// Whether the name is that of a function for a resource of castor, as in `aws.vpc` or `coreweave.cks_cluster`. Another name
+/// in the module can be one with a secret in its arguments, such as `aws.secret`.
 pub fn is_resource_function(source: []const u8, name: Token) bool {
-    const before = source[0..name.start];
-    if (!std.mem.endsWith(u8, before, ".")) return is_coreweave_function(name.text(source));
-    const module = std.mem.cutSuffix(u8, before, aws_module ++ ".") orelse return false;
-    return !ends_with_name(module) and is_aws_function(name.text(source));
-}
-
-/// Whether the module `aws` has this function for a resource. Another name can be one with a secret in its arguments, such as
-/// `aws.secret`.
-fn is_aws_function(name: []const u8) bool {
-    return resource.find_in_module(name) != null;
-}
-
-fn is_coreweave_function(name: []const u8) bool {
-    return std.mem.startsWith(u8, name, "coreweave_");
+    const module = std.mem.cutSuffix(u8, source[0..name.start], ".") orelse return false;
+    return for (std.enums.values(Provider)) |provider| {
+        const before = std.mem.cutSuffix(u8, module, @tagName(provider)) orelse continue;
+        break !ends_with_name(before) and resource.find_in_module(provider, name.text(source)) != null;
+    } else false;
 }
 
 /// Whether the text ends inside a name, as before the `aws` of `my_aws.` and of `a.aws.`, which are other modules.

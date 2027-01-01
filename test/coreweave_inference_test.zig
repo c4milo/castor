@@ -5,13 +5,13 @@ const support = @import("mistake_support.zig");
 const expect_failures = support.expect_failures;
 const expect_success = support.expect_success;
 
-const claim_message = "coreweave_inference_capacity_claim: for parameter ";
-const gateway_message = "coreweave_inference_gateway: for parameter ";
-const deployment_message = "coreweave_inference_deployment: for parameter ";
-const load_message = "coreweave_inference_hot_load: for parameter ";
-const https_message = "coreweave_observability_telemetry_relay_endpoint_https: for parameter ";
-const s3_message = "coreweave_observability_telemetry_relay_endpoint_s3: for parameter ";
-const pipeline_message = "coreweave_observability_telemetry_relay_pipeline: for parameter ";
+const claim_message = "coreweave.inference_capacity_claim: for parameter ";
+const gateway_message = "coreweave.inference_gateway: for parameter ";
+const deployment_message = "coreweave.inference_deployment: for parameter ";
+const load_message = "coreweave.inference_hot_load: for parameter ";
+const https_message = "coreweave.observability_telemetry_relay_endpoint_https: for parameter ";
+const s3_message = "coreweave.observability_telemetry_relay_endpoint_s3: for parameter ";
+const pipeline_message = "coreweave.observability_telemetry_relay_pipeline: for parameter ";
 
 const not_text = " is not a text with one or more characters, and none of them a control character";
 const not_label = " is not a name with 1 to 63 letters, digits and hyphens, and a letter or a digit at each end";
@@ -24,7 +24,7 @@ inline fn unnamed(comptime call: []const u8) []const u8 {
 }
 
 inline fn claim(comptime name: []const u8, comptime count: []const u8, comptime zones: []const u8) []const u8 {
-    return "coreweave_inference_capacity_claim(name = " ++ name ++ ", resources = InferenceCapacityClaimResources(instance_type = 'gb200-4x', instance_count = " ++ count ++ ", capacity_type = 'CAPACITY_TYPE_MANAGED', zones = " ++ zones ++ "))";
+    return "coreweave.inference_capacity_claim(name = " ++ name ++ ", resources = InferenceCapacityClaimResources(instance_type = 'gb200-4x', instance_count = " ++ count ++ ", capacity_type = 'CAPACITY_TYPE_MANAGED', zones = " ++ zones ++ "))";
 }
 
 const auth = "auth = InferenceGatewayAuth(coreweave = InferenceCoreweaveAuth()), ";
@@ -32,7 +32,7 @@ const routing = "routing = InferenceGatewayRouting(path_based = InferencePathBas
 const zones_argument = "zones = ['US-EAST-04A'], ";
 
 inline fn gateway(comptime arguments: []const u8) []const u8 {
-    return "gateway_x = coreweave_inference_gateway(" ++ arguments ++ ")\n";
+    return "gateway_x = coreweave.inference_gateway(" ++ arguments ++ ")\n";
 }
 
 inline fn endpoint(comptime arguments: []const u8) []const u8 {
@@ -40,7 +40,7 @@ inline fn endpoint(comptime arguments: []const u8) []const u8 {
 }
 
 /// The lines before a deployment.
-const parts = "files = coreweave_object_storage_bucket(name = 'files', zone = 'US-EAST-04A')\n" ++
+const parts = "files = coreweave.object_storage_bucket(name = 'files', zone = 'US-EAST-04A')\n" ++
     gateway("name = 'x', " ++ zones_argument ++ auth ++ routing) ++
     "claims = [" ++ claim("'c' + str(i)", "1", "['US-EAST-04A']") ++ " for i in range(13)]\n";
 
@@ -50,7 +50,7 @@ const model = "model = InferenceModel(name = 'llama', bucket = files, path = 'll
 const autoscaling = "autoscaling = InferenceAutoscaling(min = 1, max = 1), ";
 
 inline fn deployment(comptime arguments: []const u8) []const u8 {
-    return parts ++ "served = coreweave_inference_deployment(name = 'x', gateways = [gateway_x], " ++ arguments ++ ")\n";
+    return parts ++ "served = coreweave.inference_deployment(name = 'x', gateways = [gateway_x], " ++ arguments ++ ")\n";
 }
 
 inline fn good_deployment(comptime arguments: []const u8) []const u8 {
@@ -70,24 +70,24 @@ inline fn prefill(comptime gpu_count: []const u8, comptime scaling: []const u8) 
 const hot_load = "hot_load = InferenceHotLoadSource(bucket = files, transition_mode = 'TRANSITION_MODE_ASYNC'";
 
 inline fn load(comptime arguments: []const u8) []const u8 {
-    return good_deployment(hot_load ++ ")") ++ "coreweave_inference_hot_load(deployment = served, " ++ arguments ++ ")";
+    return good_deployment(hot_load ++ ")") ++ "coreweave.inference_hot_load(deployment = served, " ++ arguments ++ ")";
 }
 
 const metadata = "incremental_snapshot_metadata = InferenceIncrementalSnapshotMetadata(previous_snapshot_identity = 'v0', compression_format = 'COMPRESSION_FORMAT_ZSTD', checksum_format = 'CHECKSUM_FORMAT_ADLER32')";
 
 inline fn https_endpoint(comptime arguments: []const u8) []const u8 {
-    return "https = coreweave_observability_telemetry_relay_endpoint_https(" ++ arguments ++ ")\n";
+    return "https = coreweave.observability_telemetry_relay_endpoint_https(" ++ arguments ++ ")\n";
 }
 
 inline fn s3_endpoint(comptime arguments: []const u8) []const u8 {
-    return "s3 = coreweave_observability_telemetry_relay_endpoint_s3(" ++ arguments ++ ")\n";
+    return "s3 = coreweave.observability_telemetry_relay_endpoint_s3(" ++ arguments ++ ")\n";
 }
 
 const good_https_endpoint = https_endpoint("slug = 'logs', display_name = 'Logs', endpoint = 'https://logs.example.com'");
 const good_s3_endpoint = s3_endpoint("slug = 'archive', display_name = 'Archive', uri = 's3://logs', region = 'us-east-1'");
 
 inline fn pipeline(comptime arguments: []const u8) []const u8 {
-    return good_https_endpoint ++ good_s3_endpoint ++ "coreweave_observability_telemetry_relay_pipeline(source_slug = 'logs-customer-cluster', " ++ arguments ++ ")";
+    return good_https_endpoint ++ good_s3_endpoint ++ "coreweave.observability_telemetry_relay_pipeline(source_slug = 'logs-customer-cluster', " ++ arguments ++ ")";
 }
 
 test "a capacity claim" {
@@ -96,7 +96,7 @@ test "a capacity claim" {
         .{ claim("'x'", "0", "['US-EAST-04A']"), claim_message ++ "resources.instance_count: 0 is not between 1 and 4294967295" },
         .{ claim("'x'", "1", "[]"), claim_message ++ "resources.zones: a claim has exactly one zone, and not 0" },
         .{ claim("'x'", "1", "['US-EAST-04A', 'US-EAST-04B']"), claim_message ++ "resources.zones: a claim has exactly one zone, and not 2" },
-        .{ claim("'x'", "1", "['US-EAST-04A']") ++ "\n" ++ claim("'x'", "1", "['US-EAST-04B']"), "coreweave_inference_capacity_claim: a.star:22:35 already declares one with the same name" },
+        .{ claim("'x'", "1", "['US-EAST-04A']") ++ "\n" ++ claim("'x'", "1", "['US-EAST-04B']"), "coreweave.inference_capacity_claim: a.star:22:35 already declares one with the same name" },
     });
     try expect_success(claim("'" ++ "a" ** 63 ++ "'", "1", "['US-EAST-04A']"));
 }
@@ -111,7 +111,7 @@ test "an inference gateway" {
         .{ gateway("name = 'x', auth = InferenceGatewayAuth(coreweave = InferenceCoreweaveAuth(), weights_and_biases = InferenceWeightsAndBiasesAuth()), " ++ zones_argument ++ routing), gateway_message ++ "auth: it needs exactly one of coreweave or weights_and_biases" },
         .{ gateway("name = 'x', routing = InferenceGatewayRouting(), " ++ zones_argument ++ auth), gateway_message ++ "routing: it needs exactly one of body_based, header_based or path_based" },
         .{ gateway("name = 'x', routing = InferenceGatewayRouting(header_based = InferenceHeaderBasedRouting(header_name = '" ++ "a" ** 101 ++ "')), " ++ zones_argument ++ auth), gateway_message ++ "routing.header_based.header_name: the text has 101 characters, and the limit is 100" },
-        .{ gateway("name = 'x', " ++ zones_argument ++ auth ++ routing) ++ unnamed(gateway("name = 'x', " ++ zones_argument ++ auth ++ routing)), "coreweave_inference_gateway: a.star:22:40 already declares one with the same name" },
+        .{ gateway("name = 'x', " ++ zones_argument ++ auth ++ routing) ++ unnamed(gateway("name = 'x', " ++ zones_argument ++ auth ++ routing)), "coreweave.inference_gateway: a.star:22:40 already declares one with the same name" },
         .{ endpoint("additional_dns = ['models.example.com.']"), gateway_message ++ "endpoint_configuration.additional_dns: \"models.example.com.\" is not a domain name such as models.example.com, without a dot at its end" },
         .{ endpoint("additional_dns = ['a.example', 'a.example']"), gateway_message ++ "endpoint_configuration.additional_dns: the list has a.example twice" },
         .{ endpoint("allowed_source_ip_ranges = ['10.0.0.1']"), gateway_message ++ "endpoint_configuration.allowed_source_ip_ranges: \"10.0.0.1\"" ++ not_block },
@@ -123,9 +123,9 @@ test "an inference gateway" {
 
 test "what a deployment runs" {
     try expect_failures(&.{
-        .{ parts ++ "coreweave_inference_deployment(name = 'x', gateways = [], " ++ runtime ++ resources ++ model ++ autoscaling ++ ")", deployment_message ++ "gateways: the deployment needs a gateway" },
-        .{ parts ++ "coreweave_inference_deployment(name = 'x', gateways = [gateway_x] * 2, " ++ runtime ++ resources ++ model ++ autoscaling ++ ")", deployment_message ++ "gateways[1]: the list has it already" },
-        .{ parts ++ "coreweave_inference_deployment(name = 'x_', gateways = [gateway_x], " ++ runtime ++ resources ++ model ++ autoscaling ++ ")", deployment_message ++ "name: \"x_\"" ++ not_label },
+        .{ parts ++ "coreweave.inference_deployment(name = 'x', gateways = [], " ++ runtime ++ resources ++ model ++ autoscaling ++ ")", deployment_message ++ "gateways: the deployment needs a gateway" },
+        .{ parts ++ "coreweave.inference_deployment(name = 'x', gateways = [gateway_x] * 2, " ++ runtime ++ resources ++ model ++ autoscaling ++ ")", deployment_message ++ "gateways[1]: the list has it already" },
+        .{ parts ++ "coreweave.inference_deployment(name = 'x_', gateways = [gateway_x], " ++ runtime ++ resources ++ model ++ autoscaling ++ ")", deployment_message ++ "name: \"x_\"" ++ not_label },
         .{ deployment("runtime = InferenceRuntime(engine = ''), " ++ resources ++ model ++ autoscaling), deployment_message ++ "runtime.engine: \"\"" ++ not_text },
         .{ deployment("runtime = InferenceRuntime(engine = 'vllm', version = '0.8'), " ++ resources ++ model ++ autoscaling), deployment_message ++ "runtime.version: \"0.8\" is not a version with three numbers such as 0.8.5" },
         .{ deployment("runtime = InferenceRuntime(engine = 'vllm', engine_config = {'': 'a'}), " ++ resources ++ model ++ autoscaling), deployment_message ++ "runtime.engine_config: a key is empty" },
@@ -135,7 +135,7 @@ test "what a deployment runs" {
         .{ deployment(runtime ++ resources ++ "model = InferenceModel(name = 'llama', bucket = files, path = ''), " ++ autoscaling), deployment_message ++ "model.path: \"\"" ++ not_text },
         .{ good_deployment("traffic = InferenceTraffic(weight = 1001)"), deployment_message ++ "traffic.weight: 1001 is not between 0 and 1000" },
         .{ good_deployment(hot_load ++ ", path_prefix = 'a/../b')"), deployment_message ++ "hot_load.path_prefix: \"a/../b\" is not a path such as runs/my-model, without a part \"..\"" },
-        .{ good_deployment("") ++ "coreweave_inference_deployment(name = 'x', gateways = [gateway_x], " ++ runtime ++ resources ++ model ++ autoscaling ++ ")", "coreweave_inference_deployment: a.star:25:40 already declares one with the same name" },
+        .{ good_deployment("") ++ "coreweave.inference_deployment(name = 'x', gateways = [gateway_x], " ++ runtime ++ resources ++ model ++ autoscaling ++ ")", "coreweave.inference_deployment: a.star:25:40 already declares one with the same name" },
     });
     try expect_success(good_deployment("traffic = InferenceTraffic(weight = 0), disabled = True, " ++ hot_load ++ ", path_prefix = 'runs')"));
 }
@@ -175,12 +175,12 @@ test "what a deployment can reach" {
 test "a snapshot for a running deployment" {
     const full = "type = 'SNAPSHOT_TYPE_FULL', ";
     try expect_failures(&.{
-        .{ good_deployment("") ++ "coreweave_inference_hot_load(deployment = served, identity = 'v1', " ++ full ++ ")", load_message ++ "deployment: x has no hot_load" },
+        .{ good_deployment("") ++ "coreweave.inference_hot_load(deployment = served, identity = 'v1', " ++ full ++ ")", load_message ++ "deployment: x has no hot_load" },
         .{ load("identity = 'a/b', " ++ full), load_message ++ "identity: \"a/b\" is not one part of a path" },
         .{ load("identity = '" ++ "a" ** 129 ++ "', " ++ full), load_message ++ "identity: the text has 129 characters, and the limit is 128" },
         .{ load("identity = 'v1', type = 'SNAPSHOT_TYPE_INCREMENTAL'"), load_message ++ "type: SNAPSHOT_TYPE_INCREMENTAL needs incremental_snapshot_metadata" },
         .{ load("identity = 'v1', " ++ full ++ metadata), load_message ++ "incremental_snapshot_metadata: SNAPSHOT_TYPE_FULL takes none" },
-        .{ load("identity = 'v1', " ++ full) ++ "\ncoreweave_inference_hot_load(deployment = served, identity = 'v1', " ++ full ++ ")", "coreweave_inference_hot_load: a.star:26:29 already declares one with the same deployment and identity" },
+        .{ load("identity = 'v1', " ++ full) ++ "\ncoreweave.inference_hot_load(deployment = served, identity = 'v1', " ++ full ++ ")", "coreweave.inference_hot_load: a.star:26:29 already declares one with the same deployment and identity" },
     });
     try expect_success(load("identity = '" ++ "a" ** 128 ++ "', " ++ full));
     try expect_success(load("identity = 'v1', type = 'SNAPSHOT_TYPE_INCREMENTAL', " ++ metadata));
@@ -200,8 +200,8 @@ test "the endpoints of the telemetry relay" {
         .{ s3_endpoint(names ++ "uri = 's3://logs', region = '" ++ "a" ** 65 ++ "'"), s3_message ++ "region: the text has 65 characters, and the limit is 64" },
         .{ good_https_endpoint ++ s3_endpoint(names ++ "uri = 's3://logs', region = 'us-east-1'"), s3_message ++ "slug: an endpoint of the other type has \"logs\" already" },
         .{ good_s3_endpoint ++ https_endpoint("slug = 'archive', display_name = 'a', endpoint = 'https://a.example'"), https_message ++ "slug: an endpoint of the other type has \"archive\" already" },
-        .{ good_https_endpoint ++ unnamed(good_https_endpoint), "coreweave_observability_telemetry_relay_endpoint_https: a.star:22:63 already declares one with the same slug" },
-        .{ good_s3_endpoint ++ unnamed(good_s3_endpoint), "coreweave_observability_telemetry_relay_endpoint_s3: a.star:22:57 already declares one with the same slug" },
+        .{ good_https_endpoint ++ unnamed(good_https_endpoint), "coreweave.observability_telemetry_relay_endpoint_https: a.star:22:63 already declares one with the same slug" },
+        .{ good_s3_endpoint ++ unnamed(good_s3_endpoint), "coreweave.observability_telemetry_relay_endpoint_s3: a.star:22:57 already declares one with the same slug" },
     });
     try expect_success(https_endpoint("slug = '" ++ "a" ** 32 ++ "', display_name = '" ++ "a" ** 128 ++ "', endpoint = 'https://a.example', compression = 'COMPRESSION_TYPE_GZIP', tls = TelemetryRelayTls(certificate_authority_data = 'AAAA' * 16384)"));
 }
@@ -210,10 +210,10 @@ test "a pipeline of the telemetry relay" {
     const target = "it needs exactly one of endpoint_https or endpoint_s3";
     try expect_failures(&.{
         .{ pipeline("slug = 'a_b', endpoint_s3 = s3"), pipeline_message ++ "slug: \"a_b\" is not a slug: 3 to 65 letters, digits and hyphens, with a letter or a digit at the start" },
-        .{ pipeline("slug = 'abc'"), "coreweave_observability_telemetry_relay_pipeline: " ++ target },
-        .{ pipeline("slug = 'abc', endpoint_https = https, endpoint_s3 = s3"), "coreweave_observability_telemetry_relay_pipeline: " ++ target },
+        .{ pipeline("slug = 'abc'"), "coreweave.observability_telemetry_relay_pipeline: " ++ target },
+        .{ pipeline("slug = 'abc', endpoint_https = https, endpoint_s3 = s3"), "coreweave.observability_telemetry_relay_pipeline: " ++ target },
         .{ pipeline("slug = 'abc', endpoint_s3 = s3, zones = ['US-EAST-04A'] * 2"), pipeline_message ++ "zones: the list has US-EAST-04A twice" },
-        .{ pipeline("slug = 'abc', endpoint_s3 = s3") ++ "\ncoreweave_observability_telemetry_relay_pipeline(slug = 'abc', source_slug = 'metrics', endpoint_https = https)", "coreweave_observability_telemetry_relay_pipeline: a.star:24:49 already declares one with the same slug" },
+        .{ pipeline("slug = 'abc', endpoint_s3 = s3") ++ "\ncoreweave.observability_telemetry_relay_pipeline(slug = 'abc', source_slug = 'metrics', endpoint_https = https)", "coreweave.observability_telemetry_relay_pipeline: a.star:24:49 already declares one with the same slug" },
     });
     try expect_success(pipeline("slug = '" ++ "a" ** 65 ++ "', endpoint_https = https, zones = ['US-EAST-04A', 'US-EAST-04B']"));
 }

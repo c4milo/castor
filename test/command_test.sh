@@ -69,11 +69,11 @@ expect 0 '0 resources' show app/empty.star
 # With --arguments, castor calls main with the values of a JSON file.
 cat > app/main.star <<'STAR'
 def main(name: str, zone: str = "US-EAST-04A") -> None:
-    coreweave_object_storage_bucket(name = name, zone = zone)
+    coreweave.object_storage_bucket(name = name, zone = zone)
 STAR
 echo '{"name": "files"}' > values.json
 shown=$("$castor" show app/main.star --arguments values.json)
-[[ $shown == *'coreweave_object_storage_bucket "files"'*'1 resource' ]] || exit 1
+[[ $shown == *'coreweave.object_storage_bucket "files"'*'1 resource' ]] || exit 1
 [[ $("$castor" show --arguments - app/main.star < values.json) == "$shown" ]] || exit 1
 [[ $("$castor" apply --dry-run --arguments values.json app/main.star) == *'· 1 not compared' ]] || exit 1
 expect 1 'castor: app/main.star declares no image. Declare one with oci_image' build --arguments values.json app/main.star out
@@ -138,7 +138,7 @@ production = aws.account(name = "production", id = "111122223333")
 aws.region(account = production, name = "us-east-1")
 aws.region(account = production, name = "eu-west-1")
 aws.account(name = "test", id = "444455556666")
-coreweave_object_storage_bucket(name = "files", zone = "US-EAST-04A")
+coreweave.object_storage_bucket(name = "files", zone = "US-EAST-04A")
 STAR
 connection 'castor does not call AWS yet' apply --dry-run app/two.star
 for url in https://ec2.us-east-1.amazonaws.com http://192.0.2.1:5000 http://127.0.0.1.example.com:5000; do
@@ -149,10 +149,10 @@ failure=$("$castor" adopt --region us-east-1 2>stderr) && exit 1
 [[ -z $failure && $(<stderr) == *'✗ castor does not call AWS yet'*'castor adopted nothing' ]] || { printf 'got %s\n' "$failure$(<stderr)" >&2; exit 1; }
 expect 1 '{"type":"error","kind":"connection","reason":"no_endpoint","provider":"aws","message":"castor does not call AWS yet","help":"Set AWS_ENDPOINT_URL to the URL of an emulator on this computer, such as http://127.0.0.1:4566"}' adopt --json --region us-east-1
 # castor compares nothing of CoreWeave yet, so a file with no resource of AWS needs no emulator.
-echo 'coreweave_object_storage_bucket(name = "files", zone = "US-EAST-04A")' > app/coreweave.star
+echo 'coreweave.object_storage_bucket(name = "files", zone = "US-EAST-04A")' > app/coreweave.star
 expect 0 'CoreWeave
 
- · coreweave_object_storage_bucket files  coreweave.star:1
+ · coreweave.object_storage_bucket files  coreweave.star:1
 
 · 1 not compared' apply --dry-run app/coreweave.star
 expect 0 'CoreWeave
@@ -172,6 +172,18 @@ CoreWeave
     castor does not connect to CoreWeave yet
 
 0 of 3 regions are ready' identity app/two.star
+# A resource of AWS gives no block for CoreWeave.
+cat > app/vpc.star <<'STAR'
+production = aws.account(name = "production", id = "111122223333")
+virginia = aws.region(account = production, name = "us-east-1")
+aws.vpc(name = "web", region = virginia, cidr_block = "10.0.0.0/16")
+STAR
+expect 1 'AWS
+    first credentials
+        ✗ No variable names credentials for AWS
+            help      Set AWS_SHARED_CREDENTIALS_FILE to a file with temporary credentials of the emulator. castor reads no default file
+
+0 of 1 region is ready' identity app/vpc.star
 AWS_PROFILE=default connection 'No variable names credentials for AWS' apply --dry-run app/two.star
 AWS_SHARED_CREDENTIALS_FILE=none connection 'castor cannot read the file in AWS_SHARED_CREDENTIALS_FILE' apply --dry-run app/two.star
 failure=$(AWS_SHARED_CREDENTIALS_FILE=home/.aws/credentials AWS_PROFILE=web "$castor" apply --dry-run app/two.star 2>&1) && exit 1
@@ -204,7 +216,7 @@ STAR
 refused=$("$castor" show app/secret.star 2>&1) && exit 1
 [[ $refused == *'secret_string has the wrong type'*'secret_string = "*******")'* && $refused != *hunter2* ]] || exit 1
 cat > app/secret.star <<'STAR'
-coreweave_observability_telemetry_relay_endpoint_s3(
+coreweave.observability_telemetry_relay_endpoint_s3(
     slug = "logs",
     credentials = {"secret_access_key": "hunter2"},
 )

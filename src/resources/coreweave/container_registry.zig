@@ -1,5 +1,5 @@
-//! The registry of CoreWeave for container images: `coreweave_container_registry_namespace`,
-//! `coreweave_container_registry_access_configuration` and `coreweave_container_registry_lifecycle_policy`.
+//! The registry of CoreWeave for container images: `coreweave.container_registry_namespace`,
+//! `coreweave.container_registry_access_configuration` and `coreweave.container_registry_lifecycle_policy`.
 const std = @import("std");
 const alondra = @import("alondra");
 const block_checks = @import("block_checks.zig");

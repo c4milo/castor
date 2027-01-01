@@ -7,15 +7,15 @@ const expect_failures = support.expect_failures;
 const expect_success = support.expect_success;
 
 /// The function and the start of each message about a VPC.
-const vpc_message = "coreweave_networking_vpc: for parameter ";
-const cluster_message = "coreweave_cks_cluster: for parameter ";
-const bucket_message = "coreweave_object_storage_bucket: for parameter ";
-const lifecycle_message = "coreweave_object_storage_bucket_lifecycle_configuration: for parameter ";
-const policy_message = "coreweave_object_storage_bucket_policy: for parameter ";
+const vpc_message = "coreweave.networking_vpc: for parameter ";
+const cluster_message = "coreweave.cks_cluster: for parameter ";
+const bucket_message = "coreweave.object_storage_bucket: for parameter ";
+const lifecycle_message = "coreweave.object_storage_bucket_lifecycle_configuration: for parameter ";
+const policy_message = "coreweave.object_storage_bucket_policy: for parameter ";
 
 /// A call that declares a VPC with more arguments.
 inline fn vpc(comptime arguments: []const u8) []const u8 {
-    return "coreweave_networking_vpc(name = 'x', zone = 'US-EAST-04A', disable_public_services = True, disable_public_access = True, " ++ arguments ++ ")";
+    return "coreweave.networking_vpc(name = 'x', zone = 'US-EAST-04A', disable_public_services = True, disable_public_access = True, " ++ arguments ++ ")";
 }
 
 inline fn host_prefix(comptime arguments: []const u8) []const u8 {
@@ -25,7 +25,7 @@ inline fn host_prefix(comptime arguments: []const u8) []const u8 {
 /// A call that declares a VPC with nine prefixes, and then a cluster in it.
 inline fn cluster(comptime arguments: []const u8) []const u8 {
     return "net = " ++ vpc("vpc_prefixes = [VpcPrefix(name = name, value = value) for name, value in {'pod': '10.0.0.0/13', 'service': '10.16.0.0/22', 'lb': '10.32.4.0/22', 'free': '10.33.0.0/22', 'pod6': '2001:db8:1::/48', 'service6': '2001:db8:2::/108', 'lb6': '2001:db8:3::/64'}.items()] + [VpcPrefix(name = 'private', value = '10.34.0.0/24', type = 'PRIVATE_ACCESS'), VpcPrefix(name = 'private6', value = '2001:db8:4::/64', type = 'PRIVATE_ACCESS')]") ++
-        "\ncoreweave_cks_cluster(vpc = net, " ++ arguments ++ ")";
+        "\ncoreweave.cks_cluster(vpc = net, " ++ arguments ++ ")";
 }
 
 const cluster_base = "name = 'x', zone = 'US-EAST-04A', version = 'v1.38', ";
@@ -35,10 +35,10 @@ inline fn good_cluster(comptime arguments: []const u8) []const u8 {
     return cluster(cluster_base ++ cluster_prefixes ++ arguments);
 }
 
-const bucket = "files = coreweave_object_storage_bucket(name = 'files', zone = 'US-EAST-04A')\n";
+const bucket = "files = coreweave.object_storage_bucket(name = 'files', zone = 'US-EAST-04A')\n";
 
 inline fn lifecycle(comptime rules: []const u8) []const u8 {
-    return bucket ++ "coreweave_object_storage_bucket_lifecycle_configuration(bucket = files, rule = [" ++ rules ++ "])";
+    return bucket ++ "coreweave.object_storage_bucket_lifecycle_configuration(bucket = files, rule = [" ++ rules ++ "])";
 }
 
 /// A configuration with one rule, whose filter is every object.
@@ -51,7 +51,7 @@ inline fn lifecycle_filter(comptime arguments: []const u8) []const u8 {
 }
 
 inline fn policy(comptime statements: []const u8) []const u8 {
-    return bucket ++ "coreweave_object_storage_bucket_policy(bucket = files, statement = [" ++ statements ++ "])";
+    return bucket ++ "coreweave.object_storage_bucket_policy(bucket = files, statement = [" ++ statements ++ "])";
 }
 
 const user = "principal = {'CW': ['arn:aws:iam::a1:coreweave/u']}, ";
@@ -64,13 +64,13 @@ inline fn allow(comptime arguments: []const u8) []const u8 {
 
 test "the name and the zone of a VPC" {
     const long = "a" ** 31;
-    const start = "coreweave_networking_vpc(disable_public_services = True, disable_public_access = True, ";
+    const start = "coreweave.networking_vpc(disable_public_services = True, disable_public_access = True, ";
     try expect_failures(&.{
         .{ start ++ "name = '', zone = 'US-EAST-04A')", vpc_message ++ "name: the text is empty" },
         .{ start ++ "name = '" ++ long ++ "', zone = 'US-EAST-04A')", vpc_message ++ "name: the text has 31 characters, and the limit is 30" },
-        .{ "coreweave_networking_vpc(name = 'x', zone = 'US-EAST-04A', disable_public_access = True)", "coreweave_networking_vpc: missing argument for disable_public_services" },
-        .{ "coreweave_networking_vpc(name = 'x', zone = 'US-EAST-04A', disable_public_services = True)", "coreweave_networking_vpc: missing argument for disable_public_access" },
-        .{ "[" ++ vpc("") ++ " for i in range(2)]", "coreweave_networking_vpc: a.star:22:26 already declares one with the same name and zone" },
+        .{ "coreweave.networking_vpc(name = 'x', zone = 'US-EAST-04A', disable_public_access = True)", "coreweave.networking_vpc: missing argument for disable_public_services" },
+        .{ "coreweave.networking_vpc(name = 'x', zone = 'US-EAST-04A', disable_public_services = True)", "coreweave.networking_vpc: missing argument for disable_public_access" },
+        .{ "[" ++ vpc("") ++ " for i in range(2)]", "coreweave.networking_vpc: a.star:22:26 already declares one with the same name and zone" },
     });
     try expect_success(start ++ "name = '" ++ long[0..30] ++ "', zone = 'US-EAST-04A')");
     try expect_success("[" ++ start ++ "name = 'x', zone = zone) for zone in ['US-EAST-04A', 'US-EAST-04B']]");
@@ -139,7 +139,7 @@ test "the name, the zone and the version of a cluster" {
         .{ cluster("name = 'Training', zone = 'US-EAST-04A', version = 'v1.38', " ++ cluster_prefixes), cluster_message ++ "name: \"Training\"" ++ name_rule },
         .{ cluster("name = 'x', zone = 'US-EAST-04B', version = 'v1.38', " ++ cluster_prefixes), cluster_message ++ "vpc: x is in US-EAST-04A, and not in US-EAST-04B" },
         .{ cluster("name = 'x', zone = 'US-EAST-04A', version = 'v1.38.2', " ++ cluster_prefixes), cluster_message ++ "version: \"v1.38.2\" is not a minor version of Kubernetes such as v1.38" },
-        .{ good_cluster("") ++ "\ncoreweave_cks_cluster(vpc = net, " ++ cluster_base ++ cluster_prefixes ++ ")", "coreweave_cks_cluster: a.star:23:22 already declares one with the same name and zone" },
+        .{ good_cluster("") ++ "\ncoreweave.cks_cluster(vpc = net, " ++ cluster_base ++ cluster_prefixes ++ ")", "coreweave.cks_cluster: a.star:23:22 already declares one with the same name and zone" },
     });
     try expect_success(good_cluster(""));
 }
@@ -153,8 +153,8 @@ test "the prefixes that a cluster uses" {
         .{ cluster(cluster_base ++ "pod_cidr_name = 'pod', service_cidr_name = 'pod', internal_lb_cidr_names = ['lb']"), cluster_message ++ "pod_cidr_name: the cluster uses the prefix \"pod\" twice" },
         .{ cluster(cluster_base ++ "pod_cidr_name = 'pod', service_cidr_name = 'service', internal_lb_cidr_names = []"), cluster_message ++ "internal_lb_cidr_names: the cluster needs a prefix for its internal load balancers" },
         .{ cluster(cluster_base ++ "pod_cidr_name = 'pod', service_cidr_name = 'service', internal_lb_cidr_names = ['lb', 'lb']"), cluster_message ++ "internal_lb_cidr_names[0]: the cluster uses the prefix \"lb\" twice" },
-        .{ good_cluster("pod_cidr_name_v6 = 'pod6'"), "coreweave_cks_cluster: " ++ names_6 },
-        .{ good_cluster("internal_lb_cidr_names_v6 = ['lb6']"), "coreweave_cks_cluster: " ++ names_6 },
+        .{ good_cluster("pod_cidr_name_v6 = 'pod6'"), "coreweave.cks_cluster: " ++ names_6 },
+        .{ good_cluster("internal_lb_cidr_names_v6 = ['lb6']"), "coreweave.cks_cluster: " ++ names_6 },
         .{ good_cluster("pod_cidr_name_v6 = 'pod6', service_cidr_name_v6 = 'service6'"), cluster_message ++ "internal_lb_cidr_names_v6: the cluster needs a prefix for its internal load balancers" },
         .{ good_cluster("pod_cidr_name_v6 = 'free', service_cidr_name_v6 = 'service6', internal_lb_cidr_names_v6 = ['lb6']"), cluster_message ++ "pod_cidr_name_v6: the prefix \"free\" is IPv4, and not IPv6" },
         .{ good_cluster("pod_cidr_name_v6 = 'pod6', service_cidr_name_v6 = 'service6', internal_lb_cidr_names_v6 = ['lb6', 'pod6']"), cluster_message ++ "pod_cidr_name_v6: the cluster uses the prefix \"pod6\" twice" },
@@ -205,28 +205,28 @@ test "the kubelet and the storage of a cluster" {
     try expect_failures(&.{
         .{ good_cluster("kubelet = 'maxPods: 100'"), cluster_message ++ "kubelet: \"maxPods: 100\" is not the JSON text of an object" },
         .{ good_cluster("kubelet = '{ }'"), cluster_message ++ "kubelet: the object is empty" },
-        .{ good_cluster("shared_storage_cluster = net"), "coreweave_cks_cluster: for parameter shared_storage_cluster: got NetworkingVpc, want CksCluster | None" },
+        .{ good_cluster("shared_storage_cluster = net"), "coreweave.cks_cluster: for parameter shared_storage_cluster: got NetworkingVpc, want CksCluster | None" },
     });
     try expect_success(good_cluster("kubelet = '{\"maxPods\": 100}'"));
     // The first cluster keeps the storage, and a second one uses it too.
     try expect_success("net = " ++ vpc("vpc_prefixes = [VpcPrefix(name = str(i), value = '10.' + str(i) + '.0.0/16') for i in range(3)]") ++
-        "\nfirst = coreweave_cks_cluster(name = 'a', vpc = net, zone = 'US-EAST-04A', version = 'v1.38', pod_cidr_name = '0', service_cidr_name = '1', internal_lb_cidr_names = ['2'])" ++
-        "\ncoreweave_cks_cluster(name = 'b', vpc = net, zone = 'US-EAST-04A', version = 'v1.38', pod_cidr_name = '0', service_cidr_name = '1', internal_lb_cidr_names = ['2'], shared_storage_cluster = first)");
+        "\nfirst = coreweave.cks_cluster(name = 'a', vpc = net, zone = 'US-EAST-04A', version = 'v1.38', pod_cidr_name = '0', service_cidr_name = '1', internal_lb_cidr_names = ['2'])" ++
+        "\ncoreweave.cks_cluster(name = 'b', vpc = net, zone = 'US-EAST-04A', version = 'v1.38', pod_cidr_name = '0', service_cidr_name = '1', internal_lb_cidr_names = ['2'], shared_storage_cluster = first)");
 }
 
 test "a bucket" {
     const name_rule = " is not a bucket name: 3 to 63 lowercase letters, digits and hyphens, with a letter or a digit at each end";
-    const start = "coreweave_object_storage_bucket(name = 'files', zone = 'US-EAST-04A', tags = ";
+    const start = "coreweave.object_storage_bucket(name = 'files', zone = 'US-EAST-04A', tags = ";
     try expect_failures(&.{
-        .{ "coreweave_object_storage_bucket(name = 'a.b', zone = 'US-EAST-04A')", bucket_message ++ "name: \"a.b\"" ++ name_rule },
-        .{ "coreweave_object_storage_bucket(name = 'cw-files', zone = 'US-EAST-04A')", bucket_message ++ "name: CoreWeave reserves names such as \"cw-files\"" },
-        .{ "coreweave_object_storage_bucket(name = 'files', zone = 'US-EAST-05A')", bucket_message ++ "zone: US-EAST-05A is not a zone that castor knows to have AI Object Storage, such as US-EAST-04A" },
+        .{ "coreweave.object_storage_bucket(name = 'a.b', zone = 'US-EAST-04A')", bucket_message ++ "name: \"a.b\"" ++ name_rule },
+        .{ "coreweave.object_storage_bucket(name = 'cw-files', zone = 'US-EAST-04A')", bucket_message ++ "name: CoreWeave reserves names such as \"cw-files\"" },
+        .{ "coreweave.object_storage_bucket(name = 'files', zone = 'US-EAST-05A')", bucket_message ++ "zone: US-EAST-05A is not a zone that castor knows to have AI Object Storage, such as US-EAST-04A" },
         .{ start ++ "{str(i): '' for i in range(11)})", bucket_message ++ "tags: 11 tags are more than 10" },
         .{ start ++ "{'': 'x'})", bucket_message ++ "tags: a key is empty" },
         .{ start ++ "{'a\\n': 'x'})", bucket_message ++ "tags: a key has a control character, or is not UTF-8" },
         .{ start ++ "{'a': 'x\\n'})", bucket_message ++ "tags: the value of a has a control character, or is not UTF-8" },
-        .{ "[coreweave_object_storage_bucket(name = 'files', zone = zone) for zone in ['US-EAST-04A', 'US-EAST-04B']]", "coreweave_object_storage_bucket: a.star:22:33 already declares one with the same name" },
-        .{ bucket ++ "[coreweave_object_storage_bucket_versioning(bucket = files, status = status) for status in ['Enabled', 'Suspended']]", "coreweave_object_storage_bucket_versioning: a.star:23:44 already declares one with the same bucket" },
+        .{ "[coreweave.object_storage_bucket(name = 'files', zone = zone) for zone in ['US-EAST-04A', 'US-EAST-04B']]", "coreweave.object_storage_bucket: a.star:22:33 already declares one with the same name" },
+        .{ bucket ++ "[coreweave.object_storage_bucket_versioning(bucket = files, status = status) for status in ['Enabled', 'Suspended']]", "coreweave.object_storage_bucket_versioning: a.star:23:44 already declares one with the same bucket" },
     });
     // AWS keeps these keys for itself, and CoreWeave does not.
     try expect_success(start ++ "{'aws:' + str(i): '' for i in range(10)})");
@@ -240,11 +240,11 @@ test "the rules of a lifecycle configuration" {
         .{ lifecycle_rule(""), lifecycle_message ++ "rule[0]: the rule needs expiration, noncurrent_version_expiration or abort_incomplete_multipart_upload" },
         .{ lifecycle_rule(expire ++ ", id = '" ++ "a" ** 256 ++ "'"), lifecycle_message ++ "rule[0].id: the text has 256 characters, and the limit is 255" },
         .{ lifecycle(rule ++ ", " ++ rule), lifecycle_message ++ "rule[1].id: the list has \"a\" already" },
-        .{ bucket ++ "coreweave_object_storage_bucket_lifecycle_configuration(bucket = files, rule = [ObjectStorageLifecycleRule(status = 'Enabled', filter = ObjectStorageLifecycleFilter(), " ++ expire ++ ") for i in range(1001)])", lifecycle_message ++ "rule: 1001 elements are more than 1000" },
+        .{ bucket ++ "coreweave.object_storage_bucket_lifecycle_configuration(bucket = files, rule = [ObjectStorageLifecycleRule(status = 'Enabled', filter = ObjectStorageLifecycleFilter(), " ++ expire ++ ") for i in range(1001)])", lifecycle_message ++ "rule: 1001 elements are more than 1000" },
         .{ lifecycle_rule("expiration = ObjectStorageLifecycleExpiration()"), lifecycle_message ++ "rule[0].expiration: it needs days, date or expired_object_delete_marker" },
         .{ lifecycle_rule("expiration = ObjectStorageLifecycleExpiration(days = 1, expired_object_delete_marker = True)"), lifecycle_message ++ "rule[0].expiration.expired_object_delete_marker: it cannot stand beside days or date" },
         .{ lifecycle_rule("expiration = ObjectStorageLifecycleExpiration(date = '2027-01-01')"), lifecycle_message ++ "rule[0].expiration.date: \"2027-01-01\" is not a time in UTC such as 2027-01-01T00:00:00Z" },
-        .{ lifecycle(rule) ++ "\ncoreweave_object_storage_bucket_lifecycle_configuration(bucket = files, rule = [" ++ rule ++ "])", "coreweave_object_storage_bucket_lifecycle_configuration: a.star:23:56 already declares one with the same bucket" },
+        .{ lifecycle(rule) ++ "\ncoreweave.object_storage_bucket_lifecycle_configuration(bucket = files, rule = [" ++ rule ++ "])", "coreweave.object_storage_bucket_lifecycle_configuration: a.star:23:56 already declares one with the same bucket" },
     });
     try expect_success(lifecycle_rule("expiration = ObjectStorageLifecycleExpiration(expired_object_delete_marker = True), id = '" ++ "a" ** 255 ++ "'"));
     try expect_success(lifecycle_rule("noncurrent_version_expiration = ObjectStorageNoncurrentVersionExpiration(noncurrent_days = 7, newer_noncurrent_versions = 2)"));
@@ -272,7 +272,7 @@ test "the statements of a bucket policy" {
         .{ allow(user ++ read ++ "sid = ''"), policy_message ++ "statement[0].sid: \"\" is not a text with one or more characters, and none of them a control character" },
         .{ policy("BucketPolicyStatement(sid = 'a', effect = 'Allow', " ++ user ++ read ++ ") for i in range(2)"), policy_message ++ "statement[1].sid: the list has \"a\" already" },
         .{ allow(user ++ "action = ['s3:*'], resource = ['arn:aws:s3:::" ++ "a" ** 20_480 ++ "']"), policy_message ++ "statement: the JSON has 20635 bytes, and the limit is 20480" },
-        .{ allow(user ++ read) ++ "\ncoreweave_object_storage_bucket_policy(bucket = files, statement = [BucketPolicyStatement(effect = 'Deny', " ++ everyone ++ read ++ ")])", "coreweave_object_storage_bucket_policy: a.star:23:39 already declares one with the same bucket" },
+        .{ allow(user ++ read) ++ "\ncoreweave.object_storage_bucket_policy(bucket = files, statement = [BucketPolicyStatement(effect = 'Deny', " ++ everyone ++ read ++ ")])", "coreweave.object_storage_bucket_policy: a.star:23:39 already declares one with the same bucket" },
     });
     try expect_success(allow(user ++ "action = ['s3:*'], resource = ['arn:aws:s3:::" ++ "a" ** 20_325 ++ "']"));
 }
@@ -302,6 +302,6 @@ test "the conditions of a bucket policy" {
 }
 
 test "a zone that castor does not know, and a resource of the other provider" {
-    try expect_failure("coreweave_object_storage_bucket(name = 'files', zone = 'US-EAST-4A')", "\"US-EAST-4A\" is not a AvailabilityZone (did you mean \"US-EAST-04A\"?)");
-    try expect_failure("coreweave_cks_cluster(vpc = vpc, " ++ cluster_base ++ cluster_prefixes ++ ")", "coreweave_cks_cluster: for parameter vpc: got Vpc, want NetworkingVpc");
+    try expect_failure("coreweave.object_storage_bucket(name = 'files', zone = 'US-EAST-4A')", "\"US-EAST-4A\" is not a AvailabilityZone (did you mean \"US-EAST-04A\"?)");
+    try expect_failure("coreweave.cks_cluster(vpc = vpc, " ++ cluster_base ++ cluster_prefixes ++ ")", "coreweave.cks_cluster: for parameter vpc: got Vpc, want NetworkingVpc");
 }

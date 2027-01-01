@@ -1,6 +1,9 @@
 # CoreWeave resources
 
-This page has the arguments and the rules of each `coreweave_` function. The [README](../README.md) shows how to run a file.
+This page has the arguments and the rules of each function in the module `coreweave`. The [README](../README.md) shows how to run a file.
+
+Only the functions are in the module. Write a record or a type without `coreweave.`, such as `VpcPrefix` or
+`CksCluster`.
 
 castor checks and shows these resources. `castor apply --dry-run` lists each one as not compared, and castor sends no
 request to CoreWeave.
@@ -15,11 +18,11 @@ Three examples declare them:
 ## Organization and zones
 
 A resource has a `zone`, belongs to a resource that has one, or belongs to the whole organization. CoreWeave takes your
-organization from the access token. Only `coreweave_iam_service_account` and `coreweave_iam_access_policy` also need its ID,
+organization from the access token. Only `coreweave.iam_service_account` and `coreweave.iam_access_policy` also need its ID,
 `organization_id`, with 6 lowercase letters and digits.
 
 ```python
-vpc = coreweave_networking_vpc(
+vpc = coreweave.networking_vpc(
     name                    = "training",
     zone                    = "US-EAST-04A",
     disable_public_services = True,
@@ -42,31 +45,31 @@ Most names are those of CoreWeave's
 
 | Function | Arguments |
 | --- | --- |
-| `coreweave_networking_vpc` | `name`, `zone`, `disable_public_services`, `disable_public_access`, `host_prefixes?`, `vpc_prefixes?`, `dns?` |
-| `coreweave_cks_cluster` | `name`, `zone`, `vpc`, `version`, `pod_cidr_name`, `service_cidr_name`, `internal_lb_cidr_names`, `pod_cidr_name_v6?`, `service_cidr_name_v6?`, `internal_lb_cidr_names_v6?`, `public?`, `additional_server_sans?`, `kube_api_access?`, `private_access?`, `audit_policy?`, `kubelet?`, `node_port_range?`, `oidc?`, `authn_webhook?`, `authz_webhook?`, `tailscale?`, `shared_storage_cluster?` |
-| `coreweave_object_storage_bucket` | `name`, `zone`, `tags?` |
-| `coreweave_object_storage_bucket_versioning` | `bucket`, `status` |
-| `coreweave_object_storage_bucket_lifecycle_configuration` | `bucket`, `rule` |
-| `coreweave_object_storage_bucket_policy` | `bucket`, `statement` |
-| `coreweave_object_storage_bucket_settings` | `bucket`, `audit_logging_enabled?`, `capacity_cap_bytes?`, `archive_enabled?`, `archive_after_last_access_days?`, `metadata_table_enabled?` |
-| `coreweave_object_storage_bucket_inventory` | `name`, `bucket`, `enabled?`, `included_object_versions`, `prefix?`, `frequency`, `optional_fields?`, `destination` |
-| `coreweave_object_storage_access_key` | `name`, `duration_seconds`, `attributes?` |
-| `coreweave_object_storage_organization_access_policy` | `name`, `statements` |
-| `coreweave_iam_service_account` | `id`, `organization_id`, `active?`, `display_name?` |
-| `coreweave_iam_access_policy` | `access_policy_id`, `organization_id`, `description?`, `rules?` |
-| `coreweave_workload_federation_oidc_config` | `name`, `issuer_url`, `audience`, `active?`, `description?` |
-| `coreweave_iam_service_account_oidc_trust_config` | `id`, `service_account`, `workload_federation_oidc_config`, `cel`, `description?` |
-| `coreweave_container_registry_namespace` | `name`, `zone`, `storage_quota_bytes?`, `initial_access_configuration?` |
-| `coreweave_container_registry_access_configuration` | `namespace`, `policy_sets`, `request_ip_acl?` |
-| `coreweave_container_registry_lifecycle_policy` | `namespace`, `enabled?`, `rules` |
-| `coreweave_inference_capacity_claim` | `name`, `resources` |
-| `coreweave_inference_gateway` | `name`, `zones`, `auth`, `routing`, `endpoint_configuration?` |
-| `coreweave_inference_deployment` | `name`, `gateways`, `disabled?`, `runtime`, `resources`, `model`, `autoscaling`, `traffic?`, `egress?`, `hot_load?`, `pd?` |
-| `coreweave_inference_hot_load` | `deployment`, `identity`, `type`, `prompt_cache_policy?`, `incremental_snapshot_metadata?` |
-| `coreweave_observability_telemetry_relay_endpoint_https` | `slug`, `display_name`, `endpoint`, `compression?`, `tls?` |
-| `coreweave_observability_telemetry_relay_endpoint_s3` | `slug`, `display_name`, `uri`, `region` |
-| `coreweave_observability_telemetry_relay_pipeline` | `slug`, `source_slug`, `endpoint_https?`, `endpoint_s3?`, `zones?` |
-| `coreweave_sandbox_managed_runner` | `runner_id`, `cluster`, `runner_group_id?`, `display_name?`, `spec?`, `policy` |
+| `coreweave.networking_vpc` | `name`, `zone`, `disable_public_services`, `disable_public_access`, `host_prefixes?`, `vpc_prefixes?`, `dns?` |
+| `coreweave.cks_cluster` | `name`, `zone`, `vpc`, `version`, `pod_cidr_name`, `service_cidr_name`, `internal_lb_cidr_names`, `pod_cidr_name_v6?`, `service_cidr_name_v6?`, `internal_lb_cidr_names_v6?`, `public?`, `additional_server_sans?`, `kube_api_access?`, `private_access?`, `audit_policy?`, `kubelet?`, `node_port_range?`, `oidc?`, `authn_webhook?`, `authz_webhook?`, `tailscale?`, `shared_storage_cluster?` |
+| `coreweave.object_storage_bucket` | `name`, `zone`, `tags?` |
+| `coreweave.object_storage_bucket_versioning` | `bucket`, `status` |
+| `coreweave.object_storage_bucket_lifecycle_configuration` | `bucket`, `rule` |
+| `coreweave.object_storage_bucket_policy` | `bucket`, `statement` |
+| `coreweave.object_storage_bucket_settings` | `bucket`, `audit_logging_enabled?`, `capacity_cap_bytes?`, `archive_enabled?`, `archive_after_last_access_days?`, `metadata_table_enabled?` |
+| `coreweave.object_storage_bucket_inventory` | `name`, `bucket`, `enabled?`, `included_object_versions`, `prefix?`, `frequency`, `optional_fields?`, `destination` |
+| `coreweave.object_storage_access_key` | `name`, `duration_seconds`, `attributes?` |
+| `coreweave.object_storage_organization_access_policy` | `name`, `statements` |
+| `coreweave.iam_service_account` | `id`, `organization_id`, `active?`, `display_name?` |
+| `coreweave.iam_access_policy` | `access_policy_id`, `organization_id`, `description?`, `rules?` |
+| `coreweave.workload_federation_oidc_config` | `name`, `issuer_url`, `audience`, `active?`, `description?` |
+| `coreweave.iam_service_account_oidc_trust_config` | `id`, `service_account`, `workload_federation_oidc_config`, `cel`, `description?` |
+| `coreweave.container_registry_namespace` | `name`, `zone`, `storage_quota_bytes?`, `initial_access_configuration?` |
+| `coreweave.container_registry_access_configuration` | `namespace`, `policy_sets`, `request_ip_acl?` |
+| `coreweave.container_registry_lifecycle_policy` | `namespace`, `enabled?`, `rules` |
+| `coreweave.inference_capacity_claim` | `name`, `resources` |
+| `coreweave.inference_gateway` | `name`, `zones`, `auth`, `routing`, `endpoint_configuration?` |
+| `coreweave.inference_deployment` | `name`, `gateways`, `disabled?`, `runtime`, `resources`, `model`, `autoscaling`, `traffic?`, `egress?`, `hot_load?`, `pd?` |
+| `coreweave.inference_hot_load` | `deployment`, `identity`, `type`, `prompt_cache_policy?`, `incremental_snapshot_metadata?` |
+| `coreweave.observability_telemetry_relay_endpoint_https` | `slug`, `display_name`, `endpoint`, `compression?`, `tls?` |
+| `coreweave.observability_telemetry_relay_endpoint_s3` | `slug`, `display_name`, `uri`, `region` |
+| `coreweave.observability_telemetry_relay_pipeline` | `slug`, `source_slug`, `endpoint_https?`, `endpoint_s3?`, `zones?` |
+| `coreweave.sandbox_managed_runner` | `runner_id`, `cluster`, `runner_group_id?`, `display_name?`, `spec?`, `policy` |
 
 These functions make the values of the arguments that are records.
 
@@ -172,13 +175,13 @@ Sandbox runner:
 
 castor differs from the defaults of CoreWeave in these cases:
 
-- `coreweave_networking_vpc` needs `disable_public_services` and `disable_public_access`. Without them, CoreWeave lets the
+- `coreweave.networking_vpc` needs `disable_public_services` and `disable_public_access`. Without them, CoreWeave lets the
   internet reach the public addresses that the Nodes announce, and lets the VPC reach the internet.
 - `ObjectStorageLifecycleRule` needs `filter`. Without one, a rule applies to every object in the bucket. Write
   `ObjectStorageLifecycleFilter()` if you want that.
 - `NodePortRange` needs both `start` and `end`.
 - `KubeApiPublicAccess` needs `allow_cidrs`. Write `[]` if every network can reach the Kubernetes API server.
-- `coreweave_container_registry_access_configuration` needs `policy_sets`. Write `{}` if nobody can use the namespace.
+- `coreweave.container_registry_access_configuration` needs `policy_sets`. Write `{}` if nobody can use the namespace.
 - `SandboxSourceIpAllowlist` needs `cidrs`. Write `[]` to refuse every client on the internet.
 - `SandboxLoadBalancer` needs `scope`. CoreWeave does not document its default, and the internet can reach a public one.
 
@@ -187,7 +190,7 @@ Three resources take clients from every network unless you list the networks: an
 `source_ip_allowlist`. CoreWeave still checks the login of each client.
 
 For `active` of a service account and of an OIDC configuration, and for each argument of
-`coreweave_object_storage_bucket_settings`, castor has no default. Without a value, castor leaves the setting as it is.
+`coreweave.object_storage_bucket_settings`, castor has no default. Without a value, castor leaves the setting as it is.
 
 ## Names
 
@@ -238,7 +241,7 @@ CoreWeave gives the secret of an access key only when it creates the key.
 A cluster refers to the prefixes of its VPC by their names:
 
 ```python
-coreweave_cks_cluster(
+coreweave.cks_cluster(
     name                   = "training",
     zone                   = "US-EAST-04A",
     vpc                    = vpc,
@@ -289,7 +292,7 @@ CoreWeave must enable `kube_api_access`, `private_access` and `shared_storage_cl
 ### Bucket policy
 
 ```python
-coreweave_object_storage_bucket_policy(
+coreweave.object_storage_bucket_policy(
     bucket    = checkpoints,
     statement = [
         BucketPolicyStatement(
@@ -343,9 +346,9 @@ It applies to all the buckets of the organization, and an organization has 100 s
 - An access policy has up to 25 rules. A rule has up to 100 actions, 500 users, 250 groups and 500 service accounts.
 - A user is `organizations/<organization>/users/<user>`, and a group is `organizations/<organization>/groups/<group>`. A
   service account of a rule is in the organization of the policy.
-- `coreweave_workload_federation_oidc_config` makes CoreWeave trust an issuer of tokens. Its `issuer_url` starts with
+- `coreweave.workload_federation_oidc_config` makes CoreWeave trust an issuer of tokens. Its `issuer_url` starts with
   `https://`, except for an issuer on the same computer.
-- `coreweave_iam_service_account_oidc_trust_config` lets a token of that issuer stand for a service account. `cel` says which
+- `coreweave.iam_service_account_oidc_trust_config` lets a token of that issuer stand for a service account. `cel` says which
   tokens. castor does not check the expression.
 
 > [!CAUTION]
@@ -360,7 +363,7 @@ It applies to all the buckets of the organization, and an organization has 100 s
 - `request_ip_acl` limits the networks of the clients. It has 128 networks or fewer, and gives access to nobody by itself.
   Write each IPv6 network in its canonical form, such as `2001:db8::/32`: CoreWeave refuses another spelling.
 - `initial_access_configuration` acts only when CoreWeave creates the namespace. Later, use
-  `coreweave_container_registry_access_configuration`.
+  `coreweave.container_registry_access_configuration`.
 - A lifecycle policy deletes images, but only with `enabled = True`. Each rule has `older_than`, such as `"2592000s"`,
   `keep_newest` from 1 to 100, or both. `regex` is in the syntax of RE2, and castor does not check it.
 
@@ -377,7 +380,7 @@ It applies to all the buckets of the organization, and an organization has 100 s
 - `gpu_count` is 1, 2, 4, 8, 16, 32 or 64.
 - `egress` needs networks with `MODE_ALLOW_LIST`, and takes none with `MODE_OPEN` or `MODE_CLOSED`.
 - `pd` runs the prefill apart from the decode. Only the engine `dynamo-vllm` takes it.
-- `coreweave_inference_hot_load` loads a snapshot, once, into a deployment that has `hot_load`. A snapshot of
+- `coreweave.inference_hot_load` loads a snapshot, once, into a deployment that has `hot_load`. A snapshot of
   the type `SNAPSHOT_TYPE_INCREMENTAL` needs `incremental_snapshot_metadata`.
 
 ## Telemetry relay

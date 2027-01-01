@@ -208,7 +208,7 @@ fn has_region(resources: *const Resources, account_index: usize) bool {
 
 fn has_coreweave(resources: *const Resources) bool {
     for (resources.entries.items) |entry| switch (entry.resource) {
-        inline else => |_, tag| if (!@hasField(castor.AwsResource, @tagName(tag))) return true,
+        inline else => |declared| if (comptime castor.provider_of(@TypeOf(declared)) == .coreweave) return true,
     };
     return false;
 }

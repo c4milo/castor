@@ -371,11 +371,11 @@ The last line of a complete output is always a summary. [JSON output](docs/json.
 | Load balancers and DNS | `aws.load_balancer`, `aws.target_group`, `aws.listener`, `aws.listener_rule`, `aws.route53_hosted_zone`, `aws.route53_record_set` |
 | Databases | `aws.db_instance`, `aws.db_subnet_group`, `aws.db_parameter_group` |
 | Storage and access | `aws.s3_bucket`, `aws.s3_bucket_policy`, `aws.secrets_manager_secret`, `aws.iam_role`, `aws.iam_managed_policy`, `aws.iam_instance_profile`, `aws.iam_oidc_provider`, `aws.iam_saml_provider` |
-| CoreWeave networks and clusters | `coreweave_networking_vpc`, `coreweave_cks_cluster` |
-| CoreWeave object storage | `coreweave_object_storage_bucket`, `coreweave_object_storage_bucket_versioning`, `coreweave_object_storage_bucket_lifecycle_configuration`, `coreweave_object_storage_bucket_policy`, `coreweave_object_storage_bucket_settings`, `coreweave_object_storage_bucket_inventory`, `coreweave_object_storage_access_key`, `coreweave_object_storage_organization_access_policy` |
-| CoreWeave access and registry | `coreweave_iam_service_account`, `coreweave_iam_access_policy`, `coreweave_workload_federation_oidc_config`, `coreweave_iam_service_account_oidc_trust_config`, `coreweave_container_registry_namespace`, `coreweave_container_registry_access_configuration`, `coreweave_container_registry_lifecycle_policy` |
-| CoreWeave inference and sandboxes | `coreweave_inference_capacity_claim`, `coreweave_inference_gateway`, `coreweave_inference_deployment`, `coreweave_inference_hot_load`, `coreweave_sandbox_managed_runner` |
-| CoreWeave telemetry relay | `coreweave_observability_telemetry_relay_endpoint_https`, `coreweave_observability_telemetry_relay_endpoint_s3`, `coreweave_observability_telemetry_relay_pipeline` |
+| CoreWeave networks and clusters | `coreweave.networking_vpc`, `coreweave.cks_cluster` |
+| CoreWeave object storage | `coreweave.object_storage_bucket`, `coreweave.object_storage_bucket_versioning`, `coreweave.object_storage_bucket_lifecycle_configuration`, `coreweave.object_storage_bucket_policy`, `coreweave.object_storage_bucket_settings`, `coreweave.object_storage_bucket_inventory`, `coreweave.object_storage_access_key`, `coreweave.object_storage_organization_access_policy` |
+| CoreWeave access and registry | `coreweave.iam_service_account`, `coreweave.iam_access_policy`, `coreweave.workload_federation_oidc_config`, `coreweave.iam_service_account_oidc_trust_config`, `coreweave.container_registry_namespace`, `coreweave.container_registry_access_configuration`, `coreweave.container_registry_lifecycle_policy` |
+| CoreWeave inference and sandboxes | `coreweave.inference_capacity_claim`, `coreweave.inference_gateway`, `coreweave.inference_deployment`, `coreweave.inference_hot_load`, `coreweave.sandbox_managed_runner` |
+| CoreWeave telemetry relay | `coreweave.observability_telemetry_relay_endpoint_https`, `coreweave.observability_telemetry_relay_endpoint_s3`, `coreweave.observability_telemetry_relay_pipeline` |
 | Images | `oci_image`, `iso_image`, `linux_kernel`, `disk_image` |
 
 castor has no function for an IAM user, a group or an access key, because an access key works until somebody deletes it.
@@ -387,7 +387,7 @@ For the `user_data` of an instance and the values of `engine_env`, a file can wr
 in git. [Keep a value out of the output](docs/functions.md#keep-a-value-out-of-the-output) has the details.
 
 [AWS resources](docs/aws.md) has the arguments, the defaults and the rules of each function in the module `aws`, and
-[CoreWeave resources](docs/coreweave.md) has those of each `coreweave_` function.
+[CoreWeave resources](docs/coreweave.md) has those of each function in the module `coreweave`.
 [examples/shared_network.star](examples/shared_network.star) puts servers into a VPC that another team owns.
 [examples/bucket.star](examples/bucket.star) declares a bucket with encryption, lifecycle rules and a copy in another region.
 [OCI images](docs/images.md) explains `oci_image`, and how to run an image with Podman or Docker.
@@ -490,7 +490,7 @@ cell(
 - Every path in `load` starts at the folder of the file that you give to castor, also in a loaded file. No part of the
   path can be `.`, `..` or a symbolic link.
 - The parameters and the result of each `def` need a type, such as `vpc: Vpc` and `-> Subnet`. The type of a resource
-  has the name of its function without `aws.` or `coreweave_`: `aws.vpc_endpoint` returns a `VpcEndpoint`. `oci_image` returns an
+  has the name of its function without `aws.` or `coreweave.`: `aws.vpc_endpoint` returns a `VpcEndpoint`. `oci_image` returns an
   `OciImage`, `iso_image` an `IsoImage`, `linux_kernel` a `LinuxKernel`, and `disk_image` a `DiskImage`.
 - A `for` or an `if` statement must be inside a `def`. A list comprehension also works outside one.
 - `struct(...)` groups several values in one result, as in [examples/cells/network.star](examples/cells/network.star).

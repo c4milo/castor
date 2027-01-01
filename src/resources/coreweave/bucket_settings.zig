@@ -1,5 +1,5 @@
-//! What CoreWeave does with a bucket besides keeping its objects: `coreweave_object_storage_bucket_settings` and
-//! `coreweave_object_storage_bucket_inventory`.
+//! What CoreWeave does with a bucket besides keeping its objects: `coreweave.object_storage_bucket_settings` and
+//! `coreweave.object_storage_bucket_inventory`.
 const std = @import("std");
 const alondra = @import("alondra");
 const checks = @import("../checks.zig");

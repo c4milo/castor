@@ -98,8 +98,8 @@ update its version and its SHA-256 there.
    file there. Put the main lines in the description of the pull request. Do this for a changed resource too.
 
 For a new provider, make a folder in `src/resources/`. Add the provider to `Provider` in
-[src/resources/resource.zig](src/resources/resource.zig). The compiler then names each `switch` that needs it. Call the
-`define` of the provider in [src/configuration.zig](src/configuration.zig).
+[src/resources/resource.zig](src/resources/resource.zig). The name of its tag is the name of its module. The compiler then
+names each `switch` that needs it. Call the `define` of the provider in [src/configuration.zig](src/configuration.zig).
 
 ## Add a request to AWS
 

@@ -4,16 +4,16 @@ const support = @import("mistake_support.zig");
 const expect_failures = support.expect_failures;
 const expect_success = support.expect_success;
 
-const message = "coreweave_sandbox_managed_runner: for parameter ";
+const message = "coreweave.sandbox_managed_runner: for parameter ";
 const not_text = " is not a text with one or more characters, and none of them a control character";
 const not_quantity = " is not a quantity of Kubernetes such as 500m or 8Gi";
 const not_time = " is not a time in UTC such as 2027-01-01T00:00:00Z";
 
 /// A cluster, and then a runner in it.
 inline fn runner(comptime arguments: []const u8) []const u8 {
-    return "net = coreweave_networking_vpc(name = 'x', zone = 'US-EAST-04A', disable_public_services = True, disable_public_access = True, vpc_prefixes = [VpcPrefix(name = str(i), value = '10.' + str(i) + '.0.0/16') for i in range(3)])\n" ++
-        "cluster = coreweave_cks_cluster(name = 'x', zone = 'US-EAST-04A', vpc = net, version = 'v1.38', pod_cidr_name = '0', service_cidr_name = '1', internal_lb_cidr_names = ['2'])\n" ++
-        "coreweave_sandbox_managed_runner(cluster = cluster, " ++ arguments ++ ")";
+    return "net = coreweave.networking_vpc(name = 'x', zone = 'US-EAST-04A', disable_public_services = True, disable_public_access = True, vpc_prefixes = [VpcPrefix(name = str(i), value = '10.' + str(i) + '.0.0/16') for i in range(3)])\n" ++
+        "cluster = coreweave.cks_cluster(name = 'x', zone = 'US-EAST-04A', vpc = net, version = 'v1.38', pod_cidr_name = '0', service_cidr_name = '1', internal_lb_cidr_names = ['2'])\n" ++
+        "coreweave.sandbox_managed_runner(cluster = cluster, " ++ arguments ++ ")";
 }
 
 inline fn spec(comptime arguments: []const u8) []const u8 {
@@ -62,11 +62,11 @@ inline fn clients(comptime cidrs: []const u8) []const u8 {
 
 test "the names of a runner" {
     try expect_failures(&.{
-        .{ runner("runner_id = 'a'"), "coreweave_sandbox_managed_runner: missing argument for policy" },
+        .{ runner("runner_id = 'a'"), "coreweave.sandbox_managed_runner: missing argument for policy" },
         .{ runner("runner_id = '', policy = SandboxPolicy()"), message ++ "runner_id: \"\"" ++ not_text },
         .{ runner("runner_id = 'a', runner_group_id = '', policy = SandboxPolicy()"), message ++ "runner_group_id: \"\"" ++ not_text },
         .{ runner("runner_id = 'a', policy = SandboxPolicy(display_name = '')"), message ++ "policy.display_name: \"\"" ++ not_text },
-        .{ runner("runner_id = 'a', policy = SandboxPolicy()") ++ "\ncoreweave_sandbox_managed_runner(runner_id = 'a', cluster = cluster, policy = SandboxPolicy())", "coreweave_sandbox_managed_runner: a.star:24:33 already declares one with the same runner_id" },
+        .{ runner("runner_id = 'a', policy = SandboxPolicy()") ++ "\ncoreweave.sandbox_managed_runner(runner_id = 'a', cluster = cluster, policy = SandboxPolicy())", "coreweave.sandbox_managed_runner: a.star:24:33 already declares one with the same runner_id" },
     });
     try expect_success(runner("runner_id = 'a', policy = SandboxPolicy(constraints = SandboxConstraints()), spec = SandboxRunnerSpec()"));
 }
