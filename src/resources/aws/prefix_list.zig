@@ -16,7 +16,7 @@ const Scope = scope_module.Scope;
 const Tags = scope_module.Tags;
 
 /// The rule for the ID of a list that no file declares.
-pub const id_rule: Rule = .{ .format = .{ .is_valid = is_id, .description = "an ID such as pl-0123456789abcdef0" } };
+pub const id_rule: Rule = checks.id_rule("pl-");
 
 pub const AddressFamily = enum { IPv4, IPv6 };
 
@@ -70,7 +70,3 @@ pub const PrefixList = struct {
         };
     }
 };
-
-fn is_id(text: []const u8) bool {
-    return checks.is_id(text, "pl-");
-}

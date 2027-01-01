@@ -158,6 +158,7 @@ pub fn write_table(call: Call, table: *const Resource, vpc: *const Resource) Wri
         try writer.print("<state>active</state><origin>{s}</origin></item>", .{route.origin});
     }
     try writer.writeAll("</routeSet><associationSet>");
+    if (table.is_main) try writer.print("<item><routeTableAssociationId>rtbassoc-main</routeTableAssociationId><routeTableId>{s}</routeTableId><main>true</main><associationState><state>associated</state></associationState></item>", .{id});
     for (all.associations[0..all.associations_len]) |*association| {
         if (association.table != index) continue;
         const subnet_id = call.ec2.resources[association.subnet].id.slice();

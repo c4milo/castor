@@ -102,7 +102,12 @@ pub const DataSourceReader = struct {
         reader.* = undefined;
     }
 
-    /// Asks AWS for the data sources of the first run, and fills `answers` or `problems`. Call it once. `client` is one that
+    /// Forgets the answers, so that `read` can run again.
+    pub fn clear(reader: *DataSourceReader) void {
+        inline for (.{ "answers", "problems", "counts", "matches", "blocks", "texts" }) |name| @field(reader, name).clearRetainingCapacity();
+    }
+
+    /// Asks AWS for the data sources of the first run, and fills `answers` or `problems`. Call it once, or `clear` before it. `client` is one that
     /// `Comparison.run` takes. When it has a field `service_error` with a `code`, a missing permission is a problem of the
     /// data sources, and not an error.
     pub fn read(reader: *DataSourceReader, resources: *const ResourceList, client: anytype) !void {
@@ -113,8 +118,24 @@ pub const DataSourceReader = struct {
         try read_named(source);
         try read_unnamed_vpcs(source);
         try read_dns(source);
+        try reader.name_adopted(resources);
         try reader.find_problems(resources);
         std.mem.sort(Problem, reader.problems.items, {}, comes_first);
+    }
+
+    /// Gives each resource that the files adopt the name that they declare it with. It has no tag `castor:name` before the first
+    /// apply, and the second run must see that it is the declared one.
+    fn name_adopted(reader: *DataSourceReader, resources: *const ResourceList) !void {
+        for (resources.adoptions.items) |adoption| {
+            for (reader.answers.items) |*answer| {
+                if (!std.mem.eql(u8, answer.id, adoption.id)) continue;
+                switch (resources.entries.items[adoption.index].resource) {
+                    inline else => |declared| if (@hasField(@TypeOf(declared), "name")) {
+                        answer.castor_name = try reader.copy(declared.name);
+                    },
+                }
+            }
+        }
     }
 
     fn comes_first(_: void, a: Problem, b: Problem) bool {

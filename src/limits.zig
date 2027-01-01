@@ -115,6 +115,19 @@ pub const page_answer_bytes: usize = 4 << 20;
 /// The memory for an answer about one resource.
 pub const resource_answer_bytes: usize = 128 << 10;
 
+/// The values of `--id` or `--vpc` in one run of `castor adopt`, and the tags of `--tag`.
+pub const adopt_selectors_max: usize = 200;
+/// The data sources in the code of `castor adopt`. Each can need another one for its VPC.
+pub const adopt_lookups_max: usize = data_sources_max / 2;
+/// The settings of all resources that `castor adopt` finds and that castor has no argument for.
+pub const adopt_settings_max: usize = 4 * resources_max;
+/// The arguments of all the rules of security groups that `castor adopt` finds.
+pub const adopt_rule_arguments_max: usize = 5 * different_security_group_rules_max;
+/// The bytes of a variable that `castor adopt` makes from the name of a resource, before it adds the type.
+pub const adopt_variable_name_bytes_max: usize = 64;
+/// The texts of all the variables in the code of `castor adopt`, with the ones that were in use already.
+pub const adopt_variable_text_bytes_max: usize = adopt_variable_name_bytes_max * (10 * resources_max + adopt_lookups_max);
+
 /// The memory for the body of a request. The user data takes most of it: base 64 and then percent-encoding.
 pub const request_body_bytes: usize = 128 << 10;
 /// The memory for the body of a response, before castor reads its values.
@@ -127,7 +140,7 @@ pub const port: Range = .{ .min = 1, .max = 65_535 };
 
 pub const tag_key_characters_max: usize = 128;
 pub const tag_value_characters_max: usize = 256;
-/// AWS allows 50 tags. castor keeps two, `Name` and `castor:name`.
+/// AWS allows 50 tags. castor keeps one for `castor:name`, and one more for a later use of its own.
 pub const tags_max: usize = 48;
 /// For the name of a security group, and for the description of a group or of a rule.
 pub const security_group_characters_max: usize = 255;

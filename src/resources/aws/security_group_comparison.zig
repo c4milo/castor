@@ -63,7 +63,7 @@ fn compare_rules(reader: anytype, declared: security_group.SecurityGroup, found:
 }
 
 /// Copies the rules of a page out of the answer.
-const RulePage = struct {
+pub const RulePage = struct {
     comparison: *Comparison,
 
     pub fn take(page: RulePage, output: ec2.DescribeSecurityGroupRules.Output) !void {

@@ -201,7 +201,7 @@ aws ec2 register-image --region us-east-1 --name "$name" \
     --architecture arm64 --virtualization-type hvm --boot-mode uefi --ena-support --imds-support v2.0 \
     --root-device-name /dev/xvda \
     --block-device-mappings "DeviceName=/dev/xvda,Ebs={SnapshotId=$snapshot,VolumeType=gp3,DeleteOnTermination=true}" \
-    --tag-specifications 'ResourceType=image,Tags=[{Key=castor:name,Value=web},{Key=Name,Value=web}]'
+    --tag-specifications 'ResourceType=image,Tags=[{Key=castor:name,Value=web}]'
 ```
 
 A signed disk also needs its private key for the build, and `--uefi-data` for the AMI:
@@ -214,7 +214,7 @@ aws ec2 register-image --region us-east-1 --name "$name" \
     --architecture arm64 --virtualization-type hvm --boot-mode uefi --ena-support --imds-support v2.0 \
     --root-device-name /dev/xvda --uefi-data "$(cat uefi_data.bin)" \
     --block-device-mappings "DeviceName=/dev/xvda,Ebs={SnapshotId=$snapshot,VolumeType=gp3,DeleteOnTermination=true}" \
-    --tag-specifications 'ResourceType=image,Tags=[{Key=castor:name,Value=web},{Key=Name,Value=web}]'
+    --tag-specifications 'ResourceType=image,Tags=[{Key=castor:name,Value=web}]'
 ```
 
 For amd64, write `--architecture x86_64`. When the file declares more than one `aws_image`, also select by `.name` and

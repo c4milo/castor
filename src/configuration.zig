@@ -1,5 +1,6 @@
 //! Runs the files of a configuration, and keeps what they declare. docs/library.md shows how a program uses it.
 const std = @import("std");
+const adoption = @import("resources/adoption.zig");
 const alondra = @import("alondra");
 const Answer = @import("resources/aws/data_source.zig").Answer;
 const aws = @import("resources/aws/aws.zig");
@@ -148,5 +149,6 @@ pub const Configuration = struct {
         // `aws_image` takes the type of a disk image.
         try aws.define(evaluator, &configuration.resources);
         try coreweave.define(evaluator, &configuration.resources);
+        try adoption.define(evaluator, &configuration.resources);
     }
 };

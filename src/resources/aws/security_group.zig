@@ -103,6 +103,7 @@ pub const SecurityGroup = struct {
         .description = description_rule,
     };
 
+    pub const id_rule = checks.id_rule("sg-");
     pub const key: Key = .{ .fields = &.{"name"}, .ignores_case = true };
     pub const parent = "vpc";
 

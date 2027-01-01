@@ -218,7 +218,7 @@ test "a gateway endpoint with other route tables and another tag" {
     // The second pass keeps the differences of the first one.
     const differences = self.differences(s3_index);
     try testing.expectEqual(2, differences.len);
-    try expect_text("name", "by hand", .in_place, differences[0]);
+    try testing.expectEqualStrings("tags", differences[0].field);
     try expect_ids("route_tables", &.{"rtb-by-hand"}, .in_place, differences[1]);
 }
 

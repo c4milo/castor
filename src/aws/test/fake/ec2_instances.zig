@@ -126,7 +126,7 @@ pub fn describe_addresses(call: Call) Call.Result {
 
 /// Writes what an elastic IP has besides its tags.
 pub fn write_address(call: Call, address: *const Resource) Writer.Error!void {
-    try call.writer.print("<publicIp>198.51.100.1</publicIp><allocationId>{s}</allocationId><domain>vpc</domain>", .{address.id.slice()});
+    try call.writer.print("<publicIp>198.51.100.1</publicIp><allocationId>{s}</allocationId><domain>vpc</domain>{s}", .{ address.id.slice(), address.xml.slice() });
     const resources = &call.ec2.resources;
     const instance = if (address.network_interface) |interface| resources[interface].instance else address.instance;
     if (instance) |index| try call.writer.print("<instanceId>{s}</instanceId>", .{resources[index].id.slice()}) else try call.writer.writeAll("<instanceId/>");

@@ -80,6 +80,8 @@ pub const DescribeManagedPrefixLists = types.DescribeManagedPrefixLists;
 pub const DescribeNatGateways = types.DescribeNatGateways;
 pub const DescribeNetworkAcls = types.DescribeNetworkAcls;
 pub const DescribeNetworkInterfaces = types.DescribeNetworkInterfaces;
+/// Gives the regions that the account has enabled.
+pub const DescribeRegions = types.DescribeRegions;
 pub const DescribeRouteTables = types.DescribeRouteTables;
 /// Gives each rule of a group with its ID.
 pub const DescribeSecurityGroupRules = types.DescribeSecurityGroupRules;

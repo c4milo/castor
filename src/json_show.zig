@@ -1,6 +1,7 @@
 //! Writes what the files declare, what differs from AWS, and what is wrong, for a program to read. docs/json.md lists the
 //! lines and their members.
 const std = @import("std");
+const adoption = @import("resources/adoption.zig");
 const alondra = @import("alondra");
 const aws = @import("resources/aws/aws.zig");
 const data_source = @import("resources/aws/data_source.zig");
@@ -56,6 +57,7 @@ pub const JsonShow = struct {
                     if (@TypeOf(declared) == ec2_image.Image) try line.member("ami_name", declared.ami_name(resources).slice());
                 },
             }
+            if (resources.adopted_id(index)) |id| try line.member(adoption.function, id);
             try show_data_source.write_json_unchecked(&line, resources, index);
             try line.end();
         }
@@ -373,10 +375,11 @@ fn write_found(line: *Line, resources: *const ResourceList, declared: anytype, f
 fn write_declared(line: *Line, resources: *const ResourceList, declared: anytype, name: []const u8) Error!void {
     if (@TypeOf(declared) == ec2_image.Image and std.mem.eql(u8, name, "ami_name")) return line.member("declared", declared.ami_name(resources).slice());
     try line.name("declared");
+    const parameter = comparison_module.parameter_of(name);
     inline for (@typeInfo(@TypeOf(declared)).@"struct".fields) |field| {
-        if (std.mem.eql(u8, field.name, name)) return write_argument(line, resources, @field(declared, field.name));
+        if (std.mem.eql(u8, field.name, parameter)) return write_argument(line, resources, @field(declared, field.name));
     }
-    // Each other difference has the name of a parameter.
+    // Each other difference has the name of a parameter, or of the tag that holds one.
     unreachable;
 }
 

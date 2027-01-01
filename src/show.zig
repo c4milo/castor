@@ -1,6 +1,7 @@
 //! Writes the declared images, the ISO images, the disk images and then the resources, each in the order of the calls, in the
 //! notation of the files.
 const std = @import("std");
+const adoption = @import("resources/adoption.zig");
 const alondra = @import("alondra");
 const aws = @import("resources/aws/aws.zig");
 const data_source = @import("resources/aws/data_source.zig");
@@ -27,17 +28,17 @@ pub fn show(configuration: *const Configuration, terminal: std.Io.Terminal) Erro
     const printer: Printer = .{ .resources = &configuration.resources, .canvas = .{ .terminal = terminal } };
     for (configuration.images.entries.items) |*image| try printer.write_image(image);
     for (configuration.isos.entries.items) |*iso| {
-        try printer.write_declaration(iso_image.function, iso.declaration, &iso.trace);
+        try printer.write_declaration(iso_image.function, iso.declaration, &iso.trace, null);
         try printer.canvas.end_line();
     }
     for (configuration.disks.entries.items) |*disk| {
-        try printer.write_declaration(disk_image.function, disk.declaration, &disk.trace);
+        try printer.write_declaration(disk_image.function, disk.declaration, &disk.trace, null);
         try printer.canvas.end_line();
     }
     try show_data_source.write_all(printer);
     for (configuration.resources.entries.items, 0..) |entry, index| {
         switch (entry.resource) {
-            inline else => |declared, tag| try printer.write_declaration(@tagName(tag), declared, &entry.trace),
+            inline else => |declared, tag| try printer.write_declaration(@tagName(tag), declared, &entry.trace, configuration.resources.adopted_id(index)),
         }
         try show_data_source.write_unchecked(printer, index);
         try printer.canvas.end_line();
@@ -108,20 +109,22 @@ pub const Printer = struct {
         try canvas.end_line();
     }
 
-    fn write_declaration(printer: Printer, function: []const u8, declared: anytype, trace: *const alondra.StackTrace) Error!void {
+    fn write_declaration(printer: Printer, function: []const u8, declared: anytype, trace: *const alondra.StackTrace, adopted_id: ?[]const u8) Error!void {
         try write_heading(printer.canvas, function, declared, trace);
-        try printer.write_fields(declared);
+        try printer.write_fields(declared, adopted_id);
         // A person needs this name to register the AMI.
         if (@TypeOf(declared) == ec2_image.Image) try printer.write_field("ami_name", "disk_image".len, declared.ami_name(printer.resources).slice());
     }
 
-    /// Writes a line for each field that has a value. The values start in one column.
-    fn write_fields(printer: Printer, declared: anytype) Error!void {
+    /// Writes a line for each field that has a value, and one for the ID of a resource that a file adopts. The values start in
+    /// one column.
+    fn write_fields(printer: Printer, declared: anytype, adopted_id: ?[]const u8) Error!void {
         const fields = @typeInfo(@TypeOf(declared)).@"struct".fields;
-        var columns: usize = 0;
+        var columns: usize = if (adopted_id != null) adoption.function.len else 0;
         inline for (fields) |field| {
             if (is_shown(field, declared)) columns = @max(columns, field.name.len);
         }
+        if (adopted_id) |id| try printer.write_field(adoption.function, columns, id);
         inline for (fields) |field| {
             if (is_shown(field, declared)) try printer.write_field(field.name, columns, @field(declared, field.name));
         }

@@ -2,6 +2,7 @@
 pub const Ec2 = @import("ec2.zig").Ec2;
 pub const Request = @import("ec2.zig").Request;
 pub const Response = @import("ec2.zig").Response;
+pub const Resource = @import("resource.zig").Resource;
 pub const ResourceType = @import("resource.zig").ResourceType;
 pub const Route = @import("ec2_routes.zig").Route;
 pub const SecurityGroupRule = @import("ec2_security_groups.zig").Rule;
