@@ -29,8 +29,8 @@ const file_name = "adopted.star";
 
 pub const Options = struct {
     find: adoption_reader.Options = .{},
-    /// The ID of the account. Null takes the owner of the resources.
-    account_id: ?[]const u8 = null,
+    /// The ID of the account that the client has credentials for.
+    account_id: []const u8,
     /// The name of the account in the code. Null takes its ID.
     account_name: ?[]const u8 = null,
 };
@@ -46,15 +46,10 @@ pub const Mismatch = struct {
 pub const Adopter = struct {
     draft: Draft,
     account: Account,
-    /// Whether the options do not give the account. castor then takes the owner of the resources, which can be another account
-    /// that shares them with this one.
-    is_account_of_owner: bool,
     /// The code, after `run`. Empty when no resource can be in it.
     source: []const u8,
     /// The ID that no region has, after `error.UnknownId`.
     unknown_id: []const u8,
-    /// The owners of the resources, after `error.SeveralAccounts`.
-    owners: [2][]const u8,
     /// The action that the policy of the account must allow, after `error.MissingPermission`.
     missing_permission: []const u8,
     /// What differs, after `error.ChangedAtProvider`.
@@ -86,10 +81,8 @@ pub const Adopter = struct {
         errdefer gpa.free(adopter.formatted_source);
         try adopter.configuration.init(gpa, .{});
         adopter.account = .{ .name = "", .id = "" };
-        adopter.is_account_of_owner = false;
         adopter.source = "";
         adopter.unknown_id = "";
-        adopter.owners = .{ "", "" };
         adopter.missing_permission = "";
         adopter.mismatch = null;
     }
@@ -110,8 +103,6 @@ pub const Adopter = struct {
     /// errors that are not those of the client:
     ///
     /// - `UnknownId`: no region has a resource that the options name.
-    /// - `UnknownAccount`: no answer names an owner, and the options do not give the account.
-    /// - `SeveralAccounts`: the resources have several owners, and the options do not give the account.
     /// - `MissingPermission`: the policy of the account does not allow a lookup.
     /// - `SourceTooLong`: the code would be longer than `limits.source_bytes_max`.
     /// - `ChangedAtProvider`: the provider has another value than castor read before.
@@ -119,14 +110,12 @@ pub const Adopter = struct {
     pub fn run(adopter: *Adopter, client: anytype, options: Options) !void {
         const draft = &adopter.draft;
         defer resolve.count_dependents(draft);
-        try adoption_reader.read(draft, &adopter.reader_memory, &adopter.comparison, client, options.find);
+        adopter.account = .{ .id = options.account_id, .name = options.account_name orelse options.account_id };
+        try adoption_reader.read(draft, &adopter.reader_memory, &adopter.comparison, client, adopter.account, options.find);
         try adopter.check_ids(options.find.vpc_ids);
         try adopter.check_ids(options.find.ids);
         if (draft.resources.items.len == 0) return;
-        const account_id = options.account_id orelse try adopter.find_account();
-        adopter.is_account_of_owner = options.account_id == null;
-        adopter.account = .{ .id = account_id, .name = options.account_name orelse account_id };
-        adopter.leave_out_others(account_id);
+        adopter.leave_out_others(options.account_id);
         // Each round before the last one leaves out a resource, or a lookup.
         for (0..draft.resources.items.len + limits.adopt_lookups_max + 1) |_| {
             try adopter.resolver.run(draft);
@@ -159,20 +148,6 @@ pub const Adopter = struct {
             const owner = resource.owner orelse continue;
             if (!std.mem.eql(u8, owner, account_id)) resource.leave_out(.other_account, owner);
         }
-    }
-
-    /// The one owner of the resources.
-    fn find_account(adopter: *Adopter) error{ UnknownAccount, SeveralAccounts }![]const u8 {
-        var account: ?[]const u8 = null;
-        for (adopter.draft.resources.items) |*resource| {
-            const owner = resource.owner orelse continue;
-            const first = account orelse owner;
-            account = first;
-            if (std.mem.eql(u8, first, owner)) continue;
-            adopter.owners = .{ first, owner };
-            return error.SeveralAccounts;
-        }
-        return account orelse error.UnknownAccount;
     }
 
     /// Writes the code, runs it, and compares it with the provider. Returns null after it has left out one more resource.

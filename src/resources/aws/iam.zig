@@ -22,7 +22,7 @@ const Tags = scope_module.Tags;
 const text_module = dique.text;
 
 /// What AWS allows in the names of IAM, besides letters and digits.
-const name_characters = "_+=,.@-";
+const name_characters = checks.iam_name_characters;
 /// AWS leaves it out of the characters of a description.
 const no_break_space = 0xa0;
 

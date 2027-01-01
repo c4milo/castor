@@ -258,10 +258,9 @@ compiler and the steps. So `castor show` and `castor apply --dry-run` need no co
 of these changes, the AMI gets another name.
 
 `castor apply --dry-run` finds the AMI by the tag `castor:name`, among those that your account owns. When its name is
-another one, castor reports that `ami_name` differs, and that only a new resource can have the value of the file. The
-cause can be a file of the image, the kernel, the command line, the certificate or `uefi_data`. A new version of castor
-can also be the cause, because the disk has programs of castor, and because castor can change its kernel options or its
-compiler.
+another one, castor shows that `ami_name` differs, and that this forces a replacement. The cause can be a file of the image,
+the kernel, the command line, the certificate or `uefi_data`. A new version of castor can also be the cause, because the
+disk has programs of castor, and because castor can change its kernel options or its compiler.
 
 castor trusts the name. It cannot see at AWS which disk or which keys an AMI has. It also does not say that an AMI is
 disabled.

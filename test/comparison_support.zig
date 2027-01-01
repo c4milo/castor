@@ -179,3 +179,26 @@ pub fn expect_text(field: []const u8, text: []const u8, change: castor.compariso
         else => return error.TestUnexpectedResult,
     }
 }
+
+/// Compares, and checks the text of `castor apply --dry-run`.
+pub fn expect_output(self: *Test, expected: []const u8) !void {
+    try self.compare();
+    try expect_shown(self, expected);
+}
+
+/// Checks the text of a comparison that ran already.
+pub fn expect_shown(self: *Test, expected: []const u8) !void {
+    var output: std.Io.Writer.Allocating = .init(testing.allocator);
+    defer output.deinit();
+    try castor.show_comparison(&self.configuration, &self.comparison, .{ .writer = &output.writer, .mode = .no_color }, .{});
+    try testing.expectEqualStrings(expected, output.written());
+}
+
+/// Checks the JSON of a comparison that ran already.
+pub fn expect_lines(self: *Test, expected: []const u8) !void {
+    var output: std.Io.Writer.Allocating = .init(testing.allocator);
+    defer output.deinit();
+    const json: castor.JsonShow = .{ .writer = &output.writer, .folder_path = "." };
+    try json.show_comparison(&self.configuration, &self.comparison);
+    try testing.expectEqualStrings(expected, output.written());
+}

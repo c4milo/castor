@@ -129,7 +129,7 @@ pub fn build(b: *std.Build) void {
 }
 
 /// Each folder in src/aws whose types.zig and outputs.zig come from its operations.zon.
-const aws_services = [_][]const u8{ "auto_scaling", "ec2", "elastic_load_balancing_v2", "iam" };
+const aws_services = [_][]const u8{ "auto_scaling", "ec2", "elastic_load_balancing_v2", "iam", "sts" };
 
 fn add_aws_types(b: *std.Build, test_step: *std.Build.Step, filters: []const []const u8) void {
     const step = b.step("aws-types", "Write the types of src/aws from AWS's models");
@@ -180,7 +180,7 @@ fn add_example_checks(b: *std.Build, step: *std.Build.Step, executable: *std.Bui
     // The build does not see the files in the folder.
     format_check.has_side_effects = true;
     step.dependOn(&format_check.step);
-    for ([_][]const u8{ "instance", "adopted_network", "network_interface", "masked_values", "database", "bucket", "bucket_names", "subnets", "networks", "shared_network", "connected_vpcs", "office_vpn", "ipv6_network", "private_link", "web_application", "web_servers", "network_controls", "github_deploy", "saml_login", "cells", "coreweave", "coreweave_inference", "coreweave_sandbox", "environments/production", "environments/staging" }) |name| {
+    for ([_][]const u8{ "instance", "two_accounts", "adopted_network", "network_interface", "masked_values", "database", "bucket", "bucket_names", "subnets", "networks", "shared_network", "connected_vpcs", "office_vpn", "ipv6_network", "private_link", "web_application", "web_servers", "network_controls", "github_deploy", "saml_login", "cells", "coreweave", "coreweave_inference", "coreweave_sandbox", "environments/production", "environments/staging" }) |name| {
         add_example_check(b, step, executable, name, name, null);
     }
     // The values from JSON give the same resources as those from staging.star.

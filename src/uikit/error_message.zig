@@ -1,6 +1,7 @@
 //! Shows what is wrong in a file: a short headline, the lines of the file, and how to repair them.
 const std = @import("std");
 const canvas_module = @import("canvas.zig");
+const Detail = @import("components.zig").Detail;
 const SourceExcerpt = @import("source_excerpt.zig").SourceExcerpt;
 const TextLines = @import("text_lines.zig").TextLines;
 const Title = @import("components.zig").Title;
@@ -92,26 +93,18 @@ pub const ErrorMessage = struct {
     }
 };
 
-/// Writes a label and its text. The texts of all the labels start at the same column.
+/// The lines of the file have a vertical line of their own.
 fn write_detail(canvas: Canvas, columns: usize, label: []const u8, text: []const u8) Error!void {
-    try write_indent(canvas);
-    try canvas.write(.label, label);
-    try canvas.terminal.writer.splatByteAll(' ', detail_columns - Canvas.indent_columns - label.len);
-    try write_lines_at(canvas, .plain, columns, detail_columns, text);
+    const detail: Detail = .{ .label = label, .text = text, .label_columns = "help".len + 2, .columns = columns };
+    try detail.write(.{ .terminal = canvas.terminal, .joins_lines = false }, 1);
 }
 
-const detail_columns = Canvas.indent_columns + 6;
-
+/// Writes the lines of a text. The cursor is at the indentation already, and each other line starts there.
 fn write_lines(canvas: Canvas, style: Style, columns: usize, text: []const u8) Error!void {
-    try write_lines_at(canvas, style, columns, Canvas.indent_columns, text);
-}
-
-/// Writes the lines of a text. The cursor is at `indent` already, and each other line starts there.
-fn write_lines_at(canvas: Canvas, style: Style, columns: usize, indent: usize, text: []const u8) Error!void {
-    var lines: TextLines = .{ .rest = text, .columns = columns -| indent };
+    var lines: TextLines = .{ .rest = text, .columns = columns -| Canvas.indent_columns };
     var is_first = true;
     while (lines.next()) |line| {
-        if (!is_first) try canvas.terminal.writer.splatByteAll(' ', indent);
+        if (!is_first) try write_indent(canvas);
         is_first = false;
         try canvas.print(style, "{f}", .{VisibleText{ .text = line }});
         try canvas.end_line();

@@ -184,28 +184,39 @@ pub const Memory = struct {
 
 /// Fills an empty draft. `comparison` only lends its memory for the answers and for the rules.
 ///
-/// `client` is one that `Comparison.run` takes, and gets null in place of the account. It also has:
+/// `client` is one that `Comparison.run` takes, and gets `account`. It also has:
 ///
 /// - `service_error`: the last error of a service, with a field `code`.
 /// - `fn find_unknown(client, list: []const u8, known: []const KnownElement, context) !void`: calls `unknown_elements.find` of
 ///   the module `aws` with the body of the last answer.
-pub fn read(draft: *Draft, memory: *Memory, comparison: *Comparison, client: anytype, options: Options) !void {
-    var reader: Reader(@TypeOf(client)) = .{ .draft = draft, .memory = memory, .comparison = comparison, .client = client, .options = options, .region = 0 };
+/// - `fn region_refusal(client) ?[]const u8`, if it gives `error.ConnectionFailed`: what AWS answered when only that region refused
+///   the credentials, or null.
+pub fn read(draft: *Draft, memory: *Memory, comparison: *Comparison, client: anytype, account: location.Account, options: Options) !void {
+    var reader: Reader(@TypeOf(client)) = .{ .draft = draft, .memory = memory, .comparison = comparison, .client = client, .account = account, .options = options, .region = 0 };
     try find_regions(reader);
     var searched: usize = 0;
+    var last_error: anyerror = error.ServiceError;
     for (draft.regions.items, 0..) |*region, index| {
         if (region.refusal != null) continue;
         const start = draft.resources.items.len;
         reader.region = @intCast(index);
         read_region(reader) catch |err| {
-            if (err != error.ServiceError or options.regions.len > 0 or !is_refusal(client.service_error.code)) return err;
+            const refusal = refusal_by_region(client, err) orelse return err;
+            if (options.regions.len > 0) return err;
             draft.drop_from(start);
-            region.refusal = try draft.print("AWS answered with {s}", .{client.service_error.code});
+            region.refusal = try draft.print("AWS answered with {s}", .{refusal});
+            last_error = err;
             continue;
         };
         searched += 1;
     }
-    if (searched == 0) return error.ServiceError;
+    if (searched == 0) return last_error;
+}
+
+/// What AWS answered when it refused one region and not the whole account, or null for any other error.
+fn refusal_by_region(client: anytype, err: anyerror) ?[]const u8 {
+    if (err == error.ConnectionFailed) return if (comptime std.meta.hasMethod(@TypeOf(client), "region_refusal")) client.region_refusal() else null;
+    return if (err == error.ServiceError and is_refusal(client.service_error.code)) client.service_error.code else null;
 }
 
 /// Whether the code says that the person has no access to a region, as a policy of an organization can say.
@@ -222,6 +233,7 @@ fn Reader(comptime Client: type) type {
         memory: *Memory,
         comparison: *Comparison,
         client: Client,
+        account: location.Account,
         options: Options,
         /// The position in `Draft.regions`.
         region: u32,
@@ -233,7 +245,7 @@ fn Reader(comptime Client: type) type {
         }
 
         pub fn call(reader: Self, region: []const u8, operation: anytype, answer: []u8) !@TypeOf(operation).Output {
-            return reader.client.call(null, region, operation, answer);
+            return reader.client.call(reader.account, region, operation, answer);
         }
 
         /// The memory for one page, as resource_reader.zig needs it.

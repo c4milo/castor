@@ -5,13 +5,19 @@ const io_module = @import("io");
 const stdx = @import("stdx");
 
 const aws_client = io_module.aws_client;
+const aws_commands = @import("aws_commands.zig");
+const AwsClient = aws_client.AwsClient;
 const Io = std.Io;
 const limits = castor.limits;
 const Reporter = @import("reporter.zig").Reporter;
 const Tag = @FieldType(castor.adoption_reader.Options, "tags").Entry;
 
+/// The region that castor asks for the regions of the account, when nothing names another one.
+const default_region = (castor.adoption_reader.Options{}).first_region;
+
 /// The arguments after `adopt`. It must not move after `parse`.
 pub const Arguments = struct {
+    /// The account that the credentials must belong to.
     account_id: ?[]const u8 = null,
     account_name: ?[]const u8 = null,
     is_json: bool = false,
@@ -109,7 +115,7 @@ pub const Arguments = struct {
         return if (arguments.vpcs.len > 0) .vpcs else .everything;
     }
 
-    fn options(arguments: *const Arguments, first_region: ?[]const u8) castor.adopt.Options {
+    fn options(arguments: *const Arguments, account_id: []const u8, first_region: ?[]const u8) castor.adopt.Options {
         const regions = arguments.regions.slice();
         var find: castor.adoption_reader.Options = .{
             .regions = regions,
@@ -118,7 +124,7 @@ pub const Arguments = struct {
             .tags = .{ .entries = arguments.tags.slice() },
         };
         if (first_region) |name| find.first_region = name;
-        return .{ .find = find, .account_id = arguments.account_id, .account_name = arguments.account_name };
+        return .{ .find = find, .account_id = account_id, .account_name = arguments.account_name };
     }
 };
 
@@ -128,14 +134,28 @@ pub fn run(init: std.process.Init, arguments: *const Arguments, reporter: Report
     if (region) |name| if (arguments.regions.len == 0 and !castor.adoption_reader.is_region(name)) return refuse(reporter, "AWS_REGION is {f}, which castor does not know. Set it to a region such as us-east-1", .{visible(name)});
     const random: std.Random.IoSource = .{ .io = init.io };
     const crypto = stdx.crypto.init(.detect(), random.interface());
-    const options = aws_client.AwsClient.Options.from_environment(init.environ_map, crypto) catch |err| return refuse(reporter, "{s}", .{aws_client.reason(err)});
-    var client: aws_client.AwsClient = undefined;
-    try client.init(init.gpa, init.io, options);
+    var buffer: [4096]u8 = undefined;
+    var stderr = Io.File.stderr().writerStreaming(init.io, &buffer);
+    defer stderr.interface.flush() catch {};
+    var failures = reporter.show_failures(&stderr.interface);
+    try failures.start_provider(.aws);
+    var client: AwsClient = undefined;
+    // The credentials must be of the partition that castor searches.
+    const first_region = if (arguments.regions.len > 0) arguments.regions.items[0] else region orelse default_region;
+    const first = try aws_commands.connect(init, &client, first_region, crypto, &failures) orelse return aws_commands.stop(&failures, 0, 0);
     defer client.deinit(init.gpa);
+    // A later answer takes the memory of the identity.
+    const account_id = try init.gpa.dupe(u8, first.account);
+    defer init.gpa.free(account_id);
+    if (arguments.account_id) |expected| if (!std.mem.eql(u8, expected, account_id)) return refuse(reporter, "the credentials belong to the account {s}, and --account gives {s}. Use credentials of that account", .{ account_id, expected });
     var adopter: castor.adopt.Adopter = undefined;
     try adopter.init(init.gpa);
     defer adopter.deinit(init.gpa);
-    adopter.run(&client, arguments.options(region)) catch |err| return refuse_run(reporter, &adopter, &client, err);
+    adopter.run(&client, arguments.options(account_id, region)) catch |err| {
+        if (err != error.ConnectionFailed) return refuse_run(reporter, &adopter, &client, err);
+        try aws_commands.show_failure(&client, &failures);
+        return aws_commands.stop(&failures, 0, 0);
+    };
     try show(reporter, .{ .adopter = &adopter, .search = arguments.search() });
     return adopter.source.len > 0;
 }
@@ -159,11 +179,9 @@ fn visible(text: []const u8) castor.VisibleText {
     return .{ .text = text };
 }
 
-fn refuse_run(reporter: Reporter, adopter: *const castor.adopt.Adopter, client: *const aws_client.AwsClient, err: anyerror) !bool {
+fn refuse_run(reporter: Reporter, adopter: *const castor.adopt.Adopter, client: *const AwsClient, err: anyerror) !bool {
     switch (err) {
         error.UnknownId => return refuse(reporter, "no region that castor searched has {f}{f}", .{ visible(adopter.unknown_id), RefusedRegions{ .regions = adopter.draft.regions.items } }),
-        error.UnknownAccount => return refuse(reporter, "AWS does not say which account owns these resources. Give the ID of your account with --account", .{}),
-        error.SeveralAccounts => return refuse(reporter, "the resources belong to several accounts, such as {f} and {f}. Give the ID of yours with --account", .{ visible(adopter.owners[0]), visible(adopter.owners[1]) }),
         error.MissingPermission => return refuse(reporter, "AWS does not allow {s}. castor needs it to look up what the found resources refer to", .{adopter.missing_permission}),
         error.SourceTooLong, error.TooManyResults, error.TooManyPages => return refuse(reporter, "there are more resources than one run can take. Search a part of them with --region, --vpc or --tag", .{}),
         error.RefusedFile => return refuse(reporter, "castor made code that its own checks refuse. This is a mistake in castor, so please report it: {f}", .{visible(adopter.configuration.evaluator.failure.message())}),
@@ -226,7 +244,7 @@ test "the options in any order" {
     var arguments: Arguments = .{};
     try arguments.parse(&.{ "--id", "vpc-01234567", "--id", "vpc-01234567", "--region", "eu-west-1", "--json" });
     try std.testing.expect(arguments.is_json);
-    try std.testing.expectEqual(1, arguments.options(null).find.ids.len);
-    try std.testing.expectEqualStrings("us-east-1", arguments.options(null).find.first_region);
-    try std.testing.expectEqualStrings("eu-west-1", arguments.options("eu-west-1").find.first_region);
+    try std.testing.expectEqual(1, arguments.options("123456789012", null).find.ids.len);
+    try std.testing.expectEqualStrings("us-east-1", arguments.options("123456789012", null).find.first_region);
+    try std.testing.expectEqualStrings("eu-west-1", arguments.options("123456789012", "eu-west-1").find.first_region);
 }

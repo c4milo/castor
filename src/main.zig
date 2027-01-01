@@ -1,9 +1,9 @@
 //! The program `castor`.
 const std = @import("std");
-const aws_client = @import("io").aws_client;
 const alondra = @import("alondra");
 const castor = @import("castor");
 const adopt_command = @import("cli/adopt_command.zig");
+const aws_commands = @import("cli/aws_commands.zig");
 const FileRun = @import("cli/file_run.zig").FileRun;
 const standard_input = @import("cli/arguments_file.zig").standard_input;
 const build_images = @import("cli/build_images.zig");
@@ -34,19 +34,22 @@ const usage =
     \\                                 PEM file. castor compiles a kernel of linux_kernel with Docker, or with
     \\                                 Podman when there is no Docker
     \\  castor apply --dry-run [--json] <file>
-    \\                                 Print what castor would create, change or replace in an AWS emulator, and
-    \\                                 in which order. It changes nothing.
+    \\                                 Print what castor would create, change or replace in an AWS emulator. It
+    \\                                 changes nothing.
     \\                                 castor cannot change a resource yet, so apply needs this option
     \\  castor adopt [--json] <filter>...
     \\                                 Print the code that declares the network resources that the filter finds in an
     \\                                 AWS emulator. What castor leaves out goes to the standard error
+    \\  castor identity [--json] <file>
+    \\                                 Check the credentials for each account and region of the file, and print the
+    \\                                 AWS identity (ARN) that castor uses there
     \\  castor fmt [--check] <path>... Format each file, or each .star file in a folder. With --check, only list them
     \\  castor help                    Print this text
     \\
-    \\show, build and apply also take --arguments <values.json>. castor then calls the function main of the file,
+    \\show, build, apply and identity also take --arguments <values.json>. castor then calls the function main of the file,
     \\with the members of the JSON object in values.json as its arguments. For the standard input, write - as the path.
     \\
-    \\With --json, show, apply and adopt print JSON Lines: one JSON object on each line, for a program to read.
+    \\With --json, show, apply, adopt and identity print JSON Lines: one JSON object on each line, for a program to read.
     \\
     \\adopt needs at least one of these filters. Each can repeat, but only one of --vpc, --id and --tag can be in a
     \\command. Without --region, castor searches each region that the account has enabled:
@@ -54,12 +57,15 @@ const usage =
     \\  --vpc <ID>                     This VPC, and what is in it
     \\  --id <ID>                      This resource
     \\  --tag <key>=<value>            The resources with this tag. With several, a resource needs all
-    \\adopt also takes --account <ID>, which says which account is yours when the resources belong to several, and
+    \\adopt also takes --account <ID>, which makes castor stop when the credentials belong to another account, and
     \\--account-name <name>, the name of the account in the code.
     \\
-    \\castor does not call AWS yet. For apply and adopt, start an emulator on this computer, and set
-    \\AWS_ENDPOINT_URL to its URL, such as http://127.0.0.1:4566, and AWS_SHARED_CREDENTIALS_FILE to a
-    \\file with temporary credentials. Set AWS_PROFILE to use a profile other than default.
+    \\castor does not call AWS yet. For apply, adopt and identity, start an emulator on this computer, and set
+    \\AWS_ENDPOINT_URL to its URL, such as http://127.0.0.1:4566. castor takes temporary credentials from the
+    \\first of these that is set:
+    \\  AWS_ACCESS_KEY_ID, with AWS_SECRET_ACCESS_KEY and AWS_SESSION_TOKEN
+    \\  AWS_WEB_IDENTITY_TOKEN_FILE, with AWS_ROLE_ARN and AWS_ROLE_SESSION_NAME or castor
+    \\  AWS_SHARED_CREDENTIALS_FILE and AWS_CONFIG_FILE, with the profile in AWS_PROFILE or default
     \\adopt asks the region in AWS_REGION, or us-east-1, for the regions of the account.
     \\
 ;
@@ -174,11 +180,12 @@ const Command = struct {
         show,
         /// Only a dry run, because castor cannot change a resource yet.
         apply,
+        identity,
         build: build_images.Options,
     };
 };
 
-/// The options and the paths of `show`, `build` and `apply`, in any order.
+/// The options and the paths of each command but `fmt`, in any order.
 const CommandLine = struct {
     action: std.meta.Tag(Command.Action),
     paths: [2][]const u8 = undefined,
@@ -204,10 +211,7 @@ const CommandLine = struct {
             line.is_json = true;
             return 1;
         }
-        if (line.action == .apply and std.mem.eql(u8, argument, dry_run_option)) {
-            line.is_dry_run = true;
-            return 1;
-        }
+        if (line.action == .apply and line.take_apply_option(argument)) return 1;
         if (line.action == .apply and std.mem.startsWith(u8, argument, dry_run_option ++ "=")) return refuse_usage("--dry-run takes no value", "");
         if (std.mem.startsWith(u8, argument, "-")) {
             // The text after the name can be a key, as in --secure-boot-key=<text>.
@@ -217,6 +221,14 @@ const CommandLine = struct {
         line.paths[line.paths_len] = argument;
         line.paths_len += 1;
         return 1;
+    }
+
+    /// Returns whether the argument is an option without a value that only `apply` has.
+    fn take_apply_option(line: *CommandLine, argument: []const u8) bool {
+        if (std.mem.eql(u8, argument, dry_run_option)) {
+            line.is_dry_run = true;
+        } else return false;
+        return true;
     }
 
     fn take_arguments_path(line: *CommandLine, rest: []const []const u8) error{Usage}!usize {
@@ -254,6 +266,7 @@ fn parse_command(arguments: []const []const u8) error{Usage}!Command {
     return .{ .path = line.paths[0], .is_json = line.is_json, .arguments_path = line.arguments_path, .action = switch (action) {
         .show => .show,
         .apply => .apply,
+        .identity => .identity,
         .build => .{ .build = .{ .folder = line.paths[1], .key = line.key_path, .container_program = line.container_program } },
     } };
 }
@@ -284,6 +297,7 @@ fn reporter_of(init: std.process.Init, output: *Io.Writer, json_folder_path: ?[]
         .io = init.io,
         .gpa = init.gpa,
         .output = .{ .writer = output, .mode = try find_mode(init, .stdout()) },
+        .output_columns = if (try Io.File.stdout().isTty(init.io)) terminal_width.find(init.io, .stdout()) else null,
         .stderr_mode = try find_mode(init, .stderr()),
         .stderr_columns = terminal_width.find(init.io, .stderr()),
         .json = if (json_folder_path) |path| .{ .writer = output, .folder_path = path } else null,
@@ -322,7 +336,8 @@ fn run_file(init: std.process.Init, command: Command, output: *Io.Writer) !bool 
     if (skips_main) std.debug.print("castor: {f} declares nothing. It has a function main, which castor calls only with --arguments <values.json>\n", .{castor.VisibleText{ .text = command.path }});
     switch (command.action) {
         .show => try reporter.show(&configuration),
-        .apply => return compare(init, &file_run, layers.crypto, reporter),
+        .apply => return aws_commands.compare(init, &file_run, layers.crypto, reporter),
+        .identity => return aws_commands.identity(init, &configuration, layers.crypto, reporter),
         .build => |options| {
             if (configuration.images.entries.items.len > 0) return build_images.build(.{ .gpa = init.gpa, .layers = &layers, .environment = init.environ_map, .options = options, .output = output }, &configuration);
             if (!skips_main) std.debug.print("castor: {f} declares no image. Declare one with oci_image\n", .{castor.VisibleText{ .text = command.path }});
@@ -334,48 +349,6 @@ fn run_file(init: std.process.Init, command: Command, output: *Io.Writer) !bool 
 
 fn declares_nothing(configuration: *const castor.Configuration) bool {
     return configuration.resources.entries.items.len == 0 and configuration.images.entries.items.len == 0;
-}
-
-/// Compares the resources with those of the emulator, and prints what castor would do. Returns whether castor could compare them.
-fn compare(init: std.process.Init, file_run: *FileRun, crypto: stdx.crypto.Context, reporter: Reporter) !bool {
-    const configuration = file_run.configuration;
-    var comparison: castor.Comparison = try .init(init.gpa);
-    defer comparison.deinit(init.gpa);
-    const resources = &configuration.resources;
-    // Such resources are all of another provider than AWS, so no emulator is necessary.
-    if (resources.providers.aws.accounts.items.len == 0 and resources.entries.items.len > 0) {
-        comparison.skip(resources);
-        try reporter.show_comparison(configuration, &comparison);
-        return true;
-    }
-    const options = aws_client.AwsClient.Options.from_environment(init.environ_map, crypto) catch |err| return reporter.refuse_command(aws_client.reason(err));
-    if (resources.providers.aws.accounts.items.len > 1) return reporter.refuse_command("the files name more than one account, and castor can compare only one");
-    var client: aws_client.AwsClient = undefined;
-    try client.init(init.gpa, init.io, options);
-    defer client.deinit(init.gpa);
-    // The second run points into it.
-    var reader: castor.DataSourceReader = try .init(init.gpa);
-    defer reader.deinit(init.gpa);
-    if (resources.providers.aws.data_sources.items.len > 0 and !try read_data_sources(file_run, &reader, &client)) return false;
-    comparison.run(resources, &client) catch |err| {
-        if (comparison.same_name) |same_name| return reporter.refuse_same_name(configuration, same_name);
-        if (comparison.refused_adoption) |refused| return reporter.refuse_adoption(configuration, refused);
-        if (err != error.ServiceError) return reporter.refuse_command(aws_client.reason(err));
-        return reporter.refuse_answer(client.service_error);
-    };
-    try reporter.show_comparison(configuration, &comparison);
-    return true;
-}
-
-/// Reads the data sources of the files, and runs the files again with them. Returns whether all of it was right.
-fn read_data_sources(file_run: *FileRun, reader: *castor.DataSourceReader, client: *aws_client.AwsClient) !bool {
-    const reporter = file_run.reporter;
-    reader.read(&file_run.configuration.resources, client) catch |err| {
-        if (err != error.ServiceError) return reporter.refuse_command(aws_client.reason(err));
-        return reporter.refuse_answer(client.service_error);
-    };
-    if (reader.problems.items.len > 0) return reporter.refuse_data_sources(file_run.configuration, reader, file_run.files);
-    return file_run.run_again(reader);
 }
 
 /// Whether what castor writes to the file has colors. An empty variable counts as one that is not set.

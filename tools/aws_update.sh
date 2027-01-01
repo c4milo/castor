@@ -11,7 +11,7 @@ export LC_ALL=C
 cd "$(dirname "$0")/.."
 
 # The folders of the services in https://github.com/aws/api-models-aws.
-readonly folders=(models/auto-scaling models/ec2 models/elastic-load-balancing-v2 models/iam)
+readonly folders=(models/auto-scaling models/ec2 models/elastic-load-balancing-v2 models/iam models/sts)
 readonly partitions="https://raw.githubusercontent.com/aws/aws-sdk-go-v2/main/internal/endpoints/awsrulesfn/partitions.json"
 
 work="$(mktemp -d)"

@@ -52,6 +52,7 @@ pub const JsonShow = struct {
             switch (entry.resource) {
                 inline else => |declared, tag| {
                     try json.heading(&line, @tagName(tag), declared, &entry.trace);
+                    try write_provider(&line, declared);
                     try write_place(&line, resources, declared);
                     try write_arguments(&line, resources, declared, .show);
                     if (@TypeOf(declared) == ec2_image.Image) try line.member("ami_name", declared.ami_name(resources).slice());
@@ -101,6 +102,7 @@ pub const JsonShow = struct {
             switch (entry.resource) {
                 inline else => |declared, tag| {
                     try json.heading(&line, @tagName(tag), declared, &entry.trace);
+                    try write_provider(&line, declared);
                     try write_place(&line, resources, declared);
                     try line.member("status", outcome);
                     if (plan.action_of(state)) |action| try write_action(&line, resources, action, entry.dependencies, states);
@@ -114,6 +116,7 @@ pub const JsonShow = struct {
         for (comparison.undeclared.items) |undeclared| {
             const region = resources.get(undeclared.region);
             var line: Line = try .start(json.writer, "undeclared");
+            try line.member("provider", resource.Provider.aws);
             try line.member("function", undeclared.function);
             try line.member("name", undeclared.name);
             try line.member("account", resources.get(region.account).id);
@@ -213,6 +216,10 @@ pub const JsonShow = struct {
         try line.member("column", position.column);
     }
 };
+
+fn write_provider(line: *Line, declared: anytype) Error!void {
+    try line.member("provider", comptime resource.provider_of(@TypeOf(declared)));
+}
 
 /// Writes the ID of the account, and the region of a resource that has one. A resource of CoreWeave has a zone instead, or
 /// nothing when it belongs to the whole organization.

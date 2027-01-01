@@ -27,8 +27,9 @@ fn regional_host(buffer: *HostBuffer, comptime service: type, region: region_mod
     return std.fmt.bufPrint(buffer, service.endpoint_prefix ++ ".{s}.{s}", .{ region.name, region.partition.dns_suffix() }) catch unreachable;
 }
 
-fn resolve_iam(buffer: *HostBuffer, comptime service: type, partition: Partition) Endpoint {
-    const signing_region = switch (partition) {
+/// A region that each account of the partition has. An account must enable some of the other regions first.
+pub fn home_region(partition: Partition) []const u8 {
+    return switch (partition) {
         .aws => "us-east-1",
         .@"aws-cn" => "cn-north-1",
         .@"aws-eusc" => "eusc-de-east-1",
@@ -38,6 +39,10 @@ fn resolve_iam(buffer: *HostBuffer, comptime service: type, partition: Partition
         .@"aws-iso-f" => "us-isof-south-1",
         .@"aws-us-gov" => "us-gov-west-1",
     };
+}
+
+fn resolve_iam(buffer: *HostBuffer, comptime service: type, partition: Partition) Endpoint {
+    const signing_region = home_region(partition);
     const host = switch (partition) {
         .aws => "iam.amazonaws.com",
         .@"aws-us-gov" => "iam.us-gov.amazonaws.com",
