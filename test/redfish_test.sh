@@ -41,6 +41,7 @@ start() {
 
 write_file() {
   cat > rack.star <<STAR
+project(name = "rack")
 bmc = redfish.service(name = "bmc-1", url = "$1", username = "castor", password = encrypted_secret(file = "secrets.json", names = ["${key:-bmc}"]))
 host = redfish.computer_system(name = "web-1", service = bmc, serial_number = "${serial_number:-EXAMPLE1}")
 redfish.virtual_media(system = host, image = "https://images.example.com/web-1.iso")
@@ -85,7 +86,7 @@ run secrets set secrets.json wrong <<< hunter3 2> /dev/null
 start On ''
 expect 0 'Redfish
 
- + redfish.virtual_media web-1  rack.star:3
+ + redfish.virtual_media web-1  rack.star:4
 
 = 2 the same, + 1 new' apply --dry-run rack.star
 expect 1 'castor: cannot run: web-1, at the BMC bmc-1: the drive is empty. Run castor apply first' run rack.star web-1 boot_iso
@@ -107,13 +108,13 @@ expect 1 'castor: cannot run: the file declares no redfish.virtual_media for a h
 start Off "$old"
 expect 0 'Redfish
 
- ~ redfish.virtual_media web-1  rack.star:3
+ ~ redfish.virtual_media web-1  rack.star:4
      image  "'$old'" → "'$image'"
 
 = 2 the same, ~ 1 to change' apply --dry-run rack.star
 expect 1 'castor: cannot run: web-1, at the BMC bmc-1: the drive has another image than the file. Run castor apply first' run rack.star web-1 boot_iso
 expect_requests
-expect 0 '{"type":"change","function":"redfish.virtual_media","name":null,"file":"rack.star","line":3,"column":22,"host":"web-1","operation":"replace","previous_image":"'$old'","is_previous_image_hidden":false,"image":"'$image'"}
+expect 0 '{"type":"change","function":"redfish.virtual_media","name":null,"file":"rack.star","line":4,"column":22,"host":"web-1","operation":"replace","previous_image":"'$old'","is_previous_image_hidden":false,"image":"'$image'"}
 {"type":"summary","changed":1,"same":0}' apply --json rack.star
 start Off "$old"
 expect 0 "web-1: replaced $old with $image"$'\n''1 changed, 0 the same. castor restarted no host' apply rack.star
@@ -186,6 +187,7 @@ key_file=$folder/ben.key expect 1 'castor: cannot apply: cannot decrypt secrets.
 stop
 expect 1 'castor: cannot apply: the BMC bmc-1: nothing listens at its url. Check the url of the redfish.service, and that the BMC is on' apply rack.star
 cat > other.star <<'STAR'
+project(name = "shop")
 region = aws.region(account = aws.account(name = "production", id = "111122223333"), name = "us-east-1")
 aws.vpc(region = region, name = "web", cidr_block = "10.0.0.0/16")
 STAR
@@ -208,14 +210,14 @@ aws.subnet(name = "web-a", vpc = shared, cidr_block = "10.0.1.0/24", availabilit
 STAR
 expect 0 'AWS › production 111122223333 › us-east-1
 
- ← aws.data.vpc  vpc-0123456789abcdef0  {"team": "network"}  rack.star:6
+ ← aws.data.vpc  vpc-0123456789abcdef0  {"team": "network"}  rack.star:7
 
- + aws.subnet web-a  rack.star:7
+ + aws.subnet web-a  rack.star:8
      not checked: cidr_block, because castor does not read the other subnets of aws.data.vpc "vpc-0123456789abcdef0"
 
 Redfish
 
- ~ redfish.virtual_media web-1  rack.star:3
+ ~ redfish.virtual_media web-1  rack.star:4
      image  "'$old'" → "'$image'"
 
 = 2 the same, ~ 1 to change, + 1 new

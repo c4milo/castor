@@ -35,7 +35,7 @@ const Format = enum { text, json };
 fn show(arena: std.mem.Allocator, source: []const u8, format: Format) ![]const u8 {
     const gpa = std.testing.allocator;
     var configuration: castor.Configuration = undefined;
-    try configuration.init(gpa, .{});
+    try configuration.init(gpa, .{ .needs_project = false });
     defer configuration.deinit(gpa);
     const whole = try std.mem.concat(arena, u8, &.{ preamble, source });
     var output: std.Io.Writer.Allocating = .init(arena);

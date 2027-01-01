@@ -7,6 +7,8 @@ def main(
     cidr_block: str,
     zones: list[str],
 ) -> None:
+    # Each environment is a project, because castor runs a file for each.
+    project(name = "network-" + environment)
     account = aws.account(name = environment, id = account_id)
     vpc = aws.vpc(
         name       = environment,

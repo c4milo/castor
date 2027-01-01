@@ -23,6 +23,7 @@ fn expect_detail(self: *Run, id: []const u8, reason: castor.adopt.Reason, detail
 }
 
 fn name_of_castor(session: *fake.Session, id: []const u8, name: []const u8) !void {
+    try testing.expect(session.service.find(id).?.set_tag("castor:project", "shop"));
     try testing.expect(session.service.find(id).?.set_tag("castor:name", name));
 }
 
@@ -51,7 +52,7 @@ test "a name that a resource of castor has outside the search" {
             other.* = try make_vpc(session, &name_tags("other"));
             try name_of_castor(session, other.*, "web");
         }
-        try self.adopt(.{ .account_id = "111122223333", .find = .{ .ids = &.{vpc_id} } });
+        try self.adopt(.{ .account_id = "111122223333", .project = "shop", .find = .{ .ids = &.{vpc_id} } });
         try self.expect_left_out(vpc_id, .same_name);
         const other_id = self.adopter.draft.find(vpc_id).?.left_out.?.detail;
         try testing.expect(std.mem.eql(u8, other_id, others[0]) or std.mem.eql(u8, other_id, others[count - 1]));
@@ -67,6 +68,16 @@ test "the old resource of a replacement stays out" {
     try name_of_castor(session, vpc_id, "replaced:web");
     try self.adopt_in_account();
     try expect_detail(self, vpc_id, .managed, "replaced:web");
+}
+
+test "a resource with only the tag castor:source stays out" {
+    const self = try Run.start();
+    defer self.end();
+    const session = self.client.sessions[0];
+    const vpc_id = try make_vpc(session, &name_tags("web"));
+    try testing.expect(session.service.find(vpc_id).?.set_tag("castor:source", "0" ** 64 ++ "/" ++ "0" ** 64));
+    try self.adopt_in_account();
+    try expect_detail(self, vpc_id, .managed, vpc_id);
 }
 
 test "a load balancer controller owns its groups" {
@@ -229,7 +240,7 @@ test "many resources with one reason take one line" {
     for ([_][]const u8{ "a", "b" }) |name| try name_of_castor(session, try make_vpc(session, &name_tags("other")), name);
     try self.adopt_in_account();
     try expect_report(self,
-        \\Left out, because they have the tag castor:name, so castor manages them already:
+        \\Left out, because they have a tag of castor, so castor manages them already:
         \\    2 aws.vpc in us-east-1
         \\
         \\To list each resource, run the same command with --json

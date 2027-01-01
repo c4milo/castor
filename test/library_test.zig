@@ -7,6 +7,7 @@ const expect_string = std.testing.expectEqualStrings;
 
 const network =
     \\production = aws.account(name = "production", id = "222222222222")
+    \\project(name = "web")
     \\def main(region: str, cidr_block: str, zones: list[str] = []) -> None:
     \\    vpc = aws.vpc(name = "web", region = aws.region(account = production, name = region), cidr_block = cidr_block)
     \\    for index, zone in enumerate(zones):
@@ -101,6 +102,7 @@ test "reset forgets the last run" {
 
 test "a program reads a masked text, and reset forgets it" {
     const source =
+        \\project(name = "web")
         \\def main(script: str) -> None:
         \\    region = aws.region(account = aws.account(name = "production", id = "222222222222"), name = "us-east-1")
         \\    vpc = aws.vpc(name = "web", region = region, cidr_block = "10.0.0.0/16")

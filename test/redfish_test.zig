@@ -35,7 +35,7 @@ inline fn media(comptime image: []const u8) []const u8 {
 }
 
 fn run(configuration: *castor.Configuration, source: []const u8) !void {
-    try configuration.init(gpa, .{ .secret_reader = .{ .context = null, .check = check } });
+    try configuration.init(gpa, .{ .secret_reader = .{ .context = null, .check = check }, .needs_project = false });
     configuration.run("a.star", source) catch {};
 }
 

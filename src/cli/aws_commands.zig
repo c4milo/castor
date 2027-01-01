@@ -5,6 +5,7 @@ const aws_client = @import("io").aws_client;
 const castor = @import("castor");
 const FileRun = @import("file_run.zig").FileRun;
 const Reporter = @import("reporter.zig").Reporter;
+const RootFolder = @import("io").RootFolder;
 const stdx = @import("stdx");
 
 const AwsClient = aws_client.AwsClient;
@@ -18,7 +19,8 @@ const default_region = "us-east-1";
 
 /// Fills `comparison` with the differences from the emulator, and `usage` with the number of requests. Returns false after it
 /// has printed why castor could not compare them. The files can point into `reader` after it.
-pub fn compare(init: std.process.Init, file_run: *FileRun, comparison: *castor.Comparison, reader: *castor.DataSourceReader, usage: *Usage, crypto: stdx.crypto.Context, reporter: Reporter) !bool {
+/// `root` says where the file is.
+pub fn compare(init: std.process.Init, file_run: *FileRun, root: RootFolder, comparison: *castor.Comparison, reader: *castor.DataSourceReader, usage: *Usage, crypto: stdx.crypto.Context, reporter: Reporter) !bool {
     const configuration = file_run.configuration;
     const resources = &configuration.resources;
     // Such resources are all of another provider than AWS, so no emulator is necessary.
@@ -43,13 +45,21 @@ pub fn compare(init: std.process.Init, file_run: *FileRun, comparison: *castor.C
         reader.read(resources, &client) catch |err| return refuse(&client, err, &show, regions, reporter);
         if (!try use_answers(file_run, reader)) return false;
     }
+    // Without a resource, the files need no project.
+    if (resources.project != null) comparison.source_path = .init(crypto, root.file_path.?);
     comparison.run(resources, &client) catch |err| {
-        if (comparison.same_name) |same_name| return reporter.refuse_same_name(configuration, same_name);
-        if (comparison.refused_adoption) |refused| return reporter.refuse_adoption(configuration, refused);
-        return refuse(&client, err, &show, regions, reporter);
+        return try refuse_resource(configuration, comparison, root, reporter) orelse refuse(&client, err, &show, regions, reporter);
     };
     usage.* = client.usage();
     return true;
+}
+
+/// Prints which resource stopped the comparison, and returns false. Returns null when no resource did.
+fn refuse_resource(configuration: *const Configuration, comparison: *const castor.Comparison, root: RootFolder, reporter: Reporter) !?bool {
+    if (comparison.other_file) |other| return try reporter.refuse_other_file(configuration, other, root);
+    if (comparison.same_name) |same_name| return try reporter.refuse_same_name(configuration, same_name);
+    if (comparison.refused_adoption) |refused| return try reporter.refuse_adoption(configuration, refused);
+    return null;
 }
 
 /// Runs the files again with what AWS has for their data sources. Returns whether all of it was right.

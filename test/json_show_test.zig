@@ -5,7 +5,7 @@ const castor = @import("castor");
 fn expect_lines(source: []const u8, expected: []const u8) !void {
     const gpa = std.testing.allocator;
     var configuration: castor.Configuration = undefined;
-    try configuration.init(gpa, .{});
+    try configuration.init(gpa, .{ .needs_project = false });
     defer configuration.deinit(gpa);
     var output: std.Io.Writer.Allocating = .init(gpa);
     defer output.deinit();
@@ -83,7 +83,7 @@ test "flow logs with one name in two regions, and each one says its region" {
     var output: std.Io.Writer.Allocating = .init(std.testing.allocator);
     defer output.deinit();
     var configuration: castor.Configuration = undefined;
-    try configuration.init(std.testing.allocator, .{});
+    try configuration.init(std.testing.allocator, .{ .needs_project = false });
     defer configuration.deinit(std.testing.allocator);
     try configuration.run("a.star",
         \\account = aws.account(name = "production", id = "222222222222")
@@ -182,7 +182,7 @@ test "a line says how many type errors castor left out" {
     var output: std.Io.Writer.Allocating = .init(std.testing.allocator);
     defer output.deinit();
     var configuration: castor.Configuration = undefined;
-    try configuration.init(std.testing.allocator, .{});
+    try configuration.init(std.testing.allocator, .{ .needs_project = false });
     defer configuration.deinit(std.testing.allocator);
     const source = "aws.vpc()\n" ** 100;
     try std.testing.expectError(error.Failed, configuration.run("a.star", source));

@@ -1,6 +1,8 @@
 # The servers of an application, in a VPC that another team owns. castor only reads the VPC, its two private subnets and the
 # security group of the VPN. It makes the servers, their security group and two subnets for a database.
 
+project(name = "shared-network")
+
 production = aws.account(name = "production", id = "222222222222")
 virginia = aws.region(account = production, name = "us-east-1")
 

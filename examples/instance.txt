@@ -1,49 +1,49 @@
-aws.vpc "web"  # instance.star:6
+aws.vpc "web"  # instance.star:8
     region               = aws.region "us-east-1" in aws.account "production" (222222222222)
     cidr_block           = "10.0.0.0/16"
     enable_dns_support   = True
     enable_dns_hostnames = False
 
-aws.subnet "web-a"  # instance.star:7
+aws.subnet "web-a"  # instance.star:9
     vpc                             = aws.vpc "web"
     cidr_block                      = "10.0.0.0/24"
     availability_zone               = "us-east-1a"
     map_public_ip_on_launch         = False
     assign_ipv6_address_on_creation = False
 
-aws.internet_gateway "web"  # instance.star:15
+aws.internet_gateway "web"  # instance.star:17
     region = aws.region "us-east-1" in aws.account "production" (222222222222)
 
-aws.vpc_gateway_attachment  # instance.star:16
+aws.vpc_gateway_attachment  # instance.star:18
     vpc              = aws.vpc "web"
     internet_gateway = aws.internet_gateway "web"
 
-aws.route_table "web"  # instance.star:17
+aws.route_table "web"  # instance.star:19
     vpc = aws.vpc "web"
 
-aws.route  # instance.star:18
+aws.route  # instance.star:20
     route_table            = aws.route_table "web"
     destination_cidr_block = "0.0.0.0/0"
     internet_gateway       = aws.internet_gateway "web"
 
-aws.subnet_route_table_association  # instance.star:19
+aws.subnet_route_table_association  # instance.star:21
     subnet      = aws.subnet "web-a"
     route_table = aws.route_table "web"
 
-aws.security_group "web"  # instance.star:21
+aws.security_group "web"  # instance.star:23
     vpc         = aws.vpc "web"
     description = "Lets anybody open the website"
     ingress     = [Ingress(from_port = 443, to_port = 443, cidr_ip = "0.0.0.0/0")]
     egress      = [Egress(cidr_ip = "0.0.0.0/0")]
 
-aws.instance "web-1"  # instance.star:28
+aws.instance "web-1"  # instance.star:30
     subnet                  = aws.subnet "web-a"
     image_id                = "ami-0123456789abcdef0"
     instance_type           = "m7a.large"
     security_groups         = [aws.security_group "web"]
     disable_api_termination = False
 
-aws.eip "web-1"  # instance.star:35
+aws.eip "web-1"  # instance.star:37
     region   = aws.region "us-east-1" in aws.account "production" (222222222222)
     instance = aws.instance "web-1"
 

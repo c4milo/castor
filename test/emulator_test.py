@@ -10,6 +10,7 @@ Usage: uv run test/emulator_test.py zig-out/bin/castor
 `zig build test` does not run it, because it needs Python and moto. It sends nothing to AWS.
 """
 
+import hashlib
 import ipaddress
 import json
 import logging
@@ -254,7 +255,7 @@ def policy(statement):
 
 
 def tags(kind, name, **others):
-    pairs = {"castor:name": name, **others}
+    pairs = {"castor:project": "shop", "castor:name": name, **others}
     return [{"ResourceType": kind, "Tags": [{"Key": key, "Value": value} for key, value in pairs.items()]}]
 
 
@@ -500,7 +501,11 @@ class Castor:
         self.program = str(pathlib.Path(program).resolve())
         self.folder = folder
         self.url = url
-        (folder / "web.star").write_text(FILE)
+        self.write(FILE)
+
+    def write(self, source):
+        """Writes the file, with its project."""
+        (self.folder / "web.star").write_text('project(name = "shop")\n' + source)
 
     def write_credentials(self, credentials, secret=None):
         (self.folder / "credentials").write_text(
@@ -510,17 +515,17 @@ class Castor:
             f"aws_session_token = {credentials['SessionToken']}\n"
         )
 
-    def run(self, *arguments, **variables):
+    def run(self, *arguments, file="web.star", **variables):
         """Runs castor with the credentials file, or with `variables` in its place."""
         credentials = variables or {"AWS_SHARED_CREDENTIALS_FILE": str(self.folder / "credentials")}
         environment = {"PATH": os.environ["PATH"], "AWS_ENDPOINT_URL": self.url, **credentials}
-        dry_run = ["--dry-run"] if "apply" in arguments else []
-        command = [self.program, *arguments, *dry_run, str(self.folder / "web.star")]
+        dry_run = ["--dry-run", "--root", str(self.folder)] if "apply" in arguments else []
+        command = [self.program, *arguments, *dry_run, str(self.folder / file)]
         return subprocess.run(command, env=environment, capture_output=True, text=True, timeout=60)
 
-    def expect(self, status, *texts, command="apply", **variables):
+    def expect(self, status, *texts, command="apply", file="web.star", **variables):
         """Runs the command, and stops when the status differs or a text is not in the output."""
-        result = self.run(command, **variables)
+        result = self.run(command, file=file, **variables)
         output = result.stdout + result.stderr
         print(output)
         missing = [text for text in texts if text not in output]
@@ -569,7 +574,7 @@ def run(program, folder):
 
         castor.write_credentials(credentials)
         check_accounts(castor, vpc)
-        (folder / "web.star").write_text(FILE)
+        castor.write(FILE)
         castor.expect(0, "\n+ 12 new\n")
 
         ids = make_resources(ec2)
@@ -589,6 +594,8 @@ def run(program, folder):
             " ? aws.vpc old  vpc-",
             "= 8 the same, ~ 3 to change, + 1 new, ? 1 not declared\n",
         )
+
+        check_projects(castor, ec2, ids["vpc"])
 
         lines = castor.read_json("apply")
         assert lines[-1].pop("requests") > 0 and lines[-1].pop("seconds_min") == 0, lines
@@ -626,8 +633,7 @@ def check_web_identity(castor):
 
 def check_accounts(castor, vpc):
     """Assumes the role of each account of ACCOUNTS, and compares each account with what it has."""
-    file = castor.folder / "web.star"
-    file.write_text(ACCOUNTS)
+    castor.write(ACCOUNTS)
     castor.expect(
         0,
         f"ca-central-1  arn:aws:sts::{ACCOUNT}:assumed-role/production/castor",
@@ -638,7 +644,7 @@ def check_accounts(castor, vpc):
     # Only the second account has the VPC.
     castor.expect(0, "= 1 the same, + 1 new\n")
 
-    file.write_text(ACCOUNTS + REFUSED_ROLE)
+    castor.write(ACCOUNTS + REFUSED_ROLE)
     castor.expect(1, "AWS does not let these credentials assume the role", "role      arn:aws:iam::555555555555:role/refused", "castor compared nothing, because 1 of 3 regions is not ready")
     lines = castor.read_json("identity", status=1)
     assert lines[-1] == {"type": "summary", "ready": 2, "failed": 1}, lines
@@ -646,13 +652,13 @@ def check_accounts(castor, vpc):
     assert (error["reason"], error["account"], error["role"]) == ("role_refused", "555555555555", "arn:aws:iam::555555555555:role/refused"), error
 
     # Without a role, the credentials belong to one account only.
-    file.write_text('aws.account(name = "staging", id = "444444444444")')
+    castor.write('aws.account(name = "staging", id = "444444444444")')
     castor.expect(1, "The credentials belong to another account", f"arn:aws:sts::{ACCOUNT}:assumed-role/castor/castor")
 
 
 def compare_connections(castor, ec2, elb):
     """Compares CONNECTIONS with what an empty region has, then with the same resources, and then with changed ones."""
-    (castor.folder / "web.star").write_text(CONNECTIONS)
+    castor.write(CONNECTIONS)
     castor.expect(0, "+ 15 new, · 1 not compared\n")
     ids = make_connections(ec2, elb)
     # moto gives a network load balancer the ARN of an application load balancer, so the endpoint service differs.
@@ -679,7 +685,7 @@ def compare_connections(castor, ec2, elb):
 
 def compare_ipv6(castor, ec2):
     """Compares IPV6 with what an empty region has, then with the same resources, and then with changed ones."""
-    (castor.folder / "web.star").write_text(IPV6)
+    castor.write(IPV6)
     castor.expect(0, "\n+ 7 new\n")
     ids = make_ipv6(ec2)
     # moto writes the state of a subnet's block as `{'State': 'associated'}`, so castor sees no block in use.
@@ -700,7 +706,7 @@ def compare_ipv6(castor, ec2):
 
 def compare_vpn(castor, ec2):
     """Compares VPN with what an empty region has, then with the same resources, and then with changed ones."""
-    (castor.folder / "web.star").write_text(VPN)
+    castor.write(VPN)
     castor.expect(0, "\n+ 14 new\n")
     ids = make_vpn(ec2)
     # moto says that each attachment follows the default route table, and it leaves out the attachment of a route.
@@ -728,7 +734,7 @@ def compare_images(castor, ec2):
     """Compares IMAGES with what an empty region has, then with the same resources, then with an old AMI, and then also with an
     old snapshot."""
     write_system(castor.folder)
-    (castor.folder / "web.star").write_text(IMAGES)
+    castor.write(IMAGES)
     castor.expect(0, "\n+ 6 new\n")
     show = subprocess.run([castor.program, "show", "--json", str(castor.folder / "web.star")], capture_output=True, text=True, check=True)
     lines = [json.loads(line) for line in show.stdout.splitlines()]
@@ -756,12 +762,27 @@ def compare_images(castor, ec2):
     castor.expect(0, f'description  "{old_description}" →', f'"{description}"  forces replacement\n', "= 3 the same, ± 3 to replace\n")
 
 
+def check_projects(castor, ec2, vpc):
+    """castor does not see the resources of another project, and refuses a second file with the same project."""
+    (castor.folder / "web.star").write_text('project(name = "blog")\n' + FILE)
+    castor.expect(0, "\n+ 12 new\n")
+    castor.write(FILE)
+    # The place of web.star from the folder of the test.
+    place = hashlib.sha256(b"web.star").hexdigest()
+    ec2.create_tags(Resources=[vpc], Tags=[{"Key": "castor:source", "Value": f"{place}/0"}])
+    (castor.folder / "other.star").write_text((castor.folder / "web.star").read_text())
+    castor.expect(0, "? 1 not declared\n")
+    refused = ["is of the project shop, but its tag castor:source has the path of another file", "The path of this file is other.star", "move it back"]
+    castor.expect(1, *refused, file="other.star")
+    ec2.delete_tags(Resources=[vpc], Tags=[{"Key": "castor:source"}])
+
+
 def compare_data_sources(castor, ec2):
     """Declares parts of a VPC that castor only reads."""
     vpc = ec2.create_vpc(CidrBlock="10.0.0.0/16", TagSpecifications=[named("vpc", "shared")])["Vpc"]["VpcId"]
     subnet = ec2.create_subnet(VpcId=vpc, CidrBlock="10.0.1.0/24", AvailabilityZone="eu-north-1b")["Subnet"]["SubnetId"]
     office = ec2.create_security_group(GroupName="office", Description="The office", VpcId=vpc)["GroupId"]
-    declare = lambda *values: (castor.folder / "web.star").write_text(DATA_SOURCES_FILE % values)
+    declare = lambda *values: castor.write(DATA_SOURCES_FILE % values)
 
     declare("10.0.0.0/16", subnet, office, "10.0.2.0/24")
     castor.expect(0, f' ← aws.data.vpc  {vpc}  {{"Name": "shared"}}', subnet, office, "+ 2 new\n", "← 3 data sources read, 1 check not done")
@@ -784,7 +805,7 @@ def named(kind, name):
 
 def compare_controls(castor, ec2):
     """Compares CONTROLS with what an empty region has, then with the same resources, and then with changed ones."""
-    (castor.folder / "web.star").write_text(CONTROLS)
+    castor.write(CONTROLS)
     castor.expect(0, "\n+ 9 new, · 1 not compared\n")
     ids = make_controls(ec2)
     castor.expect(0, "= 9 the same, · 1 not compared\n")
@@ -805,7 +826,7 @@ def compare_controls(castor, ec2):
 
 
 def make_unmanaged_network(ec2):
-    """Makes a network of each type that castor adopts, without the tag of castor."""
+    """Makes a network of each type that castor adopts, without the tags of castor."""
     vpc = ec2.create_vpc(CidrBlock="10.0.0.0/16", TagSpecifications=[named("vpc", "web")])["Vpc"]["VpcId"]
     ec2.associate_vpc_cidr_block(VpcId=vpc, CidrBlock="10.8.0.0/16")
     subnets = [
@@ -837,18 +858,18 @@ def make_unmanaged_network(ec2):
 
 
 def adopt_network(castor, ec2):
-    """Adopts a network, and compares the file with it: only the tag of castor is missing."""
+    """Adopts a network, and compares the file with it: only the tags of castor are missing."""
     vpc = make_unmanaged_network(ec2)
-    lines, source = castor.adopt("--region", "ca-central-1", "--account-name", "production")
+    lines, source = castor.adopt("--region", "ca-central-1", "--account-name", "production", "--project", "shop")
     print(source)
     left_out = {line["reason"] for line in lines if line["type"] == "left_out"}
     assert left_out == {"default_vpc", "main_route_table", "default_security_group"}, lines
     (castor.folder / "web.star").write_text(source)
     differences = [difference["field"] for line in castor.read_json("apply") for difference in line.get("differences", [])]
-    assert differences and set(differences) == {"castor:name"}, differences
+    assert differences and set(differences) == {"castor:project", "castor:name"}, differences
 
     # A VPC alone, and a second run that finds the same.
-    lines, again = castor.adopt("--vpc", vpc, "--region", "ca-central-1", "--account-name", "production")
+    lines, again = castor.adopt("--vpc", vpc, "--region", "ca-central-1", "--account-name", "production", "--project", "shop")
     assert again == source, again
 
     # The code must be for the account of the credentials.
@@ -860,9 +881,9 @@ def adopt_network(castor, ec2):
     lines, code = castor.adopt("--id", subnet, "--region", "ca-central-1")
     assert [line["id"] for line in lines if line["type"] == "adopted"] == [subnet], lines
     assert [line["id"] for line in lines if line["type"] == "looked_up"] == [vpc], lines
-    (castor.folder / "web.star").write_text(code)
+    castor.write(code)
     differences = [difference["field"] for line in castor.read_json("apply") for difference in line.get("differences", [])]
-    assert differences == ["castor:name"], differences
+    assert differences == ["castor:project", "castor:name"], differences
 
 
 if __name__ == "__main__":

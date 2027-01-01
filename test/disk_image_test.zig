@@ -45,7 +45,7 @@ inline fn ami(comptime name: []const u8, comptime more: []const u8) []const u8 {
 }
 
 fn run(configuration: *castor.Configuration, reader: *Reader, source: []const u8) !void {
-    try configuration.init(testing.allocator, .{ .file_reader = reader.file_reader() });
+    try configuration.init(testing.allocator, .{ .file_reader = reader.file_reader(), .needs_project = false });
     errdefer configuration.deinit(testing.allocator);
     configuration.run("a.star", source) catch {
         std.debug.print("{f}", .{configuration.evaluator.failure});
@@ -161,7 +161,7 @@ test "an instance and a launch template need exactly one AMI, from their own reg
     }) |case| try expect_failure(case[0], &reader, case[1]);
     inline for (.{ instance, template }) |start| {
         var configuration: castor.Configuration = undefined;
-        try configuration.init(testing.allocator, .{ .file_reader = reader.file_reader() });
+        try configuration.init(testing.allocator, .{ .file_reader = reader.file_reader(), .needs_project = false });
         defer configuration.deinit(testing.allocator);
         try testing.expectError(error.Failed, configuration.run("a.star", source ++ start ++ ", image = other)"));
         try testing.expect(std.mem.find(u8, configuration.evaluator.failure.message(), "for parameter image: ") != null);
@@ -241,7 +241,7 @@ test "castor shows a disk image and its AMI" {
 test "reset forgets the disk images and what the AMIs hold" {
     var reader: Reader = .{};
     var configuration: castor.Configuration = undefined;
-    try configuration.init(testing.allocator, .{ .file_reader = reader.file_reader() });
+    try configuration.init(testing.allocator, .{ .file_reader = reader.file_reader(), .needs_project = false });
     defer configuration.deinit(testing.allocator);
     var names: [2]castor.AmiName = undefined;
     for (&names, 0..) |*name, index| {

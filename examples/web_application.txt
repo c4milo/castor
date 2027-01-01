@@ -1,25 +1,25 @@
-aws.vpc "shop"  # web_application.star:9
+aws.vpc "shop"  # web_application.star:11
     region               = aws.region "us-east-1" in aws.account "production" (222222222222)
     cidr_block           = "10.0.0.0/16"
     enable_dns_support   = True
     enable_dns_hostnames = False
 
-aws.internet_gateway "shop"  # web_application.star:10
+aws.internet_gateway "shop"  # web_application.star:12
     region = aws.region "us-east-1" in aws.account "production" (222222222222)
 
-aws.vpc_gateway_attachment  # web_application.star:11
+aws.vpc_gateway_attachment  # web_application.star:13
     vpc              = aws.vpc "shop"
     internet_gateway = aws.internet_gateway "shop"
 
-aws.route_table "shop-public"  # web_application.star:12
+aws.route_table "shop-public"  # web_application.star:14
     vpc = aws.vpc "shop"
 
-aws.route  # web_application.star:13
+aws.route  # web_application.star:15
     route_table            = aws.route_table "shop-public"
     destination_cidr_block = "0.0.0.0/0"
     internet_gateway       = aws.internet_gateway "shop"
 
-aws.security_group "shop-front"  # web_application.star:29
+aws.security_group "shop-front"  # web_application.star:31
     vpc         = aws.vpc "shop"
     description = "Lets browsers reach the load balancer"
     ingress     = [
@@ -28,29 +28,29 @@ aws.security_group "shop-front"  # web_application.star:29
     ]
     egress      = [Egress(from_port = 8080, to_port = 8080, cidr_ip = "10.0.0.0/16")]
 
-aws.subnet "shop-us-east-1a"  # web_application.star:20
+aws.subnet "shop-us-east-1a"  # web_application.star:22
     vpc                             = aws.vpc "shop"
     cidr_block                      = "10.0.0.0/24"
     availability_zone               = "us-east-1a"
     map_public_ip_on_launch         = False
     assign_ipv6_address_on_creation = False
 
-aws.subnet_route_table_association  # web_application.star:26
+aws.subnet_route_table_association  # web_application.star:28
     subnet      = aws.subnet "shop-us-east-1a"
     route_table = aws.route_table "shop-public"
 
-aws.subnet "shop-us-east-1b"  # web_application.star:20
+aws.subnet "shop-us-east-1b"  # web_application.star:22
     vpc                             = aws.vpc "shop"
     cidr_block                      = "10.0.1.0/24"
     availability_zone               = "us-east-1b"
     map_public_ip_on_launch         = False
     assign_ipv6_address_on_creation = False
 
-aws.subnet_route_table_association  # web_application.star:26
+aws.subnet_route_table_association  # web_application.star:28
     subnet      = aws.subnet "shop-us-east-1b"
     route_table = aws.route_table "shop-public"
 
-aws.load_balancer "shop"  # web_application.star:39
+aws.load_balancer "shop"  # web_application.star:41
     type            = "application"
     scheme          = "internet-facing"
     subnet_mappings = [
@@ -59,7 +59,7 @@ aws.load_balancer "shop"  # web_application.star:39
     ]
     security_groups = [aws.security_group "shop-front"]
 
-aws.target_group "shop-pages"  # web_application.star:52
+aws.target_group "shop-pages"  # web_application.star:54
     vpc                   = aws.vpc "shop"
     protocol              = "HTTP"
     port                  = 8080
@@ -67,7 +67,7 @@ aws.target_group "shop-pages"  # web_application.star:52
     health_check_path     = "/health"
     matcher               = "200-299"
 
-aws.target_group "shop-api"  # web_application.star:52
+aws.target_group "shop-api"  # web_application.star:54
     vpc                   = aws.vpc "shop"
     protocol              = "HTTP"
     port                  = 8080
@@ -75,13 +75,13 @@ aws.target_group "shop-api"  # web_application.star:52
     health_check_path     = "/health"
     matcher               = "200-299"
 
-aws.listener  # web_application.star:65
+aws.listener  # web_application.star:67
     load_balancer   = aws.load_balancer "shop"
     port            = 80
     protocol        = "HTTP"
     redirect_config = RedirectConfig(status_code = "HTTP_301", protocol = "HTTPS", port = "443")
 
-aws.listener  # web_application.star:71
+aws.listener  # web_application.star:73
     load_balancer   = aws.load_balancer "shop"
     port            = 443
     protocol        = "HTTPS"
@@ -89,7 +89,7 @@ aws.listener  # web_application.star:71
     certificate_arn = "arn:aws:acm:us-east-1:222222222222:certificate/12345678-1234-1234-1234-123456789012"
     ssl_policy      = "ELBSecurityPolicy-TLS13-1-2-Res-PQ-2025-09"
 
-aws.listener_rule  # web_application.star:80
+aws.listener_rule  # web_application.star:82
     listener              = aws.listener(load_balancer = aws.load_balancer "shop", port = 443)
     priority              = 10
     conditions            = [RuleCondition(
@@ -102,7 +102,7 @@ aws.listener_rule  # web_application.star:80
         message_body = "Not found",
     )
 
-aws.listener_rule  # web_application.star:93
+aws.listener_rule  # web_application.star:95
     listener     = aws.listener(load_balancer = aws.load_balancer "shop", port = 443)
     priority     = 20
     conditions   = [

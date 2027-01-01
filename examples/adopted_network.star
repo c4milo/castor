@@ -1,6 +1,8 @@
-# What `castor adopt --vpc <ID> --account-name production` prints for a network that another tool made. castor chose each
-# variable from the name of the resource. A name is the tag Name, or the ID without this tag, as for the gateway for IPv6.
-# A security group keeps the name that it has at AWS.
+# What `castor adopt --vpc <ID> --account-name production --project shop` prints for a network that another tool
+# made. castor chose each variable from the name of the resource. A name is the tag Name, or the ID without this tag, as for
+# the gateway for IPv6. A security group keeps the name that it has at AWS.
+
+project(name = "shop")
 
 account = aws.account(name = "production", id = "222222222222")
 ca_central_1 = aws.region(account = account, name = "ca-central-1")
@@ -99,7 +101,7 @@ database_security_group = aws.security_group(
 )
 
 # These calls give the IDs of the resources. castor needs them until the first castor apply gives each
-# resource its tag castor:name. After that, you can delete them.
+# resource its tags castor:project and castor:name. After that, you can delete them.
 adopt(resource = web_vpc, id = "vpc-cf708356884579196")
 adopt(resource = private_subnet, id = "subnet-73989703ee3c8fa61")
 adopt(resource = public_subnet, id = "subnet-94b7f74feac082d78")

@@ -138,7 +138,7 @@ test "changed tags" {
 test "the tag Name of a file" {
     const self = try Test.start("region = aws.region(account = aws.account(name = \"production\", id = \"111122223333\"), name = \"us-east-1\")\naws.internet_gateway(name = \"web\", region = region, tags = {\"Name\": \"Web gateway\"})");
     defer self.end();
-    _ = try make_gateway(self.client.virginia, &.{ .{ .key = "Name", .value = "Web gateway" }, .{ .key = "castor:name", .value = "web" } });
+    _ = try make_gateway(self.client.virginia, &([_]ec2.Tag{.{ .key = "Name", .value = "Web gateway" }} ++ named("web")));
     try self.compare();
     try testing.expectEqual(0, self.differences(0).len);
 }

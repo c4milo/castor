@@ -23,6 +23,12 @@ const Image = struct {
     pub const id_prefix = .ami;
     pub const failed_states: []const []const u8 = &.{ "invalid", "deregistered", "failed", "error" };
 
+    /// The name in the files is the one at AWS without the hyphen and the digest.
+    pub fn own_name(actual: anytype) ?[]const u8 {
+        const name = actual.name orelse return null;
+        return if (name.len > ec2_image.name_end_len) name[0 .. name.len - ec2_image.name_end_len] else name;
+    }
+
     /// AWS Backup copies the tags of an instance to the AMI that it makes. Only an AMI of a disk image has a digest at the end
     /// of its name.
     pub fn is_from_castor(actual: anytype) bool {

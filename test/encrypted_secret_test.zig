@@ -25,7 +25,7 @@ inline fn declare(comptime value: []const u8) []const u8 {
 }
 
 fn start(configuration: *castor.Configuration, secret_reader: ?castor.SecretReader) !void {
-    try configuration.init(gpa, .{ .secret_reader = secret_reader });
+    try configuration.init(gpa, .{ .secret_reader = secret_reader, .needs_project = false });
 }
 
 fn expect_failure(comptime source: []const u8, secret_reader: ?castor.SecretReader, expected: []const u8) !void {

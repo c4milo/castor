@@ -215,6 +215,7 @@ expect 1 'castor: cannot decrypt changed.json at billing.key: a person who canno
 
 # castor shows a file with secrets without a key. It refuses each name that does not lead to an encrypted string.
 declare_secret() {
+  echo 'project(name = "shop")'
   echo 'virginia = aws.region(account = aws.account(name = "production", id = "222222222222"), name = "us-east-1")'
   echo "aws.secrets_manager_secret(name = \"payment\", region = virginia, secret_string = encrypted_secret(file = \"$1\", names = [$2]))"
 }

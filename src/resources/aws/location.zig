@@ -29,8 +29,8 @@ pub const Account = struct {
     role_name: ?[]const u8 = null,
 
     pub const rules = .{
-        // The same limit as the names that become tags.
-        .name = checks.tag_name_rule,
+        // The same limit as the names that become tags. This one becomes none.
+        .name = Rule{ .text = .{ .characters_max = limits.tag_value_characters_max } },
         .id = Rule{ .format = .{ .is_valid = is_account_id, .description = "an ID of 12 digits" } },
         .role_name = Rule{ .format = .{ .is_valid = is_role_name, .description = "the name of a role, such as castor, or deploy/castor for one with the path /deploy/" } },
     };

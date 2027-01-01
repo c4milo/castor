@@ -5,7 +5,7 @@ const castor = @import("castor");
 fn expect_output(source: []const u8, expected: []const u8) !void {
     const gpa = std.testing.allocator;
     var configuration: castor.Configuration = undefined;
-    try configuration.init(gpa, .{});
+    try configuration.init(gpa, .{ .needs_project = false });
     defer configuration.deinit(gpa);
     configuration.run("a.star", source) catch {
         std.debug.print("{f}", .{configuration.evaluator.failure});
@@ -48,7 +48,7 @@ test "a resource shows the values that it has" {
     try expect_output(
         \\production = aws.account(name = "production", id = "222222222222")
         \\ireland = aws.region(account = production, name = "eu-west-1")
-        \\vpc = aws.vpc(name = "a \"b\"", region = ireland, cidr_block = "10.0.0.0/16", tags = {"team": "web"})
+        \\vpc = aws.vpc(name = "main", region = ireland, cidr_block = "10.0.0.0/16", tags = {"team": "web"})
         \\aws.security_group(name = "closed", vpc = vpc, description = "closed", ingress = [], egress = [Egress(self = True)])
         \\role = aws.iam_role(
         \\    name = "a",
@@ -57,7 +57,7 @@ test "a resource shows the values that it has" {
         \\    policies = {"all": [Statement(actions = ["*"], resources = ["*"])]},
         \\)
     ,
-        \\aws.vpc "a \"b\""  # a.star:3
+        \\aws.vpc "main"  # a.star:3
         \\    region               = aws.region "eu-west-1" in aws.account "production" (222222222222)
         \\    cidr_block           = "10.0.0.0/16"
         \\    enable_dns_support   = True
@@ -65,7 +65,7 @@ test "a resource shows the values that it has" {
         \\    tags                 = {"team": "web"}
         \\
         \\aws.security_group "closed"  # a.star:4
-        \\    vpc         = aws.vpc "a \"b\""
+        \\    vpc         = aws.vpc "main"
         \\    description = "closed"
         \\    ingress     = []
         \\    egress      = [Egress(self = True)]
@@ -80,6 +80,35 @@ test "a resource shows the values that it has" {
         \\    policies           = {"all": [Statement(effect = "Allow", actions = ["*"], resources = ["*"])]}
         \\
         \\3 resources
+        \\
+    );
+}
+
+test "a text with a quote" {
+    try expect_output(
+        \\aws.iam_role(
+        \\    name = "a",
+        \\    account = aws.account(name = "production", id = "222222222222"),
+        \\    assume_role_policy = [Statement(actions = ["sts:AssumeRole"], principal_service = "ec2.amazonaws.com")],
+        \\    policies = {"all": [Statement(actions = ["*"], resources = ["arn:aws:s3:::a\"b\"/*"])]},
+        \\)
+    ,
+        \\aws.iam_role "a"  # a.star:1
+        \\    account            = aws.account "production" (222222222222)
+        \\    assume_role_policy = [Statement(
+        \\        effect            = "Allow",
+        \\        actions           = ["sts:AssumeRole"],
+        \\        principal_service = "ec2.amazonaws.com",
+        \\    )]
+        \\    policies           = {
+        \\        "all": [Statement(
+        \\            effect    = "Allow",
+        \\            actions   = ["*"],
+        \\            resources = ["arn:aws:s3:::a\"b\"/*"],
+        \\        )],
+        \\    }
+        \\
+        \\1 resource
         \\
     );
 }
@@ -174,7 +203,7 @@ test "a list of one long string stays on one line" {
 test "a terminal gets the same words in the same columns, with colors, a vertical line and a check mark" {
     const gpa = std.testing.allocator;
     var configuration: castor.Configuration = undefined;
-    try configuration.init(gpa, .{});
+    try configuration.init(gpa, .{ .needs_project = false });
     defer configuration.deinit(gpa);
     try configuration.run("a.star", "aws.route53_hosted_zone(name = 'example.com', account = aws.account(name = 'a', id = '222222222222'))");
     var output: std.Io.Writer.Allocating = .init(gpa);
@@ -302,7 +331,7 @@ const rule_source =
 test "a reference to a resource without a name has what identifies it" {
     const gpa = std.testing.allocator;
     var configuration: castor.Configuration = undefined;
-    try configuration.init(gpa, .{});
+    try configuration.init(gpa, .{ .needs_project = false });
     defer configuration.deinit(gpa);
     try configuration.run("a.star", rule_source);
     var output: std.Io.Writer.Allocating = .init(gpa);

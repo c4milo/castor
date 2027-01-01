@@ -1,5 +1,7 @@
 # The buckets of a site where people upload photos: one for the photos, a copy in another region, and one for the logs.
 
+project(name = "bucket")
+
 production = aws.account(name = "production", id = "222222222222")
 virginia = aws.region(account = production, name = "us-east-1")
 ohio = aws.region(account = production, name = "us-east-2")

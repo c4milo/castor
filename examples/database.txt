@@ -1,34 +1,34 @@
-aws.vpc "shop"  # database.star:5
+aws.vpc "shop"  # database.star:7
     region               = aws.region "us-east-1" in aws.account "production" (222222222222)
     cidr_block           = "10.0.0.0/16"
     enable_dns_support   = True
     enable_dns_hostnames = False
 
-aws.subnet "database-a"  # database.star:9
+aws.subnet "database-a"  # database.star:11
     vpc                             = aws.vpc "shop"
     cidr_block                      = "10.0.10.0/24"
     availability_zone               = "us-east-1a"
     map_public_ip_on_launch         = False
     assign_ipv6_address_on_creation = False
 
-aws.subnet "database-b"  # database.star:9
+aws.subnet "database-b"  # database.star:11
     vpc                             = aws.vpc "shop"
     cidr_block                      = "10.0.11.0/24"
     availability_zone               = "us-east-1b"
     map_public_ip_on_launch         = False
     assign_ipv6_address_on_creation = False
 
-aws.db_subnet_group "shop"  # database.star:17
+aws.db_subnet_group "shop"  # database.star:19
     description = "The private subnets of the shop"
     subnets     = [aws.subnet "database-a", aws.subnet "database-b"]
 
-aws.security_group "application"  # database.star:24
+aws.security_group "application"  # database.star:26
     vpc         = aws.vpc "shop"
     description = "The servers of the application"
     ingress     = []
     egress      = [Egress(cidr_ip = "0.0.0.0/0")]
 
-aws.security_group "database"  # database.star:31
+aws.security_group "database"  # database.star:33
     vpc         = aws.vpc "shop"
     description = "Lets the application open connections"
     ingress     = [Ingress(
@@ -38,13 +38,13 @@ aws.security_group "database"  # database.star:31
     )]
     egress      = []
 
-aws.db_parameter_group "shop-postgres16"  # database.star:39
+aws.db_parameter_group "shop-postgres16"  # database.star:41
     region      = aws.region "us-east-1" in aws.account "production" (222222222222)
     family      = "postgres16"
     description = "Refuses connections without TLS, and logs slow queries"
     parameters  = {"rds.force_ssl": "1", "log_min_duration_statement": "500"}
 
-aws.db_instance "shop"  # database.star:51
+aws.db_instance "shop"  # database.star:53
     engine                             = "postgres"
     engine_version                     = "16.9"
     db_instance_class                  = "db.m7g.large"
@@ -69,7 +69,7 @@ aws.db_instance "shop"  # database.star:51
     enable_cloudwatch_logs_exports     = ["postgresql", "upgrade"]
     tags                               = {"team": "shop"}
 
-aws.secrets_manager_secret "shop/payment-key"  # database.star:76
+aws.secrets_manager_secret "shop/payment-key"  # database.star:78
     region        = aws.region "us-east-1" in aws.account "production" (222222222222)
     description   = "The key for the API of the payment provider"
     secret_string = encrypted_secret(file = "database_secrets.json", names = ["payment_provider", "api_key"])

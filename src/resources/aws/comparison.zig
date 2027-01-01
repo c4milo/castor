@@ -1,8 +1,8 @@
 //! Compares the resources that the files declare with those that AWS has. It only reads.
 //!
-//! AWS chooses the ID of a network, and castor saves none. So castor finds a resource again by the tag `castor:name`,
-//! which holds its name in the files. It finds a resource without tags by what identifies it at AWS, such as the route
-//! table and the block of a route.
+//! AWS chooses the ID of a network, and castor saves none. So castor finds a resource again by the tags
+//! `castor:project` and `castor:name`, which hold its project and its name in the files. It finds a resource without tags by
+//! what identifies it at AWS, such as the route table and the block of a route.
 const std = @import("std");
 const adoption_comparison = @import("adoption_comparison.zig");
 const alondra = @import("alondra");
@@ -25,10 +25,11 @@ const prefix_list = @import("prefix_list.zig");
 const prefix_list_comparison = @import("prefix_list_comparison.zig");
 const resource_list = @import("../resource_list.zig");
 const resource_reader = @import("resource_reader.zig");
-const resource_state = @import("resource_state.zig");
 const route_comparison = @import("route_comparison.zig");
 const scope = @import("../scope.zig");
 const security_group_comparison = @import("security_group_comparison.zig");
+const SourcePath = @import("../source_path.zig").SourcePath;
+const tagged_comparison = @import("tagged_comparison.zig");
 const tagged_types = @import("tagged_types.zig");
 const transit_gateway_route_table_comparison = @import("transit_gateway_route_table_comparison.zig");
 const volume_comparison = @import("volume_comparison.zig");
@@ -72,12 +73,15 @@ pub const Counts = std.EnumArray(Outcome, usize);
 
 /// A field with another value at AWS than in the files.
 pub const Difference = struct {
-    /// The name of the parameter in the files, or `castor:name` for that tag.
+    /// The name of the parameter in the files, or `castor:project` or `castor:name` for that tag.
     field: []const u8,
     /// The value at AWS.
     actual: Value,
     change: Change,
 };
+
+/// The field of a difference in the project. No parameter of the resource has the declared value.
+pub const project_field = checks.castor_project_tag;
 
 /// The parameter that has the declared value of the field of a difference. The tag `castor:name` holds the name.
 pub fn parameter_of(field: []const u8) []const u8 {
@@ -144,8 +148,7 @@ pub const Change = enum {
     replacement,
 };
 
-/// A resource with the tag `castor:name` that the files do not declare. A file declared it before, or another
-/// configuration declares it.
+/// A resource of the project that the files do not declare. The file declared it before.
 pub const Undeclared = struct {
     /// The function of its type, such as `aws.vpc`.
     function: []const u8,
@@ -161,6 +164,11 @@ pub const Comparison = struct {
     undeclared: std.ArrayList(Undeclared),
     /// The resource whose name AWS has twice, after `error.SameNameTwice`.
     same_name: ?SameName = null,
+    /// The resource of another file with the same project, after `error.OtherFile`.
+    other_file: ?OtherFile = null,
+    /// Where the file of the run is. `clear` keeps it. Without it, castor does not look for a second file with the same
+    /// project.
+    source_path: ?SourcePath = null,
     /// The adoption that castor cannot do, after `error.AdoptionRefused`.
     refused_adoption: ?RefusedAdoption = null,
     /// The memory of the results. `init` gives each list its full capacity, so that no list moves.
@@ -170,7 +178,7 @@ pub const Comparison = struct {
     security_group_rules: std.ArrayList(SecurityGroupRule),
     prefix_list_entries: std.ArrayList(prefix_list.PrefixListEntry),
     texts: std.ArrayList(u8),
-    /// The types with a tag `castor:name` in each region of the `ResourceList`.
+    /// The types that have a resource of the project in each region of the `ResourceList`.
     tagged_types: std.ArrayList(tagged_types.TaggedTypes),
     /// The network interface that AWS made with each instance.
     first_interfaces: std.ArrayList(FirstInterface),
@@ -193,6 +201,7 @@ pub const Comparison = struct {
     }
 
     pub const RefusedAdoption = adoption_comparison.RefusedAdoption;
+    pub const OtherFile = tagged_comparison.OtherFile;
 
     pub const SameName = struct {
         /// The position of the resource in the `ResourceList`.
@@ -203,6 +212,8 @@ pub const Comparison = struct {
     pub const Error = error{
         /// One region has two resources of the same type with the name of a declared one, and castor cannot tell which one is meant.
         SameNameTwice,
+        /// Another file declares a resource of the same project.
+        OtherFile,
         /// AWS does not have the resource that a file adopts, or it is another resource for castor.
         AdoptionRefused,
         /// A list takes more pages than `limits.answer_pages_max`.
@@ -258,6 +269,7 @@ pub const Comparison = struct {
     pub fn clear(comparison: *Comparison) void {
         inline for (lists) |list| @field(comparison, list).clearRetainingCapacity();
         comparison.same_name = null;
+        comparison.other_file = null;
         comparison.refused_adoption = null;
     }
 
@@ -347,26 +359,22 @@ fn Reader(comptime Client: type) type {
         /// - `Declared`: the type in the files, such as `network.Vpc`.
         /// - `Describe`: the request that lists the resources, such as `ec2.DescribeVpcs`. It takes filters.
         /// - `request`, if the request needs more than the filter.
-        /// - `has_tag_filter = false`, if no filter of the request takes a tag. castor then skips each resource without its tag.
-        /// - `ignores_tag_filter = true`, if AWS has such a filter, but moto ignores it. castor sends it, and also skips each
-        ///   resource without its tag.
+        /// - `has_tag_filter = false`, if no filter of the request takes a tag.
+        /// - `fn own_name(actual) ?[]const u8`, if AWS has the name outside the tags too.
         /// - `list` and `id`: the names of the field of the output with the resources, and of their field with the ID.
         /// - `id_prefix`: what the ID starts with. castor lists the type only where the files declare it or a tag names it.
         /// - `groups`, if the output has the resources in groups: the name of the field with the groups. Each group has `list`.
         /// - `tags`, if the name of the field with the tags is another one than `tags`.
         /// - `failed_states`, if AWS has any: the states of a resource that AWS could not make, or that it lost.
-        /// - `fn is_from_castor(actual) bool`, if AWS copies the tag `castor:name` to others of this type. castor skips those.
+        /// - `fn is_from_castor(actual) bool`, if AWS copies the tags of castor to others of this type. castor skips those.
         /// - `fn state_of(actual) []const u8`, if the state is not in a field `state`.
         /// - `fn compare(reader, differences: Differences, declared, actual) !void`: compares the fields but `tags`, which the
-        ///   caller compares together with the tag `castor:name`. It can send requests of its own, with `resource_answer`. It
+        ///   caller compares together with the tags of castor. It can send requests of its own, with `resource_answer`. It
         ///   compares `name` only when AWS has it outside the tags too.
         /// - `fn compare_parts(reader, index: usize, actual) !void`, if the answer also has resources of other types that belong
         ///   to this one. `index` is the position of this one in the `ResourceList`.
         pub fn compare_tagged(reader: Self, comptime Kind: type) !void {
-            reader.set_missing(Kind.Declared);
-            var regions = tagged_types.regions_of(reader, Kind).iterator(.{});
-            while (regions.next()) |index| try compare_region(reader, Kind, .{ .index = @intCast(index) });
-            try adoption_comparison.compare(reader, Kind);
+            try tagged_comparison.compare(reader, Kind);
         }
 
         /// Marks the resources of a type as missing, until an answer has them.
@@ -426,43 +434,6 @@ fn find_id(comparison: *const Comparison, resources: *const ResourceList, handle
     };
 }
 
-fn compare_region(reader: anytype, comptime Kind: type, region: Handle(Region)) !void {
-    const Page = struct {
-        reader: @TypeOf(reader),
-        region: Handle(Region),
-
-        pub fn take(page: @This(), output: Kind.Describe.Output) !void {
-            if (!@hasDecl(Kind, "groups")) return page.take_list(@field(output, Kind.list));
-            for (@field(output, Kind.groups)) |group| try page.take_list(@field(group, Kind.list));
-        }
-
-        fn take_list(page: @This(), list: anytype) !void {
-            for (list) |actual| try compare_one(page.reader, Kind, page.region, actual);
-        }
-    };
-    const page: Page = .{ .reader = reader, .region = region };
-    if (@hasDecl(Kind, "has_tag_filter")) return reader.each_page(region, resource_reader.request_of(Kind), page);
-    try reader.each_page(region, resource_reader.filtered(Kind, &.{.{ .name = "tag-key", .values = &.{checks.castor_name_tag} }}), page);
-}
-
-fn compare_one(reader: anytype, comptime Kind: type, region: Handle(Region), actual: anytype) !void {
-    const comparison = reader.comparison;
-    if (resource_state.is_gone(Kind, actual)) return;
-    if (@hasDecl(Kind, "is_from_castor") and !Kind.is_from_castor(actual)) return;
-    const name = resource_reader.find_tag(resource_reader.tags_of(Kind, actual), checks.castor_name_tag) orelse return if (@hasDecl(Kind, "has_tag_filter") or @hasDecl(Kind, "ignores_tag_filter")) {} else error.IncompleteAnswer;
-    const index = find_declared(reader, Kind.Declared, region, name) orelse {
-        const function = comptime resource_list.function_of(Kind.Declared);
-        const id = try comparison.copy(@field(actual, Kind.id));
-        return comparison.undeclared.appendBounded(.{ .function = function, .region = region, .id = id, .name = try comparison.copy(name) }) catch error.TooManyResults;
-    };
-    const state = comparison.states.items[index];
-    if (state == .found) {
-        comparison.same_name = .{ .index = index, .ids = .{ state.found.id.?, try comparison.copy(@field(actual, Kind.id)) } };
-        return error.SameNameTwice;
-    }
-    try compare_found(reader, Kind, index, actual);
-}
-
 /// Compares the resource at `index` of the `ResourceList` with the one that AWS has for it.
 pub fn compare_found(reader: anytype, comptime Kind: type, index: usize, actual: anytype) !void {
     const comparison = reader.comparison;
@@ -470,15 +441,7 @@ pub fn compare_found(reader: anytype, comptime Kind: type, index: usize, actual:
     const declared = reader.resources.entries.items[index].as(Kind.Declared).?;
     const differences = comparison.new_differences();
     try Kind.compare(reader, differences, declared, actual);
-    try differences.check_tags(declared.name, declared.tags, resource_reader.tags_of(Kind, actual));
+    try differences.check_tags(reader.resources, declared.name, declared.tags, resource_reader.tags_of(Kind, actual));
     comparison.states.items[index] = .{ .found = .{ .id = id, .differences = differences.all() } };
     if (@hasDecl(Kind, "compare_parts")) try Kind.compare_parts(reader, index, actual);
-}
-
-fn find_declared(reader: anytype, comptime Declared: type, region: Handle(Region), name: []const u8) ?usize {
-    for (reader.resources.entries.items, 0..) |entry, index| {
-        const declared = entry.as(Declared) orelse continue;
-        if (resource_list.is_equal(declared.name, name, Declared.key.ignores_case) and reader.region_of(declared).index == region.index) return index;
-    }
-    return null;
 }

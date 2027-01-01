@@ -65,7 +65,8 @@ Set `AWS_CONFIG_FILE` to the path of this file and `AWS_PROFILE` to `castor`. Th
 ## Functions
 
 In these tables, a `?` marks an optional argument. A `*` marks a resource that also takes `tags`, a dict of strings.
-A resource can have 48 tags. A file cannot set a key that starts with `aws:` or `castor:`. castor does not set the tag
+A resource can have 46 tags, because AWS allows 50. castor keeps three for
+[its own tags](projects.md#the-tags), and one for later. A file cannot set a key that starts with `aws:` or `castor:`. castor does not set the tag
 `Name`, which the console of AWS shows as the name of a resource. To set it, give it in `tags` like any other tag.
 
 An argument that names another resource takes the result of its function, and not an ID. For a resource that the files do
@@ -308,16 +309,16 @@ The result has the type of the declared resource, so `network` can go where the 
 [examples/shared_network.star](../examples/shared_network.star) has a complete file.
 
 - `id` or `tags` selects the resource. Exactly one resource must match. With `tags`, it must have each of these tags with
-  exactly this value, and it can have others. The tags `Name` and `castor:name`, and tags such as
-  `aws:cloudformation:stack-name`, work too.
+  exactly this value, and it can have others. The tags `Name`, `castor:project` and `castor:name`, and tags
+  such as `aws:cloudformation:stack-name`, work too.
 - Everyone who can add tags in the account can change what `tags` selects. Use `id` when that is a risk.
 - For a VPC or a subnet that another account shares with yours, use `id`. AWS does not show you the tags of the owner.
 - The optional arguments say what you expect. castor compares each one with the value that AWS has, and refuses the file
   when they differ.
 - `vpc` takes only the result of `aws.data.vpc`. Without it, castor reads the VPC of the subnet or of the security group.
 - A file cannot read a value of a data source in its own code yet, such as the block of the VPC.
-- A data source must not match a resource that the files declare. castor finds this after the read, by the tag
-  `castor:name`. Use the result of the function that declares the resource.
+- A data source must not match a resource that the files declare. castor finds this after the read, by the
+  tags `castor:project` and `castor:name`. Use the result of the function that declares the resource.
 - These functions change a VPC or a subnet, so they refuse one that castor only reads: `aws.vpc_cidr_block`,
   `aws.vpc_dhcp_options_association`, `aws.vpc_gateway_attachment`, `aws.subnet_route_table_association` and
   `aws.subnet_network_acl_association`.
@@ -395,9 +396,10 @@ castor keeps these defaults of AWS, which are weak for production:
 
 ## Names
 
-`castor apply --dry-run` finds a resource by the tag `castor:name`, which has the `name` from the file. It finds a
-resource without tags, such as a route, by what identifies it at AWS. Two resources of one function cannot have the same
-`name` in one region, with these exceptions:
+`castor apply --dry-run` finds a resource by the tags `castor:project`, which has the name of the
+[project](projects.md), and `castor:name`, which has the `name` from the file. It finds a resource without tags, such as a
+route, by what identifies it at AWS. In one project, two resources of one function cannot have the same `name` in one
+region, with these exceptions:
 
 - The name of an IAM resource or a public hosted zone must be unique in the account, because it has no region. This
   includes the `name` of an OIDC provider, which is only a tag at AWS. AWS identifies that provider by its URL.
@@ -408,9 +410,9 @@ resource without tags, such as a route, by what identifies it at AWS. Two resour
 
 For security groups, RDS, and the roles, managed policies and instance profiles of IAM, `Web` and `web` are the same name.
 
-`castor apply --dry-run` first asks each region of the files for the tags `castor:name`, with `ec2:DescribeTags`. Then it
-lists only the types that the files declare in that region, and the types that have a resource with this tag. So the
-credentials need `ec2:DescribeTags`, and the action that lists each of these types, such as `ec2:DescribeVpcs`. Some types
+`castor apply --dry-run` first asks each region of the files for the tags `castor:project` of the project, with
+`ec2:DescribeTags`. Then it lists only the types that the files declare in that region, and the types that have a
+resource of the project. So the credentials need `ec2:DescribeTags`, and the action that lists each of these types, such as `ec2:DescribeVpcs`. Some types
 need more actions:
 
 | Resource | More actions |
@@ -434,8 +436,8 @@ web = aws.vpc(name = "web", region = virginia, cidr_block = "10.0.0.0/16")
 adopt(resource = web, id = "vpc-0a1b2c3d4e5f60718")
 ```
 
-`castor apply --dry-run` then finds the VPC by this ID, and reports that the tag `castor:name` is missing. When the resource has the
-tag, the call does nothing, and you can delete it.
+`castor apply --dry-run` then finds the VPC by this ID, and reports that the tags `castor:project` and
+`castor:name` are missing. When the resource has the tags, the call does nothing, and you can delete it.
 
 `resource` is one of these: `aws.vpc`, `aws.subnet`, `aws.internet_gateway`, `aws.egress_only_internet_gateway`, `aws.eip`,
 `aws.nat_gateway`, `aws.route_table` and `aws.security_group`. The ID of an `aws.eip` is its allocation ID, such as
@@ -444,8 +446,15 @@ tag, the call does nothing, and you can delete it.
 castor stops with an error in these cases:
 
 - The region has no resource of this type with the ID.
-- The resource has a tag `castor:name` with another name, so another configuration can manage it.
-- Another resource of the type has the tag `castor:name` with this name.
+- The resource belongs to another account, which shares it with yours. For a VPC, a subnet or a security group, use a
+  [data source](#data-sources).
+- The resource has a tag `castor:project` with another project, so another file manages it.
+- The resource has a tag `castor:name` with another name.
+- The resource has a tag `castor:source` with the path of another file.
+- The resource is a security group without the tag `castor:name`, and its name at AWS is that of another group in the file.
+- Another resource of the type has the tags `castor:project` and `castor:name` with this project and name.
+
+A missing tag alone is no error.
 
 ## Order of the calls
 

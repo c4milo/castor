@@ -173,8 +173,10 @@ pub const port: Range = .{ .min = 1, .max = 65_535 };
 
 pub const tag_key_characters_max: usize = 128;
 pub const tag_value_characters_max: usize = 256;
-/// AWS allows 50 tags. castor keeps one for `castor:name`, and one more for a later use of its own.
-pub const tags_max: usize = 48;
+/// AWS allows 50 tags. castor keeps three for `castor:project`, `castor:name` and `castor:source`, and one more for a later use of
+/// its own.
+pub const tags_max: usize = 46;
+pub const project_name_characters_max: usize = 63;
 /// For the name of a security group, and for the description of a group or of a rule.
 pub const security_group_characters_max: usize = 255;
 /// AWS allows five IPv4 blocks for a VPC, and raises the quota to 50 when a person asks.

@@ -19,14 +19,19 @@ const Tags = scope_module.Tags;
 const text_module = dique.text;
 
 /// The rule for the name of a resource that AWS has no name for. The name becomes a tag.
-pub const tag_name_rule: dique.Rule = .{ .text = .{ .characters_max = limits.tag_value_characters_max } };
+pub const tag_name_rule: dique.Rule = .{ .text = .{ .characters_max = limits.tag_value_characters_max, .other_characters = tag_characters, .allows_spaces_and_unicode = true } };
 
 /// What AWS allows in the name of a role, a policy and an instance profile, besides ASCII letters and digits.
 pub const iam_name_characters = "_+=,.@-";
 
-/// The tag by which castor finds a resource again. It holds the name of the resource in the files. castor never sets `Name`,
+/// The tags by which castor finds a resource again. They hold the name of the project and the name of the resource in the files.
+/// A name that AWS keeps itself can have characters that no tag has, and then there is no tag for it. castor never sets `Name`,
 /// the tag that the console of AWS shows as the name. A file can give it like any other tag.
+pub const castor_project_tag = "castor:project";
 pub const castor_name_tag = "castor:name";
+
+/// The tag that says which file declares the resource. source_path.zig has the form of its value.
+pub const castor_source_tag = "castor:source";
 
 /// The starts of the keys that a file cannot give a tag. AWS keeps the first for itself, and castor the second.
 const reserved_tag_prefixes = [_][]const u8{ "aws:", "castor:" };
@@ -35,11 +40,11 @@ const reserved_tag_prefixes = [_][]const u8{ "aws:", "castor:" };
 const tag_characters = "_.:/=+-@";
 
 pub fn check_tags(scope: Scope, tags: Tags) Error!void {
-    if (tags.entries.len > limits.tags_max) return scope.refuse("tags", "{d} tags are more than {d}", .{ tags.entries.len, limits.tags_max });
+    if (tags.entries.len > limits.tags_max) return scope.refuse("tags", "{d} tags are more than {d}. AWS allows 50, and castor keeps {d}", .{ tags.entries.len, limits.tags_max, 50 - limits.tags_max });
     for (tags.entries) |tag| {
         try check_tag_text(scope, "tags", tag);
         for ([_][]const u8{ tag.key, tag.value }) |text| {
-            if (!has_tag_characters(text)) return scope.refuse("tags", "\"{s}\" can have only letters, digits, spaces and these characters: {s}", .{ text, tag_characters });
+            try dique.check_unicode_characters(scope, "tags", text, tag_characters);
         }
         if (is_reserved_tag(tag.key)) return scope.refuse("tags", "castor or AWS sets the tag {s}", .{tag.key});
     }
@@ -180,13 +185,22 @@ fn is_zone_suffix(region: aws_region.Region, text: []const u8) bool {
     return text_module.has_only(digits, std.ascii.isDigit, "");
 }
 
-/// Takes each byte outside ASCII for a part of a letter.
 fn has_tag_characters(text: []const u8) bool {
-    return text_module.has_only(text, is_tag_byte, tag_characters);
+    return text_module.has_only(text, text_module.is_letter_digit_or_space, tag_characters);
 }
 
-fn is_tag_byte(byte: u8) bool {
-    return std.ascii.isAlphanumeric(byte) or byte == ' ' or !std.ascii.isAscii(byte);
+/// Whether the name of a resource can be the value of a tag.
+pub fn can_be_tag(name: []const u8) bool {
+    const characters = text_module.count_characters(name) orelse return false;
+    return characters <= limits.tag_value_characters_max and has_tag_characters(name);
+}
+
+/// Whether this is the key of a tag that castor sets.
+pub fn is_castor_tag(key: []const u8) bool {
+    for ([_][]const u8{ castor_project_tag, castor_name_tag, castor_source_tag }) |tag| {
+        if (std.mem.eql(u8, tag, key)) return true;
+    }
+    return false;
 }
 
 /// Whether castor or AWS sets the tag with this key.

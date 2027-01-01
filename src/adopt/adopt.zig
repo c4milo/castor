@@ -2,7 +2,7 @@
 //!
 //! `run` finds the resources, and writes the code in memory. It then runs that code with all the checks of castor, and compares
 //! it with the provider. A resource that a check refuses is left out, and the rest starts again. So the first apply of
-//! the code changes nothing but the tag of castor.
+//! the code changes nothing but the tags of castor.
 const std = @import("std");
 const adoption_reader = @import("../resources/aws/adoption_reader.zig");
 const checks = @import("../resources/aws/checks.zig");
@@ -33,6 +33,8 @@ pub const Options = struct {
     account_id: []const u8,
     /// The name of the account in the code. Null takes its ID.
     account_name: ?[]const u8 = null,
+    /// The project of the code. Null leaves it out, for code that goes into a file with a project.
+    project: ?[]const u8 = null,
 };
 
 /// The setting that keeps castor from giving the code.
@@ -46,6 +48,7 @@ pub const Mismatch = struct {
 pub const Adopter = struct {
     draft: Draft,
     account: Account,
+    project: ?[]const u8,
     /// The code, after `run`. Empty when no resource can be in it.
     source: []const u8,
     /// The ID that no region has, after `error.UnknownId`.
@@ -79,8 +82,9 @@ pub const Adopter = struct {
         errdefer gpa.free(adopter.plain_source);
         adopter.formatted_source = try gpa.alloc(u8, limits.source_bytes_max);
         errdefer gpa.free(adopter.formatted_source);
-        try adopter.configuration.init(gpa, .{});
+        try adopter.configuration.init(gpa, .{ .needs_project = false });
         adopter.account = .{ .name = "", .id = "" };
+        adopter.project = null;
         adopter.source = "";
         adopter.unknown_id = "";
         adopter.missing_permission = "";
@@ -111,6 +115,7 @@ pub const Adopter = struct {
         const draft = &adopter.draft;
         defer resolve.count_dependents(draft);
         adopter.account = .{ .id = options.account_id, .name = options.account_name orelse options.account_id };
+        adopter.project = options.project;
         try adoption_reader.read(draft, &adopter.reader_memory, &adopter.comparison, client, adopter.account, options.find);
         try adopter.check_ids(options.find.vpc_ids);
         try adopter.check_ids(options.find.ids);
@@ -118,7 +123,7 @@ pub const Adopter = struct {
         adopter.leave_out_others(options.account_id);
         // Each round before the last one leaves out a resource, or a lookup.
         for (0..draft.resources.items.len + limits.adopt_lookups_max + 1) |_| {
-            try adopter.resolver.run(draft);
+            try adopter.resolver.run(draft, options.project);
             if (draft.order.items.len == 0) return;
             const text = try adopter.prove(client) orelse continue;
             return adopter.format(text);
@@ -153,7 +158,7 @@ pub const Adopter = struct {
     /// Writes the code, runs it, and compares it with the provider. Returns null after it has left out one more resource.
     fn prove(adopter: *Adopter, client: anytype) !?[]const u8 {
         var writer: std.Io.Writer = .fixed(adopter.plain_source);
-        source_module.write(&adopter.draft, adopter.account, &writer) catch return error.SourceTooLong;
+        source_module.write(&adopter.draft, adopter.project, adopter.account, &writer) catch return error.SourceTooLong;
         const text = writer.buffered();
         adopter.configuration.reset();
         if (!try adopter.run_code(text)) return null;
@@ -212,7 +217,7 @@ pub const Adopter = struct {
         return null;
     }
 
-    /// Leaves out the resource whose name the looked up one has in its tag `castor:name`.
+    /// Leaves out the resource whose name the looked up one has in the files of the project.
     fn leave_out_declared(adopter: *Adopter, lookup: *const Lookup, name: []const u8) void {
         for (adopter.draft.order.items) |index| {
             const resource = &adopter.draft.resources.items[index];
@@ -235,7 +240,13 @@ pub const Adopter = struct {
         const adoption = adopter.configuration.resources.adoptions.items[refused.index];
         const resource = adopter.resource_at(adoption.trace.call(0).position.line).?;
         switch (refused.reason) {
-            .other_name => |name| resource.leave_out(.managed, try adopter.draft.copy(name)),
+            .other_account => |owner| resource.leave_out(.other_account, try adopter.draft.copy(owner)),
+            .other_file => resource.leave_out(.managed, resource.name.?),
+            .other_name, .other_declared => |name| resource.leave_out(.managed, try adopter.draft.copy(name)),
+            .other_project => |owner| {
+                resource.castor_project = try adopter.draft.copy(owner.project);
+                resource.leave_out(.managed, try adopter.draft.copy(owner.name));
+            },
             .other_id => |id| resource.leave_out(.same_name, try adopter.draft.copy(id)),
             .no_resource => return adopter.report_change(resource, null),
         }
@@ -249,13 +260,13 @@ pub const Adopter = struct {
         resource.leave_out(.same_name, try adopter.draft.copy(other));
     }
 
-    /// Checks that the provider has each resource as the code declares it, but for the tag of castor.
+    /// Checks that the provider has each resource as the code declares it, but for the tags of castor.
     fn check_same(adopter: *Adopter) error{ChangedAtProvider}!void {
         for (adopter.configuration.resources.entries.items, adopter.comparison.states.items) |*entry, state| {
             const resource = adopter.resource_at(entry.trace.call(0).position.line).?;
             if (state != .found) return adopter.report_change(resource, null);
             for (state.found.differences) |difference| {
-                if (!std.mem.eql(u8, difference.field, checks.castor_name_tag)) return adopter.report_change(resource, difference.field);
+                if (!checks.is_castor_tag(difference.field)) return adopter.report_change(resource, difference.field);
             }
         }
     }

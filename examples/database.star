@@ -1,5 +1,7 @@
 # A PostgreSQL database in private subnets, and a secret that holds the application's key for a payment provider.
 
+project(name = "database")
+
 production = aws.account(name = "production", id = "222222222222")
 virginia = aws.region(account = production, name = "us-east-1")
 vpc = aws.vpc(name = "shop", region = virginia, cidr_block = "10.0.0.0/16")

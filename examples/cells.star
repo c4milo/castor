@@ -2,6 +2,8 @@
 
 load("cells/cell.star", "cell")
 
+project(name = "cells")
+
 production = aws.account(name = "production", id = "222222222222")
 
 cell(

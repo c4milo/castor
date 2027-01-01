@@ -42,6 +42,7 @@ pub const IamOidcProvider = struct {
     pub const key: Key = .{ .fields = &.{"name"} };
 
     pub fn check(provider: IamOidcProvider, scope: Scope) Error!void {
+        if (std.ascii.startsWithIgnoreCase(provider.name, "aws:")) return scope.refuse("name", "\"{s}\" starts with aws:, which AWS keeps for itself", .{provider.name});
         try checks.check_iam_tag_values(scope, provider.tags);
         try dique.check_count(scope, "client_id_list", provider.client_id_list.len, limits.oidc_client_ids_max);
         try dique.check_count(scope, "thumbprint_list", provider.thumbprint_list.len, limits.oidc_thumbprints_max);

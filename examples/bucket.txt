@@ -1,4 +1,4 @@
-aws.s3_bucket "example-photos-logs"  # bucket.star:13
+aws.s3_bucket "example-photos-logs"  # bucket.star:15
     region          = aws.region "us-east-1" in aws.account "production" (222222222222)
     lifecycle_rules = [LifecycleRule(
         id                 = "delete-old-logs",
@@ -6,7 +6,7 @@ aws.s3_bucket "example-photos-logs"  # bucket.star:13
         expiration_in_days = 90,
     )]
 
-aws.s3_bucket "example-photos-copy"  # bucket.star:26
+aws.s3_bucket "example-photos-copy"  # bucket.star:28
     region            = aws.region "us-east-2" in aws.account "production" (222222222222)
     versioning        = "Enabled"
     bucket_encryption = BucketEncryption(
@@ -22,7 +22,7 @@ aws.s3_bucket "example-photos-copy"  # bucket.star:26
         ),
     )]
 
-aws.iam_role "replicate-photos"  # bucket.star:40
+aws.iam_role "replicate-photos"  # bucket.star:42
     account            = aws.account "production" (222222222222)
     assume_role_policy = [Statement(
         effect            = "Allow",
@@ -64,7 +64,7 @@ aws.iam_role "replicate-photos"  # bucket.star:40
         ],
     }
 
-aws.s3_bucket "example-photos"  # bucket.star:73
+aws.s3_bucket "example-photos"  # bucket.star:75
     region                = aws.region "us-east-1" in aws.account "production" (222222222222)
     versioning            = "Enabled"
     bucket_encryption     = BucketEncryption(

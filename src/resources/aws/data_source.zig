@@ -109,7 +109,7 @@ pub const Answer = struct {
     id: []const u8,
     /// The account that owns it, when AWS says so. Another account can share a VPC.
     owner_id: ?[]const u8 = null,
-    /// The value of the tag `castor:name`.
+    /// The name in the files, for a resource of their project.
     castor_name: ?[]const u8 = null,
     cidr_block: ?[]const u8 = null,
     /// The IPv4 blocks of a VPC, with the first one.

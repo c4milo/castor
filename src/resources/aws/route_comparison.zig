@@ -26,7 +26,6 @@ pub fn compare(reader: anytype) !void {
 pub const NatGateway = struct {
     pub const Declared = route.NatGateway;
     pub const Describe = ec2.DescribeNatGateways;
-    pub const ignores_tag_filter = true;
     pub const list = "nat_gateways";
     pub const id = "nat_gateway_id";
     pub const id_prefix = .nat;

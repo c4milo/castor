@@ -1,5 +1,7 @@
 # A Kubernetes cluster at CoreWeave that trains models, with its network and a bucket for the checkpoints.
 
+project(name = "coreweave")
+
 zone = "US-EAST-04A"
 
 # CoreWeave chooses the addresses of the Nodes. The internet cannot reach the services of the cluster, but the Nodes can

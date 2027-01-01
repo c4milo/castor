@@ -1,6 +1,7 @@
 //! Finds the types of EC2 resources that a comparison must list, so that castor sends no request for the others.
 //!
-//! One request, `DescribeTags`, gives the ID of each resource of a region with the tag `castor:name`.
+//! One request, `DescribeTags`, gives the ID of each resource in a region that belongs to
+//! the project of the files.
 const std = @import("std");
 const alondra = @import("alondra");
 const aws = @import("aws");
@@ -47,7 +48,7 @@ pub const IdPrefix = enum {
     }
 };
 
-/// The types in one region that have a resource with the tag `castor:name`.
+/// The types in one region that have a resource of the project.
 pub const TaggedTypes = std.EnumSet(IdPrefix);
 
 pub const Regions = std.StaticBitSet(limits.regions_max);
@@ -57,9 +58,10 @@ pub fn read(reader: anytype) !void {
     const results = &reader.comparison.tagged_types;
     for (0..reader.resources.providers.aws.regions.items.len) |index| {
         results.appendAssumeCapacity(.initEmpty());
+        const project = reader.resources.project orelse continue;
         const region: Region = .{ .index = @intCast(index) };
         try reader.each_page(region, aws.ec2.DescribeTags{
-            .filters = &.{.{ .name = "key", .values = &.{checks.castor_name_tag} }},
+            .filters = &.{ .{ .name = "key", .values = &.{checks.castor_project_tag} }, .{ .name = "value", .values = &.{project.name} } },
             .max_results = limits.page_tags_max,
         }, Page{ .types = &results.items[index] });
     }
@@ -75,7 +77,7 @@ const Page = struct {
     }
 };
 
-/// The regions where the files declare a resource of the type, or where AWS has one with the tag. `Kind` is one of the types
+/// The regions where the files declare a resource of the type, or where AWS has one of the project. `Kind` is one of the types
 /// that `compare_tagged` of comparison.zig takes.
 pub fn regions_of(reader: anytype, comptime Kind: type) Regions {
     var regions: Regions = .initEmpty();

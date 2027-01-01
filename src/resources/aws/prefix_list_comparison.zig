@@ -28,6 +28,10 @@ const PrefixList = struct {
     pub const id_prefix = .pl;
     pub const failed_states: []const []const u8 = &.{ "create-failed", "delete-in-progress", "delete-complete" };
 
+    pub fn own_name(actual: anytype) ?[]const u8 {
+        return actual.prefix_list_name;
+    }
+
     pub fn compare(_: anytype, differences: Differences, declared: Declared, actual: anytype) !void {
         try differences.check_text("name", declared.name, actual.prefix_list_name, .in_place);
         // CloudFormation calls this an update, but no request of EC2 changes the family of a list.

@@ -1,5 +1,7 @@
 # A web server that starts from an AMI of its own. The AMI has one program and a Linux kernel, and no distribution.
 
+project(name = "ami")
+
 production = aws.account(name = "production", id = "222222222222")
 virginia = aws.region(account = production, name = "us-east-1")
 
