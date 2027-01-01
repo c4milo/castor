@@ -179,10 +179,12 @@ ports are `-1` or `null` for all ports. For ICMP, they are the type and the code
 
 An `undeclared` line has `provider`, `function`, `name`, `account`, `region` and `id`. The `summary` of `apply` counts
 the resources by `action` and by `status`, with the number that are the same and the number that are not declared. It
-also has the number of data sources, and of the checks that castor did not do:
+also has the number of data sources, and of the checks that castor did not do. `requests` is the number of requests to
+AWS, and `seconds_min` is the least time that the [request limits](aws.md#request-limits) allow for them. When it is not
+0, `slowest_operation` is the operation that needs most of that time:
 
 ```json
-{"type":"summary","create":1,"change":3,"replace":0,"same":8,"different":3,"missing":1,"not_compared":0,"undeclared":1,"data_sources":0,"unchecked":0}
+{"type":"summary","create":1,"change":3,"replace":0,"same":8,"different":3,"missing":1,"not_compared":0,"undeclared":1,"data_sources":0,"unchecked":0,"requests":213,"seconds_min":15,"slowest_operation":"DescribeInstanceAttribute"}
 ```
 
 ## Adopted resources
@@ -342,10 +344,12 @@ It also has `provider` and `help`. When castor knows them, it has these members:
 | `source_file`, `profile` | The file and the profile, when the first credentials are wrong |
 | `url` | The value of `AWS_ENDPOINT_URL`, when castor cannot reach it |
 | `identity` | The ARN of the credentials |
+| `operation`, `attempts` | The request that failed each time, and how many times castor sent it, when it sent the request more than once |
 | `detail` | The code and the text of AWS, or only the HTTP status |
 
-Three texts still go to the standard error: what `print` in a file writes, what is wrong with the command line, and a
-warning when the file declares nothing and has a `main`, but castor has no `--arguments` for it.
+Four texts still go to the standard error: what `print` in a file writes, what is wrong with the command line, a
+warning when the file declares nothing and has a `main`, but castor has no `--arguments` for it, and a line when castor
+waits for a [request limit](aws.md#request-limits).
 
 ## Text
 

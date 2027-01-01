@@ -444,6 +444,42 @@ castor cannot see an order that only a text shows, such as the ARN of a role in 
 replacement, `castor apply --dry-run` does not show yet that the resources inside it, such as the subnets of a VPC, need
 one too.
 
+## Request limits
+
+AWS refuses requests when an account sends too many. EC2 counts them for each account, region and operation. Most
+operations that read allow 100 requests at once, and then 20 in each second. The console and other tools of the
+account use the same limits, so castor takes only half of them: 50 requests at once, and then 10 in each second.
+
+castor asks for many resources with one request where AWS allows that. Some settings need a request of their own for each
+resource. For example, each instance needs two `DescribeInstanceAttribute` requests, so 100 instances take at least 15
+seconds.
+
+The last line of `castor apply --dry-run` has the number of requests. When a limit makes the run longer, the line
+also has the least time of a run and the operation that needs most of it:
+
+```text
+213 requests to AWS. A run takes at least 15 seconds, because AWS limits DescribeInstanceAttribute
+```
+
+castor computes this time from the limits, so it is the same for each run with the same resources. The real time is
+longer. When castor waits for a limit for more than 2 seconds, it says so on the standard error, and then again after
+each 5 seconds of waiting:
+
+```text
+castor: waiting for the limit of DescribeInstanceAttribute in us-east-1. 130 requests sent
+```
+
+castor sends a request up to 5 times when AWS refuses it because of a limit, when AWS cannot answer, or when the
+connection breaks. It waits longer after each attempt, and sends that operation more slowly after AWS refused it. After the
+last attempt, castor stops with an error that names the operation. Other tools probably use the limit then, so run castor
+again when they are done.
+
+Two runs of castor in one account and region do not know of each other. Together they stay within the limits of AWS,
+and a third one can make AWS refuse requests.
+
+The numbers come from [Request throttling for the Amazon EC2
+API](https://docs.aws.amazon.com/AWSEC2/latest/APIReference/throttling.html). AWS can give your account other limits.
+
 ## More blocks and IPv6
 
 `aws.vpc_cidr_block` gives a VPC one more IPv4 block, or an IPv6 block:

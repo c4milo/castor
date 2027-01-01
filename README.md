@@ -211,6 +211,7 @@ AWS › production 222222222222 › us-east-1
  ? aws.vpc old  vpc-0a1b2c3d4e5f60718
 
 = 5 the same, ~ 2 to change, + 3 new, ? 1 not declared
+16 requests to AWS
 ```
 
 ![The output of `castor apply --dry-run` in a terminal: each sign has a color, and a bar shows the share of each count](docs/apply.png)
@@ -228,6 +229,9 @@ AWS › production 222222222222 › us-east-1
 For each field that differs, castor prints the value in the emulator, and then the value in the file. For a reference to
 another resource, the first value is an ID, an ARN or the name of a service. For `user_data`, castor prints no values.
 For the tags, the rules of a security group and the entries of a prefix list, castor prints only those that differ.
+
+The last line has the number of requests. castor stays under half of the
+[request limits](docs/aws.md#request-limits) of AWS, so a file with many instances takes longer.
 
 With `--json`, castor also prints the [order of the calls](docs/aws.md#order-of-the-calls): the resources that each one
 waits for.

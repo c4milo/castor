@@ -30,9 +30,9 @@ pub const Reporter = struct {
         if (reporter.json) |json| try json.show_all(configuration) else try castor.show(configuration, reporter.output);
     }
 
-    pub fn show_comparison(reporter: Reporter, configuration: *const Configuration, comparison: *const castor.Comparison) !void {
-        if (reporter.json) |json| return json.show_comparison(configuration, comparison);
-        try castor.show_comparison(configuration, comparison, reporter.output, .{ .columns = reporter.output_columns });
+    pub fn show_comparison(reporter: Reporter, configuration: *const Configuration, comparison: *const castor.Comparison, usage: castor.request_limiter.RequestLimiter.Usage) !void {
+        if (reporter.json) |json| return json.show_comparison(configuration, comparison, usage);
+        try castor.show_comparison(configuration, comparison, reporter.output, .{ .columns = reporter.output_columns, .usage = usage });
     }
 
     /// Prints the mistakes of a file that cannot run.

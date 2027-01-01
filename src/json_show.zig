@@ -27,6 +27,7 @@ const Difference = comparison_module.Difference;
 const Error = json_lines.Error;
 const Line = json_lines.Line;
 const ResourceList = resource_list.ResourceList;
+const Usage = @import("request_limiter.zig").RequestLimiter.Usage;
 const Writer = std.Io.Writer;
 
 pub const JsonShow = struct {
@@ -90,8 +91,8 @@ pub const JsonShow = struct {
         }
     }
 
-    /// Writes a line for each resource that is not the same at AWS, and then the summary.
-    pub fn show_comparison(json: JsonShow, configuration: *const Configuration, comparison: *const Comparison) Error!void {
+    /// Writes a line for each resource that is not the same at AWS, and then the summary. `usage` has the requests of the comparison.
+    pub fn show_comparison(json: JsonShow, configuration: *const Configuration, comparison: *const Comparison, usage: Usage) Error!void {
         const resources = &configuration.resources;
         const states = comparison.states.items;
         try json.show_data_sources(resources);
@@ -124,14 +125,21 @@ pub const JsonShow = struct {
             try line.member("id", undeclared.id);
             try line.end();
         }
+        try json.write_comparison_summary(resources, comparison, usage);
+    }
+
+    fn write_comparison_summary(json: JsonShow, resources: *const ResourceList, comparison: *const Comparison, usage: Usage) Error!void {
         var line: Line = try .start(json.writer, "summary");
-        const actions = plan.count_actions(states);
+        const actions = plan.count_actions(comparison.states.items);
         inline for (std.meta.fields(plan.Action)) |action| try line.member(action.name, actions.get(@enumFromInt(action.value)));
         const counts = comparison.count_outcomes();
         inline for (std.meta.fields(comparison_module.Outcome)) |outcome| try line.member(outcome.name, counts.get(@enumFromInt(outcome.value)));
         try line.member("undeclared", comparison.undeclared.items.len);
         try line.member("data_sources", show_data_source.count_named(resources));
         try line.member("unchecked", resources.unchecked.items.len);
+        try line.member("requests", usage.requests);
+        try line.member("seconds_min", usage.seconds());
+        if (usage.slowest_operation) |operation| try line.member("slowest_operation", operation);
         try line.end();
     }
 

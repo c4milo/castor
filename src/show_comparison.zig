@@ -23,12 +23,15 @@ const Location = location_module.Location;
 const Printer = show.Printer;
 const ResourceList = resource_list.ResourceList;
 const State = comparison_module.State;
+const Usage = @import("request_limiter.zig").RequestLimiter.Usage;
 const VisibleText = uikit.VisibleText;
 const Writer = std.Io.Writer;
 
 pub const Options = struct {
     /// The width of the terminal, or null when the output has none.
     columns: ?usize = null,
+    /// The requests that the comparison needed.
+    usage: Usage = .{},
 
     /// A wide terminal gets no longer lines, because a person would lose the line between its two sides.
     fn width(options: Options) usize {
@@ -46,6 +49,18 @@ pub fn show_comparison(configuration: *const Configuration, comparison: *const C
     try write_summary(blocks.canvas, comparison, options.width(), blocks.is_all_same());
     if (plan.count_actions(comparison.states.items).get(.replace) > 0) try blocks.canvas.write(.quiet, "Resources that depend on a replaced one are not marked yet\n");
     try show_data_source.write_read(.{ .resources = &configuration.resources, .canvas = blocks.canvas });
+    try write_usage(blocks.canvas, options.usage);
+}
+
+/// Writes how many requests the comparison needed, and why it cannot be faster.
+fn write_usage(canvas: Canvas, usage: Usage) Error!void {
+    if (usage.requests == 0) return;
+    try canvas.print(.quiet, "{d} {s} to AWS", .{ usage.requests, if (usage.requests == 1) "request" else "requests" });
+    if (usage.slowest_operation) |operation| {
+        const seconds = usage.seconds();
+        try canvas.print(.quiet, ". A run takes at least {d} {s}, because AWS limits {s}", .{ seconds, if (seconds == 1) "second" else "seconds", operation });
+    }
+    try canvas.end_line();
 }
 
 /// Writes the counts that are not zero. With colors, a bar above them shows the share of each one.

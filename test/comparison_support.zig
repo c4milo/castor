@@ -212,6 +212,6 @@ pub fn expect_lines(self: *Test, expected: []const u8) !void {
     var output: std.Io.Writer.Allocating = .init(testing.allocator);
     defer output.deinit();
     const json: castor.JsonShow = .{ .writer = &output.writer, .folder_path = "." };
-    try json.show_comparison(&self.configuration, &self.comparison);
+    try json.show_comparison(&self.configuration, &self.comparison, .{});
     try testing.expectEqualStrings(expected, output.written());
 }

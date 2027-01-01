@@ -35,7 +35,7 @@ test "resources that are the same, missing, not compared and not declared" {
         \\{"type":"resource","function":"aws.subnet","name":"web-a","file":"a.star","line":4,"column":11,"provider":"aws","account":"111122223333","region":"us-east-1","status":"missing","action":"create","after":[],"arguments":{"vpc":{"ref":"aws.vpc","name":"web","account":"111122223333","region":"us-east-1"},"cidr_block":"10.0.0.0/24","availability_zone":"us-east-1a","map_public_ip_on_launch":false,"assign_ipv6_address_on_creation":false}}
         \\{"type":"resource","function":"aws.s3_bucket","name":"example-files","file":"a.star","line":5,"column":14,"provider":"aws","account":"111122223333","region":"us-east-1","status":"not_compared","arguments":{"region":{"ref":"aws.region","name":"us-east-1","account":"111122223333"}}}
         \\{"type":"undeclared","provider":"aws","function":"aws.internet_gateway","name":"old\u202e","account":"111122223333","region":"us-east-1","id":"igw-00000000000000002"}
-        \\{"type":"summary","create":1,"change":0,"replace":0,"same":1,"different":0,"missing":1,"not_compared":1,"undeclared":1,"data_sources":0,"unchecked":0}
+        \\{"type":"summary","create":1,"change":0,"replace":0,"same":1,"different":0,"missing":1,"not_compared":1,"undeclared":1,"data_sources":0,"unchecked":0,"requests":0,"seconds_min":0}
         \\
     );
 }
@@ -73,7 +73,7 @@ test "what each resource waits for" {
     var output: std.Io.Writer.Allocating = .init(testing.allocator);
     defer output.deinit();
     const json: castor.JsonShow = .{ .writer = &output.writer, .folder_path = "." };
-    try json.show_comparison(&self.configuration, &self.comparison);
+    try json.show_comparison(&self.configuration, &self.comparison, .{});
     // A reference to a resource without a name has what identifies it, as in each argument.
     const waits =
         \\"status":"missing","action":"create","after":[{"ref":"aws.subnet","name":"web-a","account":"111122223333","region":"us-east-1"},{"ref":"aws.vpc_gateway_attachment","name":null,"account":"111122223333","region":"us-east-1","vpc":{"ref":"aws.vpc","name":"web","account":"111122223333","region":"us-east-1"},"internet_gateway":{"ref":"aws.internet_gateway","name":"web","account":"111122223333","region":"us-east-1"},"vpn_gateway":null}]
@@ -98,7 +98,7 @@ test "a resource of CoreWeave beside those of AWS is not compared" {
     );
     try expect_lines(self,
         \\{"type":"resource","function":"coreweave_object_storage_bucket","name":"files","file":"a.star","line":4,"column":32,"provider":"coreweave","zone":"US-EAST-04A","status":"not_compared","arguments":{"zone":"US-EAST-04A"}}
-        \\{"type":"summary","create":0,"change":0,"replace":0,"same":1,"different":0,"missing":0,"not_compared":1,"undeclared":0,"data_sources":0,"unchecked":0}
+        \\{"type":"summary","create":0,"change":0,"replace":0,"same":1,"different":0,"missing":0,"not_compared":1,"undeclared":0,"data_sources":0,"unchecked":0,"requests":0,"seconds_min":0}
         \\
     );
 }
@@ -148,7 +148,7 @@ test "masked user data that differs" {
     defer output.deinit();
     try castor.show_comparison(&self.configuration, &self.comparison, .{ .writer = &output.writer, .mode = .no_color }, .{});
     const json: castor.JsonShow = .{ .writer = &output.writer, .folder_path = "." };
-    try json.show_comparison(&self.configuration, &self.comparison);
+    try json.show_comparison(&self.configuration, &self.comparison, .{});
     const written = output.written();
     try testing.expect(std.mem.find(u8, written, "     user_data             castor does not show it  needs a stop\n") != null);
     try testing.expect(std.mem.find(u8, written, "{\"field\":\"user_data\",\"change\":\"while_stopped\"}") != null);
@@ -166,7 +166,7 @@ test "a masked value of a resource that castor cannot compare" {
     var output: std.Io.Writer.Allocating = .init(testing.allocator);
     defer output.deinit();
     const json: castor.JsonShow = .{ .writer = &output.writer, .folder_path = "." };
-    try json.show_comparison(&self.configuration, &self.comparison);
+    try json.show_comparison(&self.configuration, &self.comparison, .{});
     try testing.expectEqual(null, std.mem.find(u8, output.written(), "hunter2"));
 }
 
@@ -214,7 +214,7 @@ test "each kind of value that differs" {
         \\{"type":"resource","function":"aws.security_group","name":"server","file":"a.star","line":5,"column":27,"provider":"aws","account":"111122223333","region":"us-east-1","status":"different","action":"change","after":[{"ref":"aws.vpc","name":"web","account":"111122223333","region":"us-east-1"}],"arguments":{"vpc":{"ref":"aws.vpc","name":"web","account":"111122223333","region":"us-east-1"},"description":"Test","ingress":[],"egress":[{"cidr_ip":"10.0.0.0/8","self":false}]},"id":"sg-00000000000000003","differences":[{"field":"egress","declared":[{"cidr_ip":"10.0.0.0/8","self":false}],"actual":[{"id":"sgr-00000000000000001","ip_protocol":"-1","from_port":-1,"to_port":-1,"cidr_ip":"0.0.0.0/0"}],"change":"in_place"}]}
         \\{"type":"resource","function":"aws.instance","name":"server","file":"a.star","line":6,"column":22,"provider":"aws","account":"111122223333","region":"us-east-1","status":"different","action":"change","after":[{"ref":"aws.security_group","name":"server","account":"111122223333","region":"us-east-1"}],"arguments":{"subnet":{"ref":"aws.subnet","name":"web-a","account":"111122223333","region":"us-east-1"},"image_id":"ami-0123456789abcdef0","instance_type":"m7a.xlarge","security_groups":[{"ref":"aws.security_group","name":"server","account":"111122223333","region":"us-east-1"}],"disable_api_termination":true},"id":"i-00000000000000004","differences":[{"field":"instance_type","declared":"m7a.xlarge","actual":"m7a.large","change":"while_stopped"},{"field":"security_groups","declared":[{"ref":"aws.security_group","name":"server","account":"111122223333","region":"us-east-1"}],"actual":["sg-by-hand"],"change":"in_place"},{"field":"iam_instance_profile","declared":null,"actual":"arn:aws:iam::111122223333:instance-profile/Server","change":"in_place"},{"field":"user_data","change":"while_stopped"}]}
         \\{"type":"resource","function":"aws.volume","name":"data","file":"a.star","line":7,"column":11,"provider":"aws","account":"111122223333","region":"us-east-1","status":"different","action":"change","after":[],"arguments":{"region":{"ref":"aws.region","name":"us-east-1","account":"111122223333"},"availability_zone":"us-east-1a","size":20,"volume_type":"gp3","encrypted":true},"id":"vol-00000000000000005","differences":[{"field":"size","declared":20,"actual":10,"change":"in_place"}]}
-        \\{"type":"summary","create":0,"change":4,"replace":0,"same":1,"different":4,"missing":0,"not_compared":0,"undeclared":0,"data_sources":0,"unchecked":0}
+        \\{"type":"summary","create":0,"change":4,"replace":0,"same":1,"different":4,"missing":0,"not_compared":0,"undeclared":0,"data_sources":0,"unchecked":0,"requests":0,"seconds_min":0}
         \\
     );
 }
@@ -250,7 +250,7 @@ test "routes to another type of target than the files declare" {
     try expect_lines(self,
         \\{"type":"resource","function":"aws.route","name":null,"file":"a.star","line":7,"column":11,"provider":"aws","account":"111122223333","region":"us-east-1","status":"different","action":"change","after":[],"arguments":{"route_table":{"ref":"aws.route_table","name":"private","account":"111122223333","region":"us-east-1"},"destination_cidr_block":"0.0.0.0/0","internet_gateway":{"ref":"aws.internet_gateway","name":"web","account":"111122223333","region":"us-east-1"}},"id":null,"differences":[{"field":"internet_gateway","declared":{"ref":"aws.internet_gateway","name":"web","account":"111122223333","region":"us-east-1"},"actual":"nat-by-hand","change":"in_place"}]}
         \\{"type":"resource","function":"aws.route","name":null,"file":"a.star","line":7,"column":11,"provider":"aws","account":"111122223333","region":"us-east-1","status":"different","action":"change","after":[],"arguments":{"route_table":{"ref":"aws.route_table","name":"private","account":"111122223333","region":"us-east-1"},"destination_cidr_block":"192.0.2.0/24","internet_gateway":{"ref":"aws.internet_gateway","name":"web","account":"111122223333","region":"us-east-1"}},"id":null,"differences":[{"field":"internet_gateway","declared":{"ref":"aws.internet_gateway","name":"web","account":"111122223333","region":"us-east-1"},"actual":"cagw-by-hand","change":"in_place"}]}
-        \\{"type":"summary","create":0,"change":2,"replace":0,"same":4,"different":2,"missing":0,"not_compared":0,"undeclared":0,"data_sources":0,"unchecked":0}
+        \\{"type":"summary","create":0,"change":2,"replace":0,"same":4,"different":2,"missing":0,"not_compared":0,"undeclared":0,"data_sources":0,"unchecked":0,"requests":0,"seconds_min":0}
         \\
     );
 }
@@ -300,7 +300,7 @@ test "prefix list entries and rules for ICMP" {
     try expect_lines(self,
         \\{"type":"resource","function":"aws.prefix_list","name":"offices","file":"a.star","line":4,"column":16,"provider":"aws","account":"111122223333","region":"us-east-1","status":"different","action":"change","after":[],"arguments":{"region":{"ref":"aws.region","name":"us-east-1","account":"111122223333"},"address_family":"IPv4","max_entries":2,"entries":[{"cidr":"192.0.2.0/24","description":"Lisbon"}]},"id":"pl-00000000000000002","differences":[{"field":"entries","declared":[{"cidr":"192.0.2.0/24","description":"Lisbon"}],"actual":[{"cidr":"192.0.2.0/24","description":"Porto"},{"cidr":"198.51.100.0/24"}],"change":"in_place"}]}
         \\{"type":"resource","function":"aws.security_group","name":"server","file":"a.star","line":5,"column":19,"provider":"aws","account":"111122223333","region":"us-east-1","status":"different","action":"change","after":[],"arguments":{"vpc":{"ref":"aws.vpc","name":"web","account":"111122223333","region":"us-east-1"},"description":"Test","ingress":[{"ip_protocol":"icmp","from_port":-1,"to_port":-1,"cidr_ip":"10.0.0.0/8","self":false}],"egress":[]},"id":"sg-00000000000000003","differences":[{"field":"ingress","declared":[{"ip_protocol":"icmp","from_port":-1,"to_port":-1,"cidr_ip":"10.0.0.0/8","self":false}],"actual":[{"id":"sgr-00000000000000001","ip_protocol":"icmp","from_port":8,"to_port":0,"cidr_ip":"10.0.0.0/8"},{"id":"sgr-00000000000000002","ip_protocol":"icmpv6","from_port":-1,"to_port":-1,"cidr_ipv6":"::/0","description":"All"}],"change":"in_place"}]}
-        \\{"type":"summary","create":0,"change":2,"replace":0,"same":1,"different":2,"missing":0,"not_compared":0,"undeclared":0,"data_sources":0,"unchecked":0}
+        \\{"type":"summary","create":0,"change":2,"replace":0,"same":1,"different":2,"missing":0,"not_compared":0,"undeclared":0,"data_sources":0,"unchecked":0,"requests":0,"seconds_min":0}
         \\
     );
 }
@@ -360,4 +360,25 @@ test "two rules of the file that are one rule at AWS" {
         \\= 2 the same, ~ 1 to change
         \\
     );
+}
+
+test "the requests of a comparison, and the time that they need" {
+    const self = try Test.start(support.vpc_source);
+    defer self.end();
+    _ = try support.make_vpc(self.client.virginia, "10.0.0.0/16");
+    try self.compare();
+    for ([_]struct { castor.request_limiter.RequestLimiter.Usage, []const u8, []const u8 }{
+        .{ .{ .requests = 1 }, "the same\n1 request to AWS\n", "\"requests\":1,\"seconds_min\":0}\n" },
+        .{ .{ .requests = 60, .duration_ms = 1_000, .slowest_operation = "DescribeVpcAttribute" }, "60 requests to AWS. A run takes at least 1 second, because AWS limits DescribeVpcAttribute\n", "\"requests\":60,\"seconds_min\":1,\"slowest_operation\":\"DescribeVpcAttribute\"}\n" },
+        .{ .{ .requests = 213, .duration_ms = 14_100, .slowest_operation = "DescribeInstanceAttribute" }, "213 requests to AWS. A run takes at least 15 seconds, because AWS limits DescribeInstanceAttribute\n", "\"requests\":213,\"seconds_min\":15,\"slowest_operation\":\"DescribeInstanceAttribute\"}\n" },
+    }) |case| {
+        var text: std.Io.Writer.Allocating = .init(testing.allocator);
+        defer text.deinit();
+        try castor.show_comparison(&self.configuration, &self.comparison, .{ .writer = &text.writer, .mode = .no_color }, .{ .usage = case[0] });
+        try testing.expect(std.mem.endsWith(u8, text.written(), case[1]));
+        text.clearRetainingCapacity();
+        const json: castor.JsonShow = .{ .writer = &text.writer, .folder_path = "." };
+        try json.show_comparison(&self.configuration, &self.comparison, case[0]);
+        try testing.expect(std.mem.endsWith(u8, text.written(), case[2]));
+    }
 }

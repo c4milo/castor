@@ -23,7 +23,7 @@ pub fn compare(init: std.process.Init, file_run: *FileRun, crypto: stdx.crypto.C
     // Such resources are all of another provider than AWS, so no emulator is necessary.
     if (resources.providers.aws.accounts.items.len == 0 and resources.entries.items.len > 0) {
         comparison.skip(resources);
-        try reporter.show_comparison(configuration, &comparison);
+        try reporter.show_comparison(configuration, &comparison, .{});
         return true;
     }
     var buffer: [4096]u8 = undefined;
@@ -35,6 +35,7 @@ pub fn compare(init: std.process.Init, file_run: *FileRun, crypto: stdx.crypto.C
     const regions = count_regions(resources);
     const first = try connect(init, &client, first_region(resources), crypto, &show) orelse return stop(&show, 0, regions);
     defer client.deinit(init.gpa);
+    client.show_waits(&stderr.interface);
     // A comparison that stops at the last account would waste the time of the first ones.
     const ready = try check_accounts(&client, resources, first.home_region, &show);
     if (ready < regions) return stop(&show, ready, regions);
@@ -50,7 +51,7 @@ pub fn compare(init: std.process.Init, file_run: *FileRun, crypto: stdx.crypto.C
         if (comparison.refused_adoption) |refused| return reporter.refuse_adoption(configuration, refused);
         return refuse(&client, err, &show, regions, reporter);
     };
-    try reporter.show_comparison(configuration, &comparison);
+    try reporter.show_comparison(configuration, &comparison, client.usage());
     return true;
 }
 
