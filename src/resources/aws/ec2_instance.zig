@@ -26,7 +26,7 @@ const Tags = scope_module.Tags;
 const text_module = dique.text;
 
 // What `aws_instance` and `aws_launch_template` both say about an instance.
-pub const image_id_rule: Rule = .{ .format = .{ .is_valid = is_image_id, .description = "an ID such as ami-0123456789abcdef0" } };
+pub const image_id_rule: Rule = checks.id_rule("ami-");
 pub const instance_type_rule: Rule = .{ .format = .{ .is_valid = is_instance_type, .description = "a type such as m7a.large" } };
 /// AWS would use the default group of the VPC, which no file shows.
 pub const security_groups_rule: Rule = .{ .non_empty = "an instance needs a security group" };
@@ -101,6 +101,7 @@ pub const Eip = struct {
         .name = checks.tag_name_rule,
     };
 
+    pub const id_rule = checks.id_rule("eipalloc-");
     pub const key: Key = .{ .fields = &.{"name"} };
 
     pub fn check(address: Eip, scope: Scope) Error!void {
@@ -133,10 +134,6 @@ pub fn check_free_address(scope: Scope, parameter: []const u8, handle: Handle(Ei
     while (balancers.next()) |balancer| {
         if (balancer.has_address(handle)) return scope.refuse(parameter, "{s} is the address of the load balancer {s}", .{ address.name, balancer.name });
     }
-}
-
-fn is_image_id(text: []const u8) bool {
-    return checks.is_id(text, "ami-");
 }
 
 /// Whether the text has the form `<family>.<size>`.

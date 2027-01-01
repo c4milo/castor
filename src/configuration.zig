@@ -1,5 +1,6 @@
 //! Runs the files of a configuration, and keeps what they declare. docs/library.md shows how a program uses it.
 const std = @import("std");
+const adoption = @import("resources/adoption.zig");
 const alondra = @import("alondra");
 const Answer = @import("resources/aws/data_source.zig").Answer;
 const aws = @import("resources/aws/aws.zig");
@@ -134,7 +135,7 @@ pub const Configuration = struct {
     /// What the check of castor that refused the files knows about the mistake. Null when the failure comes from alondra.
     pub fn mistake(configuration: *const Configuration) ?*const Mistake {
         for ([_]*const Mistake{ &configuration.resources.mistake, &configuration.images.mistake, &configuration.isos.mistake, &configuration.disks.mistake, &configuration.cloud_config_mistake, &configuration.linux_kernel_mistake }) |kept| {
-            if (kept.function.len > 0) return kept;
+            if (kept.is_kept) return kept;
         }
         return null;
     }
@@ -154,5 +155,6 @@ pub const Configuration = struct {
         // `aws_image` takes the type of a disk image.
         try aws.define(evaluator, &configuration.resources);
         try coreweave.define(evaluator, &configuration.resources);
+        try adoption.define(evaluator, &configuration.resources);
     }
 };

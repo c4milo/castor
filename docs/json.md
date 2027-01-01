@@ -1,17 +1,18 @@
 # JSON output
 
-With `--json`, `castor show` and `castor apply --dry-run` print [JSON Lines](https://jsonlines.org): one JSON object on
-each line, for a script or an AI agent to read. Each object has the member `type`:
+With `--json`, `castor show`, `castor apply --dry-run` and `castor adopt` print [JSON Lines](https://jsonlines.org): one
+JSON object on each line, for a script or an AI agent to read. Each object has the member `type`:
 
 | `type` | Command | What the line is |
 | --- | --- | --- |
 | `image` | `show` | An OCI image, an ISO image or a disk image that the file declares |
-| `resource` | both | For `show`, a resource that the file declares. For `apply`, one that is not the same in the emulator, or that has a check that castor did not do |
-| `data_source` | both | A [data source](aws.md#data-sources): a resource that castor only reads |
+| `resource` | `show`, `apply` | For `show`, a resource that the file declares. For `apply`, one that is not the same in the emulator, or that has a check that castor did not do |
+| `data_source` | `show`, `apply` | A [data source](aws.md#data-sources): a resource that castor only reads |
 | `undeclared` | `apply` | A resource that has the tag `castor:name` in the emulator, but is not in the files |
-| `summary` | both | The totals. It is always the last line, and castor prints it only when the command could finish |
-| `error` | both | One mistake in a file, or the reason that the command could not finish |
-| `omitted` | both | `errors`: how many more errors of the kind `type` or `arguments` there are, when castor does not print all of them |
+| `adopted`, `left_out`, `looked_up`, `not_declared`, `not_searched`, `code` | `adopt` | What castor found, as [below](#adopted-resources) |
+| `summary` | all | The totals. It is always the last line, and castor prints it only when the command could finish |
+| `error` | all | One mistake in a file, or the reason that the command could not finish |
+| `omitted` | `show`, `apply` | `errors`: how many more errors of the kind `type` or `arguments` there are, when castor does not print all of them |
 
 So check that the last line is a `summary`. Without one, a file has a mistake, castor could not finish, or something cut
 the output. The exit status is the same as without `--json`. For `apply`, a difference does not change it.
@@ -53,6 +54,7 @@ $ castor show --json examples/instance.star | jq 'select(.function == "aws_subne
 | `region` | Its region. An image has none, and neither has a resource that belongs to no region, such as an IAM role |
 | `zone` | Only for a resource of CoreWeave that is in an Availability Zone |
 | `arguments` | The arguments, with castor's defaults. An argument that has no value is left out |
+| `adopt` | Only when the file gives the ID of a resource that exists with `adopt`: this ID. The `resource` lines of `castor apply --dry-run` do not have this member |
 | `digest` | Only for an OCI image: its digest. `castor build` prints that of an ISO image or a disk image |
 | `ami_name` | Only from `castor show`, and only for an `aws_image`: [the name of the AMI](disk_images.md#the-name-of-the-ami) at AWS |
 
@@ -136,7 +138,7 @@ When `action` is `replace`, castor does not show yet which resources inside this
 {"field":"instance_type","declared":"m7a.xlarge","actual":"m7a.large","change":"while_stopped"}
 ```
 
-`field` is the name of an argument, or `ami_name` for an `aws_image`. `declared` is the value in the file, or `null` when the file gives none. `actual` is
+`field` is the name of an argument, `ami_name` for an `aws_image`, or `castor:name` for the tag that an adopted resource does not have yet. `declared` is the value in the file, or `null` when the file gives none. `actual` is
 the value in the emulator, or `null` when it has none. There, a reference is an ID, with two exceptions. The `service` of
 an endpoint is the name of the service, and the `network_load_balancers` of an endpoint service are ARNs.
 
@@ -164,6 +166,61 @@ also has the number of data sources, and of the checks that castor did not do:
 {"type":"summary","create":1,"change":3,"replace":0,"same":8,"different":3,"missing":1,"not_compared":0,"undeclared":1,"data_sources":0,"unchecked":0}
 ```
 
+## Adopted resources
+
+`castor adopt --json` prints a line for each resource that it found. `adopted` is one that is in the code, and `left_out`
+is one that is not:
+
+```json
+{"type":"adopted","function":"aws_vpc","name":"web","region":"us-east-1","id":"vpc-0a1b2c3d4e5f60718","variable":"web_vpc"}
+{"type":"left_out","function":"aws_subnet","name":"db","region":"us-east-1","id":"subnet-0a1b2c3d4e5f60718","reason":"needs","detail":"vpc-0fedcba9876543210","needs":["vpc-0fedcba9876543210"]}
+```
+
+| Member | Value |
+| --- | --- |
+| `function` | The function that declares it |
+| `name` | Its name in the code, or `null` for a resource without one, such as a route |
+| `region` | Its region |
+| `id` | Its ID. A resource that has none at AWS gets the ID of the one that it belongs to, and what tells it apart, such as `rtb-0a1b2c3d4e5f60718 0.0.0.0/0` |
+| `variable` | Only for an `adopted` resource that others can refer to: its variable in the code |
+| `reason` | Only for `left_out`: one of the reasons below |
+| `detail` | More about the reason, such as the name of the stack that made the resource |
+| `needs` | Only for `left_out`: the IDs of the resources that it refers to and that the code does not declare |
+
+| `reason` | Meaning |
+| --- | --- |
+| `managed` | It has the tag `castor:name`. `detail` is the value of the tag |
+| `other_owner` | CloudFormation, EKS, Auto Scaling, the AWS Load Balancer Controller or another service made it. `detail` names it |
+| `other_account` | It belongs to the account in `detail` |
+| `default_vpc` | It is a default VPC, or a subnet that AWS made in one, and the filter does not name the VPC |
+| `main_route_table`, `default_security_group` | AWS made it with its VPC, and castor cannot declare it |
+| `not_supported` | castor cannot declare one of its settings |
+| `needs` | It needs the resource in `detail`, which is not in the code, and a data source for it is not enough |
+| `same_name` | castor would find it by a name that another resource of the type in the region has. `detail` is the ID of that one |
+| `cycle` | It is one of several security groups that refer to each other, or it refers to one of them |
+| `refused` | A check of castor refuses it. `detail` is the message |
+
+A `looked_up` line is a VPC, a subnet or a security group that the code finds with a data source, because an adopted
+resource refers to it. It has `function`, `region`, `id` and `variable`:
+
+```json
+{"type":"looked_up","function":"aws.data.vpc","region":"us-east-1","id":"vpc-0a1b2c3d4e5f60718","variable":"vpc_0a1b2c3d4e5f60718"}
+```
+
+A `not_declared` line is a setting of a resource in the code that castor has no argument for. It has the `function`,
+`name`, `region` and `id` of the resource, and also `setting` and `value`. `setting` is the name in the AWS API, or `tag`
+and the key for a tag that a file cannot set. A `not_searched` line has a `message`, and either `region` or `function`: a region that castor could not search, or a
+type that it does not adopt yet. With `--vpc`, `aws_eip` has such a line too, because castor then finds only the addresses
+of NAT gateways.
+
+The `code` line has the code in `text`. When castor can adopt nothing, this line is missing, and the exit status is 1.
+
+The `summary` counts the `adopted`, `left_out` and `not_declared` lines. `account` is the ID of the account in the code, or `null` without any code:
+
+```json
+{"type":"summary","adopted":4,"left_out":2,"not_declared":0,"account":"123456789012"}
+```
+
 ## Errors
 
 With `--json`, castor prints the errors to the standard output, and not to the standard error, so a program reads only
@@ -185,6 +242,7 @@ of any other kind:
 | `heap_full`, `step_limit` | The run needs more memory or more steps than castor allows |
 | `read` | castor cannot read the file that you gave to it, or the JSON of `--arguments` |
 | `lookup` | castor cannot use a data source. Each problem has its own line |
+| `adopt` | castor cannot adopt, for example because no region has the ID |
 | `apply` | castor cannot compare, for example because the emulator does not answer |
 
 `message` says what is wrong, for a person to read. Its text can change between versions, so a script must decide by

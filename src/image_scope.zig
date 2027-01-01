@@ -3,7 +3,8 @@ const std = @import("std");
 const alondra = @import("alondra");
 const limits = @import("limits.zig");
 const Element = @import("resources/scope.zig").Scope.Element;
-const Mistake = @import("mistake.zig").Mistake;
+const mistake_module = @import("mistake.zig");
+const Mistake = mistake_module.Mistake;
 const split_help = @import("message_parts.zig").split_help;
 
 pub const Scope = struct {
@@ -22,16 +23,15 @@ pub const Scope = struct {
     }
 
     pub fn fail(scope: Scope, comptime format: []const u8, arguments: anytype) Error {
-        scope.mistake.keep_reason(scope.function, 0, format, arguments);
-        return scope.evaluator.fail("{s}: " ++ format, .{scope.function} ++ arguments);
+        return scope.mistake.fail(scope.evaluator, scope.function, &.{}, format, arguments);
     }
 
     /// A null name means the element itself.
     pub fn refuse(scope: Scope, name: ?[]const u8, comptime format: []const u8, arguments: anytype) Error {
         const element: Element = scope.element orelse .{ .list = name.? };
-        element.add_steps(scope.mistake);
-        scope.mistake.keep_reason(scope.function, std.fmt.count("{f}", .{element}), format, arguments);
-        return scope.evaluator.fail("{s}: for parameter {f}: " ++ format, .{ scope.function, element } ++ arguments);
+        var path: mistake_module.Path = .{};
+        element.add_to(&path);
+        return scope.mistake.fail(scope.evaluator, scope.function, &path, format, arguments);
     }
 
     /// Refuses a file of this computer that castor cannot read. The reason has no value of the file.

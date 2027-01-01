@@ -72,6 +72,7 @@ pub const ResourceType = enum {
             .@"security-group" => "group-id",
             .@"elastic-ip" => "allocation-id",
             .natgateway => "nat-gateway-id",
+            .@"dhcp-options" => "dhcp-options-id",
             else => null,
         };
     }
@@ -151,6 +152,11 @@ pub const Resource = struct {
     availability_zone: Text = .{},
     enable_dns_support: bool = true,
     enable_dns_hostnames: bool = false,
+    enable_network_address_usage_metrics: bool = false,
+    /// Whether AWS made the VPC with the region.
+    is_default: bool = false,
+    /// Whether AWS made the route table with its VPC.
+    is_main: bool = false,
     map_public_ip_on_launch: bool = false,
     assign_ipv6_address_on_creation: bool = false,
     /// The XML of the items of `cidrBlockAssociationSet` after the first one, and of `ipv6CidrBlockAssociationSet`.
@@ -162,7 +168,10 @@ pub const Resource = struct {
     group_name: Text = .{},
     /// The description of a security group or of a network interface.
     description: Text = .{},
-    /// The XML of a type of ec2_connections.zig, without the ID and the tags.
+    /// The account that owns a VPC or a subnet.
+    owner_id: []const u8 = "111122223333",
+    /// The XML of a type of ec2_connections.zig, without the ID and the tags. For a VPC, a subnet or an elastic IP, elements after
+    /// those that the fake writes.
     xml: Text = .{},
 
     /// Adds a tag, or replaces the one with the same key. False when there is no space.

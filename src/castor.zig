@@ -7,6 +7,9 @@ const oci_image = @import("oci_image.zig");
 
 /// The interpreter of the files. A program needs it to name a type, such as `alondra.Failure`.
 pub const alondra = @import("alondra");
+/// `castor adopt`: writes the code for resources that exist.
+pub const adopt = @import("adopt/adopt.zig");
+pub const adoption_reader = @import("resources/aws/adoption_reader.zig");
 /// The name of an AMI at AWS, which `aws_image` gives.
 pub const AmiName = @import("resources/aws/ec2_image.zig").AmiName;
 /// The resources of AWS. Each field has the name of the function that declares it.
@@ -33,10 +36,13 @@ pub const JsonShow = @import("json_show.zig").JsonShow;
 pub const Systems = @import("system_checks.zig").Systems;
 pub const limits = @import("limits.zig");
 pub const path = @import("path.zig");
+/// Writes what `castor adopt` found, for a person or a program to read.
+pub const AdoptionReport = @import("adopt/report.zig").AdoptionReport;
 /// Writes what the files declare, for a person to read.
 pub const show = @import("show.zig").show;
 /// Writes what castor would do so that AWS has what the files declare, for a person to read.
 pub const show_comparison = @import("show_comparison.zig").show_comparison;
+pub const show_refused_adoption = @import("show_comparison.zig").show_refused_adoption;
 pub const show_same_name = @import("show_comparison.zig").show_same_name;
 pub const VisibleText = @import("uikit").VisibleText;
 

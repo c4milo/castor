@@ -116,6 +116,7 @@ test "the words of alondra" {
     try expect_parts("x = 1 // 0", .{ .headline = "Floored division by zero" });
     try expect_parts("aws_vpc(name = 'x', region = virginia, cidr_block = '10.0.0.0/16', tags = {'a': 1})", .{ .headline = "A value has the wrong type", .note = "got int, want str" });
     try expect_parts("x = {'a': 'b'}['foo: got it']", .{ .headline = "Key \"foo: got it\" not in dict" });
+    try expect_parts("load('b.star', '')", .{ .headline = "empty identifier" });
     // A name of the file keeps its case.
     try expect_parts("def name(a: int):\n    pass", .{ .headline = "name needs the type of its result, such as -> None" });
 }

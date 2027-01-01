@@ -31,9 +31,9 @@ pub const Vpc = struct {
     pub fn compare(reader: anytype, differences: Differences, declared: network.Vpc, actual: anytype) !void {
         try differences.check_text("cidr_block", declared.cidr_block, actual.cidr_block, .replacement);
         // One answer has one attribute.
-        const support = try describe_attribute(reader, declared, actual.vpc_id, .enableDnsSupport);
+        const support = try describe_attribute(reader, declared.region, actual.vpc_id, .enableDnsSupport);
         try differences.check_boolean("enable_dns_support", declared.enable_dns_support, value_of(support.enable_dns_support), .in_place);
-        const hostnames = try describe_attribute(reader, declared, actual.vpc_id, .enableDnsHostnames);
+        const hostnames = try describe_attribute(reader, declared.region, actual.vpc_id, .enableDnsHostnames);
         try differences.check_boolean("enable_dns_hostnames", declared.enable_dns_hostnames, value_of(hostnames.enable_dns_hostnames), .in_place);
     }
 
@@ -72,11 +72,12 @@ pub const Vpc = struct {
         return null;
     }
 
-    fn describe_attribute(reader: anytype, declared: network.Vpc, vpc_id: []const u8, attribute: anytype) !ec2.DescribeVpcAttribute.Output {
-        return reader.call(declared.region, ec2.DescribeVpcAttribute{ .vpc_id = vpc_id, .attribute = attribute }, reader.comparison.resource_answer);
+    /// `region` is any value that `reader.call` takes.
+    pub fn describe_attribute(reader: anytype, region: anytype, vpc_id: []const u8, attribute: anytype) !ec2.DescribeVpcAttribute.Output {
+        return reader.call(region, ec2.DescribeVpcAttribute{ .vpc_id = vpc_id, .attribute = attribute }, reader.comparison.resource_answer);
     }
 
-    fn value_of(attribute: anytype) ?bool {
+    pub fn value_of(attribute: anytype) ?bool {
         return (attribute orelse return null).value;
     }
 };
@@ -86,6 +87,7 @@ pub const Subnet = struct {
     pub const Describe = ec2.DescribeSubnets;
     pub const list = "subnets";
     pub const id = "subnet_id";
+    pub const failed_states: []const []const u8 = &.{ "failed", "failed-insufficient-capacity" };
     pub const id_filter = "subnet-id";
     pub const vpc_filter = "vpc-id";
 
@@ -108,12 +110,17 @@ pub const Subnet = struct {
         // A block of another size has no index. castor cannot declare it.
         if (block.prefix_length != 64) return differences.add(field, .{ .text = try differences.comparison.copy(text) }, .in_place);
         // The VPC has a /56 block, and the next 8 bits number its parts.
-        const index: u8 = @truncate(block.first_address.number >> 64);
+        const index = index_of(block);
         if (declared.ipv6_cidr_block_index != index) try differences.add(field, .{ .number = index }, .in_place);
     }
 
+    /// The position of a /64 block in the /56 block of its VPC.
+    pub fn index_of(block: cidr.Block) u8 {
+        return @truncate(block.first_address.number >> 64);
+    }
+
     /// A subnet has at most one IPv6 block.
-    fn find_ipv6_block(actual: anytype) ?[]const u8 {
+    pub fn find_ipv6_block(actual: anytype) ?[]const u8 {
         for (actual.ipv6_cidr_block_association_set) |association| {
             if (comparison.is_in_use(association.ipv6_cidr_block_state)) return association.ipv6_cidr_block;
         }
@@ -136,6 +143,7 @@ pub const InternetGateway = struct {
 pub const EgressOnlyInternetGateway = struct {
     pub const Declared = network.EgressOnlyInternetGateway;
     pub const Describe = ec2.DescribeEgressOnlyInternetGateways;
+    pub const ignores_tag_filter = true;
     pub const list = "egress_only_internet_gateways";
     pub const id = "egress_only_internet_gateway_id";
 
@@ -221,7 +229,7 @@ fn compare_attached_vpc(reader: anytype, differences: Differences, declared: net
 }
 
 /// The VPC of a gateway, or null when it has none. AWS leaves out the state of an attachment that is not in use.
-fn attached_vpc_id(attachments: anytype) ?[]const u8 {
+pub fn attached_vpc_id(attachments: anytype) ?[]const u8 {
     for (attachments) |attachment| {
         const state = attachment.state orelse continue;
         if (!comparison.is_detached(state)) return attachment.vpc_id;

@@ -14,6 +14,8 @@ pub const Session = struct {
     request: aws.Request = undefined,
     body: [8192]u8 = undefined,
     response: [32 << 10]u8 = undefined,
+    /// The body of the last response.
+    last_body: []const u8 = "",
     /// The memory of the last answer.
     answer: [32 << 10]u8 = undefined,
 
@@ -55,6 +57,7 @@ pub const Session = struct {
     /// Keeps the texts and the lists of the answer in `memory`.
     pub fn call_into(session: *Session, operation: anytype, memory: []u8) !@TypeOf(operation).Output {
         const response = try session.send(operation);
+        session.last_body = response.body;
         const answer = try (aws.Response{ .status = response.status, .body = response.body }).read(@TypeOf(operation), .detect(), memory);
         return switch (answer) {
             .output => |output| output,

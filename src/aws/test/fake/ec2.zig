@@ -42,6 +42,10 @@ pub const Ec2 = struct {
     volumes: [limits.resources_max]ec2_volumes.Volume = undefined,
     network_interfaces: [limits.resources_max]ec2_network_interfaces.NetworkInterface = undefined,
     nat_gateways: [limits.resources_max]ec2_routes.NatGateway = undefined,
+    /// The regions that the account has enabled. The service itself has only the resources of `region`.
+    enabled_regions: []const []const u8 = &.{ "us-east-1", "eu-west-1" },
+    /// The code of an error that the service answers each request with, or null.
+    refusal: ?[]const u8 = null,
     routes: ec2_routes.Routes = .{},
     rules: ec2_security_groups.Rules = .{},
     list_members: ec2_connections.ListMembers = .{},
@@ -84,6 +88,7 @@ pub const Ec2 = struct {
     }
 
     fn check(ec2: *const Ec2, request: Request) ?[]const u8 {
+        if (ec2.refusal) |code| return code;
         var scope_buffer: [128]u8 = undefined;
         const scope = std.fmt.bufPrint(&scope_buffer, "/{s}/ec2/aws4_request,", .{ec2.region}) catch return "SignatureDoesNotMatch";
         if (!std.mem.startsWith(u8, request.authorization, "AWS4-HMAC-SHA256 Credential=")) return "MissingAuthenticationToken";
@@ -133,6 +138,7 @@ pub const Ec2 = struct {
             .{ "AttachVolume", ec2_volumes.attach_volume },
             .{ "DescribeVolumes", ec2_volumes.describe_volumes },
             .{ "CreateTags", Call.create_tags },
+            .{ "DescribeRegions", Call.describe_regions },
         } ++ ec2_connections.actions;
         var buffer: form_module.Form.Buffer = undefined;
         const wanted = form.get(&buffer, "Action", .{}) orelse return "MissingAction";
@@ -226,9 +232,18 @@ pub const Call = struct {
             vpc.enable_dns_support
         else if (std.mem.eql(u8, attribute, "enableDnsHostnames"))
             vpc.enable_dns_hostnames
+        else if (std.mem.eql(u8, attribute, "enableNetworkAddressUsageMetrics"))
+            vpc.enable_network_address_usage_metrics
         else
             return "InvalidParameterValue";
         try call.writer.print("<vpcId>{s}</vpcId><{s}><value>{}</value></{s}>", .{ vpc.id.slice(), attribute, value, attribute });
+        return null;
+    }
+
+    fn describe_regions(call: Call) Result {
+        try call.writer.writeAll("<regionInfo>");
+        for (call.ec2.enabled_regions) |name| try call.writer.print("<item><regionName>{s}</regionName><regionEndpoint>ec2.{s}.amazonaws.com</regionEndpoint><optInStatus>opt-in-not-required</optInStatus></item>", .{ name, name });
+        try call.writer.writeAll("</regionInfo>");
         return null;
     }
 

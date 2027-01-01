@@ -33,7 +33,7 @@ pub fn check_ids(scope: Scope, list: []const u8, rules: anytype) Error!void {
     }
 }
 
-/// The tags of an object can have the keys that castor keeps for itself on a resource, such as `Name`.
+/// The tags of an object can have the keys that castor keeps for itself on a resource, such as `castor:name`.
 pub fn check_tag_filters(scope: Scope, tags: scope_module.Tags) Error!void {
     const parameter = "tag_filters";
     if (tags.entries.len > limits.object_tags_max) return scope.refuse(parameter, "{d} tags are more than {d}, the most for an object", .{ tags.entries.len, limits.object_tags_max });

@@ -81,7 +81,7 @@ test "a value of the wrong type is a mistake" {
         .{ "cloud_config(hostnme = \"a\")", "cloud_config: unexpected keyword argument hostnme (did you mean hostname?)" },
         .{ "cloud_config(hostname = 1)", "cloud_config: for parameter hostname: got int, want str | None" },
         .{ "cloud_config(write_files = [cloud_init.WriteFile(content = \"a\")])", "WriteFile: missing argument for path" },
-        .{ "cloud_config(resize_rootfs = \"no\")", "\"no\" is not a cloud_init.ResizeRootfs" },
+        .{ "cloud_config(resize_rootfs = \"no\")", "\"no\" is not a cloud_init.ResizeRootfs, want \"noblock\"" },
     });
 }
 

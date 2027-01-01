@@ -8,13 +8,12 @@ const masked_messages = @import("masked_messages.zig");
 const Mistake = @import("mistake.zig").Mistake;
 const message_parts = @import("message_parts.zig");
 const MessageParts = message_parts.MessageParts;
-const Tokens = @import("source_tokens.zig").Tokens;
 const uikit = @import("uikit");
 const value_finder = @import("value_finder.zig");
 
 const Allocator = std.mem.Allocator;
 const Canvas = uikit.Canvas;
-const Range = value_finder.Range;
+const Range = alondra.Range;
 
 pub const FailureReport = struct {
     failure: *const alondra.Failure,
@@ -49,25 +48,32 @@ pub const FailureReport = struct {
         // From here on, only the search for a place reads the real files.
         const files: Files = .{ .sources = report.sources, .hidden = try hidden_strings.hide_in_sources(arena, report.sources) };
         const mistakes = try arena.alloc(Found, @max(failure.type_errors.len, 1));
-        for (failure.type_errors, 0..) |found, index| {
+        for (failure.type_errors, 0..) |*found, index| {
             // Only the message of a wrong enum value has a text of the file, in quotes.
             const is_hidden = std.mem.findScalar(u8, found.message, '"') != null and files.is_in_masked_call(found.position);
-            mistakes[index] = try report.explain(arena, files, found.position, if (is_hidden) masked_messages.hidden_message else found.message);
+            mistakes[index] = try report.explain(arena, files, if (is_hidden) .hidden(found) else .of(found, found.message));
         }
         if (failure.type_errors.len == 0) {
             mistakes[0] = if (files.has_masked_text(failure))
-                try report.without_mistake().explain(arena, files, failure.position, masked_messages.hidden_message)
+                try report.without_mistake().explain(arena, files, .hidden(failure))
             else
-                try report.explain(arena, files, failure.position, failure.message());
+                try report.explain(arena, files, .of(failure, failure.message()));
             mistakes[0].shown.calls = try calls_of(arena, failure.calls());
         }
         return mistakes;
     }
 
-    /// One mistake that castor found after the run. `mistake` keeps the parts of `text`. `hidden` is the result of
-    /// `hide_in_sources`.
-    pub fn explain_at(report: FailureReport, arena: Allocator, hidden: []const []const u8, position: alondra.Position, text: []const u8) Allocator.Error!Found {
-        return report.explain(arena, .{ .sources = report.sources, .hidden = hidden }, position, text);
+    /// One mistake that castor found after the run, in the call at `position`. `parts` has the function, the reason and, for one
+    /// argument, its name. `hidden` is the result of `hide_in_sources`.
+    pub fn explain_at(report: FailureReport, arena: Allocator, hidden: []const []const u8, position: alondra.Position, parts: alondra.MessageParts) Allocator.Error!Found {
+        const files: Files = .{ .sources = report.sources, .hidden = hidden };
+        const function = parts.function.?;
+        const text = if (parts.parameter) |parameter|
+            try std.fmt.allocPrint(arena, "{s}: for parameter {s}: {s}", .{ function, parameter, parts.problem })
+        else
+            try std.fmt.allocPrint(arena, "{s}: {s}", .{ function, parts.problem });
+        const parenthesis: u32 = if (files.index_of(position)) |index| @intCast(offset_of(files.sources[index], position)) else 0;
+        return report.explain(arena, files, .{ .message = text, .parts = parts, .position = position, .range = .{ .start = parenthesis, .end = parenthesis + 1 }, .call = null });
     }
 
     /// The report without what a check kept, because that can have a part of the message too.
@@ -77,44 +83,92 @@ pub const FailureReport = struct {
         return other;
     }
 
-    fn explain(report: FailureReport, arena: Allocator, files: Files, position: alondra.Position, text: []const u8) Allocator.Error!Found {
-        const parts: MessageParts = if (report.refused_load) |refused| try .of_load(arena, refused.path, refused.reason) else try .split(arena, text, report.mistake);
+    fn explain(report: FailureReport, arena: Allocator, files: Files, wrong: Wrong) Allocator.Error!Found {
+        const text = wrong.message;
+        const parts: MessageParts = if (report.refused_load) |refused| try .of_load(arena, refused.path, refused.reason) else try .split(arena, text, wrong.parts, report.mistake);
         var shown: uikit.ErrorMessage = .{ .text = parts.headline, .value_path = path_beside(parts), .help = parts.help };
+        const position = wrong.position;
         if (position.file.len > 0) shown.place = .{ .file = position.file, .line = position.line, .column = position.column };
         const index = files.index_of(position) orelse return .{ .text = text, .parts = parts, .shown = shown };
 
         const source = files.sources[index];
         const hidden = files.hidden[index];
-        const offset = hidden_strings.offset_in(source, position.source_line).? + position.column - 1;
-        const call = if (parts.function) |function| value_finder.find_call(source, offset, function) else null;
-        const marked = report.find_marked(source, offset, call, parts.parameter);
+        const call = wrong.find_call(source, parts.function);
+        const marked = report.find_marked(source, wrong.range, call, parts.parameter);
         const at: alondra.Position = .find(position.file, hidden, marked.start);
         shown.place = .{ .file = at.file, .line = at.line, .column = at.column };
         // An empty line says nothing alone.
         const is_empty = std.mem.trim(u8, at.source_line, " \t\r").len == 0;
-        shown.excerpt = try excerpt_of(arena, hidden, at, marked, call orelse if (is_empty) 0 else marked.start);
+        shown.excerpt = try excerpt_of(arena, hidden, at, marked, if (call) |known| known.start else if (is_empty) 0 else marked.start);
         shown.excerpt.?.note = parts.note;
-        if (call) |known| shown.title = .{ .kind = parts.function.?, .name = visible_name(source, hidden, known) };
+        // `load` is no call, so it has no name to show.
+        if (parts.function) |function| shown.title = .{ .kind = function, .name = if (call) |known| visible_name(source, hidden, known) else null };
         return .{ .text = text, .parts = parts, .shown = shown };
     }
 
-    /// The part of the file that is wrong.
-    fn find_marked(report: FailureReport, source: []const u8, offset: usize, call: ?usize, parameter: ?[]const u8) Range {
+    /// The part of the file that the carets mark. `range` is what alondra says is wrong.
+    fn find_marked(report: FailureReport, source: []const u8, range: Range, call: ?Range, parameter: ?[]const u8) Range {
         if (report.refused_load != null or std.mem.startsWith(u8, report.failure.message(), message_parts.load_failure)) {
-            if (value_finder.find_loaded_file(source, offset)) |found| return found;
+            if (value_finder.find_loaded_file(source, range.start)) |found| return found;
         }
-        if (report.mistake) |mistake| {
-            if (value_finder.find_value(source, call orelse offset, mistake.steps(), mistake.value)) |found| return found;
-        }
-        // A mistake of a whole call is at its parenthesis, and the name before it is easier to see.
-        const is_call = report.failure.kind != .syntax and offset < source.len and source[offset] == '(';
-        if (!is_call) return token_at(source, offset);
-        if (parameter) |path| {
-            // A function such as `cidr_subnet` keeps no mistake, but its message has the name of the argument.
-            const name = path[0 .. std.mem.findScalar(u8, path, '[') orelse path.len];
-            if (value_finder.find_value(source, offset, &.{.{ .argument = name }}, null)) |found| return found;
-        }
-        return name_before(source, offset);
+        // Without the range of a wrong value, alondra gives the parenthesis of the call.
+        if (report.failure.kind != .syntax and std.mem.eql(u8, range.text(source), "(")) return report.find_in_call(source, range.start, parameter);
+        return report.find_kept_text(source, range) orelse value_finder.mark(source, call, range);
+    }
+
+    /// The argument with the wrong value, in the call at the parenthesis. alondra does not look for it when the file calls the
+    /// function with another name.
+    fn find_in_call(report: FailureReport, source: []const u8, parenthesis: u32, parameter: ?[]const u8) Range {
+        // The name of the function is easier to see than its parenthesis.
+        const name = value_finder.name_before(source, parenthesis);
+        const path = parameter orelse return name;
+        const call = value_finder.call_at(source, parenthesis);
+        const name_len = std.mem.findAny(u8, path, ".[") orelse path.len;
+        const value = value_finder.find_argument(source, call, path[0..name_len]) orelse return name;
+        // In a path such as `ingress[0].cidr_ip`, another part of the argument can have the same text.
+        const text = if (name_len == path.len) report.find_kept_text(source, value) else null;
+        return text orelse value_finder.mark(source, call, value);
+    }
+
+    /// The text that the check of castor refused, when it is in the range once.
+    fn find_kept_text(report: FailureReport, source: []const u8, range: Range) ?Range {
+        const mistake = report.mistake orelse return null;
+        return value_finder.find_text(source, range, mistake.value orelse return null);
+    }
+};
+
+fn offset_of(source: []const u8, position: alondra.Position) usize {
+    return hidden_strings.offset_in(source, position.source_line).? + position.column - 1;
+}
+
+/// What alondra says about one mistake.
+const Wrong = struct {
+    message: []const u8,
+    parts: alondra.MessageParts,
+    position: alondra.Position,
+    range: Range,
+    call: ?Range,
+
+    /// `found` is an `alondra.Failure` or an `alondra.TypeError`.
+    fn of(found: anytype, message: []const u8) Wrong {
+        return .{ .message = message, .parts = found.parts(), .position = found.position, .range = found.range, .call = found.call };
+    }
+
+    /// The call of the function. A file can keep `aws.data` in a variable, so the last part of the name is enough.
+    fn find_call(wrong: Wrong, source: []const u8, function: ?[]const u8) ?Range {
+        const whole_name = function orelse return null;
+        if (wrong.call) |known| return known;
+        if (!std.mem.eql(u8, wrong.range.text(source), "(")) return null;
+        const name = whole_name[if (std.mem.findScalarLast(u8, whole_name, '.')) |dot| dot + 1 else 0..];
+        const written = value_finder.name_before(source, wrong.range.start).text(source);
+        return if (std.mem.eql(u8, written, name)) value_finder.call_at(source, wrong.range.start) else null;
+    }
+
+    /// The same mistake, without the message and its parts.
+    fn hidden(found: anytype) Wrong {
+        var wrong: Wrong = .of(found, masked_messages.hidden_message);
+        wrong.parts = .{ .problem = wrong.message };
+        return wrong;
     }
 };
 
@@ -152,7 +206,7 @@ const Files = struct {
 
     fn is_in_masked_call(files: Files, position: alondra.Position) bool {
         const source = files.sources[files.index_of(position) orelse return false];
-        return masked_calls.is_in_call(source, hidden_strings.offset_in(source, position.source_line).? + position.column - 1);
+        return masked_calls.is_in_call(source, offset_of(source, position));
     }
 };
 
@@ -163,7 +217,7 @@ fn path_beside(parts: MessageParts) ?[]const u8 {
 }
 
 /// The name of the resource. Null when it is in a statement with a secret, because castor hides it there.
-fn visible_name(source: []const u8, hidden: []const u8, call: usize) ?[]const u8 {
+fn visible_name(source: []const u8, hidden: []const u8, call: Range) ?[]const u8 {
     const name = value_finder.find_name(source, call) orelse return null;
     const offset = hidden_strings.offset_in(source, name).?;
     return if (std.mem.eql(u8, name, hidden[offset..][0..name.len])) name else null;
@@ -187,24 +241,6 @@ fn excerpt_of(arena: Allocator, source: []const u8, at: alondra.Position, marked
         .marked_start = at.column - 1,
         .marked_length = marked.end - marked.start,
     };
-}
-
-/// The name of the function in a call whose parenthesis opens at `call`, or the parenthesis when no name is before it.
-fn name_before(source: []const u8, call: usize) Range {
-    const end = std.mem.trimEnd(u8, source[0..call], " \t").len;
-    var start = end;
-    while (start > 0 and (std.ascii.isAlphanumeric(source[start - 1]) or source[start - 1] == '_')) start -= 1;
-    return if (start == end) .{ .start = call, .end = call + 1 } else .{ .start = start, .end = end };
-}
-
-/// The name, the string or the operator at an offset. It is one character for a bracket.
-fn token_at(source: []const u8, offset: usize) Range {
-    var tokens: Tokens = .{ .source = source, .position = offset };
-    const token = tokens.next() orelse return .{ .start = offset, .end = offset };
-    if (token.start != offset or token.kind == .newline) return .{ .start = offset, .end = offset };
-    // The dot of an attribute such as `.uper`.
-    const end = if (source[offset] == '.') (tokens.next() orelse token).end else token.end;
-    return .{ .start = offset, .end = end };
 }
 
 fn calls_of(arena: Allocator, calls: []const alondra.Call) Allocator.Error![]const uikit.Call {

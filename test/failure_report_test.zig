@@ -449,3 +449,49 @@ test "parentheses around a list do not count as a step" {
         \\    in    salt_minion.conf.a[0][1]
     );
 }
+
+test "a statement has its word for a title, and no name" {
+    try expect_report(
+        \\load("b.star", "")
+    ,
+        \\  ✗ empty identifier
+        \\
+        \\    a.star:3:16  load
+        \\
+        \\    3 │ load("b.star", "")
+        \\      │                ^^
+    );
+}
+
+test "a function with another name has carets at its wrong value" {
+    try expect_report(
+        \\make_vpc = aws_vpc
+        \\make_vpc(name = "web", region = virginia, cidr_block = "10.0.0.5/16")
+    ,
+        \\  ✗ 10.0.0.5/16 does not start at the first address of its block
+        \\
+        \\    a.star:4:56  aws_vpc
+        \\
+        \\    4 │ make_vpc(name = "web", region = virginia, cidr_block = "10.0.0.5/16")
+        \\      │                                                        ^^^^^^^^^^^^^
+        \\
+        \\    in    cidr_block
+    );
+}
+
+test "a function with another name has carets at all of an argument with parts" {
+    try expect_report(
+        \\make = cloud_config
+        \\file = "abc"
+        \\make(write_files = [cloud_init.WriteFile(path = file), cloud_init.WriteFile(path = "/a", content = "abc")])
+    ,
+        \\  ✗ "abc" does not start with /
+        \\
+        \\    a.star:5:20  cloud_config
+        \\
+        \\    5 │ make(write_files = [cloud_init.WriteFile(path = file), cloud_init.Write…
+        \\      │                    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+        \\
+        \\    in    write_files[0].path
+    );
+}

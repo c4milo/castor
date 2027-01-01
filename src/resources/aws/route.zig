@@ -43,6 +43,7 @@ pub const NatGateway = struct {
         .name = checks.tag_name_rule,
     };
 
+    pub const id_rule = checks.id_rule("nat-");
     pub const key: Key = .{ .fields = &.{"name"} };
     pub const parent = "subnet";
     /// In a shared VPC, AWS lets only the owner make it.
@@ -66,6 +67,7 @@ pub const RouteTable = struct {
         .name = checks.tag_name_rule,
     };
 
+    pub const id_rule = checks.id_rule("rtb-");
     pub const key: Key = .{ .fields = &.{"name"} };
     pub const parent = "vpc";
     /// In a shared VPC, AWS lets only the owner make it.

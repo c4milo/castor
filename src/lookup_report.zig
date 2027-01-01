@@ -53,20 +53,20 @@ pub const LookupReport = struct {
         // The result points into it.
         const mistake = try arena.create(Mistake);
         mistake.* = .{};
-        const text = try report.keep_mistake(arena, mistake, source, problem, matches);
+        const parts = try report.keep_mistake(arena, mistake, source, problem, matches);
         const failure_report: FailureReport = .{ .failure = &report.configuration.evaluator.failure, .sources = report.sources, .mistake = mistake };
         const calls = try arena.alloc(alondra.Call, source.trace.len());
         for (calls, 0..) |*call, index| call.* = source.trace.call(index);
         return .{
-            .found = try failure_report.explain_at(arena, hidden, source.trace.call(0).position, text),
+            .found = try failure_report.explain_at(arena, hidden, source.trace.call(0).position, parts),
             .reason = problem.reason,
             .matches = matches,
             .calls = calls,
         };
     }
 
-    /// Returns the message, and keeps its parts.
-    fn keep_mistake(report: LookupReport, arena: Allocator, mistake: *Mistake, source: *const DataSource, problem: Problem, matches: []const []const u8) Allocator.Error![]const u8 {
+    /// Returns the parts of the message, and keeps the headline and the help.
+    fn keep_mistake(report: LookupReport, arena: Allocator, mistake: *Mistake, source: *const DataSource, problem: Problem, matches: []const []const u8) Allocator.Error!alondra.MessageParts {
         const noun = source.known.noun();
         const selector: []const u8 = @tagName(source.selector);
         const answer = &report.reader.answers.items[problem.data_source];
@@ -108,19 +108,12 @@ pub const LookupReport = struct {
     }
 };
 
-/// Keeps the parts of a message about a parameter, or about the whole call when `parameter` is null.
-fn keep(arena: Allocator, mistake: *Mistake, source: *const DataSource, parameter: ?[]const u8, comptime format: []const u8, arguments: anytype) Allocator.Error![]const u8 {
-    const function = source.known.function();
+/// The parts of a message about a parameter, or about the whole call when `parameter` is null.
+fn keep(arena: Allocator, mistake: *Mistake, source: *const DataSource, parameter: ?[]const u8, comptime format: []const u8, arguments: anytype) Allocator.Error!alondra.MessageParts {
     const reason = try std.fmt.allocPrint(arena, format, arguments);
     // A sentence has a capital letter, and an ID keeps its case.
     mistake.headline.print("{c}{s}", .{ std.ascii.toUpper(reason[0]), reason[1..] });
-    const name = parameter orelse {
-        mistake.keep_reason(function, 0, "{s}", .{reason});
-        return std.fmt.allocPrint(arena, "{s}: {s}", .{ function, reason });
-    };
-    mistake.add_step(.{ .argument = name });
-    mistake.keep_reason(function, name.len, "{s}", .{reason});
-    return std.fmt.allocPrint(arena, "{s}: for parameter {s}: {s}", .{ function, name, reason });
+    return .{ .problem = reason, .function = source.known.function(), .parameter = parameter };
 }
 
 fn tags_words(source: *const DataSource) []const u8 {

@@ -93,6 +93,23 @@ fn count_waiting(printer: Printer, dependencies: []const u32, states: []const St
     return count;
 }
 
+/// Writes why castor cannot adopt a resource, after `error.AdoptionRefused`.
+pub fn show_refused_adoption(configuration: *const Configuration, refused: Comparison.RefusedAdoption, writer: *Writer) Error!void {
+    const resources = &configuration.resources;
+    const adoption = resources.adoptions.items[refused.index];
+    const position = adoption.trace.call(0).position;
+    const id: VisibleText = .{ .text = adoption.id };
+    try writer.print("{f}:{d}:{d} adopts {f} as ", .{ VisibleText{ .text = position.file }, position.line, position.column, id });
+    switch (resources.entries.items[adoption.index].resource) {
+        inline else => |declared, tag| try show.title_of(@tagName(tag), declared).write(.plain(writer)),
+    }
+    switch (refused.reason) {
+        .no_resource => try writer.writeAll(", but the region has no such resource with this ID"),
+        .other_name => |name| try writer.print(", but its tag castor:name is \"{f}\". Another configuration can manage it", .{VisibleText{ .text = name }}),
+        .other_id => |other| try writer.print(", but {f} has the tag castor:name with this name already", .{VisibleText{ .text = other }}),
+    }
+}
+
 fn write_state(printer: Printer, declared: anytype, state: State) Error!void {
     const writer = printer.canvas.terminal.writer;
     const found = switch (state) {
@@ -127,12 +144,13 @@ fn change_text(change: comparison_module.Change) []const u8 {
 
 fn write_declared(printer: Printer, declared: anytype, name: []const u8) Error!void {
     if (@TypeOf(declared) == ec2_image.Image and std.mem.eql(u8, name, "ami_name")) return printer.write_value(declared.ami_name(printer.resources).slice());
+    const parameter = comparison_module.parameter_of(name);
     inline for (@typeInfo(@TypeOf(declared)).@"struct".fields) |field| {
-        if (std.mem.eql(u8, field.name, name)) {
+        if (std.mem.eql(u8, field.name, parameter)) {
             return printer.write_value(@field(declared, field.name));
         }
     }
-    // Each other difference has the name of a parameter.
+    // Each other difference has the name of a parameter, or of the tag that holds one.
     unreachable;
 }
 

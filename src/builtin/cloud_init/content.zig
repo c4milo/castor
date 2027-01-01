@@ -61,9 +61,9 @@ fn is_one_of(text: []const u8, known: []const []const u8) bool {
 
 fn check_yum(checker: Checker, path: *const Path, repositories: anytype) Error!void {
     for (repositories.entries) |repository| {
-        const inner = path.at_key(repository.key);
+        const inner = path.at_name(repository.key);
         for (repository.value.entries) |option| {
-            if (is_secret_yum_option(option.key)) return checker.refuse(inner.at_key(option.key), "it holds a secret, and other people can read user data. Write the file of the repository with a command in runcmd that gets the password from a secret store", .{});
+            if (is_secret_yum_option(option.key)) return checker.refuse(inner.at_name(option.key), "it holds a secret, and other people can read user data. Write the file of the repository with a command in runcmd that gets the password from a secret store", .{});
         }
     }
 }
