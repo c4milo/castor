@@ -62,6 +62,13 @@ const hub_link_xml = "<state>available</state><customerGatewayId>{s}</customerGa
 const first_tunnel = "<item><tunnelInsideCidr>169.254.10.0/30</tunnelInsideCidr><phase1DHGroupNumberSet><item><value>21</value></item><item><value>20</value></item></phase1DHGroupNumberSet><ikeVersionSet><item><value>ikev2</value></item></ikeVersionSet><startupAction>start</startupAction></item>";
 const second_tunnel = "<item><tunnelInsideCidr>169.254.10.4/30</tunnelInsideCidr><tunnelInsideIpv6Cidr>fd00::/126</tunnelInsideIpv6Cidr><replayWindowSize>128</replayWindowSize><enableTunnelLifecycleControl>true</enableTunnelLifecycleControl></item>";
 
+/// `hub_link_xml` with another element in the place of the transit gateway.
+fn replace_gateway(comptime element: []const u8) []const u8 {
+    const gateway = "<transitGatewayId>{s}</transitGatewayId>";
+    const start = std.mem.indexOf(u8, hub_link_xml, gateway).?;
+    return hub_link_xml[0..start] ++ element ++ hub_link_xml[start + gateway.len ..];
+}
+
 /// The IDs of what the test made at the fake EC2.
 const Ids = struct { vpc: []const u8, office: []const u8, side: []const u8, link: []const u8, far: []const u8, hub: []const u8, hub_link: []const u8 };
 
@@ -169,6 +176,38 @@ test "a connection with other values" {
     try testing.expectEqual(.replacement, differences[2].change);
     try expect_text("local_ipv4_network_cidr", "192.168.8.0/24", .in_place, differences[3]);
     try expect_missing(self, link_route_index);
+}
+
+test "a connection to another type of gateway" {
+    const self = try Test.start(source);
+    defer self.end();
+    const session = self.client.virginia;
+    const ids = try make_all(session);
+    try change_xml(session, ids.link, "<state>available</state><customerGatewayId>{s}</customerGatewayId><transitGatewayId>{s}</transitGatewayId><options><staticRoutesOnly>true</staticRoutesOnly><localIpv4NetworkCidr>192.168.0.0/16</localIpv4NetworkCidr></options>", .{ ids.office, ids.hub });
+    try change_xml(session, ids.hub_link, comptime replace_gateway("<vpnGatewayId>{s}</vpnGatewayId>"), .{ ids.far, ids.side, first_tunnel ++ second_tunnel });
+    try self.compare();
+    try testing.expectEqual(1, self.differences(link_index).len);
+    try expect_text("vpn_gateway", ids.hub, .in_place, self.differences(link_index)[0]);
+    try testing.expectEqual(1, self.differences(hub_link_index).len);
+    try expect_text("transit_gateway", ids.side, .in_place, self.differences(hub_link_index)[0]);
+}
+
+test "a connection to a gateway that castor cannot declare" {
+    const Case = struct { []const u8, []const u8 };
+    inline for ([_]Case{
+        .{ "vpnConcentratorId", "vcn-1" },
+        .{ "coreNetworkArn", "arn:aws:networkmanager::111122223333:core-network/core-network-1" },
+    }) |case| {
+        const element, const id = case;
+        const self = try Test.start(source);
+        defer self.end();
+        const session = self.client.virginia;
+        const ids = try make_all(session);
+        try change_xml(session, ids.hub_link, comptime replace_gateway("<" ++ element ++ ">{s}</" ++ element ++ ">"), .{ ids.far, id, first_tunnel ++ second_tunnel });
+        try self.compare();
+        try testing.expectEqual(1, self.differences(hub_link_index).len);
+        try expect_text("transit_gateway", id, .in_place, self.differences(hub_link_index)[0]);
+    }
 }
 
 test "a connection that has only the defaults" {

@@ -61,8 +61,8 @@ const VpnConnection = struct {
         const options: @typeInfo(@TypeOf(actual.options)).optional.child = actual.options orelse .{};
         // ModifyVpnConnection changes the gateway at each end.
         try differences.check_optional_id("customer_gateway", reader.id_of(declared.customer_gateway), actual.customer_gateway_id, .in_place);
-        if (declared.vpn_gateway) |handle| try differences.check_optional_id("vpn_gateway", reader.id_of(handle), actual.vpn_gateway_id, .in_place);
-        if (declared.transit_gateway) |handle| try differences.check_optional_id("transit_gateway", reader.id_of(handle), actual.transit_gateway_id, .in_place);
+        if (declared.vpn_gateway) |handle| try differences.check_optional_id("vpn_gateway", reader.id_of(handle), find_gateway(actual), .in_place);
+        if (declared.transit_gateway) |handle| try differences.check_optional_id("transit_gateway", reader.id_of(handle), find_gateway(actual), .in_place);
         try compare_options(differences, declared, options);
         const storage: vpn.PreSharedKeyStorage = if (actual.pre_shared_key_arn == null) .Standard else .SecretsManager;
         try differences.check_text("pre_shared_key_storage", @tagName(declared.pre_shared_key_storage), @tagName(storage), .in_place);
@@ -79,6 +79,12 @@ const VpnConnection = struct {
         }
     }
 };
+
+/// The ID or the ARN of what the connection ends at on the side of AWS, of any type.
+fn find_gateway(actual: anytype) ?[]const u8 {
+    // No file can declare a VPN concentrator or a core network.
+    return actual.vpn_gateway_id orelse actual.transit_gateway_id orelse actual.vpn_concentrator_id orelse actual.core_network_arn;
+}
 
 fn has_route(routes: anytype, block: []const u8) bool {
     for (routes) |route| {

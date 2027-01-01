@@ -186,6 +186,17 @@ test "routes to other attachments" {
     try testing.expect(!self.differences(blackhole_index)[0].actual.boolean);
 }
 
+test "a route to a VPC in place of a VPN connection" {
+    const self = try Test.start(source);
+    defer self.end();
+    const session = self.client.virginia;
+    const ids = try make_all(session);
+    try change_member(session, link_route, route_xml, .{ "0.0.0.0/0", ids.attachment, ids.vpc, "static", "active" });
+    try self.compare();
+    try testing.expectEqual(1, self.differences(link_route_index).len);
+    try expect_text("vpn_connection", ids.vpc, .in_place, self.differences(link_route_index)[0]);
+}
+
 test "routes that AWS deletes, and a propagated one" {
     const self = try Test.start(source);
     defer self.end();

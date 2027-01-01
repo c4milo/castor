@@ -705,6 +705,14 @@ def compare_vpn(castor, ec2):
     ec2.delete_transit_gateway_route(TransitGatewayRouteTableId=ids["table"], DestinationCidrBlock="10.9.0.0/16")
     ec2.delete_vpn_connection(VpnConnectionId=ids["side-link"])
     castor.expect(0, " + aws.vpn_connection side  web.star:", "= 10 the same, ~ 1 to change, ± 1 to replace, + 2 new\n")
+    # A connection to the transit gateway, where the file declares the virtual private gateway.
+    ec2.create_vpn_connection(
+        Type="ipsec.1", CustomerGatewayId=ids["office"], TransitGatewayId=ids["hub"], TagSpecifications=tags("vpn-connection", "side")
+    )
+    castor.expect(0, f"vpn_gateway  {ids['hub']} → aws.vpn_gateway \"web\"", "= 10 the same, ~ 2 to change, ± 1 to replace, + 1 new\n")
+    side = next(line for line in castor.read_json("apply") if line.get("function") == "aws.vpn_connection" and line.get("name") == "side")
+    declared = {"ref": "aws.vpn_gateway", "name": "web", "account": side["account"], "region": "us-east-2"}
+    assert side["differences"] == [{"field": "vpn_gateway", "declared": declared, "actual": ids["hub"], "change": "in_place"}], side
 
 
 def compare_images(castor, ec2):

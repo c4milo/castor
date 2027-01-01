@@ -151,11 +151,15 @@ the value in the emulator, or `null` when it has none. There, a reference is an 
 - the `network_load_balancers` of an endpoint service
 - the `log_destination` and the `deliver_logs_permission` of a flow log
 - the target of a route, when that is a core network or an ODB network
+- the gateway of a VPN connection, when that is a core network
 
 The `service` of an endpoint is the name of the service.
 
 For the target of an `aws.route`, `field` is the argument in the file, such as `internet_gateway`. `actual` is the target
 in the emulator, which can be of another type, such as the ID of a NAT gateway.
+
+For the `vpn_gateway` or the `transit_gateway` of an `aws.vpn_connection`, `actual` is the gateway that the connection has
+in the emulator. It can be of another type, such as a VPN concentrator.
 
 `castor apply --dry-run` never prints `user_data`, because it can hold a password. The difference has only `field` and
 `change`, and `arguments` does not have it.

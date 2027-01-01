@@ -985,6 +985,8 @@ pub const VpcPeeringConnection = struct {
 
 pub const VpnConnection = struct {
     transit_gateway_id: ?[]const u8 = null,
+    vpn_concentrator_id: ?[]const u8 = null,
+    core_network_arn: ?[]const u8 = null,
     options: ?VpnConnectionOptions = null,
     routes: []const VpnStaticRoute = &.{},
     tags: []const Tag = &.{},
