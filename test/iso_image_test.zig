@@ -92,7 +92,7 @@ test "the mistakes in a kernel that castor compiles" {
         .{ compiled(versioned ++ "{'CONFIG_EFI_STUB': 'n'})"), "linux_kernel: for parameter config: castor needs CONFIG_EFI_STUB to start the system, so it must be \"y\"" },
         .{ compiled(versioned ++ "{'CONFIG_HZ': 'yes'})"), "linux_kernel: for parameter config: CONFIG_HZ = yes is not a value that Linux takes. Use \"y\", \"n\", a number such as \"8\", or a text with its own quotes such as '\"text\"'" },
         .{ compiled(versioned ++ "{'CONFIG_A': '\"" ++ "a" ** 2046 ++ "\"'})"), "linux_kernel: for parameter config: the value of CONFIG_A has 2048 characters, and the limit is 2047" },
-        .{ compiled(versioned ++ "{'CONFIG_A': '-----BEGIN PRIVATE KEY-----'})"), "linux_kernel: for parameter config: it has the text of a PEM file. An ISO image must have no secret" },
+        .{ compiled(versioned ++ "{'CONFIG_A': '-----BEGIN PRIVATE KEY-----'})"), "linux_kernel: for parameter config: it has the text of a PEM file. An image must have no secret" },
         .{ compiled("LinuxKernel(version = '7.3.11 && false', sha256 = '" ++ sha256 ++ "')"), "iso_image: for parameter kernels.arm64: \"7.3.11 && false\" is not a version of Linux, such as 7.3.11" },
         .{ image ++ "iso_image(name = 'web', images = [web], kernels = {'arm64': 'kernel', 'amd64': linux_kernel()}, certificate = 'certificate')", "iso_image: for parameter kernels: castor would compile a kernel for amd64, but no image has that architecture" },
     }) |case| try expect_failure(case[0], &reader, case[1]);

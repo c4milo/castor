@@ -38,10 +38,7 @@ pub const Declaration = struct {
         if (iso.images.len == 0) return scope.refuse("images", "the list is empty", .{});
         for (iso.kernels.entries) |kernel| {
             if (std.meta.stringToEnum(oci.Architecture, kernel.key) == null) return scope.refuse("kernels", "\"{s}\" is not an architecture. Use \"amd64\" or \"arm64\"", .{kernel.key});
-            switch (kernel.value) {
-                .path => |path| try dique.check_text(scope, "kernels", path, limits.image_path_characters_max),
-                .linux_kernel => |linux_kernel| try linux_kernel.check(scope.at(.{ .list = "kernels", .key = kernel.key })),
-            }
+            try kernel.value.check(scope, .{ .list = "kernels", .key = kernel.key });
         }
         try dique.check_text(scope, "certificate", iso.certificate, limits.image_path_characters_max);
         try system_checks.check_cmdline(scope, iso.cmdline);
@@ -53,11 +50,7 @@ pub const Declaration = struct {
         if (has_pem_text(iso.name)) return scope.refuse("name", system_checks.pem_name_reason, .{});
         if (has_pem_text(iso.certificate)) return scope.refuse("certificate", reason, .{});
         for (iso.kernels.entries) |kernel| {
-            const has_text = has_pem_text(kernel.key) or switch (kernel.value) {
-                .path => |path| has_pem_text(path),
-                .linux_kernel => false,
-            };
-            if (has_text) return scope.refuse("kernels", reason, .{});
+            if (has_pem_text(kernel.key) or kernel.value.has_pem_path()) return scope.refuse("kernels", reason, .{});
         }
     }
 

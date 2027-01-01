@@ -65,7 +65,7 @@ A reference to a resource without a name has `name: null`, and also the argument
 are its `load_balancer` and its `port`. One that the file does not give is `null`.
 A public hosted zone and a private one can have the same name, so a reference to a private zone also has its `vpcs`.
 
-A kernel of an ISO image is a string when it is a path. A kernel that castor compiles is an object with `version`, `sha256` and
+A kernel of an ISO image or a disk image is a string when it is a path. A kernel that castor compiles is an object with `version`, `sha256` and
 `config`.
 
 A function or a loop can declare several resources without a name on one line of the file. Their `arguments` tell them

@@ -8,7 +8,10 @@ oci_image "web"  # ami.star:27
 
 disk_image "web"  # ami.star:35
     image   = oci_image "web"
-    kernel  = "build/vmlinuz-arm64"
+    kernel  = linux_kernel(
+        version = "7.3.11",
+        sha256  = "8113b22d40f3b971283e134e5c666b3ad7f3874d9c1e9bbc0356ca3ff6cfc65e",
+    )
     cmdline = "console=ttyS0 panic=10 ip=dhcp"
 
 aws_vpc "web"  # ami.star:6
@@ -52,7 +55,7 @@ aws_security_group "web"  # ami.star:19
 aws_image "web"  # ami.star:41
     region     = aws_region "us-east-1" in aws_account "production" (222222222222)
     disk_image = disk_image "web"
-    ami_name   = "web-e8097be9c71553821fd59141f925a21e4f28ae4e88ba28ff50bb48ab17202795"
+    ami_name   = "web-61e1937ab45d645ad8f31f331ef21dd5315422323a433cedd51ccc17795306cc"
 
 aws_instance "web-1"  # ami.star:43
     subnet                  = aws_subnet "web-a"

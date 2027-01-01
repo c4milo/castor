@@ -1,5 +1,5 @@
-//! `linux_kernel`: a Linux kernel that castor compiles in a container for an ISO image. The function returns what to compile,
-//! and `castor build` compiles it.
+//! `linux_kernel`: a Linux kernel that castor compiles in a container for an ISO image or a disk image. The function
+//! returns what to compile, and `castor build` compiles it.
 const std = @import("std");
 const alondra = @import("alondra");
 const dique = @import("dique");
@@ -39,7 +39,7 @@ pub const LinuxKernel = struct {
     /// From the name of each option to its value, as in the file `.config` of Linux.
     config: Options = .{ .entries = &.{} },
 
-    /// A file can also make this value without a call of `linux_kernel`, so `iso_image` checks it again.
+    /// A file can also make this value without a call of `linux_kernel`, so `iso_image` and `disk_image` check it again.
     pub fn check(kernel: LinuxKernel, scope: Scope) Error!void {
         _ = try read_version(scope, kernel.version);
         if (has_pem_text(kernel.sha256)) return scope.refuse("sha256", "it has the text of a PEM file. Give the SHA-256 of the source", .{});
@@ -50,7 +50,7 @@ pub const LinuxKernel = struct {
 };
 
 fn check_option(scope: Scope, name: []const u8, value: []const u8) Error!void {
-    if (has_pem_text(name) or has_pem_text(value)) return scope.refuse("config", "it has the text of a PEM file. An ISO image must have no secret", .{});
+    if (has_pem_text(name) or has_pem_text(value)) return scope.refuse("config", "it has the text of a PEM file. An image must have no secret", .{});
     if (!is_option_name(name)) return refuse_option(scope, name, "\"{s}\" is not the name of an option, such as CONFIG_WIREGUARD", .{name});
     if (value.len > limits.kernel_cmdline_characters_max) return refuse_option(scope, name, "the value of {s} has {d} characters, and the limit is {d}", .{ name, value.len, limits.kernel_cmdline_characters_max });
     if (std.mem.eql(u8, name, "CONFIG_MODULES")) {

@@ -74,6 +74,37 @@ test "the mistakes in a disk image" {
     }) |case| try expect_failure(case[0], &reader, case[1]);
 }
 
+/// The source of a call of `disk_image` whose kernel is the Starlark expression `kernel`.
+inline fn compiled(comptime kernel: []const u8) []const u8 {
+    return "disk_image(name = 'web', image = web, kernel = " ++ kernel ++ ")\n";
+}
+
+test "the mistakes in a disk image with a kernel that castor compiles" {
+    var reader: Reader = .{};
+    for ([_][2][]const u8{
+        .{ image ++ compiled("linux_kernel(version = '7.3.11')"), "linux_kernel: for parameter version: it needs the SHA-256 of its source. Give sha256 too, from https://cdn.kernel.org/pub/linux/kernel/v7.x/sha256sums.asc" },
+        // A file can make the value without a call of linux_kernel.
+        .{ image ++ compiled("LinuxKernel(version = '7.3.11 && false', sha256 = '" ++ "ab" ** 32 ++ "')"), "disk_image: for parameter kernel: \"7.3.11 && false\" is not a version of Linux, such as 7.3.11" },
+        .{ image ++ compiled("LinuxKernel(version = '-----BEGIN PRIVATE KEY-----', sha256 = 'a')"), "disk_image: for parameter kernel: it has the text of a PEM file. Give a version such as 7.3.11" },
+    }) |case| try expect_failure(case[0], &reader, case[1]);
+    reader.layer_size = castor.limits.system_bytes_max + 1;
+    try expect_failure(image ++ compiled("linux_kernel()"), &reader, "disk_image: for parameter image: the files of web and its kernel have more than 1024 MiB together, and the system must fit in memory");
+}
+
+test "castor shows a disk image with a kernel that it compiles" {
+    var reader: Reader = .{};
+    var configuration: castor.Configuration = undefined;
+    try run(&configuration, &reader, image ++ compiled("linux_kernel(version = '6.18.71', sha256 = '" ++ "ab" ** 32 ++ "')"));
+    defer configuration.deinit(testing.allocator);
+    var output: std.Io.Writer.Allocating = .init(testing.allocator);
+    defer output.deinit();
+    try castor.show(&configuration, .{ .writer = &output.writer, .mode = .no_color });
+    try testing.expect(std.mem.find(u8, output.written(), "linux_kernel(") != null);
+    output.clearRetainingCapacity();
+    try (castor.JsonShow{ .writer = &output.writer, .folder_path = "." }).show_all(&configuration);
+    try testing.expect(std.mem.find(u8, output.written(), "\"kernel\":{\"version\":\"6.18.71\",\"sha256\":\"" ++ "ab" ** 32 ++ "\"") != null);
+}
+
 test "the limits of a disk image" {
     var reader: Reader = .{ .layer_size = castor.limits.system_bytes_max };
     try expect_failure(disk, &reader, "disk_image: for parameter image: the files of web and its kernel have more than 1024 MiB together, and the system must fit in memory");

@@ -308,10 +308,9 @@ for machine in web1 web2; do echo "name = \"$machine\"" > "rack/machines/$machin
 diff -u "$repository/examples/install_images.txt" install_images.txt
 "$castor" build --secure-boot-key "$test_keys/test_key.pem" rack/install_images.star rack_out > build.txt
 [[ $(cut -d ' ' -f 3 build.txt | tr '\n' ' ') == 'rack_out/web1-amd64 rack_out/web1-arm64 rack_out/web2-amd64 rack_out/web2-arm64 rack_out/web1.iso rack_out/web2.iso ' ]] || exit 1
-"$castor" show rack/ami.star > ami.txt
+# castor knows the name of the AMI before it compiles the kernel, and without a container program.
+env -u HOME -u XDG_CACHE_HOME PATH=/none "$castor" show rack/ami.star > ami.txt
 diff -u "$repository/examples/ami.txt" ami.txt
-"$castor" build rack/ami.star ami_out > build.txt
-[[ $(cut -d ' ' -f 3 build.txt | tr '\n' ' ') == 'ami_out/web ami_out/web.img ' ]] || exit 1
 # The layer of an image is a tar file with a root file system.
 cat > rack/root.star <<'STAR'
 oci_image(name = "root", files = {"/usr/lib/systemd/systemd": "build/server-amd64"}, architecture = "amd64", entrypoint = ["/usr/lib/systemd/systemd"])
@@ -363,7 +362,7 @@ refuse_gateway() {
 }
 # Without a container program. The folder /usr/bin of some computers has one.
 if [[ ! -x /usr/bin/docker && ! -x /usr/bin/podman ]]; then
-  refuse_gateway 'this needs Docker or Podman, and this computer has neither. Install one, or give iso_image the path of a finished kernel' "$PWD/none"
+  refuse_gateway 'this needs Docker or Podman, and this computer has neither. Install one, or give the image the path of a finished kernel' "$PWD/none"
   refuse_gateway 'this computer has no podman. Install it, or leave out --container-program' "$PWD/tools" --container-program podman
 fi
 touch fails
@@ -407,6 +406,33 @@ cached=$(echo cache/castor/kernels/*)
 head -c 100 "$cached" > cut && cat cut > "$cached"
 build_gateway "$PWD/tools" gateway_one > /dev/null 2>&1
 [[ $(tail -n 1 calls) == "$run" ]] && cmp "$cached" app/kernel && cmp gateway_one/vpn-gateway.iso gateway_two/vpn-gateway.iso || exit 1
+# The disk image of an AMI gets a kernel for the architecture of its OCI image.
+cp rack/build/vmlinuz-arm64 app/kernel-arm64
+echo kernel-arm64 > result
+build_ami() { XDG_CACHE_HOME=$PWD/cache PATH=$PWD/tools:/usr/bin:/bin "$castor" build rack/ami.star "$1"; }
+: > calls
+for folder in ami_one ami_two; do
+  built=$(build_ami $folder 2> errors)
+  [[ $(cut -d ' ' -f 3 <<< "$built" | tr '\n' ' ') == "$folder/web $folder/web.img " ]] || exit 1
+done
+cmp ami_one/web.img ami_two/web.img
+[[ $(wc -l < calls) -eq 2 && $(head -n 1 calls) == *' LINUX_ARCHITECTURE=arm64 '* && ! -s errors ]] || exit 1
+# The disk is the same as one with the path of that kernel.
+sed 's|linux_kernel()|"build/vmlinuz-arm64"|' rack/ami.star > rack/finished.star
+"$castor" build rack/finished.star finished > /dev/null
+# A new version of castor must not change this name without a reason, because a new name is a new AMI.
+[[ $("$castor" show rack/finished.star) == *'"web-e8097be9c71553821fd59141f925a21e4f28ae4e88ba28ff50bb48ab17202795"'* ]] || exit 1
+cmp ami_one/web.img finished/web.img
+# The kernel and the files of a disk are too large only together.
+dd if=/dev/zero of=app/large bs=1 count=1 seek=$((1000 << 20)) 2> /dev/null
+cp app/kernel app/kernel-large
+dd if=/dev/zero of=app/kernel-large bs=1 count=1 seek=$((30 << 20)) conv=notrunc 2> /dev/null
+echo kernel-large > result
+sed -e 's/kernel = "kernel"/kernel = linux_kernel()/' -e 's|files = {|&"/large": "large", |' app/disk.star > app/large.star
+refused=$(XDG_CACHE_HOME=$PWD/large_cache PATH=$PWD/tools:/usr/bin:/bin "$castor" build app/large.star large_out 2>&1) && exit 1
+[[ $refused == *'castor: cannot write plain.img: for amd64, the kernel and the files of the image have more than 1024 MiB together, and the system must fit in memory' && ! -e large_out ]] || { printf '%s\n' "$refused" >&2; exit 1; }
+rm -r app/large app/kernel-large app/large.star large_cache ami_one ami_two finished
+echo kernel > result
 mv tools/docker tools/podman
 rm -r cache
 build_gateway "$PWD/tools" gateway_one --container-program podman > /dev/null 2>&1
@@ -414,7 +440,7 @@ build_gateway "$PWD/tools" gateway_one --container-program podman > /dev/null 2>
 expect_usage 'castor: --container-program takes docker or podman, and not lxc' build --container-program lxc app/iso.star out
 expect_usage 'castor: --container-program needs docker or podman' build --container-program
 expect_usage 'castor: Give --container-program only once' build --container-program docker --container-program podman app/iso.star out
-expect 1 'castor: no ISO image of the file has a linux_kernel, so leave out --container-program' build --container-program docker app/image.star no_kernel
+expect 1 'castor: no ISO image and no disk image of the file has a linux_kernel, so leave out --container-program' build --container-program docker app/image.star no_kernel
 [[ ! -e no_kernel ]] || exit 1
 expect_usage 'castor: Unknown option: --container-program' show --container-program docker app/iso.star
 sed 's/"kernel"}/linux_kernel()}/' app/iso.star > app/no_cache.star

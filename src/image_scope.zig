@@ -2,7 +2,6 @@
 const std = @import("std");
 const alondra = @import("alondra");
 const limits = @import("limits.zig");
-const Element = @import("resources/scope.zig").Scope.Element;
 const mistake_module = @import("mistake.zig");
 const Mistake = mistake_module.Mistake;
 const split_help = @import("message_parts.zig").split_help;
@@ -15,6 +14,7 @@ pub const Scope = struct {
     mistake: *Mistake,
     element: ?Element = null,
 
+    pub const Element = @import("resources/scope.zig").Scope.Element;
     pub const Error = alondra.Error;
     pub const list_elements_max = limits.list_elements_max;
 

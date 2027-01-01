@@ -30,12 +30,12 @@ system = oci_image(
     architecture = "arm64",
     entrypoint   = ["/usr/bin/server"],
 )
-# Linux gets its address from the VPC before it starts the server. For that, the kernel itself needs CONFIG_IP_PNP_DHCP
-# and CONFIG_ENA_ETHERNET, the driver of the network card.
+# castor compiles the kernel in a container. The kernel has the drivers for EC2. With ip=dhcp, Linux gets its address from
+# the VPC before it starts the server.
 disk = disk_image(
     name    = "web",
     image   = system,
-    kernel  = "build/vmlinuz-arm64",
+    kernel  = linux_kernel(),
     cmdline = "console=ttyS0 panic=10 ip=dhcp",
 )
 image = aws_image(name = "web", region = virginia, disk_image = disk)

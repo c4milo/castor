@@ -62,17 +62,27 @@ iso_image(
     certificate = "certificate.pem",
 )
 
-def disk(name: str, image: OciImage, architecture: str, certificate: str | None = None) -> DiskImage:
+def disk(
+    name: str,
+    image: OciImage,
+    architecture: str,
+    kernel: str | LinuxKernel,
+    certificate: str | None = None,
+) -> DiskImage:
     return disk_image(
         name        = "%s-%s" % (name, architecture),
         image       = image,
-        kernel      = "vmlinuz-" + architecture,
+        kernel      = kernel,
         cmdline     = "console=ttyS0 console=ttyAMA0 panic=1",
         certificate = certificate,
     )
 
-[disk("unsigned", image, architecture) for image, architecture in zip(systems, ["amd64", "arm64"])]
-[disk("signed", image, architecture, "certificate.pem") for image, architecture in zip(systems, ["amd64", "arm64"])]
+def disks(image: OciImage, architecture: str) -> None:
+    disk("unsigned", image, architecture, "vmlinuz-" + architecture)
+    disk("signed", image, architecture, "vmlinuz-" + architecture, "certificate.pem")
+    disk("compiled", image, architecture, linux_kernel(), "certificate.pem")
+
+[disks(image, architecture) for image, architecture in zip(systems, ["amd64", "arm64"])]
 STAR
 "$castor" build --secure-boot-key key.pem app/image.star out
 iso=$folder/out/system.iso
@@ -208,11 +218,13 @@ test_architecture() {
     cp --sparse=always "$folder/out/$disk-$architecture.img" $disk.img
     cp --sparse=always $disk.img $disk.img.before
   done
+  cp --sparse=always "$folder/out/compiled-$architecture.img" compiled_disk.img
   cp --sparse=always unsigned.img unsigned_refused.img
   cp --sparse=always signed.img signed_refused.img
   # Without keys, the firmware has Secure Boot off.
   start unsigned "$variables" none 'file systems:' unsigned.img &
   start signed own_keys.fd none 'file systems:' signed.img &
+  start compiled_disk own_keys.fd none 'file systems:|Kernel panic' compiled_disk.img &
   start unsigned_refused own_keys.fd none 'file systems:|Access Denied|Security Violation|No bootable' unsigned_refused.img &
   start signed_refused "${variables%.fd}.ms.fd" none 'file systems:|Access Denied|Security Violation|No bootable' signed_refused.img &
   start disk own_keys.fd none 'file systems:' empty.img &
@@ -220,6 +232,7 @@ test_architecture() {
   start changed own_keys.fd cd 'file systems:|the firmware goes on' changed.img &
   wait
   expect disk "${greeting[@]}"
+  expect compiled_disk "${greeting[@]}"
   expect stopped 'castor: installed. The computer starts again' "${greeting[@]}"
   expect changed 'castor: the disk has the ID of this system, but other bytes' 'castor does not start it'
   for disk in unsigned signed; do

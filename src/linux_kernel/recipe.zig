@@ -7,6 +7,8 @@ const stdx = @import("stdx");
 
 const Writer = std.Io.Writer;
 
+const Option = std.meta.Elem(@FieldType(@FieldType(LinuxKernel, "config"), "entries"));
+
 const common_options = @embedFile("common.config");
 /// The options that protect the system. The build stops when Linux leaves one out and the file does not replace it.
 const hardening_options = @embedFile("hardening.config");
@@ -107,10 +109,22 @@ pub const Recipe = struct {
         }
     }
 
+    /// Writes the options in the order of their names, so that their order in the file does not change the digest.
     fn write_options(recipe: Recipe, out: *Writer) Writer.Error!void {
-        for (recipe.kernel.config.entries) |option| {
+        var name: []const u8 = "";
+        while (recipe.option_after(name)) |option| : (name = option.key) {
             if (std.mem.eql(u8, option.value, "n")) try out.print("# {s} is not set\n", .{option.key}) else try out.print("{s}={s}\n", .{ option.key, option.value });
         }
+    }
+
+    /// The option with the first name after `name`, or null after the last one.
+    fn option_after(recipe: Recipe, name: []const u8) ?Option {
+        var first: ?Option = null;
+        for (recipe.kernel.config.entries) |option| {
+            if (!std.mem.lessThan(u8, name, option.key)) continue;
+            if (first == null or std.mem.lessThan(u8, option.key, first.?.key)) first = option;
+        }
+        return first;
     }
 
     fn has_option(recipe: Recipe, name: []const u8) bool {
@@ -150,7 +164,7 @@ test "an option of the file takes the place of castor's" {
     var buffer: [16 << 10]u8 = undefined;
     const configuration = write_text(recipe, "kernel.config", &buffer);
     try testing.expect(std.mem.find(u8, configuration, "CONFIG_XFS_FS=y") == null);
-    try testing.expect(std.mem.endsWith(u8, configuration, "\n# CONFIG_XFS_FS is not set\nCONFIG_WIREGUARD=y\nCONFIG_EFI_STUB=y\n# CONFIG_SECURITY_YAMA is not set\n"));
+    try testing.expect(std.mem.endsWith(u8, configuration, "\nCONFIG_EFI_STUB=y\n# CONFIG_SECURITY_YAMA is not set\nCONFIG_WIREGUARD=y\n# CONFIG_XFS_FS is not set\n"));
     try testing.expect(std.mem.find(u8, configuration, "\n# CONFIG_MODULES is not set\n") != null);
     try testing.expect(std.mem.find(u8, configuration, "CONFIG_SERIAL_AMBA_PL011_CONSOLE=y") != null);
     try testing.expect(std.mem.find(u8, configuration, "CONFIG_KVM_GUEST") == null);
@@ -161,7 +175,7 @@ test "an option of the file takes the place of castor's" {
     try testing.expect(std.mem.startsWith(u8, required, "CONFIG_BINFMT_ELF=y\nCONFIG_BLK_DEV_INITRD=y\nCONFIG_DEVTMPFS=y\nCONFIG_PROC_FS=y\nCONFIG_SYSFS=y\n"));
     try testing.expect(std.mem.find(u8, required, "\n# CONFIG_DEVMEM is not set\n") != null);
     try testing.expect(std.mem.find(u8, required, "CONFIG_SECURITY_YAMA=y") == null);
-    try testing.expect(std.mem.endsWith(u8, required, "\n# CONFIG_XFS_FS is not set\nCONFIG_WIREGUARD=y\nCONFIG_EFI_STUB=y\n# CONFIG_SECURITY_YAMA is not set\n"));
+    try testing.expect(std.mem.endsWith(u8, required, "\nCONFIG_EFI_STUB=y\n# CONFIG_SECURITY_YAMA is not set\nCONFIG_WIREGUARD=y\n# CONFIG_XFS_FS is not set\n"));
 }
 
 test "each part of a kernel changes the digest of its recipe" {
@@ -175,6 +189,20 @@ test "each part of a kernel changes the digest of its recipe" {
     others[2].kernel.sha256 = "1" ** 64;
     others[3].kernel.config = .{ .entries = &.{.{ .key = "CONFIG_WIREGUARD", .value = "y" }} };
     for (others) |other| try testing.expect(!std.meta.eql(digest, other.digest(crypto)));
+}
+
+test "the order of the options does not change the digest of a recipe" {
+    const crypto = oci.test_crypto();
+    var recipe: Recipe = .{ .architecture = .arm64, .kernel = .{ .version = "7.3.11", .sha256 = "0" ** 64, .config = .{ .entries = &.{
+        .{ .key = "CONFIG_WIREGUARD", .value = "y" },
+        .{ .key = "CONFIG_XFS_FS", .value = "n" },
+    } } } };
+    const digest = recipe.digest(crypto);
+    recipe.kernel.config.entries = &.{
+        .{ .key = "CONFIG_XFS_FS", .value = "n" },
+        .{ .key = "CONFIG_WIREGUARD", .value = "y" },
+    };
+    try testing.expectEqual(digest, recipe.digest(crypto));
 }
 
 test "the Dockerfile declares each build argument" {

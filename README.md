@@ -297,7 +297,7 @@ in git. [Keep a value out of the output](docs/functions.md#keep-a-value-out-of-t
 [examples/install_images.star](examples/install_images.star) makes one for each machine of a rack, for amd64 and arm64.
 [examples/compiled_kernel.star](examples/compiled_kernel.star) lets castor compile the kernel, with WireGuard in it.
 [Disk images and AMIs](docs/disk_images.md) explains `disk_image` and `aws_image`, and [examples/ami.star](examples/ami.star)
-declares an instance that starts from an AMI with one program.
+declares an instance that starts from an AMI with one program and a kernel that castor compiles.
 
 ## Compute the blocks of subnets
 
