@@ -1,16 +1,16 @@
-aws.customer_gateway "lisbon"  # office_vpn.star:8
+aws.customer_gateway "lisbon"  # office_vpn.star:10
     region      = aws.region "us-east-1" in aws.account "production" (222222222222)
     ip_address  = "192.0.2.1"
     bgp_asn     = 65010
     device_name = "lisbon-router"
 
-aws.transit_gateway "hub"  # office_vpn.star:17
+aws.transit_gateway "hub"  # office_vpn.star:19
     region                          = aws.region "us-east-1" in aws.account "production" (222222222222)
     amazon_side_asn                 = 64512
     default_route_table_association = "disable"
     default_route_table_propagation = "disable"
 
-aws.vpn_connection "lisbon"  # office_vpn.star:31
+aws.vpn_connection "lisbon"  # office_vpn.star:33
     customer_gateway                  = aws.customer_gateway "lisbon"
     transit_gateway                   = aws.transit_gateway "hub"
     static_routes_only                = False
@@ -34,106 +34,106 @@ aws.vpn_connection "lisbon"  # office_vpn.star:31
         ),
     ]
 
-aws.transit_gateway_route_table "from-office"  # office_vpn.star:40
+aws.transit_gateway_route_table "from-office"  # office_vpn.star:42
     transit_gateway = aws.transit_gateway "hub"
 
-aws.transit_gateway_route_table "from-vpcs"  # office_vpn.star:41
+aws.transit_gateway_route_table "from-vpcs"  # office_vpn.star:43
     transit_gateway = aws.transit_gateway "hub"
 
-aws.transit_gateway_route_table_association  # office_vpn.star:42
+aws.transit_gateway_route_table_association  # office_vpn.star:44
     transit_gateway_route_table = aws.transit_gateway_route_table "from-office"
     vpn_connection              = aws.vpn_connection "lisbon"
 
-aws.transit_gateway_route_table_propagation  # office_vpn.star:46
+aws.transit_gateway_route_table_propagation  # office_vpn.star:48
     transit_gateway_route_table = aws.transit_gateway_route_table "from-vpcs"
     vpn_connection              = aws.vpn_connection "lisbon"
 
-aws.transit_gateway_route  # office_vpn.star:53
+aws.transit_gateway_route  # office_vpn.star:55
     transit_gateway_route_table = aws.transit_gateway_route_table "from-vpcs"
     destination_cidr_block      = "10.100.0.0/15"
     blackhole                   = True
 
-aws.vpc "production"  # office_vpn.star:60
+aws.vpc "production"  # office_vpn.star:62
     region               = aws.region "us-east-1" in aws.account "production" (222222222222)
     cidr_block           = "10.100.0.0/16"
     enable_dns_support   = True
     enable_dns_hostnames = True
 
-aws.subnet "production-a"  # office_vpn.star:66
+aws.subnet "production-a"  # office_vpn.star:68
     vpc                             = aws.vpc "production"
     cidr_block                      = "10.100.0.0/24"
     availability_zone               = "us-east-1a"
     map_public_ip_on_launch         = False
     assign_ipv6_address_on_creation = False
 
-aws.transit_gateway_attachment "production"  # office_vpn.star:72
+aws.transit_gateway_attachment "production"  # office_vpn.star:74
     transit_gateway = aws.transit_gateway "hub"
     vpc             = aws.vpc "production"
     subnets         = [aws.subnet "production-a"]
 
-aws.transit_gateway_route_table_association  # office_vpn.star:78
+aws.transit_gateway_route_table_association  # office_vpn.star:80
     transit_gateway_route_table = aws.transit_gateway_route_table "from-vpcs"
     transit_gateway_attachment  = aws.transit_gateway_attachment "production"
 
-aws.transit_gateway_route_table_propagation  # office_vpn.star:82
+aws.transit_gateway_route_table_propagation  # office_vpn.star:84
     transit_gateway_route_table = aws.transit_gateway_route_table "from-office"
     transit_gateway_attachment  = aws.transit_gateway_attachment "production"
 
-aws.route_table "production"  # office_vpn.star:86
+aws.route_table "production"  # office_vpn.star:88
     vpc = aws.vpc "production"
 
-aws.subnet_route_table_association  # office_vpn.star:87
+aws.subnet_route_table_association  # office_vpn.star:89
     subnet      = aws.subnet "production-a"
     route_table = aws.route_table "production"
 
-aws.route  # office_vpn.star:88
+aws.route  # office_vpn.star:90
     route_table            = aws.route_table "production"
     destination_cidr_block = "10.0.0.0/8"
     transit_gateway        = aws.transit_gateway "hub"
 
-aws.vpc "test"  # office_vpn.star:60
+aws.vpc "test"  # office_vpn.star:62
     region               = aws.region "us-east-1" in aws.account "production" (222222222222)
     cidr_block           = "10.101.0.0/16"
     enable_dns_support   = True
     enable_dns_hostnames = True
 
-aws.subnet "test-a"  # office_vpn.star:66
+aws.subnet "test-a"  # office_vpn.star:68
     vpc                             = aws.vpc "test"
     cidr_block                      = "10.101.0.0/24"
     availability_zone               = "us-east-1a"
     map_public_ip_on_launch         = False
     assign_ipv6_address_on_creation = False
 
-aws.transit_gateway_attachment "test"  # office_vpn.star:72
+aws.transit_gateway_attachment "test"  # office_vpn.star:74
     transit_gateway = aws.transit_gateway "hub"
     vpc             = aws.vpc "test"
     subnets         = [aws.subnet "test-a"]
 
-aws.transit_gateway_route_table_association  # office_vpn.star:78
+aws.transit_gateway_route_table_association  # office_vpn.star:80
     transit_gateway_route_table = aws.transit_gateway_route_table "from-vpcs"
     transit_gateway_attachment  = aws.transit_gateway_attachment "test"
 
-aws.transit_gateway_route_table_propagation  # office_vpn.star:82
+aws.transit_gateway_route_table_propagation  # office_vpn.star:84
     transit_gateway_route_table = aws.transit_gateway_route_table "from-office"
     transit_gateway_attachment  = aws.transit_gateway_attachment "test"
 
-aws.route_table "test"  # office_vpn.star:86
+aws.route_table "test"  # office_vpn.star:88
     vpc = aws.vpc "test"
 
-aws.subnet_route_table_association  # office_vpn.star:87
+aws.subnet_route_table_association  # office_vpn.star:89
     subnet      = aws.subnet "test-a"
     route_table = aws.route_table "test"
 
-aws.route  # office_vpn.star:88
+aws.route  # office_vpn.star:90
     route_table            = aws.route_table "test"
     destination_cidr_block = "10.0.0.0/8"
     transit_gateway        = aws.transit_gateway "hub"
 
-aws.route53_hosted_zone "corp.example.com"  # office_vpn.star:98
+aws.route53_hosted_zone "corp.example.com"  # office_vpn.star:100
     account = aws.account "production" (222222222222)
     vpcs    = [aws.vpc "production", aws.vpc "test"]
 
-aws.route53_record_set "wiki.corp.example.com"  # office_vpn.star:99
+aws.route53_record_set "wiki.corp.example.com"  # office_vpn.star:101
     hosted_zone      = aws.route53_hosted_zone "corp.example.com"
     type             = "A"
     ttl              = 300

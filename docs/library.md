@@ -36,6 +36,7 @@ The parameters of a function say which values the file needs. By convention, its
 production = aws.account(name = "production", id = "222222222222")
 
 def main(customer: str, region: str, cidr_block: str, zones: list[Zone]) -> None:
+    project(name = "network-" + customer)
     vpc = aws.vpc(
         name       = customer,
         region     = aws.region(account = production, name = region),
@@ -57,6 +58,9 @@ def main(customer: str, region: str, cidr_block: str, zones: list[Zone]) -> None
 
 [AWS resources](aws.md), [CoreWeave resources](coreweave.md) and [Redfish](redfish.md) list the functions that a file can
 call. The README of [alondra](https://github.com/c4milo/alondra), the interpreter in castor, describes the language.
+
+A file with resources needs a [project](projects.md). `configuration.resources.project` has its name. For a program that
+only reads the resources, give `init` the option `.needs_project = false`, and the file can omit the call.
 
 ## Give the values
 

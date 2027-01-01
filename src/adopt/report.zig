@@ -4,6 +4,7 @@ const adopt = @import("adopt.zig");
 const adoption_reader = @import("../resources/aws/adoption_reader.zig");
 const draft_module = @import("draft.zig");
 const json_lines = @import("../json_lines.zig");
+const project = @import("../resources/project.zig");
 const resource_module = @import("../resources/resource.zig");
 const uikit = @import("uikit");
 
@@ -53,6 +54,7 @@ pub const AdoptionReport = struct {
         try writer.print("{d} {s} in the code, {d} left out, {d} {s} without an argument\n", .{ totals.adopted, resources, totals.left_out, totals.not_declared, settings });
         if (totals.adopted + totals.left_out == 0) return writer.writeAll("castor found no resource for this filter. Check the filter, the credentials and AWS_ENDPOINT_URL\n");
         if (totals.adopted == 0) return writer.writeAll("castor can adopt none of these resources. The reasons are above\n");
+        if (report.adopter.project == null) try writer.writeAll("The code names no project. The file needs a line such as " ++ project.example ++ ", or give --project to this command\n");
         try writer.writeAll("Save the code in a file, such as web.star, and then run castor apply --dry-run web.star\n");
     }
 
@@ -209,13 +211,23 @@ fn write_group(draft: *const Draft, group: Group, writer: *Writer) Error!void {
     if (group.count == 1) try write_title(draft, resource, writer) else try writer.print("{d} {s} in {f}", .{ group.count, resource.function, visible(draft.regions.items[resource.region].name) });
     if (resource.left_out.?.reason != .managed) {
         if (detail.len > 0) try writer.print(": {f}", .{visible(detail)});
-    } else if (group.count == 1) try writer.print(": castor:name is \"{f}\"", .{VisibleText{ .text = detail, .context = .quoted }});
+    } else if (group.count == 1) try write_project_and_name(resource, writer);
     if (group.dependents > 0) try writer.print(", and {d} {s} {s}", .{
         group.dependents,
         if (group.dependents == 1) "resource that needs" else "resources that need",
         if (group.count == 1) "it" else "them",
     });
     try writer.writeByte('\n');
+}
+
+/// Writes the project that has a resource, and its name there. Without the tag `castor:name`, the name is the one at AWS or the ID.
+fn write_project_and_name(resource: *const Resource, writer: *Writer) Error!void {
+    if (resource.castor_project) |name| try writer.print(": castor:project is \"{f}\", and its name there is", .{quoted(name)}) else try writer.writeAll(": its name is");
+    try writer.print(" \"{f}\"", .{quoted(resource.left_out.?.detail)});
+}
+
+fn quoted(text: []const u8) VisibleText {
+    return .{ .text = text, .context = .quoted };
 }
 
 /// The resources that one line of the report stands for. A large account can have thousands that differ only in their IDs.
@@ -273,7 +285,7 @@ fn write_title(draft: *const Draft, resource: *const Resource, writer: *Writer) 
 /// The end of a sentence that starts with "because".
 fn sentence_of(reason: Reason) []const u8 {
     return switch (reason) {
-        .managed => "they have the tag castor:name, so castor manages them already",
+        .managed => "they have a tag of castor, so castor manages them already",
         .other_owner => "another tool or service made them and changes them",
         .other_account => "they belong to another account",
         .default_vpc => "they are a default VPC, or subnets that AWS made in one. To adopt them, give the ID of the VPC with --vpc",
@@ -292,6 +304,7 @@ fn write_left_out_line(draft: *const Draft, resource: *const Resource, writer: *
     var line = try start_line(writer, "left_out", draft, resource);
     try line.member("reason", left_out.reason);
     if (left_out.detail.len > 0) try line.member("detail", left_out.detail);
+    if (left_out.reason == .managed) try line.member("project", resource.castor_project);
     try line.name("needs");
     try line.json.beginArray();
     var references = resource.references();

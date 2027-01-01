@@ -152,7 +152,6 @@ pub const InternetGateway = struct {
 pub const EgressOnlyInternetGateway = struct {
     pub const Declared = network.EgressOnlyInternetGateway;
     pub const Describe = ec2.DescribeEgressOnlyInternetGateways;
-    pub const ignores_tag_filter = true;
     pub const list = "egress_only_internet_gateways";
     pub const id = "egress_only_internet_gateway_id";
     pub const id_prefix = .eigw;

@@ -23,7 +23,7 @@ const subnet_waits = "cidr_block cidr_block after_read\n";
 fn expect_unchecked(source: []const u8, expected: []const u8) !void {
     const gpa = testing.allocator;
     var configuration: castor.Configuration = undefined;
-    try configuration.init(gpa, .{});
+    try configuration.init(gpa, .{ .needs_project = false });
     defer configuration.deinit(gpa);
     const whole = try std.mem.concat(gpa, u8, &.{ mistakes.preamble, source });
     defer gpa.free(whole);

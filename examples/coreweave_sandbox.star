@@ -1,5 +1,7 @@
 # Sandboxes for the code that agents write, in a cluster of their own.
 
+project(name = "coreweave-sandbox")
+
 zone = "US-EAST-04A"
 
 vpc = coreweave.networking_vpc(

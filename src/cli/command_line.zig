@@ -26,6 +26,8 @@ pub const Command = struct {
 pub const Apply = struct {
     /// Whether to print the changes and make none.
     is_dry_run: bool,
+    /// The value of `--root`.
+    root_path: ?[]const u8,
 };
 
 /// Something that castor does once with a host. It is no part of what the files declare.
@@ -45,6 +47,7 @@ const key_option = build_images.key_option;
 const container_option = "--container-program";
 const dry_run_option = "--dry-run";
 const force_option = "--force";
+const root_option = "--root";
 
 /// The options and the paths of a command, in any order.
 const CommandLine = struct {
@@ -54,6 +57,7 @@ const CommandLine = struct {
     words_len: usize = 0,
     arguments_path: ?[]const u8 = null,
     key_path: ?[]const u8 = null,
+    root_path: ?[]const u8 = null,
     container_program: ?kernel_cache.ContainerProgram = null,
     is_json: bool = false,
     is_dry_run: bool = false,
@@ -72,6 +76,7 @@ const CommandLine = struct {
     fn take(line: *CommandLine, arguments: []const []const u8) error{Usage}!usize {
         const argument = arguments[0];
         if (std.mem.eql(u8, argument, arguments_option)) return line.take_arguments_path(arguments[1..]);
+        if (line.kind == .apply and std.mem.eql(u8, argument, root_option)) return line.take_root_path(arguments[1..]);
         if (line.kind == .build and std.mem.eql(u8, argument, key_option)) return line.take_key_path(arguments[1..]);
         if (line.kind == .build and std.mem.eql(u8, argument, container_option)) return line.take_container_program(arguments[1..]);
         if (line.flag(argument)) |is_set| {
@@ -102,6 +107,13 @@ const CommandLine = struct {
         const is_path = rest.len > 0 and (!std.mem.startsWith(u8, rest[0], "-") or std.mem.eql(u8, rest[0], standard_input));
         if (!is_path) return refuse_usage("--arguments needs a JSON file, or - for the standard input", "");
         line.arguments_path = rest[0];
+        return 2;
+    }
+
+    fn take_root_path(line: *CommandLine, rest: []const []const u8) error{Usage}!usize {
+        if (line.root_path != null) return refuse_usage("Give --root only once", "");
+        if (rest.len == 0 or std.mem.startsWith(u8, rest[0], "-")) return refuse_usage("--root needs a folder", "");
+        line.root_path = rest[0];
         return 2;
     }
 
@@ -143,7 +155,7 @@ pub fn parse(arguments: []const []const u8) error{Usage}!Command {
         .show => .show,
         .identity => .identity,
         .build => .{ .build = .{ .folder = line.words[1], .key = line.key_path, .container_program = line.container_program } },
-        .apply => .{ .apply = .{ .is_dry_run = line.is_dry_run } },
+        .apply => .{ .apply = .{ .is_dry_run = line.is_dry_run, .root_path = line.root_path } },
         .run => .{ .run = try line.run_options() },
     } };
 }

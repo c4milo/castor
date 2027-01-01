@@ -1,5 +1,7 @@
 # One instance that serves a website, from AWS resources alone.
 
+project(name = "instance")
+
 production = aws.account(name = "production", id = "222222222222")
 virginia = aws.region(account = production, name = "us-east-1")
 

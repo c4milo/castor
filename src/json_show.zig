@@ -433,6 +433,7 @@ fn write_declared(line: *Line, resources: *const ResourceList, declared: anytype
     if (@hasDecl(Type, "computed_field")) {
         if (std.mem.eql(u8, name, Type.computed_field)) return line.member("declared", declared.computed_text(resources).slice());
     }
+    if (std.mem.eql(u8, name, comparison_module.project_field)) return line.member("declared", resources.project.?.name);
     try line.name("declared");
     const parameter = comparison_module.parameter_of(name);
     inline for (@typeInfo(@TypeOf(declared)).@"struct".fields) |field| {

@@ -1,56 +1,56 @@
-aws.vpc "web"  # ipv6_network.star:6
+aws.vpc "web"  # ipv6_network.star:8
     region               = aws.region "us-east-1" in aws.account "production" (222222222222)
     cidr_block           = "10.0.0.0/16"
     enable_dns_support   = True
     enable_dns_hostnames = False
 
-aws.vpc_cidr_block  # ipv6_network.star:8
+aws.vpc_cidr_block  # ipv6_network.star:10
     vpc                             = aws.vpc "web"
     amazon_provided_ipv6_cidr_block = True
 
-aws.vpc_cidr_block  # ipv6_network.star:10
+aws.vpc_cidr_block  # ipv6_network.star:12
     vpc                             = aws.vpc "web"
     cidr_block                      = "100.64.0.0/16"
     amazon_provided_ipv6_cidr_block = False
 
-aws.internet_gateway "web"  # ipv6_network.star:12
+aws.internet_gateway "web"  # ipv6_network.star:14
     region = aws.region "us-east-1" in aws.account "production" (222222222222)
 
-aws.vpc_gateway_attachment  # ipv6_network.star:13
+aws.vpc_gateway_attachment  # ipv6_network.star:15
     vpc              = aws.vpc "web"
     internet_gateway = aws.internet_gateway "web"
 
-aws.egress_only_internet_gateway "web"  # ipv6_network.star:15
+aws.egress_only_internet_gateway "web"  # ipv6_network.star:17
     vpc = aws.vpc "web"
 
-aws.prefix_list "partners"  # ipv6_network.star:18
+aws.prefix_list "partners"  # ipv6_network.star:20
     region         = aws.region "us-east-1" in aws.account "production" (222222222222)
     address_family = "IPv6"
     max_entries    = 10
     entries        = [PrefixListEntry(cidr = "2001:db8:1000::/36", description = "Payments")]
 
-aws.route_table "public"  # ipv6_network.star:26
+aws.route_table "public"  # ipv6_network.star:28
     vpc = aws.vpc "web"
 
-aws.route  # ipv6_network.star:27
+aws.route  # ipv6_network.star:29
     route_table            = aws.route_table "public"
     destination_cidr_block = "0.0.0.0/0"
     internet_gateway       = aws.internet_gateway "web"
 
-aws.route  # ipv6_network.star:28
+aws.route  # ipv6_network.star:30
     route_table                 = aws.route_table "public"
     destination_ipv6_cidr_block = "::/0"
     internet_gateway            = aws.internet_gateway "web"
 
-aws.route_table "private"  # ipv6_network.star:31
+aws.route_table "private"  # ipv6_network.star:33
     vpc = aws.vpc "web"
 
-aws.route  # ipv6_network.star:32
+aws.route  # ipv6_network.star:34
     route_table                  = aws.route_table "private"
     destination_prefix_list      = aws.prefix_list "partners"
     egress_only_internet_gateway = aws.egress_only_internet_gateway "web"
 
-aws.subnet "public-a"  # ipv6_network.star:39
+aws.subnet "public-a"  # ipv6_network.star:41
     vpc                             = aws.vpc "web"
     cidr_block                      = "10.0.0.0/24"
     availability_zone               = "us-east-1a"
@@ -58,11 +58,11 @@ aws.subnet "public-a"  # ipv6_network.star:39
     ipv6_cidr_block_index           = 0
     assign_ipv6_address_on_creation = True
 
-aws.subnet_route_table_association  # ipv6_network.star:48
+aws.subnet_route_table_association  # ipv6_network.star:50
     subnet      = aws.subnet "public-a"
     route_table = aws.route_table "public"
 
-aws.subnet "servers-a"  # ipv6_network.star:39
+aws.subnet "servers-a"  # ipv6_network.star:41
     vpc                             = aws.vpc "web"
     cidr_block                      = "10.0.1.0/24"
     availability_zone               = "us-east-1a"
@@ -70,11 +70,11 @@ aws.subnet "servers-a"  # ipv6_network.star:39
     ipv6_cidr_block_index           = 1
     assign_ipv6_address_on_creation = True
 
-aws.subnet_route_table_association  # ipv6_network.star:48
+aws.subnet_route_table_association  # ipv6_network.star:50
     subnet      = aws.subnet "servers-a"
     route_table = aws.route_table "private"
 
-aws.subnet "containers-a"  # ipv6_network.star:39
+aws.subnet "containers-a"  # ipv6_network.star:41
     vpc                             = aws.vpc "web"
     cidr_block                      = "100.64.0.0/18"
     availability_zone               = "us-east-1a"
@@ -82,7 +82,7 @@ aws.subnet "containers-a"  # ipv6_network.star:39
     ipv6_cidr_block_index           = 2
     assign_ipv6_address_on_creation = True
 
-aws.subnet_route_table_association  # ipv6_network.star:48
+aws.subnet_route_table_association  # ipv6_network.star:50
     subnet      = aws.subnet "containers-a"
     route_table = aws.route_table "private"
 

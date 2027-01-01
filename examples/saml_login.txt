@@ -1,8 +1,8 @@
-aws.iam_saml_provider "login"  # saml_login.star:27
+aws.iam_saml_provider "login"  # saml_login.star:29
     account                = aws.account "production" (222222222222)
     saml_metadata_document = "<EntityDescriptor xmlns=\"urn:oasis:names:tc:SAML:2.0:metadata\" entityID=\"https://login.example.com/saml\">\n<IDPSSODescriptor protocolSupportEnumeration=\"urn:oasis:names:tc:SAML:2.0:protocol\">\n<KeyDescriptor use=\"signing\"><KeyInfo xmlns=\"http://www.w3.org/2000/09/xmldsig#\"><X509Data><X509Certificate>\noJuPHPTOrtID3rg53SBdfG5f5LnfydX33Y9ZfglOVfy3ChTuHhXXqpS9gQ7Ab0y3\nIotIpW28Ls8QOTInrJydyUOIH9elVFLhKgkQdHa+8rLsMWgv3lYZF5Uv94p6it7/\nX7FnnghnQFm3LicdiQLBGhJ7tTAbBV3Hf6A5Mq2lalaETswIFk4uqydjSpre4a+m\nyuumEiY8oD40Uo5/FCkzYj/ELArGV5C6CeGk43qtFcGES2nE1UzCZLwtrba7cPU7\nXnu1uNGqOHXE/78lRDO9n3S0+j7XmfY+JxQggfRjHIt5hbDIuFjnf1fG1AOzFa3g\nDBhChWtQWozHxF40OUl3JNfPvMSjwYyz1Ptcg5qgH/gp8jlOuS0N7ZJHuNcYjr3a\n+CxkjfL7IQ8gW/vr//mlOMrZ9FslijAAuEkhdesHW4YFICIODxK7hHtXrUuz3+kI\nDeud2O6cuSnyrGw+va18MADvd9CGRLFeYc1W1nyC8HmM8+u9rN393W8TZz+UX1I8\nieE6uyCpGZPRRrvRET9UFY7XTVqKXGEJpDrrHIw0lP4kCkI3T6gdJFCGOCgqQWxG\nk8/4ECBjLF6ozcc7tN7TJSB2WzpDUFsjl6Bzfn9rpFQFu18EUL166EPs8LCllpj9\npodWu2ZXbgGGZfLUxVl+XuuVOrWvEmIwi/QrwarwVRuWphCu43Na1mbXpAoPAwSY\nraLG6fM2KjV6Qgw6aJkcdLfuhrx9FE4icF2RbeV3v3L+NyKTrG/Idn0kgnjpzqy7\n</X509Certificate></X509Data></KeyInfo></KeyDescriptor>\n<SingleSignOnService Binding=\"urn:oasis:names:tc:SAML:2.0:bindings:HTTP-POST\" Location=\"https://login.example.com/saml/sso\"/>\n</IDPSSODescriptor>\n</EntityDescriptor>\n"
 
-aws.iam_role "engineer"  # saml_login.star:34
+aws.iam_role "engineer"  # saml_login.star:36
     account             = aws.account "production" (222222222222)
     assume_role_policy  = [Statement(
         effect     = "Allow",

@@ -1,5 +1,7 @@
 # Two web servers that cloud-init sets up from the same function. Each one shows its own name.
 
+project(name = "web-servers")
+
 production = aws.account(name = "production", id = "222222222222")
 virginia = aws.region(account = production, name = "us-east-1")
 

@@ -30,6 +30,7 @@ longer uses the image. Give each version of the image its own URL, because casto
 [examples/boot_hosts.star](../examples/boot_hosts.star) declares two hosts. This file, `rack.star`, has one:
 
 ```python
+project(name = "rack-1")
 bmc = redfish.service(
     name        = "bmc-1",
     url         = "https://192.0.2.11",
@@ -82,7 +83,7 @@ made for itself. Commit the file with `rack.star`. It has no secret.
 $ castor apply --dry-run rack.star
 Redfish
 
- ~ redfish.virtual_media web-1  rack.star:12
+ ~ redfish.virtual_media web-1  rack.star:14
      image  "https://images.example.com/old.iso" → "https://images.example.com/2026-12-31/web-1.iso"
 
 = 2 the same, ~ 1 to change

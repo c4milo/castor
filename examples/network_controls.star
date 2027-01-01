@@ -1,6 +1,8 @@
 # The controls around the servers of a payment service: who can reach their subnet, which DNS servers they use, and a
 # record of the traffic.
 
+project(name = "network-controls")
+
 production = aws.account(name = "production", id = "222222222222")
 virginia = aws.region(account = production, name = "us-east-1")
 

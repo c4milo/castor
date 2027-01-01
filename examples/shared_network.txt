@@ -1,24 +1,24 @@
-aws.data.vpc(tags = {"team": "network", "stage": "production"})  # shared_network.star:7, not read yet
+aws.data.vpc(tags = {"team": "network", "stage": "production"})  # shared_network.star:9, not read yet
     region     = aws.region "us-east-1" in aws.account "production" (222222222222)
     cidr_block = "10.20.0.0/16"
 
-aws.data.subnet(tags = {"tier": "private", "zone": "a"})  # shared_network.star:13, not read yet
+aws.data.subnet(tags = {"tier": "private", "zone": "a"})  # shared_network.star:15, not read yet
     region            = aws.region "us-east-1" in aws.account "production" (222222222222)
     vpc               = aws.data.vpc(tags = {"team": "network", "stage": "production"})
     cidr_block        = not read yet
     availability_zone = "us-east-1a"
 
-aws.data.subnet(tags = {"tier": "private", "zone": "b"})  # shared_network.star:13, not read yet
+aws.data.subnet(tags = {"tier": "private", "zone": "b"})  # shared_network.star:15, not read yet
     region            = aws.region "us-east-1" in aws.account "production" (222222222222)
     vpc               = aws.data.vpc(tags = {"team": "network", "stage": "production"})
     cidr_block        = not read yet
     availability_zone = "us-east-1b"
 
-aws.data.security_group "sg-0a1b2c3d4e5f60718"  # shared_network.star:21, not read yet
+aws.data.security_group "sg-0a1b2c3d4e5f60718"  # shared_network.star:23, not read yet
     region = aws.region "us-east-1" in aws.account "production" (222222222222)
     vpc    = aws.data.vpc(tags = {"team": "network", "stage": "production"})
 
-aws.security_group "web"  # shared_network.star:27
+aws.security_group "web"  # shared_network.star:29
     vpc         = aws.data.vpc(tags = {"team": "network", "stage": "production"})
     description = "The web servers"
     ingress     = [Ingress(
@@ -28,21 +28,21 @@ aws.security_group "web"  # shared_network.star:27
     )]
     egress      = [Egress(cidr_ip = "0.0.0.0/0")]
 
-aws.instance "web-a"  # shared_network.star:37
+aws.instance "web-a"  # shared_network.star:39
     subnet                  = aws.data.subnet(tags = {"tier": "private", "zone": "a"})
     image_id                = "ami-0123456789abcdef0"
     instance_type           = "m7a.large"
     security_groups         = [aws.security_group "web"]
     disable_api_termination = False
 
-aws.instance "web-b"  # shared_network.star:37
+aws.instance "web-b"  # shared_network.star:39
     subnet                  = aws.data.subnet(tags = {"tier": "private", "zone": "b"})
     image_id                = "ami-0123456789abcdef0"
     instance_type           = "m7a.large"
     security_groups         = [aws.security_group "web"]
     disable_api_termination = False
 
-aws.subnet "database-a"  # shared_network.star:48
+aws.subnet "database-a"  # shared_network.star:50
     vpc                             = aws.data.vpc(tags = {"team": "network", "stage": "production"})
     cidr_block                      = "10.20.200.0/28"
     availability_zone               = "us-east-1a"
@@ -52,7 +52,7 @@ aws.subnet "database-a"  # shared_network.star:48
     not checked yet: cidr_block, which needs cidr_block of aws.data.subnet(tags = {"tier": "private", "zone": "a"})
     not checked yet: vpc, which needs owner of aws.data.vpc(tags = {"team": "network", "stage": "production"})
 
-aws.subnet "database-b"  # shared_network.star:48
+aws.subnet "database-b"  # shared_network.star:50
     vpc                             = aws.data.vpc(tags = {"team": "network", "stage": "production"})
     cidr_block                      = "10.20.200.16/28"
     availability_zone               = "us-east-1b"

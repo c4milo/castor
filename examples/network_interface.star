@@ -1,5 +1,7 @@
 # A server that keeps its addresses when you replace it. They belong to a network interface, and not to the instance.
 
+project(name = "network-interface")
+
 production = aws.account(name = "production", id = "222222222222")
 virginia = aws.region(account = production, name = "us-east-1")
 

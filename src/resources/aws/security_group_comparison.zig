@@ -33,6 +33,10 @@ pub const SecurityGroup = struct {
     pub const id_filter = "group-id";
     pub const vpc_filter = "vpc-id";
 
+    pub fn own_name(actual: anytype) ?[]const u8 {
+        return actual.group_name;
+    }
+
     pub fn compare(reader: anytype, differences: Differences, declared: security_group.SecurityGroup, actual: anytype) !void {
         try differences.check_text("name", declared.name, actual.group_name, .replacement);
         try differences.check_text("description", declared.description, actual.description, .replacement);

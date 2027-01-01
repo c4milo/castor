@@ -14,6 +14,7 @@ const location = @import("location.zig");
 const network_adoption = @import("network_adoption.zig");
 const resource_list = @import("../resource_list.zig");
 const resource_reader = @import("resource_reader.zig");
+const tagged_comparison = @import("tagged_comparison.zig");
 const route_adoption = @import("route_adoption.zig");
 const scope = @import("../scope.zig");
 const security_group_adoption = @import("security_group_adoption.zig");
@@ -339,7 +340,10 @@ fn add_tagged(reader: anytype, comptime Type: type, actual: anytype) !*Resource 
     const name = resource_reader.find_tag(tags, "Name") orelse "";
     const is_name = name.len > 0 and (dique.text.count_characters(name) orelse 0) > 0;
     resource.name = if (is_name) try reader.draft.copy(name) else resource.id;
-    if (resource_reader.find_tag(tags, checks.castor_name_tag)) |castor_name| resource.leave_out(.managed, try reader.draft.copy(castor_name));
+    if (resource_reader.find_tag(tags, checks.castor_project_tag)) |project| resource.castor_project = try reader.draft.copy(project);
+    const has_other_tag = resource_reader.find_tag(tags, checks.castor_name_tag) != null or resource_reader.find_tag(tags, checks.castor_source_tag) != null;
+    const is_managed = resource.castor_project != null or has_other_tag;
+    if (is_managed) resource.leave_out(.managed, try reader.draft.copy(tagged_comparison.name_of(Kind, actual)));
     if (find_owner(tags)) |owner| resource.leave_out(.other_owner, try reader.draft.print("the {s} {s}", .{ owner.title, owner.name }));
     try add_tags(reader, resource, tags);
     return resource;
@@ -350,7 +354,7 @@ fn add_tags(reader: anytype, resource: *Resource, tags: anytype) !void {
     const start = list.items.len;
     for (tags) |tag| {
         const key = tag.key orelse continue;
-        if (std.mem.eql(u8, key, checks.castor_name_tag)) continue;
+        if (checks.is_castor_tag(key)) continue;
         const value = tag.value orelse "";
         if (checks.is_reserved_tag(key)) {
             try reader.draft.add_undeclared_setting(resource, try reader.draft.print("tag {s}", .{key}), value);

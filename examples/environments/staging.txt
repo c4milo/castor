@@ -1,10 +1,10 @@
-aws.vpc "staging"  # network.star:11
+aws.vpc "staging"  # network.star:13
     region               = aws.region "us-east-1" in aws.account "staging" (333333333333)
     cidr_block           = "10.1.0.0/16"
     enable_dns_support   = True
     enable_dns_hostnames = False
 
-aws.subnet "staging-a"  # network.star:17
+aws.subnet "staging-a"  # network.star:19
     vpc                             = aws.vpc "staging"
     cidr_block                      = "10.1.0.0/20"
     availability_zone               = "us-east-1a"

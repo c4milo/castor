@@ -6,6 +6,7 @@ const io_module = @import("io");
 const aws_client = io_module.aws_client;
 const Configuration = castor.Configuration;
 const Io = std.Io;
+const RootFolder = io_module.RootFolder;
 const SourceFiles = io_module.source_files.SourceFiles;
 const Terminal = Io.Terminal;
 const VisibleText = castor.VisibleText;
@@ -131,6 +132,17 @@ pub const Reporter = struct {
         var reason: Io.Writer.Allocating = .init(reporter.gpa);
         defer reason.deinit();
         try castor.show_same_name(configuration, same_name, &reason.writer);
+        return reporter.refuse_command(reason.written());
+    }
+
+    /// Prints which resource another file with the same project declares, and how to repair it.
+    pub fn refuse_other_file(reporter: Reporter, configuration: *const Configuration, other: castor.Comparison.OtherFile, root: RootFolder) !bool {
+        var reason: Io.Writer.Allocating = .init(reporter.gpa);
+        defer reason.deinit();
+        const writer = &reason.writer;
+        try castor.show_other_file(configuration, other, writer);
+        try writer.print(". The path of this file is {f}, from {f}, {s}", .{ VisibleText{ .text = root.file_path.? }, VisibleText{ .text = root.path }, root.origin.words() });
+        try writer.writeAll(". If the root folder is wrong, give the right one with --root. If this file moved, move it back, because castor cannot follow a file that moved yet. If two files have this project, give each one its own");
         return reporter.refuse_command(reason.written());
     }
 

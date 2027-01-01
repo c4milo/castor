@@ -28,7 +28,7 @@ const Lookup = struct {
     fn start(source: []const u8) !Lookup {
         const shared: *Test = try .start(source);
         errdefer shared.end();
-        return .{ .shared = shared, .reader = try .init(testing.allocator), .source = source };
+        return .{ .shared = shared, .reader = try .init(testing.allocator), .source = shared.source };
     }
 
     fn end(lookup: *Lookup) void {
@@ -390,6 +390,18 @@ test "a file cannot both declare a resource and only read it" {
         \\    Use the result of that call, and remove this data source
         \\
     );
+}
+
+test "a file can read a resource of another project with the name of a declared one" {
+    var lookup: Lookup = try .start(preamble ++
+        \\aws.vpc(name = "web", region = region, cidr_block = "10.0.0.0/16")
+        \\aws.data.vpc(region = region, tags = {"team": "web"})
+    );
+    defer lookup.end();
+    const session = lookup.shared.client.virginia;
+    const vpc_id = try support.make_vpc(session, "10.0.0.0/16");
+    try testing.expect(session.service.find(vpc_id).?.set_tag("castor:project", "blog"));
+    try lookup.read_and_run();
 }
 
 test "a problem as JSON" {

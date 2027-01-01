@@ -1,6 +1,8 @@
 # VPCs in two accounts and two regions. Their blocks overlap neither each other nor the network of an office, so that a
 # VPN or a peering connection can join them later.
 
+project(name = "networks")
+
 COMPANY_BLOCK = "10.0.0.0/11"
 OFFICE_BLOCK = "10.8.0.0/16"
 

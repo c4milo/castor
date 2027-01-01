@@ -1,6 +1,8 @@
 # The ISO image that each host of a rack boots from. The BMC of a host attaches it as a virtual CD. An image that installs a
 # system can erase the disks of a host.
 
+project(name = "rack-1")
+
 IMAGES = "https://images.example.com/2026-12-31/"
 
 # The serial number is that of the host, and not of its BMC. castor changes nothing when the BMC reports a different one.

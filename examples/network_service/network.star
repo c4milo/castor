@@ -3,6 +3,7 @@
 production = aws.account(name = "production", id = "222222222222")
 
 def main(customer: str, region: str, cidr_block: str, zones: list[Zone]) -> None:
+    project(name = "network-" + customer)
     vpc = aws.vpc(
         name       = customer,
         region     = aws.region(account = production, name = region),

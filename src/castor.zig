@@ -22,6 +22,10 @@ pub const Configuration = @import("configuration.zig").Configuration;
 /// Why castor could not connect to a provider.
 pub const ConnectionFailure = @import("connection_failure.zig").ConnectionFailure;
 pub const FileReader = oci_image.FileReader;
+/// Whether a text can be the name of a project.
+pub const is_project_name = @import("resources/project.zig").is_name;
+/// The path of the file of a run, for the tag that keeps a second file out of the project.
+pub const SourcePath = @import("resources/source_path.zig").SourcePath;
 /// Writes what is wrong in the files, for a person to read.
 pub const FailureReport = @import("failure_report.zig").FailureReport;
 pub const has_pem_text = @import("secret_names.zig").has_pem_text;
@@ -57,6 +61,8 @@ pub const show = @import("show.zig").show;
 pub const ComparisonOptions = @import("show_comparison.zig").Options;
 /// Writes what castor would do so that AWS has what the files declare, for a person to read.
 pub const show_comparison = @import("show_comparison.zig").show_comparison;
+/// Writes that another file has the same project.
+pub const show_other_file = @import("show_comparison.zig").show_other_file;
 pub const show_refused_adoption = @import("show_comparison.zig").show_refused_adoption;
 pub const show_same_name = @import("show_comparison.zig").show_same_name;
 pub const SecretReader = @import("builtin/encrypted_secret.zig").SecretReader;

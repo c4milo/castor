@@ -34,7 +34,7 @@ pub const Case = struct { []const u8, []const u8 };
 fn failure_of(source: []const u8) !?[]const u8 {
     const gpa = std.testing.allocator;
     var configuration: castor.Configuration = undefined;
-    try configuration.init(gpa, .{});
+    try configuration.init(gpa, .{ .needs_project = false });
     defer configuration.deinit(gpa);
     const whole = try std.mem.concat(gpa, u8, &.{ preamble, source });
     defer gpa.free(whole);
@@ -57,7 +57,7 @@ pub const Parts = struct { headline: []const u8, note: ?[]const u8 = null, help:
 pub fn expect_parts(source: []const u8, expected: Parts) !void {
     const gpa = std.testing.allocator;
     var configuration: castor.Configuration = undefined;
-    try configuration.init(gpa, .{});
+    try configuration.init(gpa, .{ .needs_project = false });
     defer configuration.deinit(gpa);
     const whole = try std.mem.concat(gpa, u8, &.{ preamble, source });
     defer gpa.free(whole);

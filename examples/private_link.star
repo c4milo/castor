@@ -1,5 +1,7 @@
 # A payments API that other accounts reach without the internet, through AWS PrivateLink.
 
+project(name = "private-link")
+
 payments = aws.account(name = "payments", id = "111122223333")
 shop = aws.account(name = "shop", id = "444455556666")
 

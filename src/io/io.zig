@@ -9,6 +9,7 @@ pub const kernel_cache = @import("kernel_cache.zig");
 pub const LayerFiles = @import("layer_files.zig").LayerFiles;
 pub const redfish_client = @import("redfish_client.zig");
 pub const RedfishClient = redfish_client.RedfishClient;
+pub const RootFolder = @import("root_folder.zig").RootFolder;
 pub const secret_files = @import("secret_files.zig");
 pub const SecretFiles = secret_files.SecretFiles;
 pub const ServerCertificates = @import("server_certificates.zig").ServerCertificates;
@@ -35,6 +36,7 @@ test {
     _ = iso_file;
     _ = kernel_cache;
     _ = RedfishClient;
+    _ = RootFolder;
     _ = secret_files;
     _ = ServerCertificates;
     _ = source_files;

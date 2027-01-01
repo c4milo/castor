@@ -1,127 +1,127 @@
-aws.vpc "app"  # connected_vpcs.star:7
+aws.vpc "app"  # connected_vpcs.star:9
     region               = aws.region "us-east-1" in aws.account "production" (222222222222)
     cidr_block           = "10.0.0.0/16"
     enable_dns_support   = True
     enable_dns_hostnames = False
 
-aws.subnet "app-a"  # connected_vpcs.star:8
+aws.subnet "app-a"  # connected_vpcs.star:10
     vpc                             = aws.vpc "app"
     cidr_block                      = "10.0.0.0/24"
     availability_zone               = "us-east-1a"
     map_public_ip_on_launch         = False
     assign_ipv6_address_on_creation = False
 
-aws.route_table "app"  # connected_vpcs.star:14
+aws.route_table "app"  # connected_vpcs.star:16
     vpc = aws.vpc "app"
 
-aws.subnet_route_table_association  # connected_vpcs.star:15
+aws.subnet_route_table_association  # connected_vpcs.star:17
     subnet      = aws.subnet "app-a"
     route_table = aws.route_table "app"
 
-aws.vpc "database"  # connected_vpcs.star:7
+aws.vpc "database"  # connected_vpcs.star:9
     region               = aws.region "us-east-1" in aws.account "production" (222222222222)
     cidr_block           = "10.1.0.0/16"
     enable_dns_support   = True
     enable_dns_hostnames = False
 
-aws.subnet "database-a"  # connected_vpcs.star:8
+aws.subnet "database-a"  # connected_vpcs.star:10
     vpc                             = aws.vpc "database"
     cidr_block                      = "10.1.0.0/24"
     availability_zone               = "us-east-1a"
     map_public_ip_on_launch         = False
     assign_ipv6_address_on_creation = False
 
-aws.route_table "database"  # connected_vpcs.star:14
+aws.route_table "database"  # connected_vpcs.star:16
     vpc = aws.vpc "database"
 
-aws.subnet_route_table_association  # connected_vpcs.star:15
+aws.subnet_route_table_association  # connected_vpcs.star:17
     subnet      = aws.subnet "database-a"
     route_table = aws.route_table "database"
 
-aws.vpc "monitoring"  # connected_vpcs.star:7
+aws.vpc "monitoring"  # connected_vpcs.star:9
     region               = aws.region "us-east-1" in aws.account "production" (222222222222)
     cidr_block           = "10.2.0.0/16"
     enable_dns_support   = True
     enable_dns_hostnames = False
 
-aws.subnet "monitoring-a"  # connected_vpcs.star:8
+aws.subnet "monitoring-a"  # connected_vpcs.star:10
     vpc                             = aws.vpc "monitoring"
     cidr_block                      = "10.2.0.0/24"
     availability_zone               = "us-east-1a"
     map_public_ip_on_launch         = False
     assign_ipv6_address_on_creation = False
 
-aws.route_table "monitoring"  # connected_vpcs.star:14
+aws.route_table "monitoring"  # connected_vpcs.star:16
     vpc = aws.vpc "monitoring"
 
-aws.subnet_route_table_association  # connected_vpcs.star:15
+aws.subnet_route_table_association  # connected_vpcs.star:17
     subnet      = aws.subnet "monitoring-a"
     route_table = aws.route_table "monitoring"
 
-aws.internet_gateway "app"  # connected_vpcs.star:23
+aws.internet_gateway "app"  # connected_vpcs.star:25
     region = aws.region "us-east-1" in aws.account "production" (222222222222)
 
-aws.vpc_gateway_attachment  # connected_vpcs.star:24
+aws.vpc_gateway_attachment  # connected_vpcs.star:26
     vpc              = aws.vpc "app"
     internet_gateway = aws.internet_gateway "app"
 
-aws.route  # connected_vpcs.star:25
+aws.route  # connected_vpcs.star:27
     route_table            = aws.route_table "app"
     destination_cidr_block = "0.0.0.0/0"
     internet_gateway       = aws.internet_gateway "app"
 
-aws.vpc_peering_connection "app-database"  # connected_vpcs.star:32
+aws.vpc_peering_connection "app-database"  # connected_vpcs.star:34
     vpc      = aws.vpc "app"
     peer_vpc = aws.vpc "database"
 
-aws.route  # connected_vpcs.star:33
+aws.route  # connected_vpcs.star:35
     route_table            = aws.route_table "app"
     destination_cidr_block = "10.1.0.0/16"
     vpc_peering_connection = aws.vpc_peering_connection "app-database"
 
-aws.route  # connected_vpcs.star:38
+aws.route  # connected_vpcs.star:40
     route_table            = aws.route_table "database"
     destination_cidr_block = "10.0.0.0/16"
     vpc_peering_connection = aws.vpc_peering_connection "app-database"
 
-aws.transit_gateway "hub"  # connected_vpcs.star:46
+aws.transit_gateway "hub"  # connected_vpcs.star:48
     region                          = aws.region "us-east-1" in aws.account "production" (222222222222)
     description                     = "Connects the monitoring VPC with the others"
     amazon_side_asn                 = 64512
     default_route_table_association = "enable"
     default_route_table_propagation = "enable"
 
-aws.transit_gateway_attachment "app"  # connected_vpcs.star:53
+aws.transit_gateway_attachment "app"  # connected_vpcs.star:55
     transit_gateway = aws.transit_gateway "hub"
     vpc             = aws.vpc "app"
     subnets         = [aws.subnet "app-a"]
 
-aws.route  # connected_vpcs.star:59
+aws.route  # connected_vpcs.star:61
     route_table            = aws.route_table "app"
     destination_cidr_block = "10.2.0.0/16"
     transit_gateway        = aws.transit_gateway "hub"
 
-aws.transit_gateway_attachment "database"  # connected_vpcs.star:53
+aws.transit_gateway_attachment "database"  # connected_vpcs.star:55
     transit_gateway = aws.transit_gateway "hub"
     vpc             = aws.vpc "database"
     subnets         = [aws.subnet "database-a"]
 
-aws.route  # connected_vpcs.star:59
+aws.route  # connected_vpcs.star:61
     route_table            = aws.route_table "database"
     destination_cidr_block = "10.2.0.0/16"
     transit_gateway        = aws.transit_gateway "hub"
 
-aws.transit_gateway_attachment "monitoring"  # connected_vpcs.star:53
+aws.transit_gateway_attachment "monitoring"  # connected_vpcs.star:55
     transit_gateway = aws.transit_gateway "hub"
     vpc             = aws.vpc "monitoring"
     subnets         = [aws.subnet "monitoring-a"]
 
-aws.route  # connected_vpcs.star:59
+aws.route  # connected_vpcs.star:61
     route_table            = aws.route_table "monitoring"
     destination_cidr_block = "10.0.0.0/15"
     transit_gateway        = aws.transit_gateway "hub"
 
-aws.prefix_list "offices"  # connected_vpcs.star:71
+aws.prefix_list "offices"  # connected_vpcs.star:73
     region         = aws.region "us-east-1" in aws.account "production" (222222222222)
     address_family = "IPv4"
     max_entries    = 10
@@ -130,7 +130,7 @@ aws.prefix_list "offices"  # connected_vpcs.star:71
         PrefixListEntry(cidr = "198.51.100.0/24", description = "Austin"),
     ]
 
-aws.security_group "app"  # connected_vpcs.star:90
+aws.security_group "app"  # connected_vpcs.star:92
     vpc         = aws.vpc "app"
     description = "The servers of the application"
     ingress     = [
@@ -145,7 +145,7 @@ aws.security_group "app"  # connected_vpcs.star:90
     ]
     egress      = [Egress(cidr_ip = "0.0.0.0/0")]
 
-aws.security_group "database"  # connected_vpcs.star:97
+aws.security_group "database"  # connected_vpcs.star:99
     vpc         = aws.vpc "database"
     description = "Lets the servers of the application reach the database"
     ingress     = [

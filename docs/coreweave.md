@@ -5,8 +5,8 @@ This page has the arguments and the rules of each function in the module `corewe
 Only the functions are in the module. Write a record or a type without `coreweave.`, such as `VpcPrefix` or
 `CksCluster`.
 
-castor checks and shows these resources. `castor apply --dry-run` lists each one as not compared, and castor sends no
-request to CoreWeave.
+castor checks and shows these resources. A file that declares one needs a [project](projects.md). `castor apply --dry-run`
+lists each one as not compared, and castor sends no request to CoreWeave.
 
 Three examples declare them:
 

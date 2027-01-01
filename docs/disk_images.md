@@ -26,6 +26,8 @@ You need:
 Write this into `web.star`:
 
 ```python
+project(name = "shop")
+
 production = aws.account(name = "production", id = "222222222222")
 virginia = aws.region(account = production, name = "us-east-1")
 
@@ -215,9 +217,9 @@ the snapshot with the AWS CLI. You need:
 - coldsnap 0.7.0 or later, the AWS CLI and `jq`, which reads the output of castor.
 - Credentials of AWS that can make snapshots and AMIs in the account of the file.
 
-The snapshot needs the description that `castor show` prints, and the AMI needs the name that it prints as `ami_name`. Write
-the commands into a script, `make_ami.sh`, and run it with `bash make_ami.sh`. `set -e` stops the script when a command fails.
-Without it, a failed build would leave an old disk in `out`, and the script would upload that disk with the description of the
+The snapshot needs the description that `castor show` prints, and the AMI needs the name that it prints as `ami_name`. Both
+need the name of your [project](projects.md), here `shop`. Write the commands into a script, `make_ami.sh`, and run it with
+`bash make_ami.sh`. `set -e` stops the script when a command fails. Without it, a failed build would leave an old disk in `out`, and the script would upload that disk with the description of the
 new one. Do not change a file while the script runs, for the same reason.
 
 ```sh
@@ -229,12 +231,12 @@ description=$(jq -r 'select(.function == "aws.ebs_snapshot").description' "$json
 name=$(jq -r 'select(.function == "aws.image").ami_name' "$json")
 rm "$json"
 snapshot=$(coldsnap --region us-east-1 upload --wait --description "$description" \
-    --tag Key=castor:name,Value=web out/web.img)
+    --tag Key=castor:project,Value=shop --tag Key=castor:name,Value=web out/web.img)
 aws ec2 register-image --region us-east-1 --name "$name" \
     --architecture arm64 --virtualization-type hvm --boot-mode uefi --ena-support --imds-support v2.0 \
     --root-device-name /dev/xvda \
     --block-device-mappings "DeviceName=/dev/xvda,Ebs={SnapshotId=$snapshot,VolumeType=gp3,DeleteOnTermination=true}" \
-    --tag-specifications 'ResourceType=image,Tags=[{Key=castor:name,Value=web}]'
+    --tag-specifications 'ResourceType=image,Tags=[{Key=castor:project,Value=shop},{Key=castor:name,Value=web}]'
 ```
 
 A signed disk also needs its private key for the build, and `--uefi-data` for the AMI:
@@ -248,25 +250,26 @@ description=$(jq -r 'select(.function == "aws.ebs_snapshot").description' "$json
 name=$(jq -r 'select(.function == "aws.image").ami_name' "$json")
 rm "$json"
 snapshot=$(coldsnap --region us-east-1 upload --wait --description "$description" \
-    --tag Key=castor:name,Value=web out/web.img)
+    --tag Key=castor:project,Value=shop --tag Key=castor:name,Value=web out/web.img)
 aws ec2 register-image --region us-east-1 --name "$name" \
     --architecture arm64 --virtualization-type hvm --boot-mode uefi --ena-support --imds-support v2.0 \
     --root-device-name /dev/xvda --uefi-data "$(cat uefi_data.bin)" \
     --block-device-mappings "DeviceName=/dev/xvda,Ebs={SnapshotId=$snapshot,VolumeType=gp3,DeleteOnTermination=true}" \
-    --tag-specifications 'ResourceType=image,Tags=[{Key=castor:name,Value=web}]'
+    --tag-specifications 'ResourceType=image,Tags=[{Key=castor:project,Value=shop},{Key=castor:name,Value=web}]'
 ```
 
 For amd64, write `--architecture x86_64`. When the file declares more than one snapshot or AMI, also select by `.name`
 and `.region`.
 
 When the script stops after the upload has started, a snapshot can exist already. Look for it, and delete it before you run
-the script again, because castor stops when two snapshots of disk images have the same tag. `castor show web.star` prints the
+the script again, because castor stops when two snapshots of disk images have the same tags. `castor show web.star` prints the
 description of the snapshot. The first command lists the snapshots with this description, and the second deletes one. When the
 list has two, delete the one with the later `StartTime`:
 
 ```sh
 aws ec2 describe-snapshots --region us-east-1 --owner-ids self \
-    --filters Name=tag:castor:name,Values=web Name=description,Values=sha256:7aa1...
+    --filters Name=tag:castor:project,Values=shop Name=tag:castor:name,Values=web \
+    Name=description,Values=sha256:7aa1...
 aws ec2 delete-snapshot --region us-east-1 --snapshot-id snap-0123456789abcdef0
 ```
 
@@ -276,17 +279,18 @@ security group of yours:
 ```sh
 aws ec2 run-instances --region us-east-1 --image-id ami-0123456789abcdef0 --instance-type m7g.medium \
     --subnet-id subnet-0123456789abcdef0 --security-group-ids sg-0123456789abcdef0 \
-    --tag-specifications 'ResourceType=instance,Tags=[{Key=castor:name,Value=web-1}]'
+    --tag-specifications 'ResourceType=instance,Tags=[{Key=castor:project,Value=shop},{Key=castor:name,Value=web-1}]'
 ```
 
 ### Make a new version
 
 After a change to the disk, make the new snapshot and the new AMI with the same script. The old ones and the new ones then
-have the tag `castor:name=web`. castor finds a resource only by this tag, so a comparison stops, and says that
-`web` is two resources at AWS. Before you compare again, remove the tag from the old AMI and its snapshot:
+have the same tags. castor finds a resource only by its project and its name, so `castor apply --dry-run` stops, and says that
+`web` is two resources at AWS. Before you run it again, remove the tags from the old AMI and its snapshot:
 
 ```sh
-aws ec2 delete-tags --region us-east-1 --resources ami-0123456789abcdef0 snap-0123456789abcdef0 --tags Key=castor:name
+aws ec2 delete-tags --region us-east-1 --resources ami-0123456789abcdef0 snap-0123456789abcdef0 \
+    --tags Key=castor:project Key=castor:name
 ```
 
 When no instance and no launch template needs the old AMI, deregister it. Its snapshot costs money until you delete it. This
@@ -314,13 +318,13 @@ compiler and the steps. So `castor show` and `castor apply --dry-run` need no co
 of these changes, the snapshot and the AMI get another text.
 
 `castor apply --dry-run` compares only with [an emulator of AWS](../README.md#see-what-castor-would-change-in-an-emulator)
-today. It finds the snapshot and the AMI by the tag `castor:name`, among those that the account owns. When the text is another
-one, castor shows that `description` or `ami_name` differs, and that this forces a replacement. The cause can be a file of the
+today. It finds the snapshot and the AMI by the tags `castor:project` and `castor:name`, among those that the account owns.
+When the text is another one, castor shows that `description` or `ami_name` differs, and that this forces a replacement. The cause can be a file of the
 image, the kernel, the command line or the certificate. A new version of castor can also be the cause, because the disk has
 programs of castor, and because castor can change its kernel options or its compiler. A change of `uefi_data` replaces only
 the AMI.
 
-A backup of an instance or a volume can have its tags, also the tag `castor:name`. AWS Backup, for example, copies them to the
+A backup of an instance or a volume can have its tags, also those of castor. AWS Backup, for example, copies them to the
 AMIs and the snapshots that it makes. So castor skips each snapshot whose description is not such a digest, and each AMI whose
 name does not end with one.
 

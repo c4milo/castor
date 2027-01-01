@@ -3,6 +3,7 @@ const std = @import("std");
 const checks = @import("checks.zig");
 const comparison_module = @import("comparison.zig");
 const find_tag = @import("resource_reader.zig").find_tag;
+const ResourceList = @import("../resource_list.zig").ResourceList;
 const scope = @import("../scope.zig");
 
 const Change = comparison_module.Change;
@@ -72,9 +73,10 @@ pub const Differences = struct {
         try differences.add(field, .{ .ids = results.ids.items[start..] }, change);
     }
 
-    pub fn check_tags(differences: Differences, name: []const u8, declared: Tags, actual: anytype) Comparison.Error!void {
-        // An adopted resource does not have the tag before the first apply.
-        try differences.check_optional_text(checks.castor_name_tag, name, find_tag(actual, checks.castor_name_tag), .in_place);
+    pub fn check_tags(differences: Differences, resources: *const ResourceList, name: []const u8, declared: Tags, actual: anytype) Comparison.Error!void {
+        // An adopted resource does not have these tags before the first apply.
+        if (resources.project) |project| try differences.check_optional_text(checks.castor_project_tag, project.name, find_tag(actual, checks.castor_project_tag), .in_place);
+        if (checks.can_be_tag(name)) try differences.check_optional_text(checks.castor_name_tag, name, find_tag(actual, checks.castor_name_tag), .in_place);
         if (has_same_tags(declared, actual)) return;
         const tags = &differences.comparison.tags;
         const start = tags.items.len;

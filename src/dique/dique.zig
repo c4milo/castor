@@ -53,6 +53,8 @@ pub const Text = struct {
     characters_max: usize,
     /// What the text can have besides ASCII letters and digits. Null means every character.
     other_characters: ?[]const u8 = null,
+    /// Whether spaces and letters outside ASCII are also right, when `other_characters` has a list.
+    allows_spaces_and_unicode: bool = false,
 };
 
 pub const Format = struct {
@@ -180,7 +182,9 @@ fn has_only_valid_values(comptime Type: type) bool {
 fn check_text_rule(scope: anytype, name: ?[]const u8, comptime rule: Rule, value: []const u8) @TypeOf(scope).Error!void {
     switch (rule) {
         .text => |wanted| {
-            if (wanted.other_characters) |others| try check_name(scope, name, value, wanted.characters_max, others) else try check_text(scope, name, value, wanted.characters_max);
+            if (wanted.other_characters) |others| {
+                if (wanted.allows_spaces_and_unicode) try check_unicode_name(scope, name, value, wanted.characters_max, others) else try check_name(scope, name, value, wanted.characters_max, others);
+            } else try check_text(scope, name, value, wanted.characters_max);
             // The checks above refused each text whose characters cannot be counted.
             if (text.count_characters(value).? < wanted.characters_min) return scope.refuse(name, "the text needs {d} characters or more", .{wanted.characters_min});
         },
@@ -203,6 +207,18 @@ pub fn check_name(scope: anytype, name: ?[]const u8, value: []const u8, characte
     try check_text(scope, name, value, characters_max);
     if (text.has_only(value, std.ascii.isAlphanumeric, others)) return;
     return scope.refuse(name, "\"{s}\" can have only ASCII letters, digits and these characters: {s}", .{ value, others });
+}
+
+/// As `check_name`, for a text that can also have spaces and letters outside ASCII.
+fn check_unicode_name(scope: anytype, name: ?[]const u8, value: []const u8, characters_max: usize, others: []const u8) @TypeOf(scope).Error!void {
+    try check_text(scope, name, value, characters_max);
+    return check_unicode_characters(scope, name, value, others);
+}
+
+/// Refuses a character that is not a letter, a digit, a space, or in `others`. An empty text is right.
+pub fn check_unicode_characters(scope: anytype, name: ?[]const u8, value: []const u8, others: []const u8) @TypeOf(scope).Error!void {
+    if (text.has_only(value, text.is_letter_digit_or_space, others)) return;
+    return scope.refuse(name, "\"{s}\" can have only letters, digits, spaces and these characters: {s}", .{ value, others });
 }
 
 pub fn check_range(scope: anytype, name: []const u8, number: u32, range: Range) @TypeOf(scope).Error!void {

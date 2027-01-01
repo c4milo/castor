@@ -1,5 +1,7 @@
 # Values that a parser of YAML can change. tools/cloud_init/check_user_data.py compares them with cloud_init_values.json.
 
+project(name = "values")
+
 production = aws.account(name = "production", id = "222222222222")
 virginia = aws.region(account = production, name = "us-east-1")
 vpc = aws.vpc(name = "values", region = virginia, cidr_block = "10.0.0.0/16")

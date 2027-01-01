@@ -1,10 +1,10 @@
-aws.vpc "staging"  # two_accounts.star:7
+aws.vpc "staging"  # two_accounts.star:9
     region               = aws.region "us-east-1" in aws.account "staging" (222222222222)
     cidr_block           = "10.0.0.0/16"
     enable_dns_support   = True
     enable_dns_hostnames = False
 
-aws.vpc "production"  # two_accounts.star:7
+aws.vpc "production"  # two_accounts.star:9
     region               = aws.region "us-east-1" in aws.account "production" (333333333333)
     cidr_block           = "10.1.0.0/16"
     enable_dns_support   = True

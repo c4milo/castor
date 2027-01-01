@@ -3,10 +3,11 @@
 `castor adopt` takes a filter, and prints the code for the resources that the filter finds. Another tool made them, or a
 person made them in the console. With the code, castor can manage them. The command only reads from the account: it
 creates, changes and tags nothing. Like `castor apply --dry-run`, it works only with
-[an emulator of AWS](../README.md#see-what-differs-from-an-emulator) today.
+[an emulator of AWS](../README.md#see-what-castor-would-change-in-an-emulator) today.
 
 ```console
-$ castor adopt --id subnet-0a1b2c3d4e5f60718
+$ castor adopt --id subnet-0a1b2c3d4e5f60718 --project shop
+project(name = "shop")
 account = aws.account(name = "123456789012", id = "123456789012")
 us_east_1 = aws.region(account = account, name = "us-east-1")
 
@@ -21,7 +22,7 @@ web_a_subnet = aws.subnet(
 )
 
 # These calls give the IDs of the resources. castor needs them until the first castor apply gives each
-# resource its tag castor:name. After that, you can delete them.
+# resource its tags castor:project and castor:name. After that, you can delete them.
 adopt(resource = web_a_subnet, id = "subnet-0a1b2c3d4e5f60718")
 ```
 
@@ -31,19 +32,20 @@ With `--json`, the standard output gets both, as [JSON output](json.md#adopted-r
 
 ## Steps
 
-1. Run `castor adopt --vpc vpc-0fedcba9876543210 > network.star`, and read the report and the file. You can change the
-   names of the variables, and move the calls to other files.
-2. Run `castor apply --dry-run network.star`. For each adopted resource, only the tag `castor:name` differs.
+1. Run `castor adopt --vpc vpc-0fedcba9876543210 --project shop > network.star`, and read the report and the file. You
+   can change the names of the variables, and move the calls to other files.
+2. Run `castor apply --dry-run network.star`. For each adopted resource, only the tags `castor:project` and
+   `castor:name` differ.
 
-castor finds a resource by its tag `castor:name`. The adopted ones do not have this tag yet, so the code ends with calls
-of [`adopt`](aws.md#adopt-a-resource-that-exists), which give their IDs. castor cannot write tags yet. When `castor apply`
+castor finds a resource by these two tags. The adopted ones do not have them yet, so the code ends with calls of
+[`adopt`](aws.md#adopt-a-resource-that-exists), which give their IDs. castor cannot write tags yet. When `castor apply`
 works without `--dry-run`, its first run will write them, and then you can delete these calls.
 
 If another tool still manages the resources, remove them from it before that first run, without deleting them at AWS.
 Otherwise, both tools change them.
 
-castor first checks the code and compares it with the account. It prints the code only when nothing but the tag
-`castor:name` differs. When there is no code to print, the exit status is 1. With `>`, the shell has then already
+castor first checks the code and compares it with the account. It prints the code only when nothing but the tags
+of castor differs. When there is no code to print, the exit status is 1. With `>`, the shell has then already
 emptied the file.
 
 ## Filters
@@ -80,6 +82,12 @@ a VPC or a subnet that it only reads. So it leaves out these resources, unless t
 The report has the IDs of what is missing. When the command uses `--id`, add them with `--id`. Otherwise, use `--vpc`,
 which finds all of these together.
 
+## Project
+
+`--project shop` writes the line `project(name = "shop")`, which [a file with resources needs](projects.md). castor then
+also leaves out a resource whose name another resource of this project has. Without the option, the code has no such line,
+and the report says so. Omit it when you add the code to a file that has a project already.
+
 ## Account and name
 
 castor asks AWS which account its credentials belong to, and writes the code for that account. It gets the credentials as
@@ -106,7 +114,8 @@ a region, castor adds the ID to each. A security group keeps the name that it ha
 
 castor leaves out these resources, and says why:
 
-- A resource with the tag `castor:name`, because castor manages it already.
+- A resource with the tag `castor:project`, `castor:name` or `castor:source`, because castor manages it already. The report
+  has its project and its name there. For several resources of one type, only `--json` has them.
 - A resource that belongs to another account.
 - A resource that CloudFormation, EKS, Auto Scaling or the AWS Load Balancer Controller made, because that service also
   changes it. This is also so for the route that a VPC endpoint or a route server adds to a route table.
@@ -117,7 +126,7 @@ castor leaves out these resources, and says why:
 - An elastic IP that an instance has, because castor does not adopt instances yet.
 - Security groups that refer to each other, when the filter finds all of them, and each group that refers to one of them.
   A file can refer only to a resource from an earlier line.
-- A resource with a name that a resource of castor has already, when the filter does not find that one.
+- A resource with a name that a resource of the project has already, when the filter does not find that one.
 - A security group with the same name as another one in the region. castor finds a group by its name, so it adopts only
   one of them.
 - A resource that a check of castor refuses. The report has the message.

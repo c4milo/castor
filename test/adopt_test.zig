@@ -69,7 +69,7 @@ test "a network becomes code" {
         \\)
         \\
         \\# These calls give the IDs of the resources. castor needs them until the first castor apply gives each
-        \\# resource its tag castor:name. After that, you can delete them.
+        \\# resource its tags castor:project and castor:name. After that, you can delete them.
         \\adopt(resource = web_vpc, id = "vpc-00000000000000001")
         \\adopt(resource = web_a_subnet, id = "subnet-00000000000000003")
         \\adopt(resource = web_internet_gateway, id = "igw-00000000000000004")
@@ -297,6 +297,7 @@ test "the report as text and as JSON Lines" {
         \\    aws.vpc "default" vpc-00000000000000007 in us-east-1
         \\
         \\8 resources in the code, 1 left out, 0 settings without an argument
+        \\The code names no project. The file needs a line such as project(name = "shop"), or give --project to this command
         \\Save the code in a file, such as web.star, and then run castor apply --dry-run web.star
         \\
     , writer.buffered());

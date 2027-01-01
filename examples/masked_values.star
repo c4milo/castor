@@ -1,6 +1,8 @@
 # A server that sends its logs to a private address. mask() keeps the address out of castor's output, which more people
 # can read in the log of a CI job. The address is still in this file and in git.
 
+project(name = "masked-values")
+
 production = aws.account(name = "production", id = "222222222222")
 virginia = aws.region(account = production, name = "us-east-1")
 

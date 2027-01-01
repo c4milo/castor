@@ -9,7 +9,7 @@ object on each line, for a script or an AI agent to read. Each object has the me
 | `image` | `show` | An OCI image, an ISO image or a disk image that the file declares |
 | `resource` | `show`, dry run | For `show`, a resource that the file declares. For a dry run, one that is not the same in the emulator or at the BMC, or that has a check that castor did not do |
 | `data_source` | `show`, dry run | A [data source](aws.md#data-sources): a resource that castor only reads |
-| `undeclared` | dry run | A resource that has the tag `castor:name` in the emulator, but is not in the files |
+| `undeclared` | dry run | A resource that has the tag `castor:project` of the project in the emulator, but is not in the files |
 | `change` | `apply` | An ISO image that castor put into the drive of a host |
 | `action` | `run` | What castor did with a host |
 | `adopted`, `left_out`, `looked_up`, `not_declared`, `not_searched`, `code` | `adopt` | What castor found, as [below](#adopted-resources) |
@@ -33,7 +33,7 @@ $ castor show --json examples/instance.star | jq 'select(.function == "aws.subne
   "function": "aws.subnet",
   "name": "web-a",
   "file": "examples/instance.star",
-  "line": 7,
+  "line": 9,
   "column": 20,
   "account": "222222222222",
   "region": "us-east-1",
@@ -151,7 +151,9 @@ When `action` is `replace`, castor does not show yet which resources inside this
 {"field":"instance_type","declared":"m7a.xlarge","actual":"m7a.large","change":"while_stopped"}
 ```
 
-`field` is the name of an argument, `ami_name` for an `aws.image`, `description` for an `aws.ebs_snapshot`, or `castor:name` for the tag that an adopted resource does not have yet. `declared` is the value in the file, or `null` when the file gives none. `actual` is
+`field` is the name of an argument, `ami_name` for an `aws.image`, `description` for an `aws.ebs_snapshot`, or `castor:project`
+or `castor:name` for a tag that an adopted resource does not have yet. `declared` is the value in the file, or `null` when the
+file gives none. `actual` is
 the value in the emulator, or `null` when it has none. There, a reference is an ID or an ARN. It is an ARN for:
 
 - an `iam_instance_profile`
@@ -200,7 +202,7 @@ AWS, without other attempts of the same request. `seconds_min` is the least time
 none. castor writes the line after the change, so the output of a run that failed has the changes before the failure:
 
 ```json
-{"type":"change","function":"redfish.virtual_media","name":null,"file":"rack.star","line":3,"column":22,"host":"web-1","operation":"replace","previous_image":"https://images.example.com/old.iso","is_previous_image_hidden":false,"image":"https://images.example.com/web-1.iso"}
+{"type":"change","function":"redfish.virtual_media","name":null,"file":"rack.star","line":4,"column":22,"host":"web-1","operation":"replace","previous_image":"https://images.example.com/old.iso","is_previous_image_hidden":false,"image":"https://images.example.com/web-1.iso"}
 {"type":"summary","changed":1,"same":4}
 ```
 
@@ -225,7 +227,7 @@ In this `summary`, `changed` counts the drives that castor changed, and `same` t
 [`allow_classical_key_exchange`](redfish.md#the-connection-to-the-bmc). They write it before they connect to the BMC:
 
 ```json
-{"type":"warning","kind":"classical_key_exchange","message":"allow_classical_key_exchange lets this BMC use a key exchange that a quantum computer could break","function":"redfish.service","name":"bmc-1","file":"rack.star","line":1,"column":22}
+{"type":"warning","kind":"classical_key_exchange","message":"allow_classical_key_exchange lets this BMC use a key exchange that a quantum computer could break","function":"redfish.service","name":"bmc-1","file":"rack.star","line":2,"column":22}
 ```
 
 ## Adopted resources
@@ -247,18 +249,19 @@ is one that is not:
 | `variable` | Only for an `adopted` resource that others can refer to: its variable in the code |
 | `reason` | Only for `left_out`: one of the reasons below |
 | `detail` | More about the reason, such as the name of the stack that made the resource |
+| `project` | Only for `left_out` with the reason `managed`: the value of its tag `castor:project` |
 | `needs` | Only for `left_out`: the IDs of the resources that it refers to and that the code does not declare |
 
 | `reason` | Meaning |
 | --- | --- |
-| `managed` | It has the tag `castor:name`. `detail` is the value of the tag |
+| `managed` | It has a tag of castor. `detail` is the value of `castor:name`. Without this tag, it is the name at AWS, or the ID |
 | `other_owner` | CloudFormation, EKS, Auto Scaling, the AWS Load Balancer Controller or another service made it. `detail` names it |
 | `other_account` | It belongs to the account in `detail` |
 | `default_vpc` | It is a default VPC, or a subnet that AWS made in one, and the filter does not name the VPC |
 | `main_route_table`, `default_security_group` | AWS made it with its VPC, and castor cannot declare it |
 | `not_supported` | castor cannot declare one of its settings |
 | `needs` | It needs the resource in `detail`, which is not in the code, and a data source for it is not enough |
-| `same_name` | castor would find it by a name that another resource of the type in the region has. `detail` is the ID of that one |
+| `same_name` | castor would find it by a name that another resource of the type has in the project and the region. `detail` is the ID of that one |
 | `cycle` | It is one of several security groups that refer to each other, or it refers to one of them |
 | `refused` | A check of castor refuses it. `detail` is the message |
 

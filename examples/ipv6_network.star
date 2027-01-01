@@ -1,5 +1,7 @@
 # A network with IPv4 and IPv6. No one can open a connection from the internet to its private subnets.
 
+project(name = "ipv6-network")
+
 production = aws.account(name = "production", id = "222222222222")
 virginia = aws.region(account = production, name = "us-east-1")
 
