@@ -14,7 +14,7 @@ const eve: PrivateKey = .{ .bytes = @splat(3), .name = "eve" };
 const plain = "{\"bmc\": {\"web-1\": \"hunter2\", \"web-2\": \"hunter3\"}, \"token\": \"hunter4\"}";
 
 test {
-    // `-Dtest-filter` can leave out every test that uses this function, and stdx needs it to link.
+    // stdx's C code links only together with its Zig part. `-Dtest-filter` can leave out every test that uses that part.
     _ = &stdx.crypto.init;
 }
 
