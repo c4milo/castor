@@ -6,8 +6,8 @@
     .dependencies = .{
         // The interpreter of the Starlark files, for castor's own build and for a project that sets the option `starlark`.
         .alondra = .{
-            .url = "git+https://github.com/c4milo/alondra#492a196776c4f857f57e2fe4afd6b6213881a94e",
-            .hash = "alondra-0.1.0-ZFmVPeeQEABSPbrxFDQuEyRYRwIkiqTQeMk0pV7qebie",
+            .url = "git+https://github.com/c4milo/alondra#becc074f23c5c6f34cef588197457e2cffc9b27c",
+            .hash = "alondra-0.1.0-ZFmVPZOZEACew-V1bfRDZqAXw9aXVV3lB-r7harKePin",
             .lazy = true,
         },
         // Writes and signs the requests to AWS for the library `aws`, and sends the requests of castor.
