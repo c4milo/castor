@@ -762,6 +762,27 @@ pub const DescribeSecurityGroups = struct {
     pub const Output = outputs.DescribeSecurityGroupsResult;
 };
 
+pub const DescribeSnapshots = struct {
+    max_results: ?i32 = null,
+    next_token: ?[]const u8 = null,
+    owner_ids: []const []const u8 = &.{},
+    restorable_by_user_ids: []const []const u8 = &.{},
+    snapshot_ids: []const []const u8 = &.{},
+    dry_run: ?bool = null,
+    filters: []const Filter = &.{},
+
+    pub const query_names = .{
+        .owner_ids = "Owner",
+        .restorable_by_user_ids = "RestorableBy",
+        .snapshot_ids = "SnapshotId",
+        .filters = "Filter",
+    };
+
+    pub const service = service_metadata;
+    pub const action = "DescribeSnapshots";
+    pub const Output = outputs.DescribeSnapshotsResult;
+};
+
 pub const DescribeSubnets = struct {
     filters: []const Filter = &.{},
     subnet_ids: []const []const u8 = &.{},

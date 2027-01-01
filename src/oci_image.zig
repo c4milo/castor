@@ -69,6 +69,9 @@ pub const OciImage = struct {
     name: []const u8,
     /// Such as `sha256:e3b0c4...`.
     digest: []const u8,
+
+    /// `oci_image` checked both.
+    pub const rules = .{ .name = Rule.any, .digest = Rule.any };
 };
 
 /// Reads the files of an image, by their paths on this computer. The library does no I/O, so its host does.

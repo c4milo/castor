@@ -90,6 +90,8 @@ pub const DescribeRouteTables = types.DescribeRouteTables;
 /// Gives each rule of a group with its ID.
 pub const DescribeSecurityGroupRules = types.DescribeSecurityGroupRules;
 pub const DescribeSecurityGroups = types.DescribeSecurityGroups;
+/// Without an owner, AWS gives the public snapshots of all accounts too.
+pub const DescribeSnapshots = types.DescribeSnapshots;
 pub const DescribeSubnets = types.DescribeSubnets;
 /// Lists the tags of the resources of every type. No filter is necessary, and one takes the key.
 pub const DescribeTags = types.DescribeTags;

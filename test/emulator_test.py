@@ -159,7 +159,8 @@ web = aws.vpc(name = "web", region = region, cidr_block = "10.0.0.0/16")
 subnet = aws.subnet(name = "web-a", vpc = web, cidr_block = "10.0.0.0/24", availability_zone = "eu-central-1a")
 group = aws.security_group(name = "web", vpc = web, description = "web", ingress = [], egress = [Egress(cidr_ip = "0.0.0.0/0")])
 files = oci_image(name = "web", files = {"/server": "server"}, architecture = "amd64", entrypoint = ["/server"])
-image = aws.image(name = "web", region = region, disk_image = disk_image(name = "web", image = files, kernel = "kernel"))
+snapshot = aws.ebs_snapshot(name = "web", region = region, disk_image = disk_image(name = "web", image = files, kernel = "kernel"))
+image = aws.image(name = "web", snapshot = snapshot)
 aws.instance(name = "web", subnet = subnet, image = image, instance_type = "m7a.large", security_groups = [group])
 """
 
@@ -447,7 +448,7 @@ def make_vpn(ec2):
     return ids
 
 
-def make_images(ec2, ami_name):
+def make_images(ec2, ami_name, description):
     """Makes what IMAGES declares."""
     ids = {}
     vpc = ec2.create_vpc(CidrBlock="10.0.0.0/16", TagSpecifications=tags("vpc", "web"))["Vpc"]["VpcId"]
@@ -458,12 +459,19 @@ def make_images(ec2, ami_name):
     group = ec2.create_security_group(
         GroupName="web", Description="web", VpcId=vpc, TagSpecifications=tags("security-group", "web")
     )["GroupId"]
+    ids["snapshot"] = make_snapshot(ec2, description)
     ids["image"] = register_image(ec2, ami_name)
     ec2.run_instances(
         ImageId=ids["image"], InstanceType="m7a.large", MinCount=1, MaxCount=1, SubnetId=subnet, SecurityGroupIds=[group],
         TagSpecifications=tags("instance", "web"),
     )
     return ids
+
+
+def make_snapshot(ec2, description):
+    """Makes a snapshot of an empty volume, because moto does not have the EBS direct APIs."""
+    volume = ec2.create_volume(AvailabilityZone="eu-central-1a", Size=1)["VolumeId"]
+    return ec2.create_snapshot(VolumeId=volume, Description=description, TagSpecifications=tags("snapshot", "web"))["SnapshotId"]
 
 
 def register_image(ec2, name):
@@ -717,24 +725,35 @@ def compare_vpn(castor, ec2):
 
 
 def compare_images(castor, ec2):
-    """Compares IMAGES with what an empty region has, then with the same resources, and then with an old AMI."""
+    """Compares IMAGES with what an empty region has, then with the same resources, then with an old AMI, and then also with an
+    old snapshot."""
     write_system(castor.folder)
     (castor.folder / "web.star").write_text(IMAGES)
-    castor.expect(0, "\n+ 5 new\n")
+    castor.expect(0, "\n+ 6 new\n")
     show = subprocess.run([castor.program, "show", "--json", str(castor.folder / "web.star")], capture_output=True, text=True, check=True)
     lines = [json.loads(line) for line in show.stdout.splitlines()]
     ami_name = next(line["ami_name"] for line in lines if line.get("function") == "aws.image")
-    ids = make_images(ec2, ami_name)
-    castor.expect(0, "= 5 the same\n")
+    description = next(line["description"] for line in lines if line.get("function") == "aws.ebs_snapshot")
+    ids = make_images(ec2, ami_name, description)
+    castor.expect(0, "= 6 the same\n")
     ec2.deregister_image(ImageId=ids["image"])
-    register_image(ec2, "web-old")
+    old_name = "web-" + "0" * 64
+    register_image(ec2, old_name)
+    # castor skips this one, as a backup of an instance with the same tag.
+    register_image(ec2, "A backup")
     castor.expect(
         0,
-        'ami_name  "web-old" →',
+        f'ami_name  "{old_name}" →',
         f'"{ami_name}"  forces replacement\n',
         "± aws.instance ",
-        "= 3 the same, ± 2 to replace\n",
+        "= 4 the same, ± 2 to replace\n",
     )
+    ec2.delete_snapshot(SnapshotId=ids["snapshot"])
+    old_description = "sha256:" + "0" * 64
+    make_snapshot(ec2, old_description)
+    # castor skips this one, as a backup of a volume with the same tag.
+    make_snapshot(ec2, "A backup")
+    castor.expect(0, f'description  "{old_description}" →', f'"{description}"  forces replacement\n', "= 3 the same, ± 3 to replace\n")
 
 
 def compare_data_sources(castor, ec2):

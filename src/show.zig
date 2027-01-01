@@ -6,7 +6,6 @@ const alondra = @import("alondra");
 const aws = @import("resources/aws/aws.zig");
 const data_source = @import("resources/aws/data_source.zig");
 const disk_image = @import("disk_image.zig");
-const ec2_image = @import("resources/aws/ec2_image.zig");
 const iso_image = @import("iso_image.zig");
 const linux_kernel = @import("linux_kernel/linux_kernel.zig");
 const mask = @import("builtin/mask.zig");
@@ -115,15 +114,15 @@ pub const Printer = struct {
     fn write_declaration(printer: Printer, function: []const u8, declared: anytype, trace: *const alondra.StackTrace, adopted_id: ?[]const u8) Error!void {
         try write_heading(printer.canvas, function, declared, trace);
         try printer.write_fields(declared, adopted_id);
-        // A person needs this name to register the AMI.
-        if (@TypeOf(declared) == ec2_image.Image) try printer.write_field("ami_name", "disk_image".len, declared.ami_name(printer.resources).slice());
     }
 
-    /// Writes a line for each field that has a value, and one for the ID of a resource that a file adopts. The values start in
-    /// one column.
+    /// Writes a line for each field that has a value, one for the ID of a resource that a file adopts, and one for the text that
+    /// castor computes for the provider. The values start in one column.
     fn write_fields(printer: Printer, declared: anytype, adopted_id: ?[]const u8) Error!void {
-        const fields = @typeInfo(@TypeOf(declared)).@"struct".fields;
+        const Type = @TypeOf(declared);
+        const fields = @typeInfo(Type).@"struct".fields;
         var columns: usize = if (adopted_id != null) adoption.function.len else 0;
+        if (@hasDecl(Type, "computed_field")) columns = @max(columns, Type.computed_field.len);
         inline for (fields) |field| {
             if (is_shown(field, declared)) columns = @max(columns, field.name.len);
         }
@@ -131,6 +130,7 @@ pub const Printer = struct {
         inline for (fields) |field| {
             if (is_shown(field, declared)) try printer.write_field(field.name, columns, @field(declared, field.name));
         }
+        if (@hasDecl(Type, "computed_field")) try printer.write_field(Type.computed_field, columns, declared.computed_text(printer.resources).slice());
     }
 
     pub fn write_field(printer: Printer, name: []const u8, columns: usize, value: anytype) Error!void {

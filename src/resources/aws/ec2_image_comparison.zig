@@ -1,7 +1,9 @@
 //! Compares the AMIs of ec2_image.zig with those of AWS.
+const std = @import("std");
 const aws = @import("aws");
 const comparison = @import("comparison.zig");
 const ec2_image = @import("ec2_image.zig");
+const oci = @import("oci");
 
 const Differences = comparison.Differences;
 const ec2 = aws.ec2;
@@ -21,9 +23,18 @@ const Image = struct {
     pub const id_prefix = .ami;
     pub const failed_states: []const []const u8 = &.{ "invalid", "deregistered", "failed", "error" };
 
-    /// The name of an AMI has the digest of what it holds, and nobody can change that.
+    /// AWS Backup copies the tags of an instance to the AMI that it makes. Only an AMI of a disk image has a digest at the end
+    /// of its name.
+    pub fn is_from_castor(actual: anytype) bool {
+        const name: []const u8 = actual.name orelse return false;
+        const hyphen = std.mem.findScalarLast(u8, name, '-') orelse return false;
+        return oci.Digest.is_hex(name[hyphen + 1 ..]);
+    }
+
+    /// The name of an AMI has the digest of what it holds, and nobody can change that. Another snapshot with the same disk
+    /// gives the same AMI, so castor does not compare the ID of the snapshot.
     pub fn compare(reader: anytype, differences: Differences, declared: ec2_image.Image, actual: anytype) !void {
-        const ami_name = declared.ami_name(reader.resources);
-        try differences.check_text("ami_name", ami_name.slice(), actual.name, .replacement);
+        const ami_name = declared.computed_text(reader.resources);
+        try differences.check_text(Declared.computed_field, ami_name.slice(), actual.name, .replacement);
     }
 };
