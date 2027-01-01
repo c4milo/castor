@@ -76,8 +76,8 @@ fn kind_of(token: alondra.Token, source: []const u8) Token.Kind {
     };
 }
 
-/// The end of an invalid token, or the start of the name in it, as in `1.password` and `1e+password`. The name can be that of
-/// a secret.
+/// The end of an invalid token, or the start of the name in it, as in `1.mask` and `1e+mask`. The name can be that of a
+/// call.
 fn end_before_name(token: alondra.Token, source: []const u8) u32 {
     const sign = std.mem.findAny(u8, token.text(source), ".+-") orelse return token.end;
     for (source[token.start + sign .. token.end], token.start + sign..) |byte, offset| {
@@ -92,12 +92,6 @@ fn is_name_start(byte: u8) bool {
 
 fn is_long_quote(text: []const u8) bool {
     return text.len >= 3 and text[1] == text[0] and text[2] == text[0];
-}
-
-/// Whether a token that starts as a number does is one.
-pub fn is_number(text: []const u8) bool {
-    if (std.fmt.parseInt(u128, text, 0)) |_| return true else |_| {}
-    return if (std.fmt.parseFloat(f64, text)) |_| true else |_| false;
 }
 
 test "the tokens of a file" {

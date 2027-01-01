@@ -12,7 +12,7 @@ const Problem = castor.DataSourceProblem;
 const Test = support.Test;
 const testing = std.testing;
 
-const preamble =
+pub const preamble =
     \\production = aws.account(name = "production", id = "111122223333")
     \\region = aws.region(account = production, name = "us-east-1")
     \\ireland = aws.region(account = production, name = "eu-west-1")
@@ -20,18 +20,18 @@ const preamble =
 ;
 
 /// Has one file, and what castor reads for it.
-const Lookup = struct {
+pub const Lookup = struct {
     shared: *Test,
     reader: castor.DataSourceReader,
     source: []const u8,
 
-    fn start(source: []const u8) !Lookup {
+    pub fn start(source: []const u8) !Lookup {
         const shared: *Test = try .start(source);
         errdefer shared.end();
         return .{ .shared = shared, .reader = try .init(testing.allocator), .source = shared.source };
     }
 
-    fn end(lookup: *Lookup) void {
+    pub fn end(lookup: *Lookup) void {
         lookup.reader.deinit(testing.allocator);
         lookup.shared.end();
     }
@@ -74,7 +74,7 @@ const Lookup = struct {
         try testing.expectEqualStrings(expected, found.written());
     }
 
-    fn expect_lines(lookup: *Lookup, expected: []const u8) !void {
+    pub fn expect_lines(lookup: *Lookup, expected: []const u8) !void {
         try lookup.read();
         var arena: std.heap.ArenaAllocator = .init(testing.allocator);
         defer arena.deinit();
@@ -86,12 +86,12 @@ const Lookup = struct {
     }
 };
 
-fn make_vpc(session: *fake.Session, cidr_block: []const u8, tags: []const ec2.Tag) ![]const u8 {
+pub fn make_vpc(session: *fake.Session, cidr_block: []const u8, tags: []const ec2.Tag) ![]const u8 {
     const output = try session.call(ec2.CreateVpc{ .cidr_block = cidr_block, .tag_specifications = &.{.{ .resource_type = .vpc, .tags = tags }} });
     return support.lasting(session, output.vpc.vpc_id);
 }
 
-const network_tag = [_]ec2.Tag{.{ .key = "team", .value = "network" }};
+pub const network_tag = [_]ec2.Tag{.{ .key = "team", .value = "network" }};
 
 test "a data source has the values of AWS in the second run" {
     var lookup: Lookup = try .start(preamble ++
@@ -421,7 +421,7 @@ test "a problem as JSON" {
 }
 
 /// Refuses each request as EC2 does without the permission for it, or lets the ones before `allowed` through.
-const RefusingClient = struct {
+pub const RefusingClient = struct {
     session: *fake.Session,
     allowed: usize,
     code: []const u8 = "UnauthorizedOperation",

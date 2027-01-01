@@ -1,6 +1,7 @@
 //! Makes the parts that castor shows from the parts of a message that alondra gives, and from what a check of castor kept.
 const std = @import("std");
 const alondra = @import("alondra");
+const encrypted_secret = @import("builtin/encrypted_secret.zig");
 const masked_messages = @import("masked_messages.zig");
 const mistake_module = @import("mistake.zig");
 const resource_module = @import("resources/resource.zig");
@@ -29,7 +30,9 @@ pub const MessageParts = struct {
     pub fn split(arena: Allocator, message: []const u8, known: alondra.MessageParts, mistake: ?*const Mistake) Allocator.Error!MessageParts {
         const kept = mistake orelse {
             const parts = try split_alondra(arena, message, known);
-            return masked_messages.explain(parts, message) orelse parts;
+            var explained = masked_messages.explain(parts, message) orelse parts;
+            if (encrypted_secret.is_wanted(known)) explained.help = encrypted_secret.plain_text_help;
+            return explained;
         };
         // alondra cuts a message that is too long. It then has no reason, or not even all of the path.
         if (known.problem.len == 0 or std.mem.startsWith(u8, known.problem, "for parameter ")) return .{ .headline = message, .function = known.function };

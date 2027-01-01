@@ -3,7 +3,6 @@ const std = @import("std");
 const source_tokens = @import("source_tokens.zig");
 
 const Token = source_tokens.Token;
-const is_number = source_tokens.is_number;
 
 /// Quotes that a text editor can write, and that Starlark does not have.
 const curly_quotes = [_][]const u8{ "\u{2018}", "\u{2019}", "\u{201c}", "\u{201d}" };
@@ -33,7 +32,7 @@ fn is_stray(source: []const u8, token: Token) bool {
 }
 
 /// Whether another sign touches the token, as in `!==`. No operator of Starlark has these characters, but a password can.
-pub fn is_beside_sign(source: []const u8, token: Token) bool {
+fn is_beside_sign(source: []const u8, token: Token) bool {
     const signs = "+-*/%&|^<>=!~";
     if (token.start > 0 and std.mem.findScalar(u8, signs, source[token.start - 1]) != null) return true;
     return token.end < source.len and std.mem.findScalar(u8, signs, source[token.end]) != null;
@@ -56,4 +55,10 @@ fn is_operand(source: []const u8, token: Token) bool {
         .other => token.starts_number(source),
         else => false,
     };
+}
+
+/// Whether a token that starts as a number does is one.
+fn is_number(text: []const u8) bool {
+    if (std.fmt.parseInt(u128, text, 0)) |_| return true else |_| {}
+    return if (std.fmt.parseFloat(f64, text)) |_| true else |_| false;
 }

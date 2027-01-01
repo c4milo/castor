@@ -344,7 +344,7 @@ and `run`, castor writes one line for each BMC or host that it cannot read. It s
 | `note` | More about the wrong value, such as `got int, want str` or `AWS ignores case` |
 | `help` | How to repair the mistake |
 | `reason` | When `load` cannot read a file: the reason. For the kind `lookup`, one of the values below. For the kind `connection`, [one of these names](#connection-errors) |
-| `matches` | Only for the reason `several_matches`: the first 10 IDs |
+| `matches` | Only for the reason `several_matches`: the first 10 IDs. It is empty when the data source is in a call of `mask` |
 | `calls` | Only for a mistake in the run of a file, or for the kind `lookup`: the calls that led to it, the innermost one first. The first one has the place of the call, also when `line` and `column` have that of a value. Each has `function`, `file`, `line` and `column`. The function `<toplevel>` is the code outside all functions |
 
 The `reason` of an error of the kind `lookup` is one of these:

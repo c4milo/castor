@@ -13,10 +13,12 @@ test {
     _ = @import("ecr_test.zig");
     _ = @import("iso_image_test.zig");
     _ = @import("library_test.zig");
+    _ = @import("masked_lookup_test.zig");
     _ = @import("oci_image_test.zig");
     _ = @import("project_test.zig");
     _ = @import("redfish_test.zig");
     _ = @import("show_data_source_test.zig");
     _ = @import("show_test.zig");
     _ = @import("encrypted_secret_test.zig");
+    _ = @import("secret_report_test.zig");
 }

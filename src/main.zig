@@ -112,7 +112,6 @@ fn run_with_usage(init: std.process.Init, arguments: []const [:0]const u8, outpu
         try output.writeAll(usage);
         return 0;
     }
-    check_pem_text(arguments) catch return show_usage();
     const is_done = run_command(init, arguments, output) catch |err| return if (err == error.Usage) show_usage() else err;
     return if (is_done) 0 else 1;
 }
@@ -129,13 +128,6 @@ fn adopt(init: std.process.Init, texts: []const []const u8, output: *Io.Writer) 
     var arguments: adopt_command.Arguments = .{};
     arguments.parse(texts) catch return refuse_usage(arguments.mistake[0], arguments.mistake[1]);
     return adopt_command.run(init, &arguments, try reporter_of(init, output, if (arguments.is_json) "." else null, .adopt));
-}
-
-/// Refuses the text of a private key in place of its path, because the other messages show the arguments.
-fn check_pem_text(arguments: []const []const u8) error{Usage}!void {
-    for (arguments) |argument| {
-        if (castor.has_pem_text(argument)) return refuse_usage("An argument has the text of a PEM file. Give the path of the file", "");
-    }
 }
 
 fn run_secrets(init: std.process.Init, arguments: []const [:0]const u8, output: *Io.Writer) !u8 {

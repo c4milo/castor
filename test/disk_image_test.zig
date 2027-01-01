@@ -66,9 +66,6 @@ test "the mistakes in a disk image" {
         .{ image ++ call("web", "kernel", ", certificate = ''"), "disk_image: for parameter certificate: the text is empty" },
         .{ image ++ call("web", "kernel", ", certificate = 'none'"), "disk_image: for parameter certificate: none: there is no such file" },
         .{ image ++ call("web", "kernel", ", certificate = 'text'"), "disk_image: for parameter certificate: text is not a certificate in PEM form" },
-        .{ image ++ call("web", "hunter2-----END PRIVATE KEY-----", ""), "disk_image: for parameter kernel: it has the text of a PEM file. Give the path of the file" },
-        .{ image ++ call("-----BEGIN PRIVATE KEY-----", "kernel", ""), "disk_image: for parameter name: it has the text of a PEM file. Give a name such as web-server" },
-        .{ image ++ call("web", "kernel", ", certificate = '-----BEGIN PRIVATE KEY-----'"), "disk_image: for parameter certificate: it has the text of a PEM file. Give the path of the file" },
         .{ image_with("web", "{'/bin/web': 'web', '/init': 'web'}") ++ call("web", "kernel", ""), "disk_image: for parameter image: the OCI image web has the file /init, but castor needs the path /init for the start of the system" },
         .{ image ++ call("web", "kernel", "") ++ call("web", "kernel", ""), "disk_image: a.star:2:11 already declares one with the same name" },
         .{ image ++ call("a", "kernel", ", certificate = 'certificate'") ++ call("b", "kernel", ", certificate = 'other_certificate'"), "disk_image: for parameter certificate: other_certificate and certificate, the certificate of the disk image a, are for different private keys. Use certificates for the same key, or put the images in different files" },
@@ -91,7 +88,6 @@ test "the mistakes in a disk image with a kernel that castor compiles" {
         .{ image ++ compiled("linux_kernel(version = '7.3.11')"), "linux_kernel: for parameter version: it needs the SHA-256 of its source. Give sha256 too, from https://cdn.kernel.org/pub/linux/kernel/v7.x/sha256sums.asc" },
         // A file can make the value without a call of linux_kernel.
         .{ image ++ compiled("LinuxKernel(version = '7.3.11 && false', sha256 = '" ++ "ab" ** 32 ++ "')"), "disk_image: for parameter kernel: \"7.3.11 && false\" is not a version of Linux, such as 7.3.11" },
-        .{ image ++ compiled("LinuxKernel(version = '-----BEGIN PRIVATE KEY-----', sha256 = 'a')"), "disk_image: for parameter kernel: it has the text of a PEM file. Give a version such as 7.3.11" },
     }) |case| try expect_failure(case[0], &reader, case[1]);
     reader.layer_size = castor.limits.system_bytes_max + 1;
     try expect_failure(image ++ compiled("linux_kernel()"), &reader, "disk_image: for parameter image: the files of web and its kernel have more than 1024 MiB together, and the system must fit in memory");
@@ -125,7 +121,6 @@ test "the mistakes in an AMI" {
         .{ disk ++ snapshot ++ ami("web", ", uefi_data = 'uefi'"), "aws.image: for parameter uefi_data: the disk image web has no signature, so Secure Boot would refuse it. Give disk_image a certificate, or leave out uefi_data" },
         .{ signed_disk ++ snapshot ++ ami("web", ", uefi_data = ''"), "aws.image: for parameter uefi_data: the text is empty" },
         .{ signed_disk ++ snapshot ++ ami("web", ", uefi_data = 'none'"), "aws.image: for parameter uefi_data: none: there is no such file" },
-        .{ signed_disk ++ snapshot ++ ami("web", ", uefi_data = '-----BEGIN PRIVATE KEY-----'"), "aws.image: for parameter uefi_data: it has the text of a PEM file. Give the path of the file" },
         .{ signed_disk ++ snapshot ++ ami("web", ", uefi_data = 'uefi_binary'"), "aws.image: for parameter uefi_data: uefi_binary is not a file with UEFI data in base64. Make the file with uefivars -o aws" },
         .{ signed_disk ++ snapshot ++ ami("web", ", uefi_data = 'uefi_short'"), "aws.image: for parameter uefi_data: uefi_short is not a file with UEFI data in base64. Make the file with uefivars -o aws" },
         .{ signed_disk ++ snapshot ++ ami("web", ", uefi_data = 'uefi_empty'"), "aws.image: for parameter uefi_data: uefi_empty is not a file with UEFI data in base64. Make the file with uefivars -o aws" },

@@ -1,6 +1,7 @@
 //! Explains a failure: what alondra knows about it, what the check of castor kept, and the lines of the file.
 const std = @import("std");
 const alondra = @import("alondra");
+const encrypted_secret = @import("builtin/encrypted_secret.zig");
 const hidden_strings = @import("hidden_strings.zig");
 const limits = @import("limits.zig");
 const masked_calls = @import("masked_calls.zig");
@@ -8,6 +9,7 @@ const masked_messages = @import("masked_messages.zig");
 const Mistake = @import("mistake.zig").Mistake;
 const message_parts = @import("message_parts.zig");
 const MessageParts = message_parts.MessageParts;
+const secret_arguments = @import("secret_arguments.zig");
 const uikit = @import("uikit");
 const value_finder = @import("value_finder.zig");
 
@@ -46,7 +48,7 @@ pub const FailureReport = struct {
     pub fn find_mistakes(report: FailureReport, arena: Allocator) Allocator.Error![]const Found {
         const failure = report.failure;
         // From here on, only the search for a place reads the real files.
-        const files: Files = .{ .sources = report.sources, .hidden = try hidden_strings.hide_in_sources(arena, report.sources) };
+        const files: Files = .{ .sources = report.sources, .hidden = try report.hide_secrets(arena) };
         const mistakes = try arena.alloc(Found, @max(failure.type_errors.len, 1));
         for (failure.type_errors, 0..) |*found, index| {
             // Only the message of a wrong enum value has a text of the file, in quotes.
@@ -63,9 +65,33 @@ pub const FailureReport = struct {
         return mistakes;
     }
 
+    /// Copies of the files without their secrets. The lines of one mistake can have the secret of another one, so castor hides
+    /// all of them first.
+    fn hide_secrets(report: FailureReport, arena: Allocator) Allocator.Error![]const []const u8 {
+        const failure = report.failure;
+        const hidden = try hidden_strings.hide_in_sources(arena, report.sources);
+        const files: Files = .{ .sources = report.sources, .hidden = hidden };
+        for (failure.type_errors) |*found| hide_secret(files, hidden, .of(found, found.message));
+        if (failure.type_errors.len == 0) hide_secret(files, hidden, .of(failure, failure.message()));
+        return hidden;
+    }
+
+    /// Hides the secrets that only the message of a mistake shows: those in a call of a function with another name, and the value
+    /// in the place of a `Secret` of a function of the file.
+    fn hide_secret(files: Files, hidden: []const []u8, wrong: Wrong) void {
+        const index = files.index_of(wrong.position) orelse return;
+        const source = files.sources[index];
+        if (encrypted_secret.is_wanted(wrong.parts)) secret_arguments.hide_value(source, wrong.find_value(source), hidden[index]);
+        const function = wrong.parts.function orelse return;
+        const is_parenthesis = std.mem.eql(u8, wrong.range.text(source), "(");
+        const call = if (is_parenthesis) value_finder.call_at(source, wrong.range.start) else wrong.call orelse return;
+        secret_arguments.hide_in_call(source, call, function, hidden[index]);
+    }
+
     /// One mistake that castor found after the run, in the call at `position`. `parts` has the function, the reason and, for one
-    /// argument, its name. `hidden` is the result of `hide_in_sources`.
-    pub fn explain_at(report: FailureReport, arena: Allocator, hidden: []const []const u8, position: alondra.Position, parts: alondra.MessageParts) Allocator.Error!Found {
+    /// argument, its name. `hidden` is the result of `hide_in_sources`. `is_masked` says whether the message can have a part of a
+    /// masked text.
+    pub fn explain_at(report: FailureReport, arena: Allocator, hidden: []const []const u8, position: alondra.Position, parts: alondra.MessageParts, is_masked: bool) Allocator.Error!Found {
         const files: Files = .{ .sources = report.sources, .hidden = hidden };
         const function = parts.function.?;
         const text = if (parts.parameter) |parameter|
@@ -73,7 +99,14 @@ pub const FailureReport = struct {
         else
             try std.fmt.allocPrint(arena, "{s}: {s}", .{ function, parts.problem });
         const parenthesis: u32 = if (files.index_of(position)) |index| @intCast(offset_of(files.sources[index], position)) else 0;
-        return report.explain(arena, files, .{ .message = text, .parts = parts, .position = position, .range = .{ .start = parenthesis, .end = parenthesis + 1 }, .call = null });
+        const wrong: Wrong = .{ .message = text, .parts = parts, .position = position, .range = .{ .start = parenthesis, .end = parenthesis + 1 }, .call = null };
+        return if (is_masked) report.without_mistake().explain(arena, files, wrong.without_message()) else report.explain(arena, files, wrong);
+    }
+
+    /// Whether one of the calls is between the parentheses of a call of `mask`.
+    pub fn is_any_masked(report: FailureReport, calls: []const alondra.Call) bool {
+        const files: Files = .{ .sources = report.sources, .hidden = &.{} };
+        return files.is_any_masked(calls);
     }
 
     /// The report without what a check kept, because that can have a part of the message too.
@@ -123,10 +156,9 @@ pub const FailureReport = struct {
         const name = value_finder.name_before(source, parenthesis);
         const path = parameter orelse return name;
         const call = value_finder.call_at(source, parenthesis);
-        const name_len = std.mem.findAny(u8, path, ".[") orelse path.len;
-        const value = value_finder.find_argument(source, call, path[0..name_len]) orelse return name;
+        const value = value_finder.find_argument(source, call, path) orelse return name;
         // In a path such as `ingress[0].cidr_ip`, another part of the argument can have the same text.
-        const text = if (name_len == path.len) report.find_kept_text(source, value) else null;
+        const text = if (std.mem.findAny(u8, path, ".[") == null) report.find_kept_text(source, value) else null;
         return text orelse value_finder.mark(source, call, value);
     }
 
@@ -164,15 +196,29 @@ const Wrong = struct {
         return if (std.mem.eql(u8, written, name)) value_finder.call_at(source, wrong.range.start) else null;
     }
 
+    /// The wrong value. When alondra gives only the parenthesis of the call, it is the argument, or all of the call when the
+    /// argument has no name there.
+    fn find_value(wrong: Wrong, source: []const u8) Range {
+        if (!std.mem.eql(u8, wrong.range.text(source), "(")) return wrong.range;
+        const call = value_finder.call_at(source, wrong.range.start);
+        const path = wrong.parts.parameter orelse return call;
+        return value_finder.find_argument(source, call, path) orelse call;
+    }
+
     /// The same mistake, without the message and its parts.
     fn hidden(found: anytype) Wrong {
-        var wrong: Wrong = .of(found, masked_messages.hidden_message);
-        wrong.parts = .{ .problem = wrong.message };
-        return wrong;
+        return Wrong.of(found, masked_messages.hidden_message).without_message();
+    }
+
+    fn without_message(wrong: Wrong) Wrong {
+        var other = wrong;
+        other.message = masked_messages.hidden_message;
+        other.parts = .{ .problem = other.message };
+        return other;
     }
 };
 
-/// The files of a run, and the same files without the strings that could have a secret.
+/// The files of a run, and the same files without their secrets.
 const Files = struct {
     sources: []const []const u8,
     hidden: []const []const u8,
@@ -192,7 +238,11 @@ const Files = struct {
         if (files.is_in_masked_call(failure.position)) return true;
         // alondra keeps a limited number of calls, and the one of `mask` can be missing.
         if (failure.calls().len == failure.calls_storage.len and files.have_mask()) return true;
-        return for (failure.calls()) |call| {
+        return files.is_any_masked(failure.calls());
+    }
+
+    fn is_any_masked(files: Files, calls: []const alondra.Call) bool {
+        return for (calls) |call| {
             if (files.is_in_masked_call(call.position)) break true;
         } else false;
     }
@@ -216,7 +266,7 @@ fn path_beside(parts: MessageParts) ?[]const u8 {
     return if (std.mem.startsWith(u8, parts.headline, path)) null else path;
 }
 
-/// The name of the resource. Null when it is in a statement with a secret, because castor hides it there.
+/// The name of the resource. Null when castor hides it, as in `name = mask("web")`.
 fn visible_name(source: []const u8, hidden: []const u8, call: Range) ?[]const u8 {
     const name = value_finder.find_name(source, call) orelse return null;
     const offset = hidden_strings.offset_in(source, name).?;

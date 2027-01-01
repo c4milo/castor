@@ -26,7 +26,7 @@ pub const LookupReport = struct {
     pub const Found = struct {
         found: FailureReport.Found,
         reason: std.meta.Tag(Problem.Reason),
-        /// The IDs of several matches. Empty for another reason.
+        /// The IDs of several matches. Empty for another reason, and in a call of `mask`.
         matches: []const []const u8,
         /// The calls that name the data source. The innermost is the first.
         calls: []const alondra.Call,
@@ -57,10 +57,12 @@ pub const LookupReport = struct {
         const failure_report: FailureReport = .{ .failure = &report.configuration.evaluator.failure, .sources = report.sources, .mistake = mistake };
         const calls = try arena.alloc(alondra.Call, source.trace.len());
         for (calls, 0..) |*call, index| call.* = source.trace.call(index);
+        // The message about a missing permission has no value of the files or of AWS.
+        const is_masked = problem.reason != .no_permission and failure_report.is_any_masked(calls);
         return .{
-            .found = try failure_report.explain_at(arena, hidden, source.trace.call(0).position, parts),
+            .found = try failure_report.explain_at(arena, hidden, source.trace.call(0).position, parts, is_masked),
             .reason = problem.reason,
-            .matches = matches,
+            .matches = if (is_masked) &.{} else matches,
             .calls = calls,
         };
     }

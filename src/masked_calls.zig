@@ -1,6 +1,5 @@
 //! Finds each call of `mask` in a file, and hides the strings and the comments inside it before castor prints lines of the
-//! file. `hidden_strings.zig` hides a whole statement or line. Here, castor knows where the text is, so the rest of the line
-//! stays readable.
+//! file. The rest of the line stays readable.
 const std = @import("std");
 const hidden_strings = @import("hidden_strings.zig");
 const source_tokens = @import("source_tokens.zig");
