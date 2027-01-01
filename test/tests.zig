@@ -3,6 +3,7 @@
 //! here, or in a file that this one imports. Do not give it a module of its own in build.zig.
 test {
     _ = @import("aws_required_test.zig");
+    _ = @import("comparison_layout_test.zig");
     _ = @import("comparison_test.zig");
     _ = @import("configuration_test.zig");
     _ = @import("data_source_reader_test.zig");

@@ -2,11 +2,23 @@
 const std = @import("std");
 const colibri = @import("colibri");
 const query = @import("query.zig");
+const sts = @import("sts/sts.zig");
 
 const Endpoint = colibri.sigv4.Endpoint;
 const Field = colibri.http.Field;
 
-const query_headers = [_]Field{.{ .name = "content-type", .value = "application/x-www-form-urlencoded; charset=utf-8" }};
+const query_headers = [_]Field{.{ .name = "content-type", .value = query_content_type }};
+
+/// The type of the body of a request to a service that takes a query, such as EC2 and STS.
+pub const query_content_type = "application/x-www-form-urlencoded; charset=utf-8";
+
+/// Writes the body of a request that has no signature. Only an operation that gives credentials takes one, and
+/// `sts.AssumeRoleWithWebIdentity` is the one here. Send the body with a POST to `/` and the type `query_content_type`.
+pub fn write_unsigned(buffer: []u8, operation: sts.AssumeRoleWithWebIdentity) query.Error![]const u8 {
+    var writer: colibri.core.Writer = .init(buffer);
+    try query.write_body(&writer, sts.service, sts.AssumeRoleWithWebIdentity.action, operation);
+    return writer.written();
+}
 
 /// The caller places one, calls `sign`, and sends `method()`, `target()`, `headers()` and `body` to the endpoint's
 /// host over TLS. The request keeps slices of itself, of the buffer and of the endpoint. So none of them may move or

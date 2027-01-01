@@ -285,8 +285,7 @@ test "a route whose target is of another kind" {
     try self.compare();
     const differences = self.differences(8);
     try testing.expectEqual(1, differences.len);
-    try testing.expectEqualStrings("vpc_peering_connection", differences[0].field);
-    try testing.expectEqual(.none, std.meta.activeTag(differences[0].actual));
+    try expect_text("vpc_peering_connection", ids.gateway, .in_place, differences[0]);
 }
 
 const rule_source = source ++

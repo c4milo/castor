@@ -17,9 +17,15 @@ pub const kms = @import("kms.zig");
 pub const rds = @import("rds.zig");
 pub const region = @import("region");
 pub const limits = @import("limits.zig");
+pub const process_credentials = @import("process_credentials.zig");
+pub const profile = @import("profile.zig");
+pub const sts = @import("sts/sts.zig");
+pub const timestamp = @import("timestamp.zig");
 pub const ServiceError = @import("service_error.zig").ServiceError;
 pub const Answer = @import("response.zig").Answer;
 pub const Request = @import("request.zig").Request;
+pub const query_content_type = @import("request.zig").query_content_type;
+pub const write_unsigned = @import("request.zig").write_unsigned;
 pub const Response = @import("response.zig").Response;
 pub const unknown_elements = @import("unknown_elements.zig");
 
@@ -41,11 +47,16 @@ test {
     _ = kms;
     _ = @import("credentials.zig");
     _ = @import("parameter_name.zig");
+    _ = process_credentials;
+    _ = profile;
     _ = @import("query.zig");
     _ = rds;
     _ = @import("request.zig");
     _ = @import("response.zig");
     _ = @import("response_test.zig");
     _ = @import("service_error.zig");
+    _ = sts;
+    _ = @import("sts/sts_test.zig");
+    _ = timestamp;
     _ = unknown_elements;
 }

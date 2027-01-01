@@ -54,6 +54,28 @@ pub const VisibleText = struct {
     }
 };
 
+/// Counts the columns of what a canvas without colors writes, when each character takes one. The text must be UTF-8, as
+/// `VisibleText` writes it.
+pub const ColumnCounter = struct {
+    /// It must not move while something writes to it.
+    writer: Writer = .{ .buffer = &.{}, .vtable = &.{ .drain = drain } },
+    columns: usize = 0,
+
+    fn drain(writer: *Writer, data: []const []const u8, splat: usize) Error!usize {
+        const counter: *ColumnCounter = @alignCast(@fieldParentPtr("writer", writer));
+        var bytes: usize = 0;
+        for (data, 0..) |text, index| {
+            const times = if (index + 1 == data.len) splat else 1;
+            bytes += text.len * times;
+            for (text) |byte| {
+                // The other bytes of a character start with the bits 10.
+                if (byte & 0xc0 != 0x80) counter.columns += times;
+            }
+        }
+        return bytes;
+    }
+};
+
 /// The bytes of the first character, or 0 when `write_visible` escapes its first byte.
 fn visible_length(text: []const u8, context: Context) usize {
     const length = std.unicode.utf8ByteSequenceLength(text[0]) catch return 0;
@@ -103,6 +125,13 @@ test "a text shows its control characters and its invisible characters" {
 test "the columns of a text are those of what a reader sees" {
     try std.testing.expectEqual(3, columns_of("é/a"));
     try std.testing.expectEqual("\\\"\\n\\x1b\\xff".len, columns_of("\"\n\x1b\xff"));
+}
+
+test "a counter has the columns of all the texts" {
+    var counter: ColumnCounter = .{};
+    try counter.writer.print("{s} → {f}", .{ "diseño", VisibleText{ .text = "é\n" } });
+    try counter.writer.splatByteAll(' ', 3);
+    try std.testing.expectEqual("diseno > e\\n   ".len, counter.columns);
 }
 
 test "a printed line keeps its tabs, line ends and quotes" {

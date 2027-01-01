@@ -59,6 +59,15 @@ test "an adopted resource differs only in the tag of castor" {
     try testing.expectEqualStrings("castor:name", found.differences[0].field);
     try testing.expectEqual(.none, std.meta.activeTag(found.differences[0].actual));
     try testing.expectEqual(.in_place, found.differences[0].change);
+    try support.expect_shown(self,
+        \\AWS › production 111122223333 › us-east-1
+        \\
+        \\ ~ aws_vpc web  vpc-00000000000000001  a.star:3
+        \\     castor:name  None → "web"
+        \\
+        \\~ 1 to change
+        \\
+    );
 }
 
 test "the call does nothing when the resource has the tag" {

@@ -214,10 +214,10 @@ fn expect_report(self: *Run, expected: []const u8) !void {
 test "what the person can do next" {
     const self = try Run.start();
     defer self.end();
-    try self.adopt(.{});
+    try self.adopt_in_account();
     try expect_report(self,
         \\0 resources in the code, 0 left out, 0 settings without an argument
-        \\castor found no resource for this filter. Check the filter, AWS_PROFILE and AWS_ENDPOINT_URL
+        \\castor found no resource for this filter. Check the filter, the credentials and AWS_ENDPOINT_URL
         \\
     );
 }
@@ -245,7 +245,7 @@ test "the report says what a search of a VPC leaves out" {
     defer self.end();
     const vpc_id = try make_vpc(self.client.sessions[0], &name_tags("web"));
     self.client.sessions[1].service.refusal = "UnauthorizedOperation";
-    try self.adopt(.{ .find = .{ .vpc_ids = &.{vpc_id} } });
+    try self.adopt(.{ .account_id = "111122223333", .find = .{ .vpc_ids = &.{vpc_id} } });
     var buffer: [4096]u8 = undefined;
     var writer: std.Io.Writer = .fixed(&buffer);
     const report: castor.AdoptionReport = .{ .adopter = &self.adopter, .search = .vpcs };
@@ -253,6 +253,5 @@ test "the report says what a search of a VPC leaves out" {
     for ([_][]const u8{
         "Not searched:\n    eu-west-1: AWS answered with UnauthorizedOperation\n\n",
         "Not searched: the elastic IPs that no NAT gateway of these VPCs has, because AWS does not say which VPC an elastic IP belongs to\n",
-        "The account is 111122223333, which owns the resources. If yours is another one, give its ID with --account\n",
     }) |text| try testing.expect(std.mem.find(u8, writer.buffered(), text) != null);
 }
