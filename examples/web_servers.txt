@@ -1,25 +1,25 @@
-aws.vpc "web"  # web_servers.star:6
+aws.vpc "web"  # web_servers.star:8
     region               = aws.region "us-east-1" in aws.account "production" (222222222222)
     cidr_block           = "10.0.0.0/16"
     enable_dns_support   = True
     enable_dns_hostnames = False
 
-aws.internet_gateway "web"  # web_servers.star:7
+aws.internet_gateway "web"  # web_servers.star:9
     region = aws.region "us-east-1" in aws.account "production" (222222222222)
 
-aws.vpc_gateway_attachment  # web_servers.star:8
+aws.vpc_gateway_attachment  # web_servers.star:10
     vpc              = aws.vpc "web"
     internet_gateway = aws.internet_gateway "web"
 
-aws.route_table "web"  # web_servers.star:9
+aws.route_table "web"  # web_servers.star:11
     vpc = aws.vpc "web"
 
-aws.route  # web_servers.star:10
+aws.route  # web_servers.star:12
     route_table            = aws.route_table "web"
     destination_cidr_block = "0.0.0.0/0"
     internet_gateway       = aws.internet_gateway "web"
 
-aws.security_group "web"  # web_servers.star:12
+aws.security_group "web"  # web_servers.star:14
     vpc         = aws.vpc "web"
     description = "Lets anybody open the website, and the office log in"
     ingress     = [
@@ -28,18 +28,18 @@ aws.security_group "web"  # web_servers.star:12
     ]
     egress      = [Egress(cidr_ip = "0.0.0.0/0")]
 
-aws.subnet "web-1"  # web_servers.star:68
+aws.subnet "web-1"  # web_servers.star:70
     vpc                             = aws.vpc "web"
     cidr_block                      = "10.0.0.0/24"
     availability_zone               = "us-east-1a"
     map_public_ip_on_launch         = True
     assign_ipv6_address_on_creation = False
 
-aws.subnet_route_table_association  # web_servers.star:80
+aws.subnet_route_table_association  # web_servers.star:82
     subnet      = aws.subnet "web-1"
     route_table = aws.route_table "web"
 
-aws.instance "web-1"  # web_servers.star:81
+aws.instance "web-1"  # web_servers.star:83
     subnet                  = aws.subnet "web-1"
     image_id                = "ami-0123456789abcdef0"
     instance_type           = "m7a.large"
@@ -47,18 +47,18 @@ aws.instance "web-1"  # web_servers.star:81
     user_data               = "#cloud-config\n{\"hostname\":\"web-1\",\"ntp\":{\"servers\":[\"169.254.169.123\"]},\"package_update\":true,\"packages\":[\"nginx\"],\"runcmd\":[[\"systemctl\",\"enable\",\"--now\",\"nginx\"]],\"users\":[{\"name\":\"ana\",\"shell\":\"/bin/bash\",\"ssh_authorized_keys\":[\"ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIExampleExampleExampleExampleExampleExample ana\"],\"sudo\":\"ALL=(ALL) NOPASSWD:ALL\"},{\"name\":\"bo\",\"shell\":\"/bin/bash\",\"ssh_authorized_keys\":[\"ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIExampleExampleExampleExampleExampleSample bo\"],\"sudo\":\"ALL=(ALL) NOPASSWD:ALL\"}],\"write_files\":[{\"path\":\"/var/www/html/index.html\",\"content\":\"<h1>Welcome to web-1</h1>\\n\",\"permissions\":\"0644\",\"defer\":true}]}"
     disable_api_termination = False
 
-aws.subnet "web-2"  # web_servers.star:68
+aws.subnet "web-2"  # web_servers.star:70
     vpc                             = aws.vpc "web"
     cidr_block                      = "10.0.1.0/24"
     availability_zone               = "us-east-1b"
     map_public_ip_on_launch         = True
     assign_ipv6_address_on_creation = False
 
-aws.subnet_route_table_association  # web_servers.star:80
+aws.subnet_route_table_association  # web_servers.star:82
     subnet      = aws.subnet "web-2"
     route_table = aws.route_table "web"
 
-aws.instance "web-2"  # web_servers.star:81
+aws.instance "web-2"  # web_servers.star:83
     subnet                  = aws.subnet "web-2"
     image_id                = "ami-0123456789abcdef0"
     instance_type           = "m7a.large"

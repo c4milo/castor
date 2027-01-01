@@ -1,6 +1,8 @@
 # The network of a company: an office reaches the production VPC and the test VPC through a VPN. The two VPCs cannot reach
 # each other.
 
+project(name = "office-vpn")
+
 production = aws.account(name = "production", id = "222222222222")
 virginia = aws.region(account = production, name = "us-east-1")
 

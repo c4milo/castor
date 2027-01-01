@@ -13,6 +13,7 @@ const network_comparison = @import("network_comparison.zig");
 const resource_list = @import("../resource_list.zig");
 const resource_reader = @import("resource_reader.zig");
 const security_group_comparison = @import("security_group_comparison.zig");
+const tagged_comparison = @import("tagged_comparison.zig");
 
 const Allocator = std.mem.Allocator;
 const Answer = data_source.Answer;
@@ -126,7 +127,7 @@ pub const DataSourceReader = struct {
         std.mem.sort(Problem, reader.problems.items, {}, comes_first);
     }
 
-    /// Gives each resource that the files adopt the name that they declare it with. It has no tag `castor:name` before the first
+    /// Gives each resource that the files adopt the name that they declare it with. It has no tag of castor before the first
     /// apply, and the second run must see that it is the declared one.
     fn name_adopted(reader: *DataSourceReader, resources: *const ResourceList) !void {
         for (resources.adoptions.items) |adoption| {
@@ -290,7 +291,7 @@ fn read_group(source: anytype, comptime tag: std.meta.Tag(data_source.Known), co
         len += 1;
     }
     if (len == 0) return;
-    const matches: Matches(Kind) = .{ .reader = source.reader, .positions = positions[0..len] };
+    const matches: Matches(Kind) = .{ .reader = source.reader, .resources = source.resources, .positions = positions[0..len] };
     resource_reader.read(source, Kind, region, selectors[0..len], matches) catch |err| {
         if (err != error.ServiceError or !lacks_permission(source.client)) return err;
         for (positions[0..len]) |position| try refuse_permission(source, position, action_of(Kind.Describe));
@@ -360,6 +361,7 @@ fn lacks_permission(client: anytype) bool {
 fn Matches(comptime Kind: type) type {
     return struct {
         reader: *DataSourceReader,
+        resources: *const ResourceList,
         /// The position of the data source of each selector.
         positions: []const usize,
 
@@ -370,7 +372,10 @@ fn Matches(comptime Kind: type) type {
             reader.counts.items[position] += 1;
             const count = reader.counts.items[position];
             if (count <= limits.shown_matches_max) reader.matches.appendAssumeCapacity(.{ .data_source = position, .id = id });
-            if (count == 1) reader.answers.items[position] = try answer_of(reader, reader.answers.items[position], match.actual, id);
+            if (count != 1) return;
+            const answer = &reader.answers.items[position];
+            answer.* = try answer_of(reader, answer.*, match.actual, id);
+            answer.castor_name = try reader.copy_optional(tagged_comparison.name_in_project(matches.resources, Kind, match.actual));
         }
     };
 }
@@ -384,7 +389,6 @@ fn answer_of(reader: *DataSourceReader, empty: Answer, actual: anytype, id: []co
         .subnet => "subnet-",
         .security_group => "sg-",
     });
-    answer.castor_name = try reader.copy_optional(resource_reader.find_tag(actual.tags, checks.castor_name_tag));
     inline for (.{ "owner_id", "cidr_block", "availability_zone" }) |field| {
         if (@hasField(@TypeOf(actual), field)) @field(answer, field) = try reader.copy_optional(@field(actual, field));
     }

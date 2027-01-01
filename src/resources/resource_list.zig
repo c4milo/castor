@@ -7,6 +7,7 @@ const limits = @import("../limits.zig");
 const MaskedTexts = @import("../builtin/mask.zig").MaskedTexts;
 const Mistake = @import("../mistake.zig").Mistake;
 const OciImage = @import("../oci_image.zig").OciImage;
+const Project = @import("project.zig").Project;
 const resource_module = @import("resource.zig");
 const SecretList = @import("../builtin/encrypted_secret.zig").SecretList;
 const scope_module = @import("scope.zig");
@@ -56,6 +57,8 @@ pub const ResourceList = struct {
     adoptions: std.ArrayList(Adoption),
     /// What the files gave to `encrypted_secret`.
     secrets: SecretList,
+    /// The project that the files name.
+    project: ?Project = null,
     /// What the check that failed knows about the mistake.
     mistake: Mistake = .{},
 
@@ -118,6 +121,7 @@ pub const ResourceList = struct {
         list.masked_texts.texts.clearRetainingCapacity();
         list.adoptions.clearRetainingCapacity();
         list.secrets.clear();
+        list.project = null;
         list.mistake = .{};
     }
 

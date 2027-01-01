@@ -40,6 +40,9 @@ test "castor lists a type only in the regions where a file or a tag names it" {
     _ = try support.make_gateway(self.client.ireland, &named("old"));
     // castor did not make this one.
     _ = try support.make_gateway(self.client.virginia, &.{.{ .key = "Name", .value = "by hand" }});
+    // This one is of another project.
+    const subnet_id = try support.make_subnet(self.client.virginia, try support.make_vpc(self.client.virginia, "10.0.0.0/16"));
+    for ([_][]const u8{ subnet_id, "vpc-00000000000000002" }) |id| try testing.expect(self.client.virginia.service.find(id).?.set_tag("castor:project", "blog"));
     try self.compare();
     try expect_requests(self, &.{ "DescribeTags", "DescribeTags", "DescribeVpcs", "DescribeInternetGateways" });
     try expect_missing(self, 0);

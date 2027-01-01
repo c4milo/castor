@@ -19,6 +19,7 @@ const SecretFiles = @import("io").SecretFiles;
 const RedfishCommands = @import("cli/redfish_commands.zig").RedfishCommands;
 const refuse_usage = command_line.refuse_usage;
 const Reporter = @import("cli/reporter.zig").Reporter;
+const RootFolder = @import("io").RootFolder;
 
 const terminal_width = @import("cli/terminal_width.zig");
 
@@ -38,11 +39,13 @@ const usage =
     \\                                 disk image with a certificate, need the private key of the certificate, a
     \\                                 PEM file. castor compiles a kernel of linux_kernel with Docker, or with
     \\                                 Podman when there is no Docker
-    \\  castor apply [--dry-run] [--json] <file>
+    \\  castor apply [--dry-run] [--root <folder>] [--json] <file>
     \\                                 Attach the ISO image of each redfish.virtual_media to its host. This restarts no
     \\                                 host. castor cannot change another resource yet.
     \\                                 With --dry-run, castor changes nothing. It prints what it would create, change or
-    \\                                 replace in an AWS emulator and at the BMCs
+    \\                                 replace in an AWS emulator and at the BMCs. The path of the file from the
+    \\                                 root folder says which file declares a resource of AWS. Without --root, the root
+    \\                                 folder is the nearest folder above the file with .git, or the current folder
     \\  castor run [--force] [--json] <file> <host> boot_iso
     \\                                 Restart the host now, and boot it once from the ISO image that castor apply
     \\                                 attached. The image can erase the disks of the host. With --force, do not stop
@@ -70,7 +73,8 @@ const usage =
     \\  --id <ID>                      This resource
     \\  --tag <key>=<value>            The resources with this tag. With several, a resource needs all
     \\adopt also takes --account <ID>, which makes castor stop when the credentials belong to another account, and
-    \\--account-name <name>, the name of the account in the code.
+    \\--account-name <name>, the name of the account in the code. With --project <name>, the code names this project, as
+    \\each file with resources must do once.
     \\
     \\castor has no HTTPS for a BMC yet. So it reaches one only at an http URL of this computer, such as that of an emulator.
     \\
@@ -270,7 +274,7 @@ fn run_file(init: std.process.Init, command: Command, output: *Io.Writer) !bool 
     var redfish = start_redfish(init, &configuration, &layers.crypto, &secrets, reporter);
     switch (command.kind) {
         .show => try reporter.show(&configuration),
-        .apply => |options| return if (options.is_dry_run) compare(init, &file_run, layers.crypto, &redfish, reporter) else redfish.apply(),
+        .apply => |options| return if (options.is_dry_run) compare(init, command.path, options.root_path, &file_run, layers.crypto, &redfish) else redfish.apply(),
         .run => |options| return redfish.run(options),
         .identity => return aws_commands.identity(init, &configuration, layers.crypto, reporter),
         .build => |options| {
@@ -304,19 +308,35 @@ fn start_redfish(init: std.process.Init, configuration: *const castor.Configurat
     };
 }
 
-/// Compares the resources with those of the emulator and of the BMCs, and prints what castor would do. Returns whether castor
-/// could compare them.
-fn compare(init: std.process.Init, file_run: *FileRun, crypto: stdx.crypto.Context, redfish: *RedfishCommands, reporter: Reporter) !bool {
+/// Compares the resources with those of the emulator and of the BMCs, and prints what castor would do. `root_path` is the value
+/// of `--root`. Returns whether castor could compare them.
+fn compare(init: std.process.Init, path: []const u8, root_path: ?[]const u8, file_run: *FileRun, crypto: stdx.crypto.Context, redfish: *RedfishCommands) !bool {
+    const reporter = file_run.reporter;
+    const root = try find_root(init, path, root_path, file_run) orelse return false;
     var comparison: castor.Comparison = try .init(init.gpa);
     defer comparison.deinit(init.gpa);
     // The second run of the files points into it, so it must live until the output is complete.
     var reader: castor.DataSourceReader = try .init(init.gpa);
     defer reader.deinit(init.gpa);
     var requests: castor.request_limiter.RequestLimiter.Usage = .{};
-    if (!try aws_commands.compare(init, file_run, &comparison, &reader, &requests, crypto, reporter)) return false;
+    if (!try aws_commands.compare(init, file_run, root, &comparison, &reader, &requests, crypto, reporter)) return false;
     if (!try redfish.compare(&comparison)) return false;
     try reporter.show_comparison(file_run.configuration, &comparison, requests);
     return true;
+}
+
+/// The root folder with the file in it, or null after castor has printed why there is none.
+fn find_root(init: std.process.Init, path: []const u8, root_path: ?[]const u8, file_run: *const FileRun) !?RootFolder {
+    const reporter = file_run.reporter;
+    const options: RootFolder.Options = .{ .folder = file_run.files.folder, .file_name = file_run.file_name, .root = root_path, .current_folder = .cwd() };
+    const root = RootFolder.find(init.io, init.arena.allocator(), options) catch |err| {
+        _ = try reporter.refuse_file(root_path orelse path, source_files.reason(err));
+        return null;
+    };
+    if (root.file_path != null) return root;
+    const reason = try std.fmt.allocPrint(init.arena.allocator(), "it is not in the root folder {f}, {s}. Give --root a folder above the file", .{ castor.VisibleText{ .text = root.path }, root.origin.words() });
+    _ = try reporter.refuse_file(path, reason);
+    return null;
 }
 
 /// Whether what castor writes to the file has colors. An empty variable counts as one that is not set.

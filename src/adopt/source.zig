@@ -3,6 +3,7 @@
 const std = @import("std");
 const adoption = @import("../resources/adoption.zig");
 const draft_module = @import("draft.zig");
+const project_module = @import("../resources/project.zig");
 const uikit = @import("uikit");
 
 const Draft = draft_module.Draft;
@@ -14,9 +15,13 @@ pub const Error = Writer.Error;
 
 pub const Account = @import("../resources/aws/location.zig").Account;
 
-/// Writes the resources of `order`, and sets their lines.
-pub fn write(draft: *Draft, account: Account, writer: *Writer) Error!void {
+/// Writes the resources of `order`, and sets their lines. Without a project, the code is a part of a file.
+pub fn write(draft: *Draft, project: ?[]const u8, account: Account, writer: *Writer) Error!void {
     var source: Source = .{ .draft = draft, .writer = writer };
+    if (project) |name| {
+        try source.writer.print(project_module.function ++ "(name = {f})", .{literal(name)});
+        try source.end_line();
+    }
     try source.write_places(account);
     try source.write_lookups();
     var function: []const u8 = "";
@@ -125,7 +130,7 @@ const Source = struct {
         try source.end_line();
         for ([_][]const u8{
             "# These calls give the IDs of the resources. castor needs them until the first castor apply gives each",
-            "# resource its tag castor:name. After that, you can delete them.",
+            "# resource its tags castor:project and castor:name. After that, you can delete them.",
         }) |comment| {
             try source.writer.writeAll(comment);
             try source.end_line();

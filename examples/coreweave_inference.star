@@ -1,5 +1,7 @@
 # A model that CoreWeave Inference serves, the images that a workflow of GitHub Actions can pull, and the logs of the clusters.
 
+project(name = "coreweave-inference")
+
 zone = "US-EAST-04A"
 organization_id = "a1b2c3"
 

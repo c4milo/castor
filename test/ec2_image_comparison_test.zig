@@ -99,6 +99,19 @@ test "an AMI with another disk, and an instance of another AMI" {
     try expect_text("image", "ami-1", .replacement, find_image_difference(self).?);
 }
 
+test "an AMI that lost the tag castor:name" {
+    var reader: Reader = .{};
+    const self = try start(&reader);
+    defer self.end();
+    const image = self.client.virginia.service.add(.image).?;
+    var buffer: [256]u8 = undefined;
+    image.xml = .from(try std.fmt.bufPrint(&buffer, "<name>{s}</name><imageState>available</imageState>", .{ami_name(self).slice()}));
+    try testing.expect(image.set_tag("castor:project", "shop"));
+    try self.compare();
+    try testing.expectEqual(1, self.differences(image_index).len);
+    try testing.expectEqualStrings("castor:name", self.differences(image_index)[0].field);
+}
+
 test "the new AMI and the old one both have the tag" {
     var reader: Reader = .{};
     const self = try start(&reader);

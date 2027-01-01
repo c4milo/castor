@@ -34,6 +34,8 @@ https://github.com/user-attachments/assets/ee492700-14b9-48a3-a162-0f8b2c9f4dc1
 This file, `web.star`, has a mistake. The subnet is outside its VPC:
 
 ```python
+project(name = "shop")
+
 production = aws.account(name = "production", id = "222222222222")
 virginia = aws.region(account = production, name = "us-east-1")
 
@@ -51,13 +53,13 @@ subnet = aws.subnet(
 ```text
   ✗ 10.1.0.0/24 is outside 10.0.0.0/16, the block of the VPC web
 
-    web.star:8:25  aws.subnet "web-a"
+    web.star:10:25  aws.subnet "web-a"
 
-    5 │ subnet = aws.subnet(
-    6 │     name              = "web-a",
-    7 │     vpc               = vpc,
-    8 │     cidr_block        = "10.1.0.0/24",
-      │                         ^^^^^^^^^^^^^
+     7 │ subnet = aws.subnet(
+     8 │     name              = "web-a",
+     9 │     vpc               = vpc,
+    10 │     cidr_block        = "10.1.0.0/24",
+       │                         ^^^^^^^^^^^^^
 
     in    cidr_block
 ```
@@ -83,7 +85,7 @@ The program is `zig-out/bin/castor`. The other examples call it `castor`, as if 
 | --- | --- |
 | `castor show [--json] [--arguments <values.json>] <file>` | Checks the file, and prints each image, each data source and each resource in it. It reads nothing from AWS |
 | `castor build [--arguments <values.json>] [--secure-boot-key <key file>] [--container-program <docker or podman>] <file> <folder>` | Checks the file, and writes each image that it declares into the folder. An ISO image, and a disk image with a certificate, need the private key of the certificate. A kernel of `linux_kernel` needs Docker or Podman |
-| `castor apply [--dry-run] [--json] [--arguments <values.json>] <file>` | Checks the file, and [attaches the ISO image](docs/redfish.md#attach-the-image) of each host that it declares. It cannot change another resource yet. With `--dry-run`, it changes nothing, and prints what it would create, change or replace in an emulator of AWS and at the BMCs |
+| `castor apply [--dry-run] [--root <folder>] [--json] [--arguments <values.json>] <file>` | Checks the file, and [attaches the ISO image](docs/redfish.md#attach-the-image) of each host that it declares. It cannot change another resource yet. With `--dry-run`, it changes nothing, and prints what it would create, change or replace in an emulator of AWS and at the BMCs |
 | `castor run [--force] [--json] [--arguments <values.json>] <file> <host> boot_iso` | Restarts the host, and [starts it once from its ISO image](docs/redfish.md#start-a-host-from-the-image) |
 | `castor adopt [--json] <filter>...` | Prints the code that declares the network resources that the filter finds in an emulator of AWS. [Adopt resources that exist](docs/adopt.md) has the filters |
 | `castor identity [--json] [--arguments <values.json>] <file>` | Checks the file, and prints the AWS identity (ARN) that castor uses in each account and region |
@@ -95,7 +97,7 @@ The program is `zig-out/bin/castor`. The other examples call it `castor`, as if 
 leaves out:
 
 ```text
-aws.subnet "web-a"  # instance.star:7
+aws.subnet "web-a"  # instance.star:9
     vpc                             = aws.vpc "web"
     cidr_block                      = "10.0.0.0/24"
     availability_zone               = "us-east-1a"
@@ -192,11 +194,11 @@ castor apply --dry-run examples/instance.star
 
 In an empty emulator, each resource is new.
 
-castor finds a resource by its tag `castor:name`, which has the `name` from the file. castor cannot create resources of AWS
-yet, so make them in the emulator with another tool, such as the AWS CLI, and give them this tag. castor cannot find a
-resource without the tag, and shows the one in the file as new, unless the file gives its ID with
-[`adopt`](docs/aws.md#adopt-a-resource-that-exists). It finds a resource that has no tags, such as a route, by what
-identifies it at AWS.
+castor finds a resource by two tags: `castor:project`, which has the name from [`project`](docs/projects.md), and
+`castor:name`, which has the `name` from the file. castor cannot create resources of AWS yet, so make them in the emulator with
+another tool, such as the AWS CLI, and give them these tags. castor cannot find a resource without the tags, and shows the
+one in the file as new, unless the file gives its ID with [`adopt`](docs/aws.md#adopt-a-resource-that-exists). It finds a
+resource that has no tags, such as a route, by what identifies it at AWS.
 
 The output has a block for each account and region of AWS, one for CoreWeave, and one for Redfish. Each resource has the
 file and the line that declare it. A resource that is the same is only in the count `=` at the end, unless castor could
@@ -205,16 +207,16 @@ not do one of its checks:
 ```text
 AWS › production 222222222222 › us-east-1
 
- ~ aws.subnet web-a  subnet-0a1b2c3d4e5f60718  instance.star:7
+ ~ aws.subnet web-a  subnet-0a1b2c3d4e5f60718  instance.star:9
      map_public_ip_on_launch  True → False
 
- ~ aws.security_group web  sg-0a1b2c3d4e5f60718  instance.star:21
+ ~ aws.security_group web  sg-0a1b2c3d4e5f60718  instance.star:23
      ingress  - tcp 443 10.0.0.0/8 "HTTPS from the offices"
               + tcp 443 0.0.0.0/0
 
- + aws.vpc_gateway_attachment web, web  instance.star:16
- + aws.route web, 0.0.0.0/0  instance.star:18
- + aws.eip web-1  instance.star:35
+ + aws.vpc_gateway_attachment web, web  instance.star:18
+ + aws.route web, 0.0.0.0/0  instance.star:20
+ + aws.eip web-1  instance.star:37
  ? aws.vpc old  vpc-0a1b2c3d4e5f60718
 
 = 5 the same, ~ 2 to change, + 3 new, ? 1 not declared
@@ -229,7 +231,7 @@ AWS › production 222222222222 › us-east-1
 | `~` | Differs, and AWS can change it. For some fields, the instance must stop first. For a host, the drive has another image, and `castor apply` can replace it |
 | `±` | Differs in a field that AWS cannot change, so castor must replace it. `forces replacement` marks the field |
 | `+` | Is in the file, and not in the emulator, so castor would create it. For a host, the drive is empty |
-| `?` | Has the tag `castor:name` in the emulator, and is not in the file |
+| `?` | Has the tag `castor:project` of this project in the emulator, and is not in the file |
 | `·` | Has a type that castor cannot compare yet |
 | `←` | Is a [data source](docs/aws.md#data-sources), which castor only reads |
 
@@ -367,6 +369,18 @@ A mistake is a line too, with its place:
 
 The last line of a complete output is a summary, or an `action` for `castor run`. [JSON output](docs/json.md) lists the lines and their members.
 
+## Name the project of a file
+
+A file with resources needs one call of `project`. castor finds a resource by the project and the name together, so two
+projects can use the same name:
+
+```python
+project(name = "shop")
+```
+
+Give each file that you run its own project, such as `shop-network` and `shop-app`. In the
+regions of the file, castor lists the resources of the project that the file does not declare. [Projects](docs/projects.md) explains the name, the tags and the root folder.
+
 ## What a file can declare
 
 | Area | Functions |
@@ -480,6 +494,8 @@ declares 114 resources in two regions, with one call for each region:
 
 ```python
 load("cells/cell.star", "cell")
+
+project(name = "cells")
 
 production = aws.account(name = "production", id = "222222222222")
 

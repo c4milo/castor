@@ -20,6 +20,8 @@ pub const Arguments = struct {
     /// The account that the credentials must belong to.
     account_id: ?[]const u8 = null,
     account_name: ?[]const u8 = null,
+    /// The project of the code.
+    project: ?[]const u8 = null,
     is_json: bool = false,
     regions: List([]const u8) = .{},
     vpcs: List([]const u8) = .{},
@@ -39,7 +41,7 @@ pub const Arguments = struct {
         };
     }
 
-    const Option = enum { @"--region", @"--vpc", @"--id", @"--tag", @"--account", @"--account-name", @"--json" };
+    const Option = enum { @"--region", @"--vpc", @"--id", @"--tag", @"--account", @"--account-name", @"--project", @"--json" };
 
     pub fn parse(arguments: *Arguments, texts: []const []const u8) error{Usage}!void {
         var index: usize = 0;
@@ -76,12 +78,7 @@ pub const Arguments = struct {
                 if (!castor.adoption_reader.is_adoptable_id(value)) return arguments.refuse("--id needs the ID of a resource that castor can adopt, such as subnet-0123456789abcdef0, and not ", value);
                 try arguments.add(&arguments.ids, value);
             },
-            .@"--tag" => {
-                const key, const tag_value = std.mem.cutScalar(u8, value, '=') orelse return arguments.refuse("--tag needs a key and a value, such as team=web, and not ", value);
-                if (arguments.tags.len == arguments.tags.items.len) return arguments.refuse("Too many options --tag", "");
-                arguments.tags.items[arguments.tags.len] = .{ .key = key, .value = tag_value };
-                arguments.tags.len += 1;
-            },
+            .@"--tag" => try arguments.take_tag(value),
             .@"--account" => {
                 if (!castor.adoption_reader.is_account_id(value)) return arguments.refuse("--account needs an ID of 12 digits, and not ", value);
                 arguments.account_id = value;
@@ -90,9 +87,20 @@ pub const Arguments = struct {
                 if (!castor.adoption_reader.is_account_name(value)) return arguments.refuse("--account-name needs 1 to 256 characters, and not ", value);
                 arguments.account_name = value;
             },
+            .@"--project" => {
+                if (!castor.is_project_name(value)) return arguments.refuse("--project needs 1 to 63 lowercase letters, digits and hyphens, and not ", value);
+                arguments.project = value;
+            },
             // It has no value.
             .@"--json" => unreachable,
         }
+    }
+
+    fn take_tag(arguments: *Arguments, value: []const u8) error{Usage}!void {
+        const key, const tag_value = std.mem.cutScalar(u8, value, '=') orelse return arguments.refuse("--tag needs a key and a value, such as team=web, and not ", value);
+        if (arguments.tags.len == arguments.tags.items.len) return arguments.refuse("Too many options --tag", "");
+        arguments.tags.items[arguments.tags.len] = .{ .key = key, .value = tag_value };
+        arguments.tags.len += 1;
     }
 
     /// Adds a value that the list does not have yet.
@@ -124,7 +132,7 @@ pub const Arguments = struct {
             .tags = .{ .entries = arguments.tags.slice() },
         };
         if (first_region) |name| find.first_region = name;
-        return .{ .find = find, .account_id = account_id, .account_name = arguments.account_name };
+        return .{ .find = find, .account_id = account_id, .account_name = arguments.account_name, .project = arguments.project };
     }
 };
 
@@ -238,14 +246,16 @@ test "mistakes in the arguments" {
     try expect_mistake("--tag needs a key and a value, such as team=web, and not team", &.{ "--tag", "team" });
     try expect_mistake("--account needs an ID of 12 digits, and not web", &.{ "--account", "web" });
     try expect_mistake("--account-name needs 1 to 256 characters, and not ", &.{ "--id", "vpc-01234567", "--account-name", "" });
+    try expect_mistake("--project needs 1 to 63 lowercase letters, digits and hyphens, and not Shop", &.{ "--project", "Shop" });
     try expect_mistake("Give only one of --vpc, --id and --tag", &.{ "--tag", "team=web", "--id", "vpc-01234567" });
 }
 
 test "the options in any order" {
     var arguments: Arguments = .{};
-    try arguments.parse(&.{ "--id", "vpc-01234567", "--id", "vpc-01234567", "--region", "eu-west-1", "--json" });
+    try arguments.parse(&.{ "--id", "vpc-01234567", "--id", "vpc-01234567", "--region", "eu-west-1", "--project", "shop", "--json" });
     try std.testing.expect(arguments.is_json);
     try std.testing.expectEqual(1, arguments.options("123456789012", null).find.ids.len);
+    try std.testing.expectEqualStrings("shop", arguments.options("123456789012", null).project.?);
     try std.testing.expectEqualStrings("us-east-1", arguments.options("123456789012", null).find.first_region);
     try std.testing.expectEqualStrings("eu-west-1", arguments.options("123456789012", "eu-west-1").find.first_region);
 }

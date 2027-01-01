@@ -31,7 +31,7 @@ fn read_digests(files: anytype) ![3][64]u8 {
 
 fn read_digests_of(files: anytype, text: []const u8) ![3][64]u8 {
     var configuration: castor.Configuration = undefined;
-    try configuration.init(testing.allocator, .{ .file_reader = files.reader() });
+    try configuration.init(testing.allocator, .{ .file_reader = files.reader(), .needs_project = false });
     defer configuration.deinit(testing.allocator);
     try configuration.run("a.star", text);
     var digests: [3][64]u8 = undefined;
@@ -59,7 +59,7 @@ test "a build writes a disk, and refuses files that changed after castor read th
     const files = &fixture.files;
     try add_files(&fixture);
     var configuration: castor.Configuration = undefined;
-    try configuration.init(testing.allocator, .{ .file_reader = files.reader() });
+    try configuration.init(testing.allocator, .{ .file_reader = files.reader(), .needs_project = false });
     defer configuration.deinit(testing.allocator);
     try configuration.run("a.star", source);
     const disks = configuration.disks.entries.items;
@@ -179,7 +179,7 @@ test "a disk that changes before castor hashes it" {
     const files = &fixture.files;
     try add_files(&fixture);
     var configuration: castor.Configuration = undefined;
-    try configuration.init(testing.allocator, .{ .file_reader = files.reader() });
+    try configuration.init(testing.allocator, .{ .file_reader = files.reader(), .needs_project = false });
     defer configuration.deinit(testing.allocator);
     try configuration.run("a.star", source);
     const signed = &configuration.disks.entries.items[1];

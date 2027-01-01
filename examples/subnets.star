@@ -1,5 +1,7 @@
 # A VPC with a private, a public and a database subnet in each of three zones. castor computes their blocks.
 
+project(name = "subnets")
+
 VPC_BLOCK = "10.0.0.0/16"
 
 # The number of each zone. A new zone gets a new number. Never change a number, because the subnets of the zone would

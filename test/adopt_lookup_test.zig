@@ -37,7 +37,7 @@ test "the code of a subnet looks up its VPC" {
         \\)
         \\
         \\# These calls give the IDs of the resources. castor needs them until the first castor apply gives each
-        \\# resource its tag castor:name. After that, you can delete them.
+        \\# resource its tags castor:project and castor:name. After that, you can delete them.
         \\adopt(resource = web_a_subnet, id = "subnet-00000000000000003")
         \\
     , self.adopter.source);
@@ -125,13 +125,38 @@ test "a VPC with the tag of castor and the name of an adopted one" {
     defer self.end();
     const session = self.client.sessions[0];
     const managed_id = try make_vpc(session, &name_tags("other"));
+    try testing.expect(session.service.find(managed_id).?.set_tag("castor:project", "shop"));
     try testing.expect(session.service.find(managed_id).?.set_tag("castor:name", "web"));
     const subnet_id = try make_subnet(session, managed_id);
     const vpc_id = try make_vpc(session, &name_tags("web"));
-    try adopt_ids(self, &.{ vpc_id, subnet_id });
+    const ids = [_][]const u8{ vpc_id, subnet_id };
+    try self.adopt(.{ .account_id = "111122223333", .project = "shop", .find = .{ .regions = &.{"us-east-1"}, .ids = &ids } });
     try self.expect_left_out(vpc_id, .same_name);
     try testing.expectEqualStrings(managed_id, self.adopter.draft.find(vpc_id).?.left_out.?.detail);
+    try self.expect_source("project(name = \"shop\")\n");
     try self.expect_source("aws.subnet(");
+}
+
+test "another project can have the name of an adopted VPC" {
+    const self = try Run.start();
+    defer self.end();
+    const session = self.client.sessions[0];
+    const managed_id = try make_vpc(session, &name_tags("other"));
+    try testing.expect(session.service.find(managed_id).?.set_tag("castor:project", "blog"));
+    try testing.expect(session.service.find(managed_id).?.set_tag("castor:name", "web"));
+    const vpc_id = try make_vpc(session, &name_tags("web"));
+    try self.adopt(.{ .account_id = "111122223333", .project = "shop", .find = .{ .regions = &.{"us-east-1"}, .ids = &.{ managed_id, vpc_id } } });
+    try testing.expectEqual(null, self.adopter.draft.find(vpc_id).?.left_out);
+    try self.expect_left_out(managed_id, .managed);
+    const report: castor.AdoptionReport = .{ .adopter = &self.adopter, .search = .ids };
+    var buffer: [4096]u8 = undefined;
+    var writer: std.Io.Writer = .fixed(&buffer);
+    try report.write(&writer);
+    try testing.expect(std.mem.find(u8, writer.buffered(), ": castor:project is \"blog\", and its name there is \"web\"\n") != null);
+    try testing.expect(std.mem.find(u8, writer.buffered(), "names no project") == null);
+    writer = .fixed(&buffer);
+    try report.write_json(&writer);
+    try testing.expect(std.mem.find(u8, writer.buffered(), "\"project\":\"blog\"") != null);
 }
 
 /// Hides the VPCs from the lookups, or refuses them.
@@ -192,6 +217,7 @@ test "the report names what castor looks up" {
         \\    aws.data.vpc vpc-00000000000000001 in us-east-1
         \\
         \\1 resource in the code, 0 left out, 0 settings without an argument
+        \\The code names no project. The file needs a line such as project(name = "shop"), or give --project to this command
         \\Save the code in a file, such as web.star, and then run castor apply --dry-run web.star
         \\
     , writer.buffered());

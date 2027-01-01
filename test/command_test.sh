@@ -67,6 +67,7 @@ expect 0 '0 changed, 0 the same. castor restarted no host' apply app/empty.star
 # With --arguments, castor calls main with the values of a JSON file.
 cat > app/main.star <<'STAR'
 def main(name: str, zone: str = "US-EAST-04A") -> None:
+    project(name = "files")
     coreweave.object_storage_bucket(name = name, zone = zone)
 STAR
 echo '{"name": "files"}' > values.json
@@ -78,6 +79,7 @@ expect 1 'castor: app/main.star declares no image. Declare one with oci_image' b
 # castor hides a value that main gives to mask, also when the text has a mistake.
 cat > app/masked.star <<'STAR'
 def main(script: str, is_wrong: bool = False) -> None:
+    project(name = "web")
     region = aws.region(account = aws.account(name = "a", id = "222222222222"), name = "us-east-1")
     vpc = aws.vpc(name = "a", region = region, cidr_block = "10.0.0.0/16")
     group = aws.security_group(name = "a", vpc = vpc, description = "a", ingress = [], egress = [])
@@ -137,6 +139,7 @@ aws.region(account = production, name = "us-east-1")
 aws.region(account = production, name = "eu-west-1")
 aws.account(name = "test", id = "444455556666")
 coreweave.object_storage_bucket(name = "files", zone = "US-EAST-04A")
+project(name = "files")
 STAR
 connection 'castor does not call AWS yet' apply --dry-run app/two.star
 for url in https://ec2.us-east-1.amazonaws.com http://192.0.2.1:5000 http://127.0.0.1.example.com:5000; do
@@ -147,7 +150,7 @@ failure=$("$castor" adopt --region us-east-1 2>stderr) && exit 1
 [[ -z $failure && $(<stderr) == *'✗ castor does not call AWS yet'*'castor adopted nothing' ]] || { printf 'got %s\n' "$failure$(<stderr)" >&2; exit 1; }
 expect 1 '{"type":"error","kind":"connection","reason":"no_endpoint","provider":"aws","message":"castor does not call AWS yet","help":"Set AWS_ENDPOINT_URL to the URL of an emulator on this computer, such as http://127.0.0.1:4566"}' adopt --json --region us-east-1
 # castor compares nothing of CoreWeave yet, so a file with no resource of AWS needs no emulator.
-echo 'coreweave.object_storage_bucket(name = "files", zone = "US-EAST-04A")' > app/coreweave.star
+printf '%s\n' 'coreweave.object_storage_bucket(name = "files", zone = "US-EAST-04A")' 'project(name = "files")' > app/coreweave.star
 expect 0 'CoreWeave
 
  · coreweave.object_storage_bucket files  coreweave.star:1
@@ -161,6 +164,20 @@ expect 0 'CoreWeave
 castor checked nothing, because the files name no account of AWS' identity app/coreweave.star
 expect 0 '{"type":"provider","provider":"coreweave","status":"not_supported"}
 {"type":"summary","ready":0,"failed":0}' identity --json app/coreweave.star
+# The root folder must have the file in it.
+mkdir other_root
+[[ $("$castor" apply --dry-run --root . app/coreweave.star) == *'· 1 not compared' ]] || exit 1
+expect 1 "castor: cannot read app/coreweave.star: it is not in the root folder $(pwd -P)/other_root, the folder of --root. Give --root a folder above the file" apply --dry-run --root other_root app/coreweave.star
+expect 1 'castor: cannot read absent: there is no such file' apply --dry-run --root absent app/coreweave.star
+expect_usage 'castor: --root needs a folder' apply --dry-run app/coreweave.star --root
+expect_usage 'castor: Give --root only once' apply --dry-run --root . --root . app/coreweave.star
+expect_usage 'castor: Unknown option: --root' show --root . app/coreweave.star
+# A file with resources needs a project.
+echo 'coreweave.object_storage_bucket(name = "files", zone = "US-EAST-04A")' > app/no_project.star
+for command in show identity 'apply --dry-run'; do
+  refused=$("$castor" $command app/no_project.star 2>&1) && exit 1
+  [[ $refused == *'The files declare resources, but no project'*'no_project.star:1:1'*'Add this line to the file'*'project(name = "shop")'* ]] || { printf 'got %s\n' "$refused" >&2; exit 1; }
+done
 # Nothing listens on port 1.
 export AWS_ENDPOINT_URL=http://127.0.0.1:1
 expect 1 'AWS
@@ -174,6 +191,7 @@ CoreWeave
 0 of 3 regions are ready' identity app/two.star
 # A resource of AWS gives no block for CoreWeave.
 cat > app/vpc.star <<'STAR'
+project(name = "web")
 production = aws.account(name = "production", id = "111122223333")
 virginia = aws.region(account = production, name = "us-east-1")
 aws.vpc(name = "web", region = virginia, cidr_block = "10.0.0.0/16")
@@ -578,7 +596,7 @@ expect 1 'castor: cannot format large.star: the result would have more than 1048
 cmp large.star source.star
 
 # The standard output decides about its colors, and not the standard error. Each terminal here belongs to `script`.
-printf 'aws.route53_hosted_zone(name = "example.com", account = aws.account(name = "a", id = "222222222222"))\n' > zone.star
+printf 'aws.route53_hosted_zone(name = "example.com", account = aws.account(name = "a", id = "222222222222"))\nproject(name = "web")\n' > zone.star
 in_terminal() {
   if [[ $(uname) == Darwin ]]; then
     script -q /dev/null bash -c "$1" "$castor" < /dev/null

@@ -1,33 +1,33 @@
-aws.vpc "payments"  # network_controls.star:7
+aws.vpc "payments"  # network_controls.star:9
     region               = aws.region "us-east-1" in aws.account "production" (222222222222)
     cidr_block           = "10.0.0.0/16"
     enable_dns_support   = True
     enable_dns_hostnames = False
 
-aws.subnet "servers-a"  # network_controls.star:8
+aws.subnet "servers-a"  # network_controls.star:10
     vpc                             = aws.vpc "payments"
     cidr_block                      = "10.0.0.0/24"
     availability_zone               = "us-east-1a"
     map_public_ip_on_launch         = False
     assign_ipv6_address_on_creation = False
 
-aws.dhcp_options "company"  # network_controls.star:16
+aws.dhcp_options "company"  # network_controls.star:18
     region              = aws.region "us-east-1" in aws.account "production" (222222222222)
     domain_name_servers = ["10.0.8.10", "10.0.8.11"]
     domain_name         = "corp.example.com"
 
-aws.vpc_dhcp_options_association  # network_controls.star:22
+aws.vpc_dhcp_options_association  # network_controls.star:24
     vpc          = aws.vpc "payments"
     dhcp_options = aws.dhcp_options "company"
 
-aws.network_acl "servers"  # network_controls.star:25
+aws.network_acl "servers"  # network_controls.star:27
     vpc = aws.vpc "payments"
 
-aws.subnet_network_acl_association  # network_controls.star:26
+aws.subnet_network_acl_association  # network_controls.star:28
     subnet      = aws.subnet "servers-a"
     network_acl = aws.network_acl "servers"
 
-aws.network_acl_entry  # network_controls.star:29
+aws.network_acl_entry  # network_controls.star:31
     network_acl = aws.network_acl "servers"
     rule_number = 10
     protocol    = "-1"
@@ -35,7 +35,7 @@ aws.network_acl_entry  # network_controls.star:29
     egress      = False
     cidr_block  = "10.0.9.0/24"
 
-aws.network_acl_entry  # network_controls.star:38
+aws.network_acl_entry  # network_controls.star:40
     network_acl = aws.network_acl "servers"
     rule_number = 100
     protocol    = "tcp"
@@ -45,7 +45,7 @@ aws.network_acl_entry  # network_controls.star:38
     from_port   = 443
     to_port     = 443
 
-aws.network_acl_entry  # network_controls.star:38
+aws.network_acl_entry  # network_controls.star:40
     network_acl = aws.network_acl "servers"
     rule_number = 100
     protocol    = "tcp"
@@ -55,7 +55,7 @@ aws.network_acl_entry  # network_controls.star:38
     from_port   = 1024
     to_port     = 65535
 
-aws.network_acl_entry  # network_controls.star:38
+aws.network_acl_entry  # network_controls.star:40
     network_acl = aws.network_acl "servers"
     rule_number = 110
     protocol    = "udp"
@@ -65,7 +65,7 @@ aws.network_acl_entry  # network_controls.star:38
     from_port   = 53
     to_port     = 53
 
-aws.network_acl_entry  # network_controls.star:38
+aws.network_acl_entry  # network_controls.star:40
     network_acl = aws.network_acl "servers"
     rule_number = 110
     protocol    = "udp"
@@ -75,7 +75,7 @@ aws.network_acl_entry  # network_controls.star:38
     from_port   = 1024
     to_port     = 65535
 
-aws.network_acl_entry  # network_controls.star:38
+aws.network_acl_entry  # network_controls.star:40
     network_acl = aws.network_acl "servers"
     rule_number = 120
     protocol    = "tcp"
@@ -85,7 +85,7 @@ aws.network_acl_entry  # network_controls.star:38
     from_port   = 53
     to_port     = 53
 
-aws.network_acl_entry  # network_controls.star:38
+aws.network_acl_entry  # network_controls.star:40
     network_acl = aws.network_acl "servers"
     rule_number = 120
     protocol    = "tcp"
@@ -95,7 +95,7 @@ aws.network_acl_entry  # network_controls.star:38
     from_port   = 1024
     to_port     = 65535
 
-aws.s3_bucket "example-payments-traffic"  # network_controls.star:60
+aws.s3_bucket "example-payments-traffic"  # network_controls.star:62
     region          = aws.region "us-east-1" in aws.account "production" (222222222222)
     lifecycle_rules = [LifecycleRule(
         id                 = "delete-old-records",
@@ -103,13 +103,13 @@ aws.s3_bucket "example-payments-traffic"  # network_controls.star:60
         expiration_in_days = 90,
     )]
 
-aws.flow_log "payments"  # network_controls.star:65
+aws.flow_log "payments"  # network_controls.star:67
     vpc                      = aws.vpc "payments"
     traffic_type             = "ALL"
     log_destination          = aws.s3_bucket "example-payments-traffic"
     max_aggregation_interval = 600
 
-aws.iam_role "payments-flow-logs"  # network_controls.star:67
+aws.iam_role "payments-flow-logs"  # network_controls.star:69
     account            = aws.account "production" (222222222222)
     assume_role_policy = [Statement(
         effect            = "Allow",
@@ -131,7 +131,7 @@ aws.iam_role "payments-flow-logs"  # network_controls.star:67
         )],
     }
 
-aws.flow_log "payments-refused"  # network_controls.star:89
+aws.flow_log "payments-refused"  # network_controls.star:91
     subnet                   = aws.subnet "servers-a"
     traffic_type             = "REJECT"
     log_group_name           = "/payments/refused-traffic"

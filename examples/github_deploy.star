@@ -1,5 +1,7 @@
 # A role that GitHub Actions assumes to deploy a website to a bucket. GitHub keeps no AWS access key.
 
+project(name = "github-deploy")
+
 production = aws.account(name = "production", id = "222222222222")
 virginia = aws.region(account = production, name = "us-east-1")
 

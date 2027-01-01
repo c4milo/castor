@@ -20,7 +20,7 @@ test "resources that are the same, missing, not compared and not declared" {
     const session = self.client.virginia;
     _ = try support.make_vpc(session, "10.0.0.0/16");
     // A person can put any character in a tag at AWS, such as one that turns the direction of the text.
-    _ = try support.make_gateway(session, &.{.{ .key = "castor:name", .value = "old\u{202e}" }});
+    _ = try support.make_gateway(session, &support.named("old\u{202e}"));
     try expect_output(self,
         \\AWS › production 111122223333 › us-east-1
         \\
@@ -263,7 +263,7 @@ test "two resources at AWS with the name of one" {
     var output: std.Io.Writer.Allocating = .init(testing.allocator);
     defer output.deinit();
     try castor.show_same_name(&self.configuration, self.comparison.same_name.?, &output.writer);
-    try testing.expectEqualStrings("aws.vpc \"web\" is two resources at AWS, vpc-00000000000000001 and vpc-00000000000000002. Remove the tag castor:name from one of them", output.written());
+    try testing.expectEqualStrings("aws.vpc \"web\" is two resources at AWS, vpc-00000000000000001 and vpc-00000000000000002. Remove the tag castor:project from one of them", output.written());
 }
 
 test "prefix list entries and rules for ICMP" {

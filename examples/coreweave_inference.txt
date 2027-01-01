@@ -1,16 +1,16 @@
-coreweave.object_storage_bucket "example-models"  # coreweave_inference.star:7
+coreweave.object_storage_bucket "example-models"  # coreweave_inference.star:9
     zone = "US-EAST-04A"
 
-coreweave.object_storage_bucket "example-model-snapshots"  # coreweave_inference.star:8
+coreweave.object_storage_bucket "example-model-snapshots"  # coreweave_inference.star:10
     zone = "US-EAST-04A"
 
-coreweave.object_storage_bucket_settings  # coreweave_inference.star:11
+coreweave.object_storage_bucket_settings  # coreweave_inference.star:13
     bucket                         = coreweave.object_storage_bucket "example-models"
     audit_logging_enabled          = True
     archive_enabled                = True
     archive_after_last_access_days = 90
 
-coreweave.object_storage_organization_access_policy "model-builders"  # coreweave_inference.star:19
+coreweave.object_storage_organization_access_policy "model-builders"  # coreweave_inference.star:21
     statements = [
         OrganizationAccessPolicyStatement(
             name       = "use-models",
@@ -33,11 +33,11 @@ coreweave.object_storage_organization_access_policy "model-builders"  # coreweav
         ),
     ]
 
-coreweave.object_storage_access_key "model-upload"  # coreweave_inference.star:44
+coreweave.object_storage_access_key "model-upload"  # coreweave_inference.star:46
     duration_seconds = 43200
     attributes       = {"team": "models"}
 
-coreweave.inference_capacity_claim "chat"  # coreweave_inference.star:51
+coreweave.inference_capacity_claim "chat"  # coreweave_inference.star:53
     resources = InferenceCapacityClaimResources(
         instance_type  = "h100-80gb-sxm5",
         instance_count = 2,
@@ -45,7 +45,7 @@ coreweave.inference_capacity_claim "chat"  # coreweave_inference.star:51
         zones          = ["US-EAST-04A"],
     )
 
-coreweave.inference_gateway "chat"  # coreweave_inference.star:62
+coreweave.inference_gateway "chat"  # coreweave_inference.star:64
     zones                  = ["US-EAST-04A"]
     auth                   = InferenceGatewayAuth(coreweave = InferenceCoreweaveAuth())
     routing                = InferenceGatewayRouting(
@@ -55,7 +55,7 @@ coreweave.inference_gateway "chat"  # coreweave_inference.star:62
         allowed_source_ip_ranges = ["203.0.113.0/24"],
     )
 
-coreweave.inference_deployment "chat"  # coreweave_inference.star:75
+coreweave.inference_deployment "chat"  # coreweave_inference.star:77
     gateways    = [coreweave.inference_gateway "chat"]
     disabled    = False
     runtime     = InferenceRuntime(
@@ -82,26 +82,26 @@ coreweave.inference_deployment "chat"  # coreweave_inference.star:75
         transition_mode = "TRANSITION_MODE_ASYNC",
     )
 
-coreweave.inference_hot_load  # coreweave_inference.star:100
+coreweave.inference_hot_load  # coreweave_inference.star:102
     deployment          = coreweave.inference_deployment "chat"
     identity            = "v2"
     type                = "SNAPSHOT_TYPE_FULL"
     prompt_cache_policy = "PROMPT_CACHE_POLICY_PRESERVE"
 
-coreweave.iam_service_account "image-puller"  # coreweave_inference.star:107
+coreweave.iam_service_account "image-puller"  # coreweave_inference.star:109
     organization_id = "a1b2c3"
     display_name    = "Pulls images in GitHub Actions"
 
-coreweave.workload_federation_oidc_config "github-actions"  # coreweave_inference.star:112
+coreweave.workload_federation_oidc_config "github-actions"  # coreweave_inference.star:114
     issuer_url = "https://token.actions.githubusercontent.com"
     audience   = "https://api.coreweave.com"
 
-coreweave.iam_service_account_oidc_trust_config "main-branch"  # coreweave_inference.star:117
+coreweave.iam_service_account_oidc_trust_config "main-branch"  # coreweave_inference.star:119
     service_account                 = coreweave.iam_service_account "image-puller"
     workload_federation_oidc_config = coreweave.workload_federation_oidc_config "github-actions"
     cel                             = "token.repository == \"example/chat\" && token.ref == \"refs/heads/main\""
 
-coreweave.iam_access_policy "image-pullers"  # coreweave_inference.star:123
+coreweave.iam_access_policy "image-pullers"  # coreweave_inference.star:125
     organization_id = "a1b2c3"
     description     = "Reads the images of the registry"
     rules           = [IamAccessPolicyRule(
@@ -109,12 +109,12 @@ coreweave.iam_access_policy "image-pullers"  # coreweave_inference.star:123
         service_accounts = [coreweave.iam_service_account "image-puller"],
     )]
 
-coreweave.container_registry_namespace "example-images"  # coreweave_inference.star:132
+coreweave.container_registry_namespace "example-images"  # coreweave_inference.star:134
     zone                         = "US-EAST-04A"
     storage_quota_bytes          = 107374182400
     initial_access_configuration = ContainerRegistryInitialAccessConfiguration(policy_sets = {})
 
-coreweave.container_registry_access_configuration  # coreweave_inference.star:142
+coreweave.container_registry_access_configuration  # coreweave_inference.star:144
     namespace   = coreweave.container_registry_namespace "example-images"
     policy_sets = {
         "readers": ContainerRegistryPolicySet(
@@ -127,7 +127,7 @@ coreweave.container_registry_access_configuration  # coreweave_inference.star:14
         ),
     }
 
-coreweave.container_registry_lifecycle_policy  # coreweave_inference.star:162
+coreweave.container_registry_lifecycle_policy  # coreweave_inference.star:164
     namespace = coreweave.container_registry_namespace "example-images"
     enabled   = True
     rules     = {
@@ -138,21 +138,21 @@ coreweave.container_registry_lifecycle_policy  # coreweave_inference.star:162
         ),
     }
 
-coreweave.observability_telemetry_relay_endpoint_https "log-search"  # coreweave_inference.star:175
+coreweave.observability_telemetry_relay_endpoint_https "log-search"  # coreweave_inference.star:177
     display_name = "Log search"
     endpoint     = "https://logs.example.com/ingest"
     compression  = "COMPRESSION_TYPE_GZIP"
 
-coreweave.observability_telemetry_relay_endpoint_s3 "log-archive"  # coreweave_inference.star:181
+coreweave.observability_telemetry_relay_endpoint_s3 "log-archive"  # coreweave_inference.star:183
     display_name = "Log archive"
     uri          = "s3://example-log-archive/coreweave/"
     region       = "us-east-1"
 
-coreweave.observability_telemetry_relay_pipeline "logs-to-search"  # coreweave_inference.star:187
+coreweave.observability_telemetry_relay_pipeline "logs-to-search"  # coreweave_inference.star:189
     source_slug    = "logs-customer-cluster"
     endpoint_https = coreweave.observability_telemetry_relay_endpoint_https "log-search"
 
-coreweave.observability_telemetry_relay_pipeline "logs-to-archive"  # coreweave_inference.star:192
+coreweave.observability_telemetry_relay_pipeline "logs-to-archive"  # coreweave_inference.star:194
     source_slug = "logs-customer-cluster"
     endpoint_s3 = coreweave.observability_telemetry_relay_endpoint_s3 "log-archive"
 

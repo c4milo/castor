@@ -68,7 +68,7 @@ pub const Reader = struct {
 /// Runs `source`, and checks the message of its mistake.
 pub fn expect_failure(source: []const u8, reader: *Reader, expected: []const u8) !void {
     var configuration: castor.Configuration = undefined;
-    try configuration.init(std.testing.allocator, .{ .file_reader = reader.file_reader() });
+    try configuration.init(std.testing.allocator, .{ .file_reader = reader.file_reader(), .needs_project = false });
     defer configuration.deinit(std.testing.allocator);
     if (configuration.run("a.star", source)) |_| {
         std.debug.print("no failure for: {s}\n", .{source});
