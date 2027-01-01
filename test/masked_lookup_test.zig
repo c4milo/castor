@@ -6,7 +6,7 @@ const reader_test = @import("data_source_reader_test.zig");
 const Lookup = reader_test.Lookup;
 const preamble = reader_test.preamble;
 const hidden_message = "\"message\":\"a mistake in the text of mask, and castor does not print its message\"";
-const hidden_parts = "\"headline\":\"The text in mask() has a mistake\",\"help\":\"The message can have a part of the text, so castor does not print it. To read it, make the text outside mask()\"";
+const hidden_parts = "\"headline\":\"The text in mask() has a mistake\",\"help\":\"The message can have a part of the text, so castor does not print it. Put quotes around the text, and check the names of variables, functions and arguments. mask() takes one argument, text\"";
 
 test "several matches in a function that mask calls" {
     var lookup: Lookup = try .start(preamble ++

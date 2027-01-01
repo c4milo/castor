@@ -1,6 +1,7 @@
 //! Finds each call of `mask` in a file, and hides the strings and the comments inside it before castor prints lines of the
 //! file. The rest of the line stays readable.
 const std = @import("std");
+const alondra = @import("alondra");
 const hidden_strings = @import("hidden_strings.zig");
 const source_tokens = @import("source_tokens.zig");
 const has_wrong_quote = @import("wrong_quotes.zig").has_wrong_quote;
@@ -29,13 +30,18 @@ pub fn hide_masked_calls(source: []const u8, hidden: []u8, is_quote_lost: bool) 
     while (calls.next()) |call| call.hide(source, hidden);
 }
 
-/// Whether the offset is in the parentheses of a call. The syntax of the file is correct.
-pub fn is_in_call(source: []const u8, offset: usize) bool {
+/// The text between the parentheses of the call that has the offset, or null outside each call. The last parenthesis is a part
+/// of the call. The syntax of the file is correct before the offset. Without that parenthesis, the text ends with the file.
+pub fn text_at(source: []const u8, offset: usize) ?alondra.Range {
     var tokens: CallTokens = .{ .tokens = .{ .source = source } };
-    while (tokens.next()) |token| {
-        if (token.end > offset) return tokens.is_in_call();
+    var is_at_offset = false;
+    var was_in_call = false;
+    while (tokens.next()) |token| : (was_in_call = tokens.is_in_call()) {
+        is_at_offset = is_at_offset or token.end > offset;
+        if (!is_at_offset or tokens.is_in_call()) continue;
+        return if (was_in_call) .{ .start = @intCast(tokens.text_start), .end = @intCast(token.start) } else null;
     }
-    return false;
+    return if (is_at_offset) .{ .start = @intCast(tokens.text_start), .end = @intCast(source.len) } else null;
 }
 
 /// The tokens of a file, with the call of `mask` that each one is in.
@@ -45,6 +51,8 @@ const CallTokens = struct {
     depth: usize = 0,
     /// The depth inside the outermost call that is open.
     call_depth: ?usize = null,
+    /// The offset after the parenthesis of that call.
+    text_start: usize = 0,
     follows_name: bool = false,
 
     fn is_in_call(calls: *const CallTokens) bool {
@@ -56,7 +64,10 @@ const CallTokens = struct {
         switch (token.kind) {
             .open => {
                 calls.depth += 1;
-                if (calls.follows_name and !calls.is_in_call()) calls.call_depth = calls.depth;
+                if (calls.follows_name and !calls.is_in_call()) {
+                    calls.call_depth = calls.depth;
+                    calls.text_start = token.end;
+                }
             },
             .close => {
                 if (calls.call_depth == calls.depth) calls.call_depth = null;
@@ -215,12 +226,30 @@ test "a call after a broken one on the same line" {
     }
 }
 
+test "the text of the call at an offset" {
+    const Case = struct { []const u8, ?[]const u8 };
+    for ([_]Case{
+        .{ "mask(a) + 7", null },
+        .{ "7 + mask(a)", null },
+        .{ "b + mask(a, 7 (c)) + d", "a, 7 (c)" },
+        .{ "mask(a) + mask(b 7) + c", "b 7" },
+        .{ "mask(mask(7), a)", "mask(7), a" },
+        .{ "mask(a 7\nb", "a 7\nb" },
+        // The parentheses are a part of the call.
+        .{ "mask(a=]7", null },
+    }) |case| {
+        const source, const expected = case;
+        const text = text_at(source, std.mem.findScalar(u8, source, '7').?);
+        if (expected) |known| try std.testing.expectEqualStrings(known, text.?.text(source)) else try std.testing.expectEqual(null, text);
+    }
+}
+
 test "whether an offset is in a call" {
     // The string has the start of a call, and only the tokens show that it is none.
     const source = "x = 'mask(' + mask(b + 'c') + d\ne = mask(f)";
     for ([_]struct { u8, bool }{ .{ 'x', false }, .{ 'b', true }, .{ 'c', true }, .{ 'd', false }, .{ 'e', false }, .{ 'f', true } }) |case| {
         const name, const expected = case;
-        try std.testing.expectEqual(expected, is_in_call(source, std.mem.findScalar(u8, source, name).?));
+        try std.testing.expectEqual(expected, text_at(source, std.mem.findScalar(u8, source, name).?) != null);
     }
 }
 

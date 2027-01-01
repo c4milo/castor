@@ -92,6 +92,26 @@ test "no output has the text" {
         "x = ['use mask(...), not str', mask(\"\"\"\n" ++ secret ++ "\"\"\" + 1)]",
         "x = [mask('a' # it's old\n), mask('''\n" ++ secret ++ "''' + 1)]",
         "x = (mask # c\n('" ++ secret ++ "') + 'a')",
+        // A text without quotes is a name.
+        "x = mask(" ++ secret ++ ")",
+        "x = mask('a' + " ++ secret ++ ")",
+        "x = mask('a'." ++ secret ++ ")",
+        "x = mask(text = 'a', " ++ secret ++ " = 1)",
+        "x = mask('a')" ++ secret ++ "')",
+        "x = mask(" ++ secret ++ "')",
+        "x = mask(lambda: " ++ secret ++ ")",
+        "x = mask(a-" ++ secret ++ ")",
+        "x = mask(a/" ++ secret ++ "-b)",
+        "x = mask(Bearer " ++ secret ++ ")",
+        "x = mask(1 " ++ secret ++ ")",
+        "x = mask(" ++ secret ++ "=)",
+        "x = mask(" ++ secret ++ "==)",
+        "x = mask(" ++ secret ++ "-)",
+        "x = mask(" ++ secret ++ "]",
+        "x = mask(http://a:" ++ secret ++ "@b)",
+        // Each mistake has its own lines.
+        "x = mask(cloud_config(" ++ secret ++ " = 1, b = 2))",
+        "x = mask(cloud_config(b = 2, " ++ secret ++ " = 1))",
         // The messages of alondra have a part of the text.
         "x = mask('TOKEN=${" ++ secret ++ "}'.format(host = 'a'))",
         "x = mask('{0:" ++ secret ++ "}'.format(1))",
@@ -167,6 +187,8 @@ test "the help for a masked value in the wrong place" {
     try expect_parts("x = linux_kernel(version = " ++ masked ++ ")", .{ .headline = "version has the wrong type", .note = "got Masked, want str | None", .help = "Only user_data and the values of engine_env take a masked value" });
     try expect_parts("x = ''.join([" ++ masked ++ "])", .{ .headline = "An element has the wrong type", .note = "got Masked, want str", .help = "Only user_data and the values of engine_env take a masked value. Make the whole text first, and then mask it, as in mask(cloud_config(...))" });
     try expect_parts("x = mask(" ++ masked ++ ")", .{ .headline = "text has the wrong type", .note = "got Masked, want str", .help = "The text is masked already. Call mask once" });
+    // The position is the parenthesis of `mask`, but the mistake is not in its text.
+    try expect_parts("x: str = " ++ masked, .{ .headline = "x has the wrong type", .note = "got Masked, want str", .help = "Only user_data and the values of engine_env take a masked value" });
     try expect_parts("x = len(" ++ masked ++ ")", .{ .headline = "1 has the wrong type", .note = "got Masked, want str | bytes | typing.Iterable", .help = "Use the text before you mask it" });
     try expect_parts("def make(user_data: str) -> None:\n    pass\nmake(" ++ masked ++ ")", .{ .headline = "user_data has the wrong type", .note = "got Masked, want str", .help = "A function of your own that passes on a masked value needs the type str | Masked" });
     try expect_success("def make(user_data: str | Masked) -> None:\n    pass\nmake(" ++ masked ++ ")\nmake('a')");
@@ -186,11 +208,17 @@ test "cloud_config writes a plain text, so it refuses a masked value" {
 }
 
 test "a mistake in the text of mask" {
-    const hidden: support.Parts = .{ .headline = "The text in mask() has a mistake", .help = "The message can have a part of the text, so castor does not print it. To read it, make the text outside mask()" };
+    const hidden: support.Parts = .{ .headline = "The text in mask() has a mistake", .help = "The message can have a part of the text, so castor does not print it. Put quotes around the text, and check the names of variables, functions and arguments. mask() takes one argument, text" };
     try expect_parts("x = mask('{a}'.format(b = 1))", hidden);
     try expect_shown("x = mask('{a}'.format(b = 1))", .json, "\"message\":\"a mistake in the text of mask, and castor does not print its message\"");
     // The message has only types, or what the file gave to `fail`.
     try expect_parts("def f(x: typing.Any) -> typing.Any:\n    return x\ny = mask('a' + f(1))", .{ .headline = "Unknown binary op: string + int" });
+    try expect_parts("x = mask('a' + 1)", .{ .headline = "Unknown binary op: str + int" });
+    try expect_parts("x = mask('a' 1)", .{ .headline = "Got int literal, want ')'", .help = "Check that the text in mask() has a quote at each end, a + between two strings, and a parenthesis after it" });
+    try expect_parts("x = mask('a', 'b')", .{ .headline = "Got 2 arguments, want at most 1" });
+    try expect_parts("x = mask('a' * 300000000)", .{ .headline = "The heap of 268435456 bytes is full" });
+    try expect_parts("x = mask(token)", hidden);
+    try expect_shown("x = mask(token)", .json, "\"message\":\"a mistake in the text of mask, and castor does not print its message\"");
     try expect_parts("def f() -> str:\n    fail('no host')\nx = mask(f())", .{ .headline = "no host" });
 }
 
@@ -198,7 +226,7 @@ test "a mistake below more calls than alondra keeps" {
     const value = "'{Host}'";
     comptime var functions: []const u8 = "def f0(x: str) -> str:\n    return x.format()\n";
     inline for (1..40) |index| functions = functions ++ std.fmt.comptimePrint("def f{d}(x: str) -> str:\n    return f{d}(x)\n", .{ index, index - 1 });
-    try expect_parts(functions ++ "x = mask(f39(" ++ value ++ "))", .{ .headline = "The text in mask() has a mistake", .help = "The message can have a part of the text, so castor does not print it. To read it, make the text outside mask()" });
+    try expect_parts(functions ++ "x = mask(f39(" ++ value ++ "))", .{ .headline = "The text in mask() has a mistake", .help = "The message can have a part of the text, so castor does not print it. Put quotes around the text, and check the names of variables, functions and arguments. mask() takes one argument, text" });
     // A file without a call of `mask` keeps its message.
     try expect_shown(functions ++ "x = f39(" ++ value ++ ")", .text, "eyword Host not found");
 }

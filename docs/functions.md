@@ -231,13 +231,18 @@ a part of the text. castor then says only that the text has a mistake. It does t
 that the file calls between them, or in a function that runs there. Only the message about a missing permission stays,
 because it has no part of the text.
 
+Write the text in quotes. Without them, as in `mask(abc-123)`, castor finds a wrong syntax or an unknown name, and shows
+asterisks for all that is between the parentheses. For an argument or a field with a wrong name that
+castor finds before it runs the file, it shows asterisks for the name.
+
 castor cannot hide the text in these cases, so write it as a string directly between the parentheses:
 
 - The string is in another place. With `proxy = "http://10.0.0.5:3128"` and then `mask(proxy)`, a mistake on the first
   line shows it, because [a text in a file is public](secrets.md#a-text-in-a-file-is-public).
 - The call has another form, as in `(mask)("...")`, or another name, as in `m = mask` and then `m("...")`, or a wrong one,
   as in `maks("...")`.
-- The text has no quotes, or you give it to `print`, `fail` or another function before you mask it.
+- The text has no quotes, and it has a parenthesis, or the mistake that castor reports is outside the parentheses.
+- You give the text to `print`, `fail` or another function before you mask it.
 - The text is an argument of a data source, as in `mask(str(aws.data.vpc(tags = {"team": "..."}, ...)))`. castor prints the
   data sources that it reads, with their tags.
 

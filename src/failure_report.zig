@@ -51,8 +51,7 @@ pub const FailureReport = struct {
         const files: Files = .{ .sources = report.sources, .hidden = try report.hide_secrets(arena) };
         const mistakes = try arena.alloc(Found, @max(failure.type_errors.len, 1));
         for (failure.type_errors, 0..) |*found, index| {
-            // Only the message of a wrong enum value has a text of the file, in quotes.
-            const is_hidden = std.mem.findScalar(u8, found.message, '"') != null and files.is_in_masked_call(found.position);
+            const is_hidden = files.has_masked_name(.of(found, found.message));
             mistakes[index] = try report.explain(arena, files, if (is_hidden) .hidden(found) else .of(found, found.message));
         }
         if (failure.type_errors.len == 0) {
@@ -71,9 +70,30 @@ pub const FailureReport = struct {
         const failure = report.failure;
         const hidden = try hidden_strings.hide_in_sources(arena, report.sources);
         const files: Files = .{ .sources = report.sources, .hidden = hidden };
-        for (failure.type_errors) |*found| hide_secret(files, hidden, .of(found, found.message));
-        if (failure.type_errors.len == 0) hide_secret(files, hidden, .of(failure, failure.message()));
+        for (failure.type_errors) |*found| {
+            hide_secret(files, hidden, .of(found, found.message));
+            hide_unquoted(files, hidden, .of(found, found.message), .type);
+        }
+        if (failure.type_errors.len == 0) {
+            hide_secret(files, hidden, .of(failure, failure.message()));
+            hide_unquoted(files, hidden, .of(failure, failure.message()), failure.kind);
+        }
         return hidden;
+    }
+
+    /// Hides a text without quotes in a call of `mask`. Without them, a text such as `Bearer abc-1` is several names with a
+    /// mistake in the syntax or an unknown name, so castor then hides all of the call. A mistake in the types has one wrong name.
+    /// A name that runs is no text.
+    fn hide_unquoted(files: Files, hidden: []const []u8, wrong: Wrong, kind: @FieldType(alondra.Failure, "kind")) void {
+        const index = files.index_of(wrong.position) orelse return;
+        const source = files.sources[index];
+        const text = masked_calls.text_at(source, offset_of(source, wrong.position)) orelse return;
+        const range: Range = switch (kind) {
+            .syntax => text,
+            .type => if (files.has_masked_name(wrong) and !std.mem.eql(u8, wrong.range.text(source), "(")) wrong.range else return,
+            else => return,
+        };
+        hidden_strings.hide_text(hidden[index][range.start..range.end]);
     }
 
     /// Hides the secrets that only the message of a mistake shows: those in a call of a function with another name, and the value
@@ -118,16 +138,17 @@ pub const FailureReport = struct {
 
     fn explain(report: FailureReport, arena: Allocator, files: Files, wrong: Wrong) Allocator.Error!Found {
         const text = wrong.message;
-        const parts: MessageParts = if (report.refused_load) |refused| try .of_load(arena, refused.path, refused.reason) else try .split(arena, text, wrong.parts, report.mistake);
+        var parts: MessageParts = if (report.refused_load) |refused| try .of_load(arena, refused.path, refused.reason) else try .split(arena, text, wrong.parts, report.mistake);
+        if (report.failure.kind == .syntax and parts.help == null and files.is_in_masked_call(wrong.position)) parts.help = "Check that the text in mask() has a quote at each end, a + between two strings, and a parenthesis after it";
         var shown: uikit.ErrorMessage = .{ .text = parts.headline, .value_path = path_beside(parts), .help = parts.help };
         const position = wrong.position;
         if (position.file.len > 0) shown.place = .{ .file = position.file, .line = position.line, .column = position.column };
         const index = files.index_of(position) orelse return .{ .text = text, .parts = parts, .shown = shown };
 
         const source = files.sources[index];
-        const hidden = files.hidden[index];
         const call = wrong.find_call(source, parts.function);
         const marked = report.find_marked(source, wrong.range, call, parts.parameter);
+        const hidden = files.hidden[index];
         const at: alondra.Position = .find(position.file, hidden, marked.start);
         shown.place = .{ .file = at.file, .line = at.line, .column = at.column };
         // An empty line says nothing alone.
@@ -234,7 +255,9 @@ const Files = struct {
     /// Whether the message can have a part of the text that a call of `mask` hides. The mistake is in the call, or in a
     /// function that the call runs.
     fn has_masked_text(files: Files, failure: *const alondra.Failure) bool {
-        if (failure.kind != .evaluation or !masked_messages.can_have_text(failure.message())) return false;
+        // The messages about the limits have only numbers.
+        if (failure.kind != .evaluation and failure.kind != .syntax) return false;
+        if (!masked_messages.can_have_text(failure.message())) return false;
         if (files.is_in_masked_call(failure.position)) return true;
         // alondra keeps a limited number of calls, and the one of `mask` can be missing.
         if (failure.calls().len == failure.calls_storage.len and files.have_mask()) return true;
@@ -254,9 +277,18 @@ const Files = struct {
         } else false;
     }
 
+    /// Whether the message of a mistake in the types can have a part of the text. alondra also gives the parenthesis of `mask` as
+    /// the position of its result, and then the range starts before it.
+    fn has_masked_name(files: Files, wrong: Wrong) bool {
+        if (!masked_messages.can_have_text(wrong.message)) return false;
+        const source = files.sources[files.index_of(wrong.position) orelse return false];
+        const text = masked_calls.text_at(source, offset_of(source, wrong.position)) orelse return false;
+        return wrong.range.start >= text.start;
+    }
+
     fn is_in_masked_call(files: Files, position: alondra.Position) bool {
         const source = files.sources[files.index_of(position) orelse return false];
-        return masked_calls.is_in_call(source, offset_of(source, position));
+        return masked_calls.text_at(source, offset_of(source, position)) != null;
     }
 };
 
