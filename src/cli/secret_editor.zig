@@ -2,6 +2,7 @@
 //! deletes the folder after the editor closes, also after Ctrl-C. It cannot do so after SIGKILL.
 const std = @import("std");
 const castor = @import("castor");
+const secret_keys = @import("secret_keys.zig");
 
 const Allocator = std.mem.Allocator;
 const Io = std.Io;
@@ -55,7 +56,10 @@ pub const SecretEditor = struct {
     pub fn edit(editor: *const SecretEditor) ![]const u8 {
         // The variable can have options, such as `code --wait`, so a shell reads it, as git does.
         const script = try std.fmt.allocPrint(editor.arena, "{s} \"$@\"", .{try editor.command()});
-        var child = try std.process.spawn(editor.io, .{ .argv = &.{ "/bin/sh", "-c", script, "castor", editor.path } });
+        // The editor and its plugins do not need the private key.
+        var environment = try editor.environment.clone(editor.arena);
+        _ = environment.swapRemove(secret_keys.key_variable);
+        var child = try std.process.spawn(editor.io, .{ .argv = &.{ "/bin/sh", "-c", script, "castor", editor.path }, .environ_map = &environment });
         const term = try child.wait(editor.io);
         if (term != .exited or term.exited != 0) return error.EditorFailed;
         return Io.Dir.cwd().readFileAlloc(editor.io, editor.path, editor.arena, .limited(castor.limits.secret_file_bytes_max + 1));

@@ -8,26 +8,28 @@ const posix = std.posix;
 
 const limit: Io.Limit = .limited(castor.limits.secret_file_bytes_max + 1);
 
-/// Reads the whole standard input, without one line break at its end. On a terminal, it asks for one line.
-pub fn read(io: Io, arena: Allocator) ![]const u8 {
+/// Reads the whole standard input, without one line break at its end. On a terminal, it asks for one line, for the value at
+/// `names`.
+pub fn read(io: Io, arena: Allocator, names: []const u8) ![]const u8 {
     const stdin = Io.File.stdin();
     var buffer: [4096]u8 = undefined;
     var reader = stdin.readerStreaming(io, &buffer);
     const is_terminal = try stdin.isTty(io);
-    const text = read_text(&reader.interface, arena, is_terminal) catch |err| return if (err == error.ReadFailed) reader.err.? else err;
+    const text = read_text(&reader.interface, arena, if (is_terminal) names else null) catch |err| return if (err == error.ReadFailed) reader.err.? else err;
     const without_end = std.mem.cutSuffix(u8, text, "\n") orelse return text;
     return std.mem.cutSuffix(u8, without_end, "\r") orelse without_end;
 }
 
-fn read_text(reader: *Io.Reader, arena: Allocator, is_terminal: bool) ![]const u8 {
-    if (!is_terminal) return reader.allocRemaining(arena, limit);
+/// `names` is null when the standard input is no terminal.
+fn read_text(reader: *Io.Reader, arena: Allocator, names: ?[]const u8) ![]const u8 {
+    const shown: castor.VisibleText = .{ .text = names orelse return reader.allocRemaining(arena, limit) };
     // Before castor asks, because the terminal would show what somebody types at once.
     try hide_input();
     defer {
         show_input();
         std.debug.print("\n", .{});
     }
-    std.debug.print("Value (one line, {d} bytes at most): ", .{castor.limits.secret_line_bytes_max});
+    std.debug.print("Value of {f} (one line, {d} bytes at most): ", .{ shown, castor.limits.secret_line_bytes_max });
     var line: Io.Writer.Allocating = .init(arena);
     _ = try reader.streamDelimiterLimit(&line.writer, '\n', limit);
     // The rest of a text with several lines would go to the shell, which runs each line.

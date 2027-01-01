@@ -49,6 +49,7 @@ pub const Provider = enum {
 
 /// The provider of a type of resources.
 pub fn provider_of(comptime Type: type) Provider {
+    @setEvalBranchQuota(10_000);
     for (std.enums.values(Provider)) |provider| {
         if (has_type(provider.Resources(), Type)) return provider;
     }

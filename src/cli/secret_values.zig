@@ -30,11 +30,13 @@ pub const SecretValues = struct {
         const arena = values.keys.arena;
         const keys = values.keys.read() catch |err| return values.refuse(err, "read your key", .{});
         var place: []const u8 = "";
-        const members = secret_file.decrypt(arena, values.crypto, keys, values.files.encrypted.get(path).?, &place) catch |err| {
-            return values.refuse(err, "decrypt {f} at {f}", .{ VisibleText{ .text = values.files.sources.shown_path(path) }, VisibleText{ .text = place } });
+        const contents = secret_file.decrypt(arena, values.crypto, keys, values.files.encrypted.get(path).?, &place) catch |err| {
+            const shown: VisibleText = .{ .text = values.files.sources.shown_path(path) };
+            if (err == error.NotReader) return values.refuse(err, "decrypt {f}", .{shown});
+            return values.refuse(err, "decrypt {f} at {f}", .{ shown, VisibleText{ .text = place } });
         };
-        try values.decrypted.put(arena, path, members);
-        return members;
+        try values.decrypted.put(arena, path, contents.values);
+        return contents.values;
     }
 
     fn refuse(values: *SecretValues, err: anyerror, comptime action: []const u8, arguments: anytype) error{ Refused, OutOfMemory } {

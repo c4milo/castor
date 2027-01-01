@@ -115,7 +115,8 @@ On an instance, these points are also important:
 
 ### The kernel
 
-[The kernel](iso_images.md#the-kernel) says which kernels castor accepts, and how to copy one. On AWS, the kernel itself, and
+`disk_image` takes the path of a finished kernel. It does not take the result of `linux_kernel`.
+[A finished kernel](iso_images.md#a-finished-kernel) says which kernels castor accepts, and how to copy one. On AWS, the kernel itself, and
 not a module, also needs these options:
 
 | Option | Why |
@@ -246,9 +247,9 @@ The digest does not cover the signature, because `castor show` and `castor apply
 another digest than the one that `castor build` prints.
 
 `castor apply --dry-run` finds the AMI by the tag `castor:name`, among those that your account owns. When its name is
-another one, castor reports that `ami_name` differs, and that only a new resource can have the value of the file. The
-cause can be a file of the image, the kernel, the command line, the certificate or `uefi_data`. A new version of castor
-can also be the cause, because the disk has programs of castor.
+another one, castor shows that `ami_name` differs, and that this forces a replacement. The cause can be a file of the image,
+the kernel, the command line, the certificate or `uefi_data`. A new version of castor can also be the cause, because the
+disk has programs of castor.
 
 castor trusts the name. It cannot see at AWS which disk or which keys an AMI has. It also does not say that an AMI is
 disabled.

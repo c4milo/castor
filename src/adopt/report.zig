@@ -33,7 +33,6 @@ pub const AdoptionReport = struct {
     pub fn write(report: AdoptionReport, writer: *Writer) Error!void {
         const adopter = report.adopter;
         const draft = &adopter.draft;
-        if (adopter.is_account_of_owner and adopter.source.len > 0) try writer.print("The account is {f}, which owns the resources. If yours is another one, give its ID with --account\n\n", .{visible(adopter.account.id)});
         for (draft.regions.items, 0..) |region, index| try write_region(draft, region, index, writer);
         try write_lookups(draft, writer);
         try write_undeclared_settings(draft, writer);
@@ -52,7 +51,7 @@ pub const AdoptionReport = struct {
         const resources = if (totals.adopted == 1) "resource" else "resources";
         const settings = if (totals.not_declared == 1) "setting" else "settings";
         try writer.print("{d} {s} in the code, {d} left out, {d} {s} without an argument\n", .{ totals.adopted, resources, totals.left_out, totals.not_declared, settings });
-        if (totals.adopted + totals.left_out == 0) return writer.writeAll("castor found no resource for this filter. Check the filter, AWS_PROFILE and AWS_ENDPOINT_URL\n");
+        if (totals.adopted + totals.left_out == 0) return writer.writeAll("castor found no resource for this filter. Check the filter, the credentials and AWS_ENDPOINT_URL\n");
         if (totals.adopted == 0) return writer.writeAll("castor can adopt none of these resources. The reasons are above\n");
         try writer.writeAll("Save the code in a file, such as web.star, and then run castor apply --dry-run web.star\n");
     }

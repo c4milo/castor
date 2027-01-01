@@ -1139,12 +1139,17 @@ pub const Route = struct {
     destination_prefix_list_id: ?[]const u8 = null,
     egress_only_internet_gateway_id: ?[]const u8 = null,
     gateway_id: ?[]const u8 = null,
+    instance_id: ?[]const u8 = null,
     nat_gateway_id: ?[]const u8 = null,
     transit_gateway_id: ?[]const u8 = null,
+    local_gateway_id: ?[]const u8 = null,
+    carrier_gateway_id: ?[]const u8 = null,
     network_interface_id: ?[]const u8 = null,
     origin: ?[]const u8 = null,
     state: []const u8,
     vpc_peering_connection_id: ?[]const u8 = null,
+    core_network_arn: ?[]const u8 = null,
+    odb_network_arn: ?[]const u8 = null,
 
     pub const xml_name_style = .camel_case;
 };

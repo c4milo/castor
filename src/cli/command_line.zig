@@ -2,6 +2,7 @@
 const std = @import("std");
 const build_images = @import("build_images.zig");
 const castor = @import("castor");
+const kernel_cache = @import("io").kernel_cache;
 const standard_input = @import("arguments_file.zig").standard_input;
 
 pub const Command = struct {
@@ -15,6 +16,7 @@ pub const Command = struct {
 
     pub const Kind = union(enum) {
         show,
+        identity,
         build: build_images.Options,
         apply: Apply,
         run: Run,
@@ -40,6 +42,7 @@ pub const Run = struct {
 const json_option = "--json";
 const arguments_option = "--arguments";
 const key_option = build_images.key_option;
+const container_option = "--container-program";
 const dry_run_option = "--dry-run";
 const force_option = "--force";
 
@@ -51,13 +54,14 @@ const CommandLine = struct {
     words_len: usize = 0,
     arguments_path: ?[]const u8 = null,
     key_path: ?[]const u8 = null,
+    container_program: ?kernel_cache.ContainerProgram = null,
     is_json: bool = false,
     is_dry_run: bool = false,
     is_forced: bool = false,
 
     fn words_max(line: *const CommandLine) usize {
         return switch (line.kind) {
-            .show, .apply => 1,
+            .show, .apply, .identity => 1,
             .build => 2,
             .run => 3,
         };
@@ -69,6 +73,7 @@ const CommandLine = struct {
         const argument = arguments[0];
         if (std.mem.eql(u8, argument, arguments_option)) return line.take_arguments_path(arguments[1..]);
         if (line.kind == .build and std.mem.eql(u8, argument, key_option)) return line.take_key_path(arguments[1..]);
+        if (line.kind == .build and std.mem.eql(u8, argument, container_option)) return line.take_container_program(arguments[1..]);
         if (line.flag(argument)) |is_set| {
             is_set.* = true;
             return 1;
@@ -107,6 +112,13 @@ const CommandLine = struct {
         return 2;
     }
 
+    fn take_container_program(line: *CommandLine, rest: []const []const u8) error{Usage}!usize {
+        if (line.container_program != null) return refuse_usage("Give --container-program only once", "");
+        if (rest.len == 0 or std.mem.startsWith(u8, rest[0], "-")) return refuse_usage("--container-program needs docker or podman", "");
+        line.container_program = std.meta.stringToEnum(kernel_cache.ContainerProgram, rest[0]) orelse return refuse_usage("--container-program takes docker or podman, and not ", rest[0]);
+        return 2;
+    }
+
     fn check_words(line: *const CommandLine) error{Usage}!void {
         if (line.words_len == 0) return refuse_usage(@tagName(line.kind), " needs a file");
         if (line.words_len == line.words_max()) return;
@@ -129,7 +141,8 @@ pub fn parse(arguments: []const []const u8) error{Usage}!Command {
     try line.check_words();
     return .{ .path = line.words[0], .is_json = line.is_json, .arguments_path = line.arguments_path, .kind = switch (kind) {
         .show => .show,
-        .build => .{ .build = .{ .folder = line.words[1], .key = line.key_path } },
+        .identity => .identity,
+        .build => .{ .build = .{ .folder = line.words[1], .key = line.key_path, .container_program = line.container_program } },
         .apply => .{ .apply = .{ .is_dry_run = line.is_dry_run } },
         .run => .{ .run = try line.run_options() },
     } };

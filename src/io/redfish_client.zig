@@ -2,8 +2,9 @@
 //! so it cannot reach a real BMC.
 const std = @import("std");
 const castor = @import("castor");
-const LocalEndpoint = @import("aws_client.zig").LocalEndpoint;
+const LocalEndpoint = @import("aws_endpoint.zig").LocalEndpoint;
 const redfish = @import("redfish");
+const WipingAllocator = @import("wiping_allocator.zig").WipingAllocator;
 
 const Allocator = std.mem.Allocator;
 const Io = std.Io;
@@ -14,6 +15,8 @@ const limits = castor.limits;
 /// It must not move after `init`.
 pub const RedfishClient = struct {
     http: std.http.Client,
+    /// The memory of `http`, whose buffers can have a password or a token.
+    wiping: WipingAllocator,
     endpoint: LocalEndpoint,
     /// Holds the head and the body of the last answer.
     answer: []u8,
@@ -23,7 +26,12 @@ pub const RedfishClient = struct {
     /// `url` is the one of a `redfish_service`.
     pub fn init(client: *RedfishClient, gpa: Allocator, io: Io, url: []const u8) (Allocator.Error || error{NoHttps})!void {
         const endpoint = LocalEndpoint.parse(url) catch return error.NoHttps;
-        client.* = .{ .http = .{ .allocator = gpa, .io = io }, .endpoint = endpoint, .answer = try gpa.alloc(u8, limits.redfish_answer_bytes) };
+        client.* = .{
+            .wiping = .{ .child = gpa },
+            .http = .{ .allocator = client.wiping.allocator(), .io = io },
+            .endpoint = endpoint,
+            .answer = try gpa.alloc(u8, limits.redfish_answer_bytes),
+        };
     }
 
     pub fn deinit(client: *RedfishClient, gpa: Allocator) void {

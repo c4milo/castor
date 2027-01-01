@@ -49,6 +49,11 @@ fn make_route(session: *fake.Session, table_id: []const u8, block: []const u8, g
     _ = try session.call(ec2.CreateRoute{ .route_table_id = table_id, .destination_cidr_block = block, .target = .{ .gateway_id = gateway_id } });
 }
 
+/// Adds a route to 0.0.0.0/0 whose target `make_route` cannot make.
+fn add_route(session: *fake.Session, table_id: []const u8, target: fake.Route.Target) !void {
+    try testing.expect(session.service.routes.add_route(.{ .table = support.place_of(session, table_id), .destination = .from("0.0.0.0/0"), .target = target }));
+}
+
 test "AWS has what the file declares" {
     const self = try Test.start(source);
     defer self.end();
@@ -116,8 +121,40 @@ test "a route to a NAT gateway in place of an internet gateway" {
     _ = try session.call(ec2.CreateRoute{ .route_table_id = ids.table, .destination_cidr_block = "0.0.0.0/0", .target = .{ .nat_gateway_id = "nat-1" } });
     try self.compare();
     try testing.expectEqual(1, self.differences(route_index).len);
-    try testing.expectEqualStrings("internet_gateway", self.differences(route_index)[0].field);
-    try testing.expectEqual(.none, std.meta.activeTag(self.differences(route_index)[0].actual));
+    try expect_text("internet_gateway", "nat-1", .in_place, self.differences(route_index)[0]);
+}
+
+test "a route to a target that castor cannot declare" {
+    const Case = struct { []const u8, []const u8 };
+    for ([_]Case{
+        .{ "<carrierGatewayId>cagw-1</carrierGatewayId>", "cagw-1" },
+        .{ "<coreNetworkArn>arn:aws:networkmanager::111122223333:core-network/core-network-1</coreNetworkArn>", "arn:aws:networkmanager::111122223333:core-network/core-network-1" },
+        .{ "<localGatewayId>lgw-1</localGatewayId>", "lgw-1" },
+        .{ "<odbNetworkArn>arn:aws:odb:us-east-1:111122223333:odb-network/odbnet-1</odbNetworkArn>", "arn:aws:odb:us-east-1:111122223333:odb-network/odbnet-1" },
+        .{ "<instanceId>i-1</instanceId>", "i-1" },
+        // A file can declare the network interface of an instance, but not the instance.
+        .{ "<instanceId>i-1</instanceId><instanceOwnerId>111122223333</instanceOwnerId><networkInterfaceId>eni-1</networkInterfaceId>", "eni-1" },
+    }) |case| {
+        const elements, const id = case;
+        const self = try Test.start(source);
+        defer self.end();
+        const session = self.client.virginia;
+        const ids = try make_table(session);
+        try add_route(session, ids.table, .{ .xml = .from(elements) });
+        try self.compare();
+        try testing.expectEqual(1, self.differences(route_index).len);
+        try expect_text("internet_gateway", id, .in_place, self.differences(route_index)[0]);
+    }
+}
+
+test "a route for which AWS gives no target" {
+    const self = try Test.start(source);
+    defer self.end();
+    const session = self.client.virginia;
+    const ids = try make_table(session);
+    try add_route(session, ids.table, .{ .xml = .from("") });
+    try self.compare();
+    try testing.expectEqualDeep(&[_]castor.comparison.Difference{.{ .field = "internet_gateway", .actual = .none, .change = .in_place }}, self.differences(route_index));
 }
 
 test "a route that a virtual private gateway adds" {
@@ -196,7 +233,8 @@ test "a route to an internet gateway in place of a NAT gateway" {
     const ids = try make_nat(session);
     try make_route(session, ids.table, "0.0.0.0/0", "igw-1");
     try self.compare();
-    try testing.expectEqualDeep(&[_]castor.comparison.Difference{.{ .field = "nat_gateway", .actual = .none, .change = .in_place }}, self.differences(nat_route_index));
+    try testing.expectEqual(1, self.differences(nat_route_index).len);
+    try expect_text("nat_gateway", "igw-1", .in_place, self.differences(nat_route_index)[0]);
 }
 
 test "a NAT gateway with another subnet and another address" {

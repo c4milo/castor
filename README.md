@@ -21,10 +21,10 @@ These are the main differences from Terraform:
 > declare, and builds [container images](docs/images.md) in the OCI format, without Docker. From them, it makes
 > [ISO images](docs/iso_images.md) that install them on a computer, and [disk images](docs/disk_images.md) that a virtual
 > machine starts from. With `castor apply --dry-run`, it also prints what it would create, change or replace in an emulator
-> of AWS on your computer, and in which order. `castor adopt` prints the code for networks that the emulator has. castor
-> does not call AWS or CoreWeave yet, so it cannot create or change a resource there. Through [Redfish](docs/redfish.md),
-> it can attach an ISO image to an emulator of a server. It cannot reach a real server until it has HTTPS, and we tested
-> the start from the image only with the emulator in castor's own tests.
+> of AWS on your computer. `castor adopt` prints the code for networks that the emulator has. castor does not call AWS or
+> CoreWeave yet, so it cannot create or change a resource there. Through [Redfish](docs/redfish.md), it can attach an ISO
+> image to an emulator of a server. It cannot reach a real server until it has HTTPS for it, and we tested the start from the
+> image only with the emulator in castor's own tests.
 
 This 43-second video shows the [JSON](docs/json.md) that castor prints for files with mistakes and for a correct file.
 Since the video, an error has more members, such as `headline` and `help`:
@@ -80,12 +80,13 @@ The program is `zig-out/bin/castor`. The other examples call it `castor`, as if 
 | Command | What it does |
 | --- | --- |
 | `castor show [--json] [--arguments <values.json>] <file>` | Checks the file, and prints each image, each data source and each resource in it. It reads nothing from AWS |
-| `castor build [--arguments <values.json>] [--secure-boot-key <key file>] <file> <folder>` | Checks the file, and writes each image that it declares into the folder. An ISO image, and a disk image with a certificate, need the private key of the certificate |
-| `castor apply [--dry-run] [--json] [--arguments <values.json>] <file>` | Checks the file, and [attaches the ISO image](docs/redfish.md#attach-the-image) of each host that it declares. It cannot change another resource yet. With `--dry-run`, it changes nothing, and prints what it would create, change or replace in an emulator of AWS and at the BMCs, and in which order |
+| `castor build [--arguments <values.json>] [--secure-boot-key <key file>] [--container-program <docker or podman>] <file> <folder>` | Checks the file, and writes each image that it declares into the folder. An ISO image, and a disk image with a certificate, need the private key of the certificate. A kernel of `linux_kernel` needs Docker or Podman |
+| `castor apply [--dry-run] [--json] [--arguments <values.json>] <file>` | Checks the file, and [attaches the ISO image](docs/redfish.md#attach-the-image) of each host that it declares. It cannot change another resource yet. With `--dry-run`, it changes nothing, and prints what it would create, change or replace in an emulator of AWS and at the BMCs |
 | `castor run [--force] [--json] [--arguments <values.json>] <file> <host> boot_iso` | Restarts the host, and [starts it once from its ISO image](docs/redfish.md#start-a-host-from-the-image) |
 | `castor adopt [--json] <filter>...` | Prints the code that declares the network resources that the filter finds in an emulator of AWS. [Adopt resources that exist](docs/adopt.md) has the filters |
+| `castor identity [--json] [--arguments <values.json>] <file>` | Checks the file, and prints the AWS identity (ARN) that castor uses in each account and region |
 | `castor fmt <path>...` | Formats each file, and each `.star` file in a folder |
-| `castor secrets <command>` | Makes a key, and writes the [encrypted files](docs/secrets.md) that `encrypted_secret` reads |
+| `castor secrets <command>` | Makes your keys, and writes the [encrypted files](docs/secrets.md) that `encrypted_secret` reads |
 | `castor help` | Prints the commands |
 
 `castor show` prints a resource with the line that declares it, and with castor's defaults for the arguments that the file
@@ -103,7 +104,8 @@ aws_subnet "web-a"  # instance.star:7
 A list, a dict or a record takes more lines when its line has more than 100 columns, as `castor fmt` writes it. A string
 and a reference stay on one line. In a terminal, the output also has colors, a vertical line that joins the arguments of
 each resource, and a check mark before the last line. A pipe and a file get only the text. Set `NO_COLOR=1` to get only
-the text in a terminal too, or `CLICOLOR_FORCE=1` to get the colors in a pipe.
+the text in a terminal too, or `CLICOLOR_FORCE=1` to get the colors in a pipe. `castor identity` and
+`castor apply --dry-run` follow the same two variables.
 
 ![`castor show examples/instance.star` in a terminal: each resource has a bold title, a vertical line beside its arguments, and a color for each kind of value](docs/show.png)
 
@@ -142,8 +144,11 @@ For resources of AWS, it works only with `--dry-run`. For these, castor sends si
 Start moto with [uv](https://docs.astral.sh/uv/):
 
 ```sh
-uvx --from 'moto[server]' moto_server -p 4566
+MOTO_ACCOUNT_ID=222222222222 uvx --from 'moto[server]' moto_server -p 4566
 ```
+
+The number is the ID of the account in the example below. castor first asks the emulator for the account of the
+credentials, and stops if it is another one.
 
 Write a file `credentials`. By default, moto accepts any values, but castor needs all three:
 
@@ -154,70 +159,158 @@ aws_secret_access_key = test
 aws_session_token = test
 ```
 
-Then, in another terminal, run castor:
+Then, in another terminal, tell castor where the emulator and the credentials are. `AWS_ENDPOINT_URL` is the URL of the
+emulator:
 
 ```sh
 export AWS_ENDPOINT_URL=http://127.0.0.1:4566
 export AWS_SHARED_CREDENTIALS_FILE=credentials
+```
+
+[`castor identity`](#connect-to-each-account) shows whether castor can connect:
+
+```console
+$ castor identity examples/instance.star
+AWS
+    first credentials
+        source    AWS_SHARED_CREDENTIALS_FILE
+        identity  arn:aws:sts::222222222222:user/moto
+
+    production 222222222222
+        us-east-1  arn:aws:sts::222222222222:user/moto
+
+1 of 1 region is ready
+```
+
+Now compare the file:
+
+```sh
 castor apply --dry-run examples/instance.star
 ```
 
-In an empty emulator, castor prints `create` for each resource. castor uses these variables:
+In an empty emulator, each resource is new.
 
-| Variable | Value |
-| --- | --- |
-| `AWS_ENDPOINT_URL` | The URL of the emulator |
-| `AWS_SHARED_CREDENTIALS_FILE` | A file with temporary credentials for the emulator. castor does not read `~/.aws/credentials` by default |
-| `AWS_PROFILE` | The profile in that file. Without it, castor uses `default` |
-| `AWS_REGION` | Only for `castor adopt`: the region that castor asks for the regions of the account. Without it, castor asks `us-east-1` |
-
-castor finds a resource by its tag `castor:name`, which has the `name` from the file. castor cannot create resources of
-AWS yet, so make them in the emulator with another tool, such as the AWS CLI, and give them this tag. castor cannot find a resource
-without the tag, and prints `create` for it, unless the file gives its ID with
+castor finds a resource by its tag `castor:name`, which has the `name` from the file. castor cannot create resources of AWS
+yet, so make them in the emulator with another tool, such as the AWS CLI, and give them this tag. castor cannot find a
+resource without the tag, and shows the one in the file as new, unless the file gives its ID with
 [`adopt`](docs/aws.md#adopt-a-resource-that-exists). It finds a resource that has no tags, such as a route, by what
 identifies it at AWS.
 
-For each resource that is missing or different, castor prints what it would do: `create`, `change` or `replace`. After
-it, castor names the resources that it must finish first, and those that it cannot compare yet. For one without a name,
-it prints the function and the line of the call. When one line declares several, as in a loop, their number is before
-the function:
+The output has a block for each account and region of AWS, one for CoreWeave, and one for Redfish. Each resource has the file and the line
+that declare it. A resource that is the same is only in the last line, unless castor could not do one of
+its checks:
 
 ```text
-aws_nat_gateway "web-a"  # network.star:12
-    create, after aws_subnet "web-a", aws_eip "web-a", aws_vpc_gateway_attachment (network.star:8)
+AWS › production 222222222222 › us-east-1
+
+ ~ aws_subnet web-a  subnet-0a1b2c3d4e5f60718  instance.star:7
+     map_public_ip_on_launch  True → False
+
+ ~ aws_security_group web  sg-0a1b2c3d4e5f60718  instance.star:21
+     ingress  - tcp 443 10.0.0.0/8 "HTTPS from the offices"
+              + tcp 443 0.0.0.0/0
+
+ + aws_vpc_gateway_attachment web, web  instance.star:16
+ + aws_route web, 0.0.0.0/0  instance.star:18
+ + aws_eip web-1  instance.star:35
+ ? aws_vpc old  vpc-0a1b2c3d4e5f60718
+
+= 5 the same, ~ 2 to change, + 3 new, ? 1 not declared
 ```
 
-castor leaves out a resource that is the same in the emulator, because it is ready. [Order of the
-calls](docs/aws.md#order-of-the-calls) says how castor finds the others.
+![The output of `castor apply --dry-run` in a terminal: each sign has a color, and a bar shows the share of each count](docs/apply.png)
 
-For each field that differs, castor prints the value in the file, the value in the emulator, and whether AWS can change
-the field. For a reference to another resource, the second value is an ID, an ARN or the name of a service. For
-`user_data`, castor prints no values:
+| Sign | The resource |
+| --- | --- |
+| `=` | Is the same |
+| `~` | Differs, and AWS can change it. For some fields, the instance must stop first. For a host, the drive has another image, and `castor apply` can replace it |
+| `±` | Differs in a field that AWS cannot change, so castor must replace it. `forces replacement` marks the field |
+| `+` | Is in the file, and not in the emulator, so castor would create it. For a host, the drive is empty |
+| `?` | Has the tag `castor:name` in the emulator, and is not in the file |
+| `·` | Has a type that castor cannot compare yet |
+| `←` | Is a [data source](docs/aws.md#data-sources), which castor only reads |
 
-```text
-aws_subnet "web-a"  # network.star:5
-    change
-    ID subnet-0a1b2c3d4e5f60718
-    map_public_ip_on_launch: AWS can change it
-        file: False
-        AWS:  True
-```
+For each field that differs, castor prints the value in the emulator, and then the value in the file. For a reference to
+another resource, the first value is an ID, an ARN or the name of a service. For `user_data`, castor prints no values.
+For the tags, the rules of a security group and the entries of a prefix list, castor prints only those that differ.
 
-castor also prints each resource that it cannot compare yet, and each one that has the tag `castor:name` but is not in the
-files. The last line has the totals:
-
-```text
-1 to create, 3 to change, 0 to replace, 8 the same, 0 not compared, 1 not declared
-```
+With `--json`, castor also prints the [order of the calls](docs/aws.md#order-of-the-calls): the resources that each one
+waits for.
 
 castor compares the functions of the rows "Networks" and "Instances and volumes" [below](#what-a-file-can-declare), except
 `aws_launch_template` and `aws_auto_scaling_group`. It does not compare the resources of CoreWeave yet. A file that has only
-resources of CoreWeave and Redfish needs no emulator of AWS. castor cannot compare a file that names more than one AWS
-account. For a BMC, it compares the [image in the drive of each host](docs/redfish.md#attach-the-image). A difference does
-not change the exit status.
+resources of CoreWeave and Redfish needs no emulator of AWS. For a BMC, castor compares the
+[image in the drive of each host](docs/redfish.md#attach-the-image). A difference does not change the exit status.
 
 When a file has [data sources](docs/aws.md#data-sources), castor reads them first. It then runs the file again with their
-values, and does the checks that need them. It prints each data source with its ID before the differences.
+values, and does the checks that need them. A line with `not checked` names a check that only AWS can do.
+
+### Connect to each account
+
+`castor identity` checks the credentials for each account and region of a file, and prints the AWS identity (ARN) that
+castor uses there. It changes nothing. It does not connect to CoreWeave or to a BMC, and says so for a file with their
+resources. `castor apply --dry-run` does the same check for AWS first, and compares nothing if one region fails.
+[`castor adopt`](docs/adopt.md#account-and-name) has no file, so it uses the account of the first credentials.
+
+castor starts with one set of temporary credentials, which the output calls the first credentials. For an account with a
+[`role_name`](docs/aws.md#accounts-and-regions), castor then assumes that role. Without one, the first credentials must
+belong to the account.
+
+This is an example of a file with two accounts, where the second role does not trust the first credentials. Your
+emulator gives other identities:
+
+```console
+$ castor identity examples/two_accounts.star
+AWS
+    first credentials
+        source    AWS_SHARED_CREDENTIALS_FILE
+        identity  arn:aws:sts::111111111111:assumed-role/ci/run-42
+
+    staging 222222222222
+        us-east-1  arn:aws:sts::222222222222:assumed-role/castor/castor
+
+    production 333333333333
+        ✗ AWS does not let these credentials assume the role
+            role      arn:aws:iam::333333333333:role/deploy/castor
+            identity  arn:aws:sts::111111111111:assumed-role/ci/run-42
+            answer    AccessDenied: User: arn:aws:sts::111111111111:assumed-role/ci/run-42 is not authorized to perform: sts:AssumeRole on resource: arn:aws:iam::333333333333:role/deploy/castor
+            help      Check that the role exists, that its trust policy names the identity, and that the identity can call sts:AssumeRole
+
+1 of 2 regions are ready
+```
+
+An account without a region counts as one region. When one check fails, the exit status is 1. In a terminal, a region that
+is ready has a green check mark, and an error is red:
+
+![The output of `castor identity` in a terminal, for three accounts: two are ready, and AWS refuses the role of the third one](docs/identity.png)
+
+castor takes the first credentials from the first row below that applies. The first row applies when `AWS_ACCESS_KEY_ID`
+or `AWS_SECRET_ACCESS_KEY` has a value. The second row applies when `AWS_WEB_IDENTITY_TOKEN_FILE` has a value. If the
+row fails, castor stops, and does not try the next one:
+
+| Variables | Source |
+| --- | --- |
+| `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, `AWS_SESSION_TOKEN` | The credentials themselves |
+| `AWS_WEB_IDENTITY_TOKEN_FILE`, `AWS_ROLE_ARN` | A file with the token of an identity provider, such as that of a CI service, and the role that trusts it |
+| `AWS_SHARED_CREDENTIALS_FILE`, `AWS_CONFIG_FILE` | The profile in one of these files. castor takes the keys in the credentials file. If the profile has none there, castor runs the program in its setting [`credential_process`](https://docs.aws.amazon.com/sdkref/latest/guide/feature-process-credentials.html) in the config file |
+
+`AWS_REGION` is only for `castor adopt`: the region that castor asks for the regions of the account. Without it, castor asks
+`us-east-1`.
+
+`AWS_PROFILE` names the profile. Without it, castor uses `default`. castor reads no file in `~/.aws`, unless a variable
+names it.
+
+- castor takes only temporary credentials, which have a session token.
+- castor reads the credentials file again each time that it uses these credentials, so another program can renew them.
+- castor starts the program of `credential_process` without a shell, and does not show its output. If the program runs
+  for more than 60 seconds, castor stops it, but not other programs that it started. A later version can use [a sign-in
+  with IAM Identity Center](docs/aws.md#sign-in-with-iam-identity-center) through this program. That does not work with
+  an emulator.
+- castor assumes a role again before its credentials expire. `AWS_ROLE_SESSION_NAME` is the name of the session, which
+  CloudTrail shows. Without it, the name is `castor`.
+- Credentials work in only one partition of AWS, such as `aws` or `aws-cn`. So put the accounts of two partitions in two
+  files.
+- castor never prints the secret key or the session token of the credentials that it uses.
 
 ### Write code for resources that exist
 
@@ -241,17 +334,18 @@ web_a_subnet = aws_subnet(
 ...
 ```
 
-The other filters are `--vpc`, `--region` and `--tag`. To save the code, add `> web.star`: what castor leaves out goes to
-the standard error. The command only reads from the account. Like `castor apply --dry-run`, it works only with an
-emulator, and needs the variables of the table above. [Adopt resources that exist](docs/adopt.md) has the details, and
-[examples/adopted_network.star](examples/adopted_network.star) is the code for a whole VPC.
+The other filters are `--vpc`, `--region` and `--tag`. To save the code, add `> web.star`: what castor leaves out goes
+to the standard error. The command only reads from the account. Like `castor apply --dry-run`, it works only with an
+emulator, and takes its credentials as [the table above](#connect-to-each-account) says. [Adopt resources that
+exist](docs/adopt.md) has the details, and [examples/adopted_network.star](examples/adopted_network.star) is the code
+for a whole VPC.
 
 ### Read the output with a program
 
-With `--json`, `castor show`, `apply`, `run` and `adopt` print one JSON object on each line, for a script or an AI agent to
-read. Each resource of `show` and `apply --dry-run` has its place in the files, its account and region or its zone, and its
-arguments. For `apply --dry-run`, it also has the action, the resources that it waits for, and the differences. This prints
-the ingress rules of the example:
+With `--json`, `castor show`, `apply`, `run`, `adopt` and `identity` print one JSON object on each line, for a script or an AI
+agent to read. Each resource of `show` and `apply --dry-run` has its place in the files, its account and region or its zone,
+and its arguments. For `apply --dry-run`, it also has the action, the resources that it waits for, and the differences. This
+prints the ingress rules of the example:
 
 ```console
 $ castor show --json examples/instance.star |
@@ -265,7 +359,7 @@ A mistake is a line too, with its place:
 {"type":"error","kind":"type","message":"aws_subnet: for parameter vpc: got InternetGateway, want Vpc","file":"web.star","line":7,"column":25,"headline":"vpc has the wrong type","function":"aws_subnet","parameter":"vpc","note":"got InternetGateway, want Vpc"}
 ```
 
-The last line of a complete output is always a summary. [JSON output](docs/json.md) lists the lines and their members.
+The last line of a complete output is a summary, or an `action` for `castor run`. [JSON output](docs/json.md) lists the lines and their members.
 
 ## What a file can declare
 
@@ -284,7 +378,7 @@ The last line of a complete output is always a summary. [JSON output](docs/json.
 | CoreWeave inference and sandboxes | `coreweave_inference_capacity_claim`, `coreweave_inference_gateway`, `coreweave_inference_deployment`, `coreweave_inference_hot_load`, `coreweave_sandbox_managed_runner` |
 | CoreWeave telemetry relay | `coreweave_observability_telemetry_relay_endpoint_https`, `coreweave_observability_telemetry_relay_endpoint_s3`, `coreweave_observability_telemetry_relay_pipeline` |
 | Redfish, for physical servers | `redfish_service`, `redfish_computer_system`, `redfish_virtual_media` |
-| Images | `oci_image`, `iso_image`, `disk_image` |
+| Images | `oci_image`, `iso_image`, `linux_kernel`, `disk_image` |
 
 castor has no function for an IAM user, a group or an access key, because an access key works until somebody deletes it.
 A program outside AWS can assume a role instead. [examples/github_deploy.star](examples/github_deploy.star) declares one
@@ -303,6 +397,7 @@ of each `redfish_` function.
 [examples/host_system.star](examples/host_system.star) makes one from a root file system with systemd, and an ISO image.
 [ISO images](docs/iso_images.md) explains `iso_image`, and how to install an image on a computer with it.
 [examples/install_images.star](examples/install_images.star) makes one for each machine of a rack, for amd64 and arm64.
+[examples/compiled_kernel.star](examples/compiled_kernel.star) lets castor compile the kernel, with WireGuard in it.
 [Disk images and AMIs](docs/disk_images.md) explains `disk_image` and `aws_image`, and [examples/ami.star](examples/ami.star)
 declares an instance that starts from an AMI with one program.
 
@@ -399,8 +494,8 @@ cell(
   path can be `.`, `..` or a symbolic link.
 - The parameters and the result of each `def` need a type, such as `vpc: Vpc` and `-> Subnet`. The type of a resource
   has the name of its function without `aws_`, `coreweave_` or `redfish_`: `aws_vpc_endpoint` returns a `VpcEndpoint`. But
-  `redfish_service` returns a `RedfishService`. `oci_image` returns an `OciImage`, `iso_image` an `IsoImage`,
-  and `disk_image` a `DiskImage`.
+  `redfish_service` returns a `RedfishService`. `oci_image` returns an `OciImage`, `iso_image` an `IsoImage`, `linux_kernel` a
+  `LinuxKernel`, and `disk_image` a `DiskImage`.
 - A `for` or an `if` statement must be inside a `def`. A list comprehension also works outside one.
 - `struct(...)` groups several values in one result, as in [examples/cells/network.star](examples/cells/network.star).
 
@@ -447,7 +542,7 @@ shows the same resources as `staging.star`:
 castor show --arguments examples/environments/staging.json examples/environments/network.star
 ```
 
-- `castor build`, `apply` and `run` take the option too. The path `-` means the standard input.
+- `castor build`, `apply`, `run` and `identity` take the option too. The path `-` means the standard input.
 - An object gives a dict, an array gives a list, and `null` gives `None`. `1` is an `int`, and `1.0` is a `float`.
 - For a value of the wrong type, the message shows the parameter of `main`, and not the line of the JSON.
 - Without the option, castor does not call `main`. When the file then declares nothing, castor prints a warning.

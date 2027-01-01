@@ -54,6 +54,8 @@ pub const secret_key_names_max: usize = 32;
 /// For each name that leads to a secret.
 pub const secret_key_characters_max: usize = 1024;
 pub const secret_path_characters_max: usize = 1024;
+/// The people and the programs that can read one file of secrets.
+pub const secret_readers_max: usize = 64;
 pub const secret_file_bytes_max: usize = 1 << 20;
 /// The file with the keys of a person.
 pub const secret_key_file_bytes_max: usize = 1 << 16;

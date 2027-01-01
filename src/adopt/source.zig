@@ -12,7 +12,7 @@ const Writer = std.Io.Writer;
 
 pub const Error = Writer.Error;
 
-pub const Account = struct { name: []const u8, id: []const u8 };
+pub const Account = @import("../resources/aws/location.zig").Account;
 
 /// Writes the resources of `order`, and sets their lines.
 pub fn write(draft: *Draft, account: Account, writer: *Writer) Error!void {

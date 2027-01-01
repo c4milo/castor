@@ -19,9 +19,9 @@ emulator until castor has HTTPS. It is a general tool: it names no organization 
 1. **castor offers the plain resources of a provider.** It has no function for a service or an environment. A
    person composes those in Starlark.
 2. **castor only applies changes, builds images, and runs an action that a person names.** An action is something that a
-   provider does once, such as the restart of a host. `castor apply` never runs one. castor has no
-   rollouts, no health checks and no layers. It builds an image from finished files: it compiles nothing, and it runs no
-   command inside an image.
+   provider does once, such as the restart of a host. `castor apply` never runs one. castor has no rollouts, no health
+   checks and no layers. It builds an image from finished files, and it runs no command inside that image. The only thing it
+   compiles is the Linux kernel of `linux_kernel`, in a container with a pinned compiler.
 3. **There is no state file.**
 4. **A mistake in a file is an error before any call to a provider**, with its position.
 5. **No I/O, no clock and no random number in `src/`,** except in `src/main.zig`, `src/cli/` and `src/io/`.

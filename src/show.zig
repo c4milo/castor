@@ -8,6 +8,7 @@ const data_source = @import("resources/aws/data_source.zig");
 const disk_image = @import("disk_image.zig");
 const ec2_image = @import("resources/aws/ec2_image.zig");
 const iso_image = @import("iso_image.zig");
+const linux_kernel = @import("linux_kernel/linux_kernel.zig");
 const mask = @import("builtin/mask.zig");
 const oci_image = @import("oci_image.zig");
 const resource = @import("resources/resource.zig");
@@ -24,7 +25,7 @@ const SecretHandle = alondra.Handle(encrypted_secret.Secret);
 
 /// The columns of a line. In a longer one, a list, a dict or a record takes more lines, as `castor fmt` writes it. A string
 /// and a reference stay on one line.
-const line_columns = 100;
+pub const line_columns = 100;
 
 pub fn show(configuration: *const Configuration, terminal: std.Io.Terminal) Error!void {
     const printer: Printer = .{ .resources = &configuration.resources, .canvas = .{ .terminal = terminal } };
@@ -59,7 +60,7 @@ pub fn show(configuration: *const Configuration, terminal: std.Io.Terminal) Erro
 }
 
 /// Writes the title, and where the files declare it.
-pub fn write_heading(canvas: Canvas, function: []const u8, declared: anytype, trace: *const alondra.StackTrace) Error!void {
+fn write_heading(canvas: Canvas, function: []const u8, declared: anytype, trace: *const alondra.StackTrace) Error!void {
     try title_of(function, declared).write(canvas);
     try canvas.write(.plain, "  ");
     const position = trace.call(0).position;
@@ -156,6 +157,7 @@ pub const Printer = struct {
     fn write_split(printer: Printer, value: anytype, depth: usize) Error!void {
         const Type = @TypeOf(value);
         if (Type == []const u8 or function_of_image(Type) != null) return printer.write_value(value);
+        if (Type == iso_image.Kernel) return printer.write_kernel_split(value, depth);
         switch (@typeInfo(Type)) {
             .optional => if (value) |inner| return printer.write_split(inner, depth),
             .pointer => if (value.len == 1) return printer.write_only_item(value[0], depth) else if (value.len > 1) return printer.write_list_lines(value, depth),
@@ -249,6 +251,7 @@ pub const Printer = struct {
         if (Type == []const u8) return canvas.write_quoted(.string, value);
         if (comptime function_of_image(Type)) |function| return (uikit.Title{ .kind = function, .name = value.name, .is_reference = true }).write(canvas);
         if (Type == mask.MaskableText) return write_maskable(canvas, value);
+        if (Type == iso_image.Kernel) return printer.write_kernel(value);
         switch (@typeInfo(Type)) {
             .bool => try canvas.write(.literal, if (value) "True" else "False"),
             .int => try canvas.print(.literal, "{d}", .{value}),
@@ -261,6 +264,18 @@ pub const Printer = struct {
                 try printer.write_record(value);
             },
             else => comptime unreachable,
+        }
+    }
+
+    fn write_kernel(printer: Printer, kernel: iso_image.Kernel) Error!void {
+        switch (kernel) {
+            inline else => |value| try printer.write_value(value),
+        }
+    }
+
+    fn write_kernel_split(printer: Printer, kernel: iso_image.Kernel, depth: usize) Error!void {
+        switch (kernel) {
+            inline else => |value| try printer.write_split(value, depth),
         }
     }
 
@@ -336,32 +351,6 @@ pub const Printer = struct {
         if (@hasDecl(@TypeOf(target), "reference_list")) try printer.write_reference_list(@TypeOf(target).reference_list, @field(target, @TypeOf(target).reference_list));
     }
 
-    /// Writes the resource at a position of the list. One without a name has the place of its call instead.
-    pub fn write_entry_reference(printer: Printer, index: u32) Error!void {
-        const entry = &printer.resources.entries.items[index];
-        switch (entry.resource) {
-            inline else => |declared, tag| {
-                if (name_of(declared) != null) return printer.write_reference(alondra.Handle(@TypeOf(declared)){ .index = index });
-                const position = entry.trace.call(0).position;
-                try printer.canvas.write(.record, @tagName(tag));
-                try printer.canvas.print(.quiet, " ({f}:{d})", .{ uikit.VisibleText{ .text = position.file }, position.line });
-            },
-        }
-    }
-
-    /// Whether `write_entry_reference` writes the same for two positions: those of one resource, or of two without a name that
-    /// one line declares.
-    pub fn has_same_reference(printer: Printer, a: u32, b: u32) bool {
-        if (a == b) return true;
-        const entries = printer.resources.entries.items;
-        if (std.meta.activeTag(entries[a].resource) != std.meta.activeTag(entries[b].resource)) return false;
-        switch (entries[a].resource) {
-            inline else => |declared| if (name_of(declared) != null) return false,
-        }
-        const positions = .{ entries[a].trace.call(0).position, entries[b].trace.call(0).position };
-        return positions[0].line == positions[1].line and std.mem.eql(u8, positions[0].file, positions[1].file);
-    }
-
     fn write_reference_list(printer: Printer, name: []const u8, items: anytype) Error!void {
         if (items.len == 0) return;
         try printer.canvas.print(.quiet, " with {s} = ", .{name});
@@ -427,8 +416,9 @@ fn is_in_record(comptime field: std.builtin.Type.StructField, record: anytype) b
     return has_value(field, value);
 }
 
-/// `Ingress`, for the type `aws.security_group.Ingress`.
+/// `Ingress`, for the type `aws.security_group.Ingress`. Files make some records with a function of another name.
 fn name_of_record(comptime Record: type) []const u8 {
+    if (Record == linux_kernel.LinuxKernel) return linux_kernel.function;
     const full_name = @typeName(Record);
     return full_name[std.mem.findScalarLast(u8, full_name, '.').? + 1 ..];
 }

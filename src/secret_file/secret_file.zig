@@ -1,6 +1,7 @@
-//! secret_file: reads and writes a JSON file of secrets. Each name stays readable, and each value is encrypted on its own in
-//! COSE (RFC 9052). The tag of a value also covers the names that lead to it, so nobody can move a value to another name. It
-//! knows nothing about castor, and does no I/O: the caller gives the texts, the keys and the crypto context.
+//! secret_file: reads and writes a JSON file of secrets, which each of its readers opens with a private key of their own. Each
+//! name stays readable, and each value is encrypted on its own in COSE (RFC 9052). The tag of a value also covers the names
+//! that lead to it, so nobody can move a value to another name. It knows nothing about castor, and does no I/O: the caller
+//! gives the texts, the keys and the crypto context.
 const std = @import("std");
 const stdx = @import("stdx");
 
@@ -10,14 +11,21 @@ const Context = stdx.crypto.Context;
 const Cose = stdx.crypto.cose;
 const Json = std.json.Value;
 
-pub const Key = @import("Key.zig");
+pub const keys = @import("keys.zig");
+pub const readers = @import("readers.zig");
+pub const PrivateKey = keys.PrivateKey;
+pub const PublicKey = keys.PublicKey;
+pub const Reader = readers.Reader;
 pub const Members = std.json.ObjectMap;
 
 /// The names that can lead to one value.
 pub const depth_max = 32;
 /// An encrypted value starts with this. The rest is the message of COSE in base64.
 const marker = "cose:";
-/// What the tag of a value covers starts with this, so that a value of another program with the same key does not open here.
+/// The two members of a file.
+const readers_name = "readers";
+const secrets_name = "secrets";
+/// What the tag of a value covers starts with this, so that no other text of the file opens in its place.
 const purpose = "castor secret";
 
 pub const ParseError = error{
@@ -36,21 +44,46 @@ pub const ParseError = error{
     OutOfMemory,
 };
 
+pub const ReadError = ParseError || readers.ParseError || error{
+    /// The object has other members than the readers and the secrets.
+    NotSecretFile,
+    NotEncrypted,
+};
+
 pub const DecryptError = error{
-    /// None of the keys encrypted a value.
-    OtherKey,
-    /// Somebody changed a value without the key, or moved it to another name.
+    /// The file has the public key of none of the private keys.
+    NotReader,
+    /// Somebody who cannot read the file added or changed a reader.
+    ReaderChanged,
+    /// Somebody who cannot read the file changed a value, or moved it to another name.
     Changed,
     OutOfMemory,
 };
 
 pub const EncryptError = error{ LongValue, OutOfMemory };
 
+/// An encrypted file.
+pub const File = struct {
+    readers: []const Reader,
+    secrets: Members,
+};
+
+/// What is in a file, for a person who can read it.
+pub const Contents = struct {
+    readers: []const Reader,
+    data_key: readers.DataKey,
+    values: Members,
+};
+
 /// Reads an encrypted file. It needs no key.
-pub fn parse_encrypted(arena: Allocator, text: []const u8) (ParseError || error{NotEncrypted})!Members {
-    const members = try parse(arena, text);
-    try check_encrypted(members);
-    return members;
+pub fn parse_encrypted(arena: Allocator, text: []const u8) ReadError!File {
+    const members = try parse_json(arena, text);
+    const readers_member = members.get(readers_name) orelse return error.NotSecretFile;
+    const secrets_member = members.get(secrets_name) orelse return error.NotSecretFile;
+    if (members.count() != 2 or readers_member != .object or secrets_member != .object) return error.NotSecretFile;
+    try check(secrets_member.object);
+    try check_encrypted(secrets_member.object);
+    return .{ .readers = try readers.parse(arena, readers_member.object), .secrets = secrets_member.object };
 }
 
 fn check_encrypted(members: Members) error{NotEncrypted}!void {
@@ -62,14 +95,18 @@ fn check_encrypted(members: Members) error{NotEncrypted}!void {
 
 /// Reads the text of a JSON object that has only objects and strings.
 pub fn parse(arena: Allocator, text: []const u8) ParseError!Members {
+    const members = try parse_json(arena, text);
+    try check(members);
+    return members;
+}
+
+fn parse_json(arena: Allocator, text: []const u8) error{ NotJson, DuplicateName, OutOfMemory }!Members {
     const json = std.json.parseFromSliceLeaky(Json, arena, text, .{ .duplicate_field_behavior = .@"error" }) catch |err| return switch (err) {
         error.OutOfMemory => error.OutOfMemory,
         error.DuplicateField => error.DuplicateName,
         else => error.NotJson,
     };
-    if (json != .object) return error.NotJson;
-    try check(json.object);
-    return json.object;
+    return if (json == .object) json.object else error.NotJson;
 }
 
 /// Checks the names and the values before `encrypt`.
@@ -106,28 +143,28 @@ pub fn find(values: Members, names: []const []const u8) error{ NoSuchName, NotOn
     return if (member == .object) error.NotOneValue else member.string;
 }
 
-/// Decrypts every value of a file from `parse_encrypted`. After an error, `place` has the names that lead to the value, with a
-/// dot between them.
-pub fn decrypt(arena: Allocator, crypto: *const Context, keys: []const Key, encrypted: Members, place: *[]const u8) DecryptError!Members {
-    const cose_keys = try arena.alloc(Cose.Key, keys.len);
-    defer for (cose_keys) |*key| key.wipe();
-    const pointers = try arena.alloc(*const Cose.Key, keys.len);
-    for (keys, cose_keys, pointers) |*key, *cose_key, *pointer| {
-        cose_key.* = crypto.cose.key_from(&key.bytes);
-        pointer.* = cose_key;
-    }
+/// Decrypts every value of a file from `parse_encrypted`. After an error, `place` has the names that lead to the reader or to
+/// the value, with a dot between them.
+pub fn decrypt(arena: Allocator, crypto: *const Context, private_keys: []const PrivateKey, file: File, place: *[]const u8) DecryptError!Contents {
+    var reader: []const u8 = "";
+    const data_key = readers.open(crypto, private_keys, file.readers, &reader) catch |err| {
+        place.* = try std.fmt.allocPrint(arena, readers_name ++ ".{s}", .{reader});
+        return err;
+    };
+    var key = crypto.cose.key_from(&data_key);
+    defer key.wipe();
     var path: Path = .{};
-    return decrypt_members(arena, crypto, pointers, encrypted, &path, place);
+    return .{ .readers = file.readers, .data_key = data_key, .values = try decrypt_members(arena, crypto, &key, file.secrets, &path, place) };
 }
 
-fn decrypt_members(arena: Allocator, crypto: *const Context, keys: []const *const Cose.Key, encrypted: Members, path: *Path, place: *[]const u8) DecryptError!Members {
+fn decrypt_members(arena: Allocator, crypto: *const Context, key: *const Cose.Key, encrypted: Members, path: *Path, place: *[]const u8) DecryptError!Members {
     var values: Members = .empty;
     for (encrypted.keys(), encrypted.values()) |name, member| {
         const len = path.enter(name);
         defer path.len = len;
         try values.put(arena, name, switch (member) {
-            .object => |inner| .{ .object = try decrypt_members(arena, crypto, keys, inner, path, place) },
-            else => .{ .string = open(arena, crypto, keys, member.string, path.aad()) catch |err| {
+            .object => |inner| .{ .object = try decrypt_members(arena, crypto, key, inner, path, place) },
+            else => .{ .string = open(arena, crypto, key, member.string, path.aad()) catch |err| {
                 place.* = try path.names(arena);
                 return err;
             } },
@@ -136,32 +173,48 @@ fn decrypt_members(arena: Allocator, crypto: *const Context, keys: []const *cons
     return values;
 }
 
-fn open(arena: Allocator, crypto: *const Context, keys: []const *const Cose.Key, text: []const u8, aad: []const u8) DecryptError![]const u8 {
+fn open(arena: Allocator, crypto: *const Context, key: *const Cose.Key, text: []const u8, aad: []const u8) error{ Changed, OutOfMemory }![]const u8 {
     const encoded = text[marker.len..];
     const sealed = try arena.alloc(u8, Base64.Decoder.calcSizeForSlice(encoded) catch return error.Changed);
     Base64.Decoder.decode(sealed, encoded) catch return error.Changed;
-    const value = crypto.cose.open(try arena.alloc(u8, sealed.len), &.{ .keys = keys, .aad = aad, .sealed = sealed }) catch |err| return switch (err) {
-        error.UnknownKey => error.OtherKey,
-        error.UnknownFormat, error.Auth => error.Changed,
+    const value = crypto.cose.open(try arena.alloc(u8, sealed.len), &.{ .keys = &.{key}, .aad = aad, .sealed = sealed }) catch |err| return switch (err) {
+        error.UnknownKey, error.UnknownFormat, error.Auth => error.Changed,
         // The buffer is longer than the value, and `parse` checked the names.
         error.NoSpaceLeft, error.Invalid => unreachable,
     };
     return if (value.len > 0 and std.unicode.utf8ValidateSlice(value)) value else error.Changed;
 }
 
-/// A file before a change.
+/// The contents of a new file, which only the owner of this key can read.
+pub fn create(arena: Allocator, crypto: *const Context, key: *const PrivateKey) error{ WrongPublicKey, OutOfMemory }!Contents {
+    return with_readers(arena, crypto, .empty, &.{keys.public_key(crypto, key)});
+}
+
+/// These values for these readers, with a new data key. A reader of an older file cannot read the new one with its data key.
+pub fn with_readers(arena: Allocator, crypto: *const Context, values: Members, public_keys: []const PublicKey) error{ WrongPublicKey, OutOfMemory }!Contents {
+    const data_key = readers.create_data_key(crypto);
+    const added = try arena.alloc(Reader, public_keys.len);
+    for (public_keys, added) |public_key, *reader| reader.* = try readers.add(crypto, &data_key, public_key);
+    return .{ .readers = added, .data_key = data_key, .values = values };
+}
+
+/// The secrets of a file before a change.
 pub const Earlier = struct {
     values: Members,
     encrypted: Members,
 };
 
 /// Encrypts the values, and returns the text of the file. A value that is the same as in `earlier` keeps its encrypted text, so
-/// that git shows only the names whose values changed. Without `earlier`, each value gets a new one.
-pub fn encrypt(arena: Allocator, crypto: *const Context, key: *const Key, values: Members, earlier: ?Earlier) EncryptError![]const u8 {
-    var cose_key = crypto.cose.key_from(&key.bytes);
-    defer cose_key.wipe();
+/// that git shows only the names whose values changed. The data key must then be the same too. Without `earlier`, each value
+/// gets a new text.
+pub fn encrypt(arena: Allocator, crypto: *const Context, contents: *const Contents, earlier: ?Earlier) EncryptError![]const u8 {
+    var key = crypto.cose.key_from(&contents.data_key);
+    defer key.wipe();
     var path: Path = .{};
-    return to_text(arena, try encrypt_members(arena, crypto, &cose_key, values, earlier, &path));
+    var file: Members = .empty;
+    try file.put(arena, readers_name, .{ .object = try readers.to_json(arena, contents.readers) });
+    try file.put(arena, secrets_name, .{ .object = try encrypt_members(arena, crypto, &key, contents.values, earlier, &path) });
+    return to_text(arena, file);
 }
 
 fn encrypt_members(arena: Allocator, crypto: *const Context, key: *const Cose.Key, values: Members, earlier: ?Earlier, path: *Path) EncryptError!Members {
@@ -193,7 +246,7 @@ fn unchanged(earlier: ?Earlier, name: []const u8, value: []const u8) ?[]const u8
 fn seal(arena: Allocator, crypto: *const Context, key: *const Cose.Key, value: []const u8, aad: []const u8) EncryptError![]const u8 {
     if (value.len > Cose.secret_len_max) return error.LongValue;
     const buffer = try arena.alloc(u8, Cose.sealed_len(value.len));
-    // The lengths are right: the line above and `parse` checked them.
+    // The lengths are right: the line above and `check` checked them.
     const sealed = crypto.cose.seal(buffer, &.{ .key = key, .aad = aad, .secret = value }) catch unreachable;
     const text = try arena.alloc(u8, marker.len + Base64.Encoder.calcSize(sealed.len));
     text[0..marker.len].* = marker.*;
@@ -212,7 +265,7 @@ const Path = struct {
     buffer: [Cose.aad_len_max]u8 = (purpose ++ "\x00").* ++ @as([Cose.aad_len_max - purpose.len - 1]u8, @splat(0)),
     len: usize = purpose.len + 1,
 
-    /// Goes to a member, and returns the length before. `parse` checked that the names fit.
+    /// Goes to a member, and returns the length before. `check` made sure that the names fit.
     fn enter(path: *Path, name: []const u8) usize {
         const len = path.len;
         @memcpy(path.buffer[len..][0..name.len], name);
@@ -234,5 +287,6 @@ const Path = struct {
 };
 
 test {
-    _ = Key;
+    _ = keys;
+    _ = readers;
 }

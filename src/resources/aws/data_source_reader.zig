@@ -98,6 +98,8 @@ pub const DataSourceReader = struct {
         reader.matches.deinit(gpa);
         reader.blocks.deinit(gpa);
         reader.texts.deinit(gpa);
+        // A service can repeat a credential in its answer.
+        std.crypto.secureZero(u8, reader.page_answer);
         gpa.free(reader.page_answer);
         reader.* = undefined;
     }

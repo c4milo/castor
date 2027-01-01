@@ -3,6 +3,7 @@ const std = @import("std");
 const castor = @import("castor");
 const io_module = @import("io");
 
+const compile_kernels = @import("kernel_builds.zig").compile_kernels;
 const Configuration = castor.Configuration;
 const DiskBuild = io_module.disk_file.DiskBuild;
 const image_layout = io_module.image_layout;
@@ -20,11 +21,14 @@ pub const Options = struct {
     folder: []const u8,
     /// The path of the private key that signs the images with a certificate, or null.
     key: ?[]const u8,
+    /// The container program to use, or null for Docker, and then Podman.
+    container_program: ?io_module.kernel_cache.ContainerProgram,
 };
 
 const Builder = struct {
     gpa: std.mem.Allocator,
     layers: *LayerFiles,
+    environment: *const std.process.Environ.Map,
     options: Options,
     output: *Io.Writer,
 
@@ -119,6 +123,9 @@ pub fn build(builder: Builder, configuration: *const Configuration) !bool {
     var key: PrivateKey = undefined;
     defer key.wipe();
     if (!try prepare(builder, configuration, isos, disks, &key)) return false;
+    var cache = compile_kernels(layers.sources.io, arena, layers.crypto, builder.environment, configuration.isos.entries.items, builder.options.container_program) catch return false;
+    defer if (cache) |*kernels| kernels.close();
+    for (isos) |*iso| iso.kernels = if (cache) |*kernels| kernels else null;
     return try builder.write_images(configuration.images.entries.items) and try builder.write_files(isos) and try builder.write_files(disks);
 }
 

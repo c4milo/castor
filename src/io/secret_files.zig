@@ -13,7 +13,7 @@ pub const SecretFiles = struct {
     /// The paths start at its folder.
     sources: *const SourceFiles,
     /// The files that castor read, by their paths. It copies each path, because a second run of the file frees the first one.
-    encrypted: std.StringArrayHashMapUnmanaged(secret_file.Members) = .empty,
+    encrypted: std.StringArrayHashMapUnmanaged(secret_file.File) = .empty,
 
     pub fn reader(files: *SecretFiles) castor.SecretReader {
         return .{ .context = files, .check = check };
@@ -21,26 +21,26 @@ pub const SecretFiles = struct {
 
     fn check(context: ?*anyopaque, reference: SecretReference) ?Refusal {
         const files: *SecretFiles = @ptrCast(@alignCast(context.?));
-        const members = files.open(reference.file) catch |err| return files.explain_file(reference.file, err);
-        _ = secret_file.find(members, reference.names) catch |err| return files.explain_names(reference, err);
+        const file = files.open(reference.file) catch |err| return files.explain_file(reference.file, err);
+        _ = secret_file.find(file.secrets, reference.names) catch |err| return files.explain_names(reference, err);
         return null;
     }
 
     /// Reads each file once.
-    fn open(files: *SecretFiles, path: []const u8) !secret_file.Members {
-        if (files.encrypted.get(path)) |members| return members;
+    fn open(files: *SecretFiles, path: []const u8) !secret_file.File {
+        if (files.encrypted.get(path)) |file| return file;
         const arena = files.sources.arena;
         try files.sources.check_path(path);
         const text = try files.sources.folder.readFileAlloc(files.sources.io, path, arena, .limited(castor.limits.secret_file_bytes_max + 1));
-        const members = try secret_file.parse_encrypted(arena, text);
-        try files.encrypted.put(arena, try arena.dupe(u8, path), members);
-        return members;
+        const file = try secret_file.parse_encrypted(arena, text);
+        try files.encrypted.put(arena, try arena.dupe(u8, path), file);
+        return file;
     }
 
     fn explain_file(files: *const SecretFiles, path: []const u8, err: anyerror) Refusal {
         const text = files.print("{s}: {s}", .{ files.sources.shown_path(path), file_reason(err) });
         return .{ .parameter = .file, .reason = text, .help = switch (err) {
-            error.NotEncrypted => "Write each value into a new file with castor secrets set",
+            error.NotEncrypted, error.NotSecretFile => "Write each value into a new file with castor secrets set",
             error.FileNotFound => "Make it with castor secrets set",
             else => null,
         } };
@@ -63,6 +63,7 @@ pub const SecretFiles = struct {
 comptime {
     // castor can name each value that such a file can have.
     std.debug.assert(secret_file.depth_max == castor.limits.secret_key_names_max);
+    std.debug.assert(secret_file.readers.readers_max == castor.limits.secret_readers_max);
 }
 
 const out_of_memory: Refusal = .{ .parameter = .file, .reason = "the computer has no memory left" };
@@ -79,6 +80,10 @@ pub fn file_reason(err: anyerror) []const u8 {
         error.EmptyValue => "a value is empty",
         error.EmptyObject => "a name has no value below it. Delete the name",
         error.NotEncrypted => "a value in it is not encrypted",
+        error.NotSecretFile => "it is no file of castor secrets. Such a file has the two members readers and secrets",
+        error.NoReader => "it has no reader",
+        error.TooManyReaders => std.fmt.comptimePrint("it has more than {d} readers", .{secret_file.readers.readers_max}),
+        error.InvalidReader => "a reader in it is not correct. Restore the file from git",
         error.StreamTooLong => std.fmt.comptimePrint("it has more than {d} bytes", .{castor.limits.secret_file_bytes_max}),
         error.OutOfMemory => out_of_memory.reason,
         else => source_files.reason(err),

@@ -55,8 +55,8 @@ def main(customer: str, region: str, cidr_block: str, zones: list[Zone]) -> None
         )
 ```
 
-[AWS resources](aws.md) and [CoreWeave resources](coreweave.md) list the functions that a file can call. The README of
-[alondra](https://github.com/c4milo/alondra), the interpreter in castor, describes the language.
+[AWS resources](aws.md), [CoreWeave resources](coreweave.md) and [Redfish](redfish.md) list the functions that a file can
+call. The README of [alondra](https://github.com/c4milo/alondra), the interpreter in castor, describes the language.
 
 ## Give the values
 

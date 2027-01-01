@@ -22,9 +22,15 @@ pub const Style = enum {
     /// What a reader can skip: punctuation, the vertical line, and where a file declares something.
     quiet,
     success,
+    /// What a reader must look at, but is no mistake.
+    warning,
+    /// What a reader does not expect, and can leave as it is.
+    notice,
+    /// A value that another one replaces.
+    removed,
     /// What is wrong, and the carets under it.
     failure,
-    /// Where something is in a file.
+    /// Where something is: a place in a file, or a region.
     place,
     /// The word before a detail of an error, such as `help`.
     label,
@@ -40,6 +46,9 @@ pub const Style = enum {
             .record => &.{.blue},
             .quiet => &.{.dim},
             .success => &.{.green},
+            .warning => &.{.yellow},
+            .notice => &.{.blue},
+            .removed => &.{.red},
             .failure => &.{ .bold, .red },
             .place => &.{.cyan},
             .label => &.{.bold},
@@ -49,6 +58,10 @@ pub const Style = enum {
 
 pub const Canvas = struct {
     terminal: Terminal,
+    /// Whether a vertical line joins the lines of a block. A terminal without colors gets none.
+    joins_lines: bool = true,
+    /// The style of everything that the canvas gets, or null to keep the style of each part.
+    only_style: ?Style = null,
 
     /// The columns of one level of indentation.
     pub const indent_columns = 4;
@@ -62,12 +75,20 @@ pub const Canvas = struct {
         return canvas.terminal.mode != .no_color;
     }
 
+    /// A canvas that writes each part in one style.
+    pub fn in_style(canvas: Canvas, style: Style) Canvas {
+        var copy = canvas;
+        copy.only_style = style;
+        return copy;
+    }
+
     /// Writes a text of the program. A text from a file needs `write_quoted`, or `print` with a `VisibleText`.
     pub fn write(canvas: Canvas, style: Style, text: []const u8) Error!void {
         try canvas.print(style, "{s}", .{text});
     }
 
-    pub fn print(canvas: Canvas, style: Style, comptime format: []const u8, arguments: anytype) Error!void {
+    pub fn print(canvas: Canvas, part_style: Style, comptime format: []const u8, arguments: anytype) Error!void {
+        const style = canvas.only_style orelse part_style;
         for (style.colors()) |color| try canvas.terminal.setColor(color);
         try canvas.terminal.writer.print(format, arguments);
         if (style != .plain) try canvas.terminal.setColor(.reset);
@@ -78,10 +99,10 @@ pub const Canvas = struct {
         try canvas.print(style, "\"{f}\"", .{visible_text.VisibleText{ .text = text, .context = .quoted }});
     }
 
-    /// Starts a line inside a block. With colors, a vertical line joins the lines of the block.
+    /// Starts a line inside a block.
     pub fn start_line(canvas: Canvas, depth: usize) Error!void {
         std.debug.assert(depth > 0);
-        const has_vertical_line = canvas.has_colors();
+        const has_vertical_line = canvas.joins_lines and canvas.has_colors();
         if (has_vertical_line) try canvas.write(.quiet, "│");
         try canvas.terminal.writer.splatByteAll(' ', depth * indent_columns - @intFromBool(has_vertical_line));
     }
@@ -109,4 +130,8 @@ test "the vertical line takes a column of the indentation" {
     const canvas: Canvas = .{ .terminal = .{ .writer = &writer, .mode = .escape_codes } };
     try canvas.start_line(2);
     try std.testing.expectEqualStrings("\x1b[2m│\x1b[0m       ", writer.buffered());
+    writer = .fixed(&buffer);
+    try canvas.in_style(.quiet).write(.failure, "a");
+    try canvas.in_style(.plain).write(.failure, "b");
+    try std.testing.expectEqualStrings("\x1b[2ma\x1b[0mb", writer.buffered());
 }

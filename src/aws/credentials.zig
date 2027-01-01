@@ -1,6 +1,7 @@
 //! The temporary credentials of an IAM role.
 const std = @import("std");
 const limits = @import("limits.zig");
+const profile_module = @import("profile.zig");
 
 /// The texts are slices of what the caller gave.
 pub const Credentials = struct {
@@ -25,32 +26,18 @@ pub const Credentials = struct {
     /// each request.
     pub fn parse(text: []const u8, profile: []const u8) Error!Credentials {
         if (text.len > limits.credentials_file_bytes_max) return error.CredentialsTooLong;
-        var credentials: Credentials = .{ .access_key_id = "", .secret_access_key = "", .session_token = "" };
-        var is_in_profile = false;
-        var lines = std.mem.splitScalar(u8, text, '\n');
-        while (lines.next()) |line| {
-            const trimmed = std.mem.trim(u8, line, &std.ascii.whitespace);
-            if (std.mem.startsWith(u8, trimmed, "[")) {
-                is_in_profile = is_section(trimmed, profile);
-            } else if (is_in_profile) credentials.read_setting(trimmed);
+        var credentials: Credentials = undefined;
+        inline for (comptime std.meta.fieldNames(Credentials)) |field| {
+            @field(credentials, field) = profile_module.find_setting(text, .credentials, profile, "aws_" ++ field) orelse "";
         }
+        return credentials.check();
+    }
+
+    /// Refuses credentials that are not complete, or not temporary.
+    pub fn check(credentials: Credentials) Error!Credentials {
         if (credentials.access_key_id.len == 0 or credentials.secret_access_key.len == 0) return error.CredentialsMissing;
         if (credentials.session_token.len == 0) return error.CredentialsNotTemporary;
         return credentials;
-    }
-
-    fn is_section(line: []const u8, name: []const u8) bool {
-        return std.mem.endsWith(u8, line, "]") and std.mem.eql(u8, line[1 .. line.len - 1], name);
-    }
-
-    /// A line that is a comment, or a setting of something else, changes nothing.
-    fn read_setting(credentials: *Credentials, line: []const u8) void {
-        const name, const value = std.mem.cutScalar(u8, line, '=') orelse return;
-        inline for (comptime std.meta.fieldNames(Credentials)) |field| {
-            if (std.mem.eql(u8, std.mem.trimEnd(u8, name, &std.ascii.whitespace), "aws_" ++ field)) {
-                @field(credentials, field) = std.mem.trimStart(u8, value, &std.ascii.whitespace);
-            }
-        }
     }
 };
 

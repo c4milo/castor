@@ -4,6 +4,7 @@ pub const aws_client = @import("aws_client.zig");
 pub const disk_file = @import("disk_file.zig");
 pub const image_layout = @import("image_layout.zig");
 pub const iso_file = @import("iso_file.zig");
+pub const kernel_cache = @import("kernel_cache.zig");
 pub const LayerFiles = @import("layer_files.zig").LayerFiles;
 pub const RedfishClient = @import("redfish_client.zig").RedfishClient;
 pub const secret_files = @import("secret_files.zig");
@@ -16,9 +17,19 @@ test {
     // `-Dtest-filter` can leave out every test that uses castor, and castor names what stdx needs to link.
     _ = @import("castor");
     _ = aws_client;
+    _ = @import("aws_client_test.zig");
+    _ = @import("aws_credential_source.zig");
+    _ = @import("aws_endpoint.zig");
+    _ = @import("aws_failure.zig");
+    _ = @import("aws_identity.zig");
+    _ = @import("aws_sessions.zig");
+    _ = @import("credential_process.zig");
+    _ = @import("secret_filter.zig");
+    _ = @import("wiping_allocator.zig");
     _ = disk_file;
     _ = image_layout;
     _ = iso_file;
+    _ = kernel_cache;
     _ = RedfishClient;
     _ = secret_files;
     _ = source_files;

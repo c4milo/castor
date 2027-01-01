@@ -187,8 +187,13 @@ const Generator = struct {
     fn write_operation(generator: *Generator, namespace: []const u8, operation: Operations.ShapeOptions) Error!void {
         const description = try generator.find_operation(namespace, operation.name);
         try generator.writer.print("\npub const {s} = struct {{\n", .{operation.name});
-        try generator.write_members(generator.target_of(description.get("input").?.object), operation);
-        try generator.writer.print("\n    pub const service = service_metadata;\n    pub const action = \"{s}\";\n", .{operation.name});
+        const input = generator.target_of(description.get("input").?.object);
+        // A request such as `GetCallerIdentity` has no parameters.
+        if (input.get("members").?.object.count() > 0) {
+            try generator.write_members(input, operation);
+            try generator.writer.writeByte('\n');
+        }
+        try generator.writer.print("    pub const service = service_metadata;\n    pub const action = \"{s}\";\n", .{operation.name});
         if (generator.output_of(description)) |shape_id| {
             try generator.writer.print("    pub const Output = outputs.{f};\n", .{std.zig.fmtId(short_name(shape_id))});
         } else try generator.writer.writeAll("    pub const Output = void;\n");
@@ -366,6 +371,8 @@ const Generator = struct {
             .integer => return "i32",
             .string => return "[]const u8",
             .long => return if (generator.side == .answer) "i64" else error.UnsupportedModel,
+            // A date and a time as a text, such as `2026-12-31T20:00:00Z`.
+            .timestamp => return if (generator.side == .answer) "[]const u8" else error.UnsupportedModel,
             .list => return generator.list_type_name(member, target.get("member").?.object),
             // AWS can add a value, and castor must still read the answer.
             .@"enum" => if (generator.side == .answer or contains(generator.open_enums, short_name(shape_id))) return "[]const u8",
@@ -438,7 +445,7 @@ fn is_list(zig_type: []const u8) bool {
 }
 
 /// The types that the requests and the answers have. Each other one stops the tool.
-const Kind = enum { boolean, integer, long, string, @"enum", list, structure };
+const Kind = enum { boolean, integer, long, string, timestamp, @"enum", list, structure };
 
 fn kind_of(shape: Object) ?Kind {
     return std.meta.stringToEnum(Kind, shape.get("type").?.string);

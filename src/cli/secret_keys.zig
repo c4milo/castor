@@ -1,5 +1,5 @@
-//! The keys that decrypt the files of secrets. castor encrypts with the first one. The others only decrypt, while a team changes
-//! its key.
+//! The private keys of the person who runs castor. castor uses the first one for a new file. The others only decrypt, while the
+//! person changes their key.
 const std = @import("std");
 const castor = @import("castor");
 const safe_file = @import("safe_file.zig");
@@ -9,9 +9,9 @@ const stdx = @import("stdx");
 const Allocator = std.mem.Allocator;
 const Environment = std.process.Environ.Map;
 const Io = std.Io;
-const Key = secret_file.Key;
+const PrivateKey = secret_file.PrivateKey;
 
-const key_variable = "CASTOR_SECRETS_KEY";
+pub const key_variable = "CASTOR_SECRETS_KEY";
 /// Only the owner can use the folder and the file.
 const private_folder: Io.File.Permissions = .fromMode(0o700);
 const private_file: Io.File.Permissions = .fromMode(0o600);
@@ -25,7 +25,7 @@ pub const KeyFile = struct {
     pub fn path(file: KeyFile) error{ NoHomeFolder, KeyInPath, OutOfMemory }![]const u8 {
         if (file.variable("CASTOR_SECRETS_KEY_FILE")) |text| {
             // A message would show the key, and a new file would have it as its name.
-            return if (std.mem.find(u8, text, Key.prefix) != null) error.KeyInPath else text;
+            return if (std.mem.find(u8, text, PrivateKey.prefix) != null) error.KeyInPath else text;
         }
         const end = "castor/secrets.key";
         if (file.variable("XDG_CONFIG_HOME")) |folder| return std.fs.path.join(file.arena, &.{ folder, end });
@@ -38,8 +38,8 @@ pub const KeyFile = struct {
         return file.variable(key_variable) != null;
     }
 
-    /// The keys, with the one that encrypts first.
-    pub fn read(file: KeyFile) ![]const Key {
+    /// The keys, with the current one first.
+    pub fn read(file: KeyFile) ![]const PrivateKey {
         if (file.variable(key_variable)) |text| return file.parse(text);
         return file.read_file() catch |err| switch (err) {
             error.FileNotFound => error.NoKey,
@@ -47,7 +47,7 @@ pub const KeyFile = struct {
         };
     }
 
-    pub fn read_file(file: KeyFile) ![]const Key {
+    pub fn read_file(file: KeyFile) ![]const PrivateKey {
         const file_path = try file.path();
         const keys = try file.parse(try file.read_text(file_path));
         const mode = (try Io.Dir.cwd().statFile(file.io, file_path, .{})).permissions.toMode();
@@ -64,8 +64,8 @@ pub const KeyFile = struct {
     }
 
     /// Each line has a key, or a comment after `#`.
-    fn parse(file: KeyFile, text: []const u8) error{ NotKey, EmptyKeyFile, OutOfMemory }![]const Key {
-        var keys: std.ArrayList(Key) = .empty;
+    fn parse(file: KeyFile, text: []const u8) error{ NotKey, InvalidOwner, EmptyKeyFile, OutOfMemory }![]const PrivateKey {
+        var keys: std.ArrayList(PrivateKey) = .empty;
         var lines = std.mem.tokenizeAny(u8, text, "\r\n");
         while (lines.next()) |line| {
             const trimmed = std.mem.trim(u8, line, " \t");
@@ -76,21 +76,21 @@ pub const KeyFile = struct {
     }
 
     /// Writes a new key into a new file.
-    pub fn create(file: KeyFile, crypto: *const stdx.crypto.Context) !void {
+    pub fn create(file: KeyFile, crypto: *const stdx.crypto.Context, name: []const u8) !void {
         const file_path = try file.path();
         if (std.fs.path.dirname(file_path)) |folder| _ = try Io.Dir.cwd().createDirPathStatus(file.io, folder, private_folder);
-        try file.write(file_path, try file.new_lines(crypto), false);
+        try file.write(file_path, try file.new_lines(crypto, name), false);
     }
 
-    /// Puts a new key before the old ones.
+    /// Puts a new key with the same name before the old ones.
     pub fn rotate(file: KeyFile, crypto: *const stdx.crypto.Context) !void {
         // The new file goes to where a symbolic link leads, so that the link stays.
         const file_path = try Io.Dir.cwd().realPathFileAlloc(file.io, try file.path(), file.arena);
         const locked = try safe_file.lock(file.io, file_path);
         defer locked.close(file.io);
         const old = try file.read_text(file_path);
-        _ = try file.parse(old);
-        try file.write(file_path, try std.mem.concat(file.arena, u8, &.{ try file.new_lines(crypto), old }), true);
+        const keys = try file.parse(old);
+        try file.write(file_path, try std.mem.concat(file.arena, u8, &.{ try file.new_lines(crypto, keys[0].name), old }), true);
     }
 
     fn write(file: KeyFile, file_path: []const u8, text: []const u8, replace: bool) !void {
@@ -101,12 +101,12 @@ pub const KeyFile = struct {
     }
 
     /// The date tells a person which of several keys is the old one.
-    fn new_lines(file: KeyFile, crypto: *const stdx.crypto.Context) Allocator.Error![]const u8 {
-        const key: Key = .create(crypto);
+    fn new_lines(file: KeyFile, crypto: *const stdx.crypto.Context, name: []const u8) Allocator.Error![]const u8 {
+        const key = secret_file.keys.create(crypto, name);
         const now: std.time.epoch.EpochSeconds = .{ .secs = @intCast(Io.Timestamp.now(file.io, .real).toSeconds()) };
         const year_day = now.getEpochDay().calculateYearDay();
         const month_day = year_day.calculateMonthDay();
-        return std.fmt.allocPrint(file.arena, "# Made on {d:0>4}-{d:0>2}-{d:0>2}\n{s}\n", .{ year_day.year, month_day.month.numeric(), month_day.day_index + 1, &key.to_text() });
+        return std.fmt.allocPrint(file.arena, "# Made on {d:0>4}-{d:0>2}-{d:0>2}\n{s}\n", .{ year_day.year, month_day.month.numeric(), month_day.day_index + 1, try key.to_text(file.arena) });
     }
 
     fn variable(file: KeyFile, name: []const u8) ?[]const u8 {

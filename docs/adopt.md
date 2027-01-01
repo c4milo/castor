@@ -60,8 +60,9 @@ You can give each option several times, and `--region` together with one of the 
 `--tag` can be in a command.
 
 Without `--region`, castor asks AWS for the list of regions, in the region of `AWS_REGION` or in `us-east-1`. It then
-searches each region that the account has enabled. castor skips a region that AWS does not let you read, and one that it
-does not know, and the report names it. With `--region`, castor stops with an error when AWS refuses access.
+searches each region that the account has enabled. castor skips a region that AWS does not let you read, or that does
+not accept the credentials, and one that it does not know, and the report names it. With `--region`, castor stops with
+an error when AWS refuses access.
 
 ## What the found resources refer to
 
@@ -80,14 +81,17 @@ which finds all of these together.
 
 ## Account and name
 
-castor takes the ID of the account from the owner of the resources, and prints it. Check that it is yours: in a VPC that
-another account shares with you, the owner of each resource can be that account. Then give your ID with `--account`, and
-castor leaves out what belongs to others. castor asks for `--account` when the resources have several owners.
+castor asks AWS which account its credentials belong to, and writes the code for that account. It gets the credentials as
+[the README](../README.md#connect-to-each-account) says. `castor adopt` takes no role, so the credentials must be of the
+account itself. With `--account 123456789012`, castor stops when they belong to another account.
 
-AWS does not say who owns some resources, such as an elastic IP. When castor finds only those, give the ID with
-`--account` too.
+castor leaves out what another account owns, such as a subnet of a VPC that the account shares with you.
 
 The name of the account in the code is its ID. `--account-name production` gives it another one.
+
+To join the code of several runs, keep only one call of `aws_account` for each account. Two calls with the same ID and
+different names are an error. When castor must assume a role in the account later, add the
+[`role_name`](aws.md#accounts-and-regions) to this call.
 
 ## What castor finds
 

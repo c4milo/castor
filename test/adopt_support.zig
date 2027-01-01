@@ -13,8 +13,16 @@ pub const Client = struct {
     sessions: [2]*fake.Session,
     service_error: struct { code: []const u8 } = .{ .code = "" },
     last: *fake.Session = undefined,
+    /// The account of the last request.
+    account_id: []const u8 = "",
+    /// The region that does not accept the credentials.
+    refused_region: []const u8 = "",
+    /// Null when the failure is for the whole account.
+    region_answer: ?[]const u8 = "InvalidClientTokenId: wrong",
 
-    pub fn call(client: *Client, _: anytype, region: []const u8, operation: anytype, answer: []u8) !@TypeOf(operation).Output {
+    pub fn call(client: *Client, account: castor.AwsAccount, region: []const u8, operation: anytype, answer: []u8) !@TypeOf(operation).Output {
+        client.account_id = account.id;
+        if (std.mem.eql(u8, region, client.refused_region)) return error.ConnectionFailed;
         for (client.sessions) |session| {
             if (!std.mem.eql(u8, session.service.region, region)) continue;
             client.last = session;
@@ -22,6 +30,10 @@ pub const Client = struct {
             return session.call_into(operation, answer);
         }
         return error.UnknownRegion;
+    }
+
+    pub fn region_refusal(client: *const Client) ?[]const u8 {
+        return client.region_answer;
     }
 
     pub fn find_unknown(client: *Client, list: []const u8, known: []const aws.unknown_elements.KnownElement, context: anytype) !void {

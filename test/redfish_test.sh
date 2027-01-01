@@ -77,24 +77,25 @@ boot='PATCH /redfish/v1/Systems/1 {"Boot":{"BootSourceOverrideEnabled":"Once","B
 cancel='PATCH /redfish/v1/Systems/1 {"Boot":{"BootSourceOverrideEnabled":"Disabled"}}'
 reset='POST /redfish/v1/Systems/1/Actions/ComputerSystem.Reset {"ResetType":"'
 
-run secrets keygen > /dev/null 2>&1
-run secrets set secrets.json bmc <<< hunter2
-run secrets set secrets.json wrong <<< hunter3
+run secrets keygen ana > /dev/null 2>&1
+run secrets set secrets.json bmc <<< hunter2 2> /dev/null
+run secrets set secrets.json wrong <<< hunter3 2> /dev/null
 
 # An empty drive.
 start On ''
-expect 0 'redfish_virtual_media  # rack.star:3
-    create
-    system = redfish_computer_system "web-1"
-    the drive is empty
+expect 0 'Redfish
 
-1 to create, 0 to change, 0 to replace, 2 the same, 0 not compared, 0 not declared' apply --dry-run rack.star
+ + redfish_virtual_media web-1  rack.star:3
+
+= 2 the same, + 1 new' apply --dry-run rack.star
 expect 1 'castor: cannot run: web-1, at the BMC bmc-1: the drive is empty. Run castor apply first' run rack.star web-1 boot_iso
 expect_requests
 expect 0 "web-1: inserted $image"$'\n''1 changed, 0 the same. castor restarted no host' apply rack.star
 expect 0 '0 changed, 1 the same. castor restarted no host' apply rack.star
 expect_requests "$insert"
-expect 0 '0 to create, 0 to change, 0 to replace, 3 the same, 0 not compared, 0 not declared' apply --dry-run rack.star
+expect 0 'Redfish
+
+= 3 the same' apply --dry-run rack.star
 
 # The boot from the image, of a host that is on.
 expect 0 "web-1: the BMC accepted the restart (GracefulRestart). The next boot starts from $image"$'\n''A BMC cannot say which system started, so look at the console of the host' run rack.star web-1 boot_iso
@@ -104,14 +105,12 @@ expect 1 'castor: cannot run: the file declares no redfish_virtual_media for a h
 
 # Another image, in a host that is off.
 start Off "$old"
-expect 0 'redfish_virtual_media  # rack.star:3
-    change
-    system = redfish_computer_system "web-1"
-    image: castor apply can change it
-        file: "'$image'"
-        BMC:  "'$old'"
+expect 0 'Redfish
 
-0 to create, 1 to change, 0 to replace, 2 the same, 0 not compared, 0 not declared' apply --dry-run rack.star
+ ~ redfish_virtual_media web-1  rack.star:3
+     image  "'$old'" → "'$image'"
+
+= 2 the same, ~ 1 to change' apply --dry-run rack.star
 expect 1 'castor: cannot run: web-1, at the BMC bmc-1: the drive has another image than the file. Run castor apply first' run rack.star web-1 boot_iso
 expect_requests
 expect 0 '{"type":"change","function":"redfish_virtual_media","name":null,"file":"rack.star","line":3,"column":22,"host":"web-1","operation":"replace","previous_image":"'$old'","is_previous_image_hidden":false,"image":"'$image'"}
@@ -142,7 +141,7 @@ expect_requests "$boot"
 # A URL that castor did not write can have a login.
 start On 'https://user:other-password@images.example.com/old.iso'
 output=$(run apply --dry-run rack.star)
-[[ $output == *'BMC:  "(hidden URL, because it can have a password)"'* && $output != *other-password* ]] || exit 1
+[[ $output == *'image  "(hidden URL, because it can have a password)"'* && $output != *other-password* ]] || exit 1
 output=$(run apply --json --dry-run rack.star)
 [[ $output == *'"actual":"(hidden URL, because it can have a password)"'* && $output != *other-password* ]] || exit 1
 output=$(run apply --json rack.star)
@@ -160,6 +159,7 @@ expect_requests 'POST /redfish/v1/Drives/Cd/Eject {}' "$insert"
 start On "$old"
 serial_number=EXAMPLE9 write_file "http://127.0.0.1:$(< port)"
 expect 1 'castor: cannot apply: web-1, at the BMC bmc-1: the BMC has no host with this serial_number and uuid. It has one with the serial number EXAMPLE2 and the UUID none' apply rack.star
+expect 1 'castor: cannot compare: web-1, at the BMC bmc-1: the BMC has no host with this serial_number and uuid. It has one with the serial number EXAMPLE2 and the UUID none' apply --dry-run rack.star
 expect 1 'castor: cannot run: web-1, at the BMC bmc-1: the BMC has no host with this serial_number and uuid. It has one with the serial number EXAMPLE2 and the UUID none' run rack.star web-1 boot_iso
 expect_requests
 : > requests
@@ -180,7 +180,9 @@ second_host=
 write_file 'https://192.0.2.10'
 expect 1 '{"type":"error","kind":"apply","message":"the BMC bmc-1 has an https URL, and castor has no HTTPS yet","service":"bmc-1"}' apply --dry-run --json rack.star
 write_file "http://127.0.0.1:$(< port)"
-key_file=none expect 1 'castor: cannot apply: cannot read your key: you have no key. To get the one of your team, ask a person who has it. To make a new one, run castor secrets keygen' apply rack.star
+key_file=none expect 1 'castor: cannot apply: cannot read your key: you have no key. Make one with castor secrets keygen' apply rack.star
+key_file=$folder/ben.key run secrets keygen ben 2> /dev/null
+key_file=$folder/ben.key expect 1 'castor: cannot apply: cannot decrypt secrets.json: you are not one of its readers. Give the output of castor secrets public-key to a reader, who then runs castor secrets add-reader, or castor secrets replace-reader if you had another key' apply rack.star
 stop
 expect 1 'castor: cannot apply: the BMC bmc-1: nothing listens at its url. Check the url of the redfish_service, and that the BMC is on' apply rack.star
 cat > other.star <<'STAR'
@@ -204,27 +206,39 @@ region = aws_region(account = aws_account(name = "production", id = "11112222333
 shared = aws.data.vpc(region = region, tags = {"team": "network"})
 aws_subnet(name = "web-a", vpc = shared, cidr_block = "10.0.1.0/24", availability_zone = "us-east-1a")
 STAR
-expect 0 'aws.data.vpc "vpc-0123456789abcdef0"  # rack.star:6, castor only reads it
-    region     = aws_region "us-east-1" in aws_account "production" (111122223333)
-    tags       = {"team": "network"}
-    cidr_block = "10.0.0.0/16"
+expect 0 'AWS › production 111122223333 › us-east-1
 
-redfish_virtual_media  # rack.star:3
-    change
-    system = redfish_computer_system "web-1"
-    image: castor apply can change it
-        file: "'$image'"
-        BMC:  "'$old'"
+ ← aws.data.vpc  vpc-0123456789abcdef0  {"team": "network"}  rack.star:6
 
-aws_subnet "web-a"  # rack.star:7
-    create
-    not checked: cidr_block, because castor does not read the other subnets of aws.data.vpc "vpc-0123456789abcdef0"
+ + aws_subnet web-a  rack.star:7
+     not checked: cidr_block, because castor does not read the other subnets of aws.data.vpc "vpc-0123456789abcdef0"
 
-1 to create, 1 to change, 0 to replace, 2 the same, 0 not compared, 0 not declared
-1 data source read, 1 check not done' apply --dry-run rack.star
+Redfish
+
+ ~ redfish_virtual_media web-1  rack.star:3
+     image  "'$old'" → "'$image'"
+
+= 2 the same, ~ 1 to change, + 1 new
+← 1 data source read, 1 check not done' apply --dry-run rack.star
 output=$(run apply --dry-run --json rack.star)
-[[ $output == *'"id":"vpc-0123456789abcdef0","owner":"111122223333","values":{"cidr_block":"10.0.0.0/16"}'*'"actual":"'$old'"'*'"data_sources":1,"unchecked":1}' ]] || exit 1
+[[ $output == *'"id":"vpc-0123456789abcdef0","owner":"111122223333","values":{"cidr_block":"10.0.0.0/16"}'*'"provider":"redfish"'*'"actual":"'$old'"'*'"data_sources":1,"unchecked":1}' ]] || exit 1
 expect_requests
+# castor identity sends no password to the BMC.
+: > requests
+expect 0 'AWS
+    first credentials
+        source    AWS_SHARED_CREDENTIALS_FILE
+        identity  arn:aws:sts::111122223333:assumed-role/castor/castor
+
+    production 111122223333
+        us-east-1  arn:aws:sts::111122223333:assumed-role/castor/castor
+
+Redfish
+    castor identity does not log in to a BMC. castor apply --dry-run does
+
+1 of 1 region is ready' identity rack.star
+[[ $(run identity --json rack.star) == *'{"type":"provider","provider":"redfish","status":"not_supported"}'* ]] || exit 1
+[[ ! -s requests ]] || exit 1
 aws=()
 stop
 reads_aws='the file reads resources of AWS, and only castor apply --dry-run can do that yet. Put the resources of Redfish into a file of their own'

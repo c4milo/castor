@@ -144,7 +144,7 @@
         .{ .name = "Region", .members = .{"RegionName"}, .required = .{"RegionName"} },
         .{ .name = "Reservation", .members = .{"Instances"}, .not_empty = .{"Instances"} },
         .{ .name = "ResponseLaunchTemplateData", .members = .{ "ImageId", "InstanceType", "SecurityGroupIds", "IamInstanceProfile", "UserData", "MetadataOptions", "TagSpecifications" } },
-        .{ .name = "Route", .members = .{ "DestinationCidrBlock", "DestinationIpv6CidrBlock", "DestinationPrefixListId", "GatewayId", "EgressOnlyInternetGatewayId", "NatGatewayId", "NetworkInterfaceId", "VpcPeeringConnectionId", "TransitGatewayId", "State", "Origin" }, .required = .{"State"} },
+        .{ .name = "Route", .members = .{ "DestinationCidrBlock", "DestinationIpv6CidrBlock", "DestinationPrefixListId", "GatewayId", "EgressOnlyInternetGatewayId", "NatGatewayId", "NetworkInterfaceId", "VpcPeeringConnectionId", "TransitGatewayId", "CarrierGatewayId", "CoreNetworkArn", "LocalGatewayId", "OdbNetworkArn", "InstanceId", "State", "Origin" }, .required = .{"State"} },
         .{ .name = "RouteTable", .members = .{ "RouteTableId", "OwnerId", "VpcId", "Routes", "Associations", "Tags" }, .required = .{"RouteTableId"} },
         .{ .name = "RouteTableAssociation", .members = .{ "RouteTableAssociationId", "SubnetId", "Main", "AssociationState" }, .required = .{"RouteTableAssociationId"} },
         .{ .name = "RouteTableAssociationState", .members = .{"State"} },

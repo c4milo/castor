@@ -70,11 +70,23 @@ pub const RouteTable = struct {
 
 fn compare_target(reader: anytype, differences: Differences, declared: route.Route, actual: anytype) !void {
     inline for (route.targets) |target| {
-        const field, const actual_field = target;
-        if (@field(declared, field)) |handle| return differences.check_optional_id(field, reader.id_of(handle), @field(actual, actual_field), .in_place);
+        const field = target[0];
+        if (@field(declared, field)) |handle| return differences.check_optional_id(field, reader.id_of(handle), find_target(actual), .in_place);
     }
     // The check of a route refuses one without a target.
     unreachable;
+}
+
+/// The ID or the ARN of the target that the route has at AWS, of any type.
+fn find_target(actual: anytype) ?[]const u8 {
+    inline for (route.targets) |target| {
+        if (@field(actual, target[1])) |id| return id;
+    }
+    // No file can declare these. AWS can give the network interface of an instance too, which the first loop finds.
+    inline for (.{ "carrier_gateway_id", "core_network_arn", "local_gateway_id", "odb_network_arn", "instance_id" }) |field| {
+        if (@field(actual, field)) |id| return id;
+    }
+    return null;
 }
 
 /// The route that a request made. A virtual private gateway can add another one for the same block.

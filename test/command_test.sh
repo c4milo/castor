@@ -44,6 +44,7 @@ expect_usage 'castor: Unknown command: bild' bild app/image.star
 expect_usage 'castor: Unknown option: --force' build app/image.star --force
 expect_usage 'castor: show needs a file' show
 expect_usage 'castor: apply needs a file' apply
+expect_usage 'castor: identity needs a file' identity
 expect_usage 'castor: --dry-run takes no value' apply --dry-run=true app/image.star
 expect_usage 'castor: Unexpected argument: more' apply app/image.star --dry-run more
 expect_usage 'castor: Unknown option: --dry-run' show --dry-run app/image.star
@@ -61,6 +62,7 @@ expect_usage 'castor: Unexpected argument: web.star' adopt --region us-east-1 we
 
 expect 1 'castor: app/empty.star declares no image. Declare one with oci_image' build app/empty.star out
 expect 0 '0 resources' show app/empty.star
+expect 0 '0 changed, 0 the same. castor restarted no host' apply app/empty.star
 
 # With --arguments, castor calls main with the values of a JSON file.
 cat > app/main.star <<'STAR'
@@ -71,7 +73,7 @@ echo '{"name": "files"}' > values.json
 shown=$("$castor" show app/main.star --arguments values.json)
 [[ $shown == *'coreweave_object_storage_bucket "files"'*'1 resource' ]] || exit 1
 [[ $("$castor" show --arguments - app/main.star < values.json) == "$shown" ]] || exit 1
-[[ $("$castor" apply --dry-run --arguments values.json app/main.star) == *'1 not compared, 0 not declared' ]] || exit 1
+[[ $("$castor" apply --dry-run --arguments values.json app/main.star) == *'· 1 not compared' ]] || exit 1
 expect 1 'castor: app/main.star declares no image. Declare one with oci_image' build --arguments values.json app/main.star out
 # castor hides a value that main gives to mask, also when the text has a mistake.
 cat > app/masked.star <<'STAR'
@@ -116,28 +118,81 @@ expect_usage 'castor: --arguments needs a JSON file, or - for the standard input
 expect_usage 'castor: --arguments needs a JSON file, or - for the standard input' show --arguments --json app/main.star
 expect_usage 'castor: Give --arguments only once' show --arguments values.json --arguments values.json app/main.star
 
-# apply must not call AWS, and must not read the file with the credentials of the person.
-unset AWS_ENDPOINT_URL AWS_SHARED_CREDENTIALS_FILE AWS_PROFILE
-expect 1 '{"type":"error","kind":"apply","message":"castor does not call AWS yet. Set AWS_ENDPOINT_URL to the URL of an emulator, such as http://127.0.0.1:4566"}' apply --dry-run --json app/empty.star
-expect 1 'castor: cannot compare: castor does not call AWS yet. Set AWS_ENDPOINT_URL to the URL of an emulator, such as http://127.0.0.1:4566' apply --dry-run app/empty.star
+# apply and identity must not call AWS, and must not read the files with the credentials of the person.
+unset ${!AWS_@}
+export HOME=$folder/home
+mkdir -p home/.aws
+printf '[default]\naws_access_key_id = ASIAHOME\naws_secret_access_key = hunter2\naws_session_token = hunter2\n' > home/.aws/credentials
+expect 1 '{"type":"error","kind":"connection","reason":"no_endpoint","provider":"aws","message":"castor does not call AWS yet","help":"Set AWS_ENDPOINT_URL to the URL of an emulator on this computer, such as http://127.0.0.1:4566"}' apply --dry-run --json app/empty.star
+# connection <message> <arguments of castor>... expects the message, and a status of 1.
+connection() {
+  local message=$1 output
+  shift
+  output=$("$castor" "$@" 2>&1) && exit 1
+  [[ $output == *"✗ $message"* && $output != *hunter2* ]] || { printf 'expected %s, got %s\n' "$message" "$output" >&2; exit 1; }
+}
+cat > app/two.star <<'STAR'
+production = aws_account(name = "production", id = "111122223333")
+aws_region(account = production, name = "us-east-1")
+aws_region(account = production, name = "eu-west-1")
+aws_account(name = "test", id = "444455556666")
+coreweave_object_storage_bucket(name = "files", zone = "US-EAST-04A")
+STAR
+connection 'castor does not call AWS yet' apply --dry-run app/two.star
 for url in https://ec2.us-east-1.amazonaws.com http://192.0.2.1:5000 http://127.0.0.1.example.com:5000; do
-  AWS_ENDPOINT_URL=$url expect 1 'castor: cannot compare: AWS_ENDPOINT_URL must be the http URL of an emulator on this computer, such as http://127.0.0.1:4566' apply --dry-run app/empty.star
+  AWS_ENDPOINT_URL=$url connection 'AWS_ENDPOINT_URL is not the http URL of this computer' identity app/two.star
 done
+# The standard output of adopt has only code, and with --json one stream.
+failure=$("$castor" adopt --region us-east-1 2>stderr) && exit 1
+[[ -z $failure && $(<stderr) == *'✗ castor does not call AWS yet'*'castor adopted nothing' ]] || { printf 'got %s\n' "$failure$(<stderr)" >&2; exit 1; }
+expect 1 '{"type":"error","kind":"connection","reason":"no_endpoint","provider":"aws","message":"castor does not call AWS yet","help":"Set AWS_ENDPOINT_URL to the URL of an emulator on this computer, such as http://127.0.0.1:4566"}' adopt --json --region us-east-1
 # castor compares nothing of CoreWeave yet, so a file with no resource of AWS needs no emulator.
 echo 'coreweave_object_storage_bucket(name = "files", zone = "US-EAST-04A")' > app/coreweave.star
-expect 0 'coreweave_object_storage_bucket "files"  # coreweave.star:1
-    castor cannot compare this type yet
+expect 0 'CoreWeave
 
-0 to create, 0 to change, 0 to replace, 0 the same, 1 not compared, 0 not declared' apply --dry-run app/coreweave.star
+ · coreweave_object_storage_bucket files  coreweave.star:1
+
+· 1 not compared' apply --dry-run app/coreweave.star
 # Without --dry-run, castor must not look as if it changed a provider.
 expect 1 'castor: cannot apply: castor cannot change coreweave_object_storage_bucket yet. Put the resources of Redfish into a file of their own, or give --dry-run to compare all of them' apply app/coreweave.star
-export AWS_ENDPOINT_URL=http://127.0.0.1:5000
-expect 1 'castor: cannot compare: set AWS_SHARED_CREDENTIALS_FILE to a file with temporary credentials of the emulator' apply --dry-run app/empty.star
-cat > app/two.star <<'STAR'
-aws_account(name = "production", id = "111122223333")
-aws_account(name = "test", id = "444455556666")
-STAR
-AWS_SHARED_CREDENTIALS_FILE=none expect 1 'castor: cannot compare: the files name more than one account, and castor can compare only one' apply --dry-run app/two.star
+expect 0 'CoreWeave
+    castor does not connect to CoreWeave yet
+
+castor checked nothing, because the files name no account of AWS' identity app/coreweave.star
+expect 0 '{"type":"provider","provider":"coreweave","status":"not_supported"}
+{"type":"summary","ready":0,"failed":0}' identity --json app/coreweave.star
+# Nothing listens on port 1.
+export AWS_ENDPOINT_URL=http://127.0.0.1:1
+expect 1 'AWS
+    first credentials
+        ✗ No variable names credentials for AWS
+            help      Set AWS_SHARED_CREDENTIALS_FILE to a file with temporary credentials of the emulator. castor reads no default file
+
+CoreWeave
+    castor does not connect to CoreWeave yet
+
+0 of 3 regions are ready' identity app/two.star
+AWS_PROFILE=default connection 'No variable names credentials for AWS' apply --dry-run app/two.star
+AWS_SHARED_CREDENTIALS_FILE=none connection 'castor cannot read the file in AWS_SHARED_CREDENTIALS_FILE' apply --dry-run app/two.star
+failure=$(AWS_SHARED_CREDENTIALS_FILE=home/.aws/credentials AWS_PROFILE=web "$castor" apply --dry-run app/two.star 2>&1) && exit 1
+[[ $failure == 'AWS
+    first credentials
+        ✗ The file does not have the profile
+            source    AWS_SHARED_CREDENTIALS_FILE
+            file      home/.aws/credentials
+            profile   web
+            help      Correct AWS_PROFILE, or add the profile to the file.
+                      Without that variable, castor takes the profile default
+
+castor compared nothing, because 3 of 3 regions are not ready' ]] || { printf 'got %s\n' "$failure" >&2; exit 1; }
+export AWS_ACCESS_KEY_ID=ASIAEXAMPLE AWS_SECRET_ACCESS_KEY=hunter2
+connection 'The credentials have no session token' identity app/two.star
+AWS_SESSION_TOKEN=hunter2 connection 'Nothing listens on the address in AWS_ENDPOINT_URL' identity app/two.star
+AWS_SESSION_TOKEN=hunter2 AWS_ROLE_SESSION_NAME='a b' connection 'AWS_ROLE_SESSION_NAME is not a name that AWS takes' identity app/two.star
+unset AWS_ACCESS_KEY_ID AWS_SECRET_ACCESS_KEY
+# A program that prints a secret at the wrong place.
+printf '[profile ci]\ncredential_process = /bin/sh -c "echo hunter2; echo hunter2 >&2; exit 3"\n' > config
+AWS_CONFIG_FILE=config AWS_PROFILE=ci connection 'The program of credential_process failed' identity app/two.star
 unset AWS_ENDPOINT_URL
 
 # The log of a run must not have a secret that somebody put into a file.
@@ -328,6 +383,97 @@ echo 'nameserver 192.0.2.53' > rack/host/resolv.conf
 diff -u "$repository/examples/host_system.txt" host_system.txt
 "$castor" build --secure-boot-key "$test_keys/test_key.pem" rack/host_system.star host_out > build.txt
 [[ $(cut -d ' ' -f 3 build.txt | tr '\n' ' ') == 'host_out/host host_out/host.iso ' ]] || exit 1
+
+# A kernel that castor compiles. The test runs a program in place of Docker, which only copies a finished kernel.
+mkdir -p gateway/build tools
+cp "$repository/examples/compiled_kernel.star" gateway/
+cp app/server gateway/build/gateway
+cp app/certificate.pem gateway/secure_boot.pem
+echo 'name = "gateway"' > gateway/gateway.toml
+"$castor" show gateway/compiled_kernel.star > compiled_kernel.txt
+diff -u "$repository/examples/compiled_kernel.txt" compiled_kernel.txt
+cat > tools/docker <<SH
+#!/bin/bash
+[[ \$1 != --version ]] || exit 0
+echo "\$(basename "\$0") \$*" >> "$PWD/calls"
+case \$1 in
+  build)
+    echo 'the progress of the container'
+    cat Dockerfile kernel.config > "$PWD/recipe"
+    [[ ! -e "$PWD/fails" ]] || exit 1
+    echo sha256:123 > image
+    ;;
+  run) cat "$PWD/app/\$(< "$PWD/result")" ;;
+esac
+SH
+chmod +x tools/docker
+echo kernel > result
+build_gateway() { XDG_CACHE_HOME=$PWD/cache PATH=$1:/usr/bin:/bin "$castor" build "${@:3}" --secure-boot-key "$test_keys/test_key.pem" gateway/compiled_kernel.star "$2"; }
+refuse_gateway() {
+  local reason=$1
+  shift
+  refused=$(build_gateway "$1" gateway_out "${@:2}" 2>&1) && exit 1
+  [[ $refused == *"castor: cannot compile Linux "*" for amd64: $reason" && ! -e gateway_out && -z $(ls cache/castor/kernels) ]] || { printf '%s\n' "$refused" >&2; exit 1; }
+}
+# Without a container program. The folder /usr/bin of some computers has one.
+if [[ ! -x /usr/bin/docker && ! -x /usr/bin/podman ]]; then
+  refuse_gateway 'this needs Docker or Podman, and this computer has neither. Install one, or give iso_image the path of a finished kernel' "$PWD/none"
+  refuse_gateway 'this computer has no podman. Install it, or leave out --container-program' "$PWD/tools" --container-program podman
+fi
+touch fails
+refuse_gateway 'docker failed. Look above for a line with "castor:", which says what to change. When there is none, the last error of docker says why' "$PWD/tools"
+rm fails
+echo server > result
+refuse_gateway 'the result is not a kernel that UEFI can start. Check the options in config' "$PWD/tools"
+echo large > result
+cp app/kernel app/large
+dd if=/dev/zero of=app/large bs=1 count=1 seek=$((128 << 20)) conv=notrunc 2> /dev/null
+refuse_gateway 'the result has more than 128 MiB. Leave out some options' "$PWD/tools"
+echo kernel > result
+# The kernel and the files are too large only together. castor knows it after it compiled the kernel, and before it writes.
+dd if=/dev/zero of=app/large bs=1 count=1 seek=$((1000 << 20)) 2> /dev/null
+sed -e 's/"kernel"}/linux_kernel()}/' -e 's|files *= {|&"/large": "large", |' app/iso.star > app/large.star
+cp app/kernel kernel_copy
+dd if=/dev/zero of=app/kernel bs=1 count=1 seek=$((30 << 20)) conv=notrunc 2> /dev/null
+refused=$(XDG_CACHE_HOME=$PWD/large_cache PATH=$PWD/tools:/usr/bin:/bin "$castor" build --secure-boot-key "$test_keys/test_key.pem" app/large.star large_out 2>&1) && exit 1
+[[ $refused == *'the kernel and the files of the image have more than 1024 MiB together, and the system must fit in memory' && ! -e large_out ]] || { printf '%s\n' "$refused" >&2; exit 1; }
+mv kernel_copy app/kernel
+rm -r app/large app/large.star large_cache
+# castor signs what is in the cache, so another user must not write there.
+chmod 755 cache/castor/kernels
+refused=$(build_gateway "$PWD/tools" gateway_out 2>&1) && exit 1
+[[ $refused == 'castor: cannot open the cache of the kernels: other users have access to its folder castor/kernels, '* && ! -e gateway_out ]] || { printf '%s\n' "$refused" >&2; exit 1; }
+chmod 700 cache/castor/kernels
+: > calls
+# The second build finds the kernel in the cache.
+for folder in gateway_one gateway_two; do
+  built=$(build_gateway "$PWD/tools" $folder 2> errors)
+  [[ $(cut -d ' ' -f 3 <<< "$built" | tr '\n' ' ') == "$folder/vpn-gateway $folder/vpn-gateway.iso " ]] || exit 1
+done
+cmp gateway_one/vpn-gateway.iso gateway_two/vpn-gateway.iso
+run='docker run --rm --network none sha256:123'
+sha256=$(grep -oE '[0-9a-f]{64}' "$repository/src/linux_kernel/linux_kernel.zig" | head -n 1)
+arguments="--build-arg LINUX_VERSION=7.3.11 --build-arg LINUX_SHA256=$sha256 --build-arg LINUX_ARCHITECTURE=x86_64 --build-arg LINUX_IMAGE=arch/x86/boot/bzImage"
+[[ $(< calls) == "docker build --file Dockerfile --iidfile image $arguments --load ."$'\n'"$run" && ! -s errors ]] || exit 1
+grep -qxF 'CONFIG_WIREGUARD=y' recipe && grep -qxF '# CONFIG_XFS_FS is not set' recipe && ! grep -qF 'CONFIG_XFS_FS=y' recipe || exit 1
+# A kernel that is not complete, as after a loss of power. castor compiles it again.
+cached=$(echo cache/castor/kernels/*)
+head -c 100 "$cached" > cut && cat cut > "$cached"
+build_gateway "$PWD/tools" gateway_one > /dev/null 2>&1
+[[ $(tail -n 1 calls) == "$run" ]] && cmp "$cached" app/kernel && cmp gateway_one/vpn-gateway.iso gateway_two/vpn-gateway.iso || exit 1
+mv tools/docker tools/podman
+rm -r cache
+build_gateway "$PWD/tools" gateway_one --container-program podman > /dev/null 2>&1
+[[ $(tail -n 1 calls) == 'podman run '* ]] || exit 1
+expect_usage 'castor: --container-program takes docker or podman, and not lxc' build --container-program lxc app/iso.star out
+expect_usage 'castor: --container-program needs docker or podman' build --container-program
+expect_usage 'castor: Give --container-program only once' build --container-program docker --container-program podman app/iso.star out
+expect 1 'castor: no ISO image of the file has a linux_kernel, so leave out --container-program' build --container-program docker app/image.star no_kernel
+[[ ! -e no_kernel ]] || exit 1
+expect_usage 'castor: Unknown option: --container-program' show --container-program docker app/iso.star
+sed 's/"kernel"}/linux_kernel()}/' app/iso.star > app/no_cache.star
+refused=$(env -u HOME -u XDG_CACHE_HOME "$castor" build --secure-boot-key "$test_keys/test_key.pem" app/no_cache.star no_cache 2>&1) && exit 1
+[[ $refused == 'castor: cannot open the cache of the kernels: HOME is not set to an absolute path. Set HOME, or set XDG_CACHE_HOME to an absolute path' ]] || exit 1
 
 ln -s empty.star app/link.star
 # The person names this file, so it can be a link.

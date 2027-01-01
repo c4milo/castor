@@ -24,11 +24,15 @@ pub const Account = struct {
     /// What the files and the messages call the account. AWS does not know it.
     name: []const u8,
     id: []const u8,
+    /// The role that castor assumes in the account, with its path before it, such as `deploy/castor`. Null when castor uses
+    /// the credentials that it starts with.
+    role_name: ?[]const u8 = null,
 
     pub const rules = .{
         // The same limit as the names that become tags.
         .name = checks.tag_name_rule,
         .id = Rule{ .format = .{ .is_valid = is_account_id, .description = "an ID of 12 digits" } },
+        .role_name = Rule{ .format = .{ .is_valid = is_role_name, .description = "the name of a role, such as castor, or deploy/castor for one with the path /deploy/" } },
     };
 };
 
@@ -124,7 +128,10 @@ pub fn declare_account(resources: *ResourceList, evaluator: *Evaluator, account:
     for (resources.providers.aws.accounts.items, 0..) |known, index| {
         const has_same_name = std.mem.eql(u8, known.name, account.name);
         const has_same_id = std.mem.eql(u8, known.id, account.id);
-        if (has_same_name and has_same_id) return .{ .index = @intCast(index) };
+        if (has_same_name and has_same_id) {
+            if (!std.mem.eql(u8, known.role_name orelse "", account.role_name orelse "")) return scope.refuse("role_name", "another call gives the account {s} {s}", .{ known.name, known.role_name orelse "no role" });
+            return .{ .index = @intCast(index) };
+        }
         if (has_same_name or has_same_id) return scope.fail("the account {s} has the name {s} already", .{ known.id, known.name });
     }
     if (resources.providers.aws.accounts.items.len == limits.accounts_max) return scope.fail("the files name more than {d} accounts", .{limits.accounts_max});
@@ -144,6 +151,17 @@ pub fn declare_region(resources: *ResourceList, evaluator: *Evaluator, region: R
     if (resources.providers.aws.regions.items.len == limits.regions_max) return scope.fail("the files name more than {d} regions", .{limits.regions_max});
     resources.providers.aws.regions.appendAssumeCapacity(region);
     return .{ .index = @intCast(resources.providers.aws.regions.items.len - 1) };
+}
+
+/// Whether the text is the name of a role, after its path without the first slash. An ARN is another text.
+fn is_role_name(text: []const u8) bool {
+    if (std.mem.startsWith(u8, text, "arn:")) return false;
+    const name_start = if (std.mem.findScalarLast(u8, text, '/')) |slash| slash + 1 else 0;
+    const name = text[name_start..];
+    if (name.len == 0 or name.len > limits.role_name_characters_max or !text_module.has_only(name, std.ascii.isAlphanumeric, checks.iam_name_characters)) return false;
+    // AWS counts the first slash of the path too.
+    const path = text[0..name_start];
+    return path.len < limits.iam_path_characters_max and (path.len == 0 or path[0] != '/') and text_module.has_only(path, std.ascii.isGraphical, "");
 }
 
 pub fn is_account_id(text: []const u8) bool {

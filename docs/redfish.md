@@ -20,8 +20,8 @@ This page calls the server the host. Virtual media is an image that the BMC show
 - Put the image on a web server that the BMC can reach. A BMC often has a network of its own. castor does not serve the image.
 
 The URL of the image has no password, so each computer that can reach the web server can download it. Put no secret in the
-image. The BMC reads the image over the network while the host runs from it, so keep the web server on until the host no longer uses the image. Give each
-version of the image its own URL, because castor compares only the URLs.
+image. The BMC reads the image over the network while the host runs from it, so keep the web server on until the host no
+longer uses the image. Give each version of the image its own URL, because castor compares only the URLs.
 
 ## Declare the image of a host
 
@@ -45,11 +45,12 @@ redfish_virtual_media(
 )
 ```
 
-Write the password into the [encrypted file](secrets.md), in the folder of `rack.star`. The first command makes a key. If
-your team has one, [use that key](secrets.md#share-the-key) in its place:
+Write the password into the [encrypted file](secrets.md), in the folder of `rack.star`. The first command makes
+your private key, and changes nothing when you have one. Each person who runs castor for these hosts must be a
+[reader of the file](secrets.md#share-a-file-with-your-team):
 
 ```sh
-castor secrets keygen
+castor secrets keygen ana
 castor secrets set secrets.json bmc web-1
 ```
 
@@ -66,14 +67,12 @@ castor cannot connect to the `https` URL of this BMC today. To try the commands 
 
 ```console
 $ castor apply --dry-run rack.star
-redfish_virtual_media  # rack.star:12
-    change
-    system = redfish_computer_system "web-1"
-    image: castor apply can change it
-        file: "https://images.example.com/2026-12-31/web-1.iso"
-        BMC:  "https://images.example.com/old.iso"
+Redfish
 
-0 to create, 1 to change, 0 to replace, 2 the same, 0 not compared, 0 not declared
+ ~ redfish_virtual_media web-1  rack.star:12
+     image  "https://images.example.com/old.iso" → "https://images.example.com/2026-12-31/web-1.iso"
+
+= 2 the same, ~ 1 to change
 $ castor apply rack.star
 web-1: replaced https://images.example.com/old.iso with https://images.example.com/2026-12-31/web-1.iso
 1 changed, 0 the same. castor restarted no host
@@ -89,7 +88,8 @@ web-1: replaced https://images.example.com/old.iso with https://images.example.c
 
 - castor reads every host first. When one BMC does not answer in 2 minutes, or has another host than the file says, castor
   changes nothing.
-- `--dry-run` changes nothing. It shows the URLs of both images. castor hides the URL of an old image when it can have a password.
+- `--dry-run` changes nothing. It shows the URL of the image in the drive, and then the one in the file. For an empty drive,
+  it shows the `redfish_virtual_media` as new. castor hides the URL of an old image when it can have a password.
 - castor changes the hosts one after the other. Each one can take more than a minute.
 - castor stops at the first change that fails. The drive of that host can then be empty. Run the command again to continue.
 - When you delete a `redfish_virtual_media` from the file, castor does not eject its image. castor has no command for that.

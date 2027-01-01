@@ -1,4 +1,4 @@
-//! Serves one VPC over HTTP on this computer, for redfish_test.sh. It has no other resource, and checks no signature.
+//! Serves an AWS identity and one VPC over HTTP on this computer, for redfish_test.sh. It has no other resource, and checks no signature.
 //! Usage: fake_ec2 <file for the port>
 const std = @import("std");
 const local_server = @import("local_server.zig");
@@ -7,6 +7,10 @@ const Io = std.Io;
 
 const vpcs = "<vpcSet><item><vpcId>vpc-0123456789abcdef0</vpcId><ownerId>111122223333</ownerId><cidrBlock>10.0.0.0/16</cidrBlock><state>available</state>" ++
     "<tagSet><item><key>team</key><value>network</value></item></tagSet></item></vpcSet>";
+
+/// castor checks that the credentials belong to the account of the file before it reads anything else.
+const identity = "<GetCallerIdentityResult><Arn>arn:aws:sts::111122223333:assumed-role/castor/castor</Arn><UserId>a</UserId>" ++
+    "<Account>111122223333</Account></GetCallerIdentityResult>";
 
 pub fn main(init: std.process.Init) !void {
     const arena = init.arena.allocator();
@@ -36,6 +40,7 @@ fn answer(io: Io, arena: std.mem.Allocator, stream: *Io.net.Stream) !void {
 }
 
 fn content_of(action: []const u8, body: []const u8) []const u8 {
+    if (std.mem.eql(u8, action, "GetCallerIdentity")) return identity;
     // castor also asks for the VPCs that it manages, and this one is not among them.
     const has_vpc = std.mem.eql(u8, action, "DescribeVpcs") and std.mem.find(u8, body, "=network") != null;
     return if (has_vpc) vpcs else "";

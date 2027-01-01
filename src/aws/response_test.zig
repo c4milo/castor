@@ -6,6 +6,7 @@ const elastic_load_balancing_v2 = @import("elastic_load_balancing_v2/elastic_loa
 const iam = @import("iam/iam.zig");
 const Answer = @import("response.zig").Answer;
 const Response = @import("response.zig").Response;
+const sts = @import("sts/sts.zig");
 
 const testing = std.testing;
 
@@ -23,6 +24,14 @@ test "a role" {
     try testing.expectEqual(2, role.tags.len);
     try testing.expectEqualStrings("api", role.tags[0].value);
     try testing.expectEqualStrings("", role.tags[1].value);
+}
+
+test "the credentials of a role" {
+    const answer = (try read(sts.AssumeRole, 200, @embedFile("test/answers/assume_role.xml"))).output;
+    try testing.expectEqualStrings("ASIAIOSFODNN7EXAMPLE", answer.credentials.access_key_id);
+    try testing.expectEqualStrings("2026-12-31T20:26:01Z", answer.credentials.expiration);
+    try testing.expectEqualStrings("arn:aws:sts::123456789012:assumed-role/castor/castor", answer.assumed_role_user.arn);
+    try testing.expectError(error.MissingField, read(sts.AssumeRole, 200, "<AssumeRoleResponse><AssumeRoleResult/></AssumeRoleResponse>"));
 }
 
 test "a load balancer" {
@@ -96,7 +105,7 @@ test "an answer that is too long for its memory" {
 }
 
 test "each operation has an answer that compiles" {
-    inline for (.{ auto_scaling, ec2, elastic_load_balancing_v2, iam }) |service| {
+    inline for (.{ auto_scaling, ec2, elastic_load_balancing_v2, iam, sts }) |service| {
         @setEvalBranchQuota(10_000);
         inline for (@typeInfo(service).@"struct".decls) |declaration| {
             const value = @field(service, declaration.name);

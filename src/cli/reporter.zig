@@ -15,6 +15,8 @@ pub const Reporter = struct {
     gpa: std.mem.Allocator,
     /// Gets what the command shows. With JSON, it also gets what is wrong, so that a program reads one stream.
     output: Terminal,
+    /// The width of the terminal behind `output`, or null for a file or a pipe.
+    output_columns: ?usize,
     /// What the standard error can show.
     stderr_mode: Terminal.Mode,
     /// The width of the standard error.
@@ -30,7 +32,7 @@ pub const Reporter = struct {
 
     pub fn show_comparison(reporter: Reporter, configuration: *const Configuration, comparison: *const castor.Comparison) !void {
         if (reporter.json) |json| return json.show_comparison(configuration, comparison);
-        try castor.show_comparison(configuration, comparison, reporter.output.writer);
+        try castor.show_comparison(configuration, comparison, reporter.output, .{ .columns = reporter.output_columns });
     }
 
     /// Prints the mistakes of a file that cannot run.
@@ -93,6 +95,25 @@ pub const Reporter = struct {
     /// The kind of the error is the name of the command, and `castor apply --dry-run` is what compares.
     fn json_kind(reporter: Reporter) []const u8 {
         return if (reporter.command == .compare) "apply" else @tagName(reporter.command);
+    }
+
+    /// Shows the identity at each provider.
+    pub fn show_identities(reporter: Reporter) castor.IdentityShow {
+        if (reporter.json) |json| return .{ .output = .{ .json = json.writer } };
+        return .{ .output = .{ .text = .{ .terminal = reporter.output, .joins_lines = false } }, .line_columns = reporter.output_columns };
+    }
+
+    /// Shows why castor could not connect to a provider. The text goes to `stderr`.
+    pub fn show_failures(reporter: Reporter, stderr: *Io.Writer) castor.IdentityShow {
+        if (reporter.json) |json| return .{ .output = .{ .json = json.writer }, .has_only_failures = true };
+        const action = switch (reporter.command) {
+            .compare => "compared",
+            .adopt => "adopted",
+            // They do not connect to AWS.
+            .apply, .run => unreachable,
+        };
+        const canvas: @FieldType(castor.IdentityShow.Output, "text") = .{ .terminal = .{ .writer = stderr, .mode = reporter.stderr_mode }, .joins_lines = false };
+        return .{ .output = .{ .text = canvas }, .has_only_failures = true, .line_columns = reporter.stderr_columns, .action = action };
     }
 
     /// Prints which resource the emulator has twice.

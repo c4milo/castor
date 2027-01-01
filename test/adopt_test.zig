@@ -82,7 +82,7 @@ test "a network becomes code" {
 test "an empty account has no code" {
     const self = try Run.start();
     defer self.end();
-    try self.adopt(.{});
+    try self.adopt_in_account();
     try testing.expectEqualStrings("", self.adopter.source);
 }
 
@@ -125,7 +125,7 @@ test "a VPC with an ID leaves the others" {
 test "an ID that no region has" {
     const self = try Run.start();
     defer self.end();
-    try testing.expectError(error.UnknownId, self.adopt(.{ .find = .{ .ids = &.{"vpc-0123456789abcdef0"} } }));
+    try testing.expectError(error.UnknownId, self.adopt(.{ .account_id = "111122223333", .find = .{ .ids = &.{"vpc-0123456789abcdef0"} } }));
     try testing.expectEqualStrings("vpc-0123456789abcdef0", self.adopter.unknown_id);
 }
 
@@ -169,45 +169,58 @@ test "castor searches only the partition of the account, and the regions that it
     const session = self.client.sessions[0];
     session.service.enabled_regions = &.{ "us-gov-west-1", "us-east-1", "xx-new-1" };
     _ = try make_vpc(session, &name_tags("web"));
-    try self.adopt(.{});
+    try self.adopt_in_account();
     const regions = self.adopter.draft.regions.items;
     try testing.expectEqual(null, regions[0].refusal);
     try testing.expectEqualStrings("it is in another partition of AWS than the account", regions[1].refusal.?);
     try testing.expectEqualStrings("castor does not know this region", regions[2].refusal.?);
 }
 
-test "the owner of the resources is the account" {
-    const self = try Run.start();
-    defer self.end();
-    _ = try make_vpc(self.client.sessions[0], &name_tags("web"));
-    try self.adopt(.{});
-    try self.expect_source("aws_account(name = \"111122223333\", id = \"111122223333\")");
-}
-
-test "an elastic IP has no owner" {
+test "castor takes the account of the credentials, also for a resource without an owner" {
     const self = try Run.start();
     defer self.end();
     _ = try self.client.sessions[0].call(ec2.AllocateAddress{ .tag_specifications = &.{.{ .resource_type = .@"elastic-ip", .tags = &name_tags("web") }} });
-    try testing.expectError(error.UnknownAccount, self.adopt(.{}));
+    try self.adopt_in_account();
+    try self.expect_source("aws_account(name = \"111122223333\", id = \"111122223333\")");
+    try testing.expectEqualStrings("111122223333", self.client.account_id);
 }
 
-test "two owners need the option" {
-    for ([_]?[]const u8{ null, "444455556666" }) |account_id| {
+test "a resource of another account is not in the code" {
+    const self = try Run.start();
+    defer self.end();
+    const session = self.client.sessions[0];
+    const shared_id = try make_vpc(session, &name_tags("shared"));
+    const own_id = try make_vpc(session, &name_tags("own"));
+    session.service.find(shared_id).?.owner_id = "111122223333";
+    session.service.find(own_id).?.owner_id = "444455556666";
+    try self.adopt(.{ .account_id = "444455556666" });
+    try self.expect_left_out(shared_id, .other_account);
+    try self.expect_source("own_vpc = ");
+}
+
+test "a region that refuses the credentials is not searched, unless the person names it" {
+    for ([_][]const []const u8{ &.{}, &.{ "us-east-1", "eu-west-1" } }) |regions| {
         const self = try Run.start();
         defer self.end();
-        const session = self.client.sessions[0];
-        const shared_id = try make_vpc(session, &name_tags("shared"));
-        const own_id = try make_vpc(session, &name_tags("own"));
-        session.service.find(shared_id).?.owner_id = "111122223333";
-        session.service.find(own_id).?.owner_id = "444455556666";
-        if (account_id == null) {
-            try testing.expectError(error.SeveralAccounts, self.adopt(.{}));
-        } else {
-            try self.adopt(.{ .account_id = account_id });
-            try self.expect_left_out(shared_id, .other_account);
-            try self.expect_source("own_vpc = ");
+        _ = try make_vpc(self.client.sessions[0], &name_tags("web"));
+        self.client.refused_region = "eu-west-1";
+        const options: castor.adopt.Options = .{ .account_id = "111122223333", .find = .{ .regions = regions } };
+        if (regions.len > 0) {
+            try testing.expectError(error.ConnectionFailed, self.adopt(options));
+            continue;
         }
+        try self.adopt(options);
+        try self.expect_source("web_vpc = ");
+        try testing.expectEqualStrings("AWS answered with InvalidClientTokenId: wrong", self.adopter.draft.regions.items[0].refusal.?);
     }
+}
+
+test "a connection that fails for the whole account stops the search" {
+    const self = try Run.start();
+    defer self.end();
+    self.client.refused_region = "eu-west-1";
+    self.client.region_answer = null;
+    try testing.expectError(error.ConnectionFailed, self.adopt_in_account());
 }
 
 test "a setting without an argument is a comment" {

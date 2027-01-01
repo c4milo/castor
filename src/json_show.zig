@@ -53,6 +53,7 @@ pub const JsonShow = struct {
             switch (entry.resource) {
                 inline else => |declared, tag| {
                     try json.heading(&line, @tagName(tag), declared, &entry.trace);
+                    try write_provider(&line, declared);
                     try write_place(&line, resources, declared);
                     try write_arguments(&line, resources, declared, .show);
                     if (@TypeOf(declared) == ec2_image.Image) try line.member("ami_name", declared.ami_name(resources).slice());
@@ -102,6 +103,7 @@ pub const JsonShow = struct {
             switch (entry.resource) {
                 inline else => |declared, tag| {
                     try json.heading(&line, @tagName(tag), declared, &entry.trace);
+                    try write_provider(&line, declared);
                     try write_place(&line, resources, declared);
                     try line.member("status", outcome);
                     if (plan.action_of(state)) |action| try write_action(&line, resources, action, entry.dependencies, states);
@@ -115,6 +117,7 @@ pub const JsonShow = struct {
         for (comparison.undeclared.items) |undeclared| {
             const region = resources.get(undeclared.region);
             var line: Line = try .start(json.writer, "undeclared");
+            try line.member("provider", resource.Provider.aws);
             try line.member("function", undeclared.function);
             try line.member("name", undeclared.name);
             try line.member("account", resources.get(region.account).id);
@@ -224,6 +227,10 @@ pub const JsonShow = struct {
     }
 };
 
+fn write_provider(line: *Line, declared: anytype) Error!void {
+    try line.member("provider", comptime resource.provider_of(@TypeOf(declared)));
+}
+
 /// Writes the ID of the account, and the region of a resource that has one. A resource of CoreWeave has a zone instead, or
 /// nothing when it belongs to the whole organization.
 fn write_place(line: *Line, resources: *const ResourceList, declared: anytype) Error!void {
@@ -256,13 +263,10 @@ fn write_argument(line: *Line, resources: *const ResourceList, value: anytype) E
     if (Type == []const u8) return line.exact(value);
     if (comptime show.function_of_image(Type)) |function| return write_image_reference(line, function, value.name);
     if (Type == mask.MaskableText) return write_maskable(line, value);
+    if (Type == iso_image.Kernel) return write_kernel(line, resources, value);
     switch (@typeInfo(Type)) {
         .optional => if (value) |inner| try write_argument(line, resources, inner) else try line.json.write(null),
-        .pointer => {
-            try line.json.beginArray();
-            for (value) |item| try write_argument(line, resources, item);
-            try line.json.endArray();
-        },
+        .pointer => try write_list(line, resources, value),
         .@"struct" => if (@hasDecl(Type, "is_handle"))
             try write_reference(line, resources, value)
         else if (@hasDecl(Type, "is_dict"))
@@ -270,6 +274,18 @@ fn write_argument(line: *Line, resources: *const ResourceList, value: anytype) E
         else
             try write_record(line, resources, value),
         else => try line.json.write(value),
+    }
+}
+
+fn write_list(line: *Line, resources: *const ResourceList, items: anytype) Error!void {
+    try line.json.beginArray();
+    for (items) |item| try write_argument(line, resources, item);
+    try line.json.endArray();
+}
+
+fn write_kernel(line: *Line, resources: *const ResourceList, kernel: iso_image.Kernel) Error!void {
+    switch (kernel) {
+        inline else => |value| try write_argument(line, resources, value),
     }
 }
 
