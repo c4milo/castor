@@ -118,7 +118,7 @@ fn write_indent(canvas: Canvas) Error!void {
 const example: ErrorMessage = .{
     .text = "Any repository can use this role",
     .place = .{ .file = "a.star", .line = 2, .column = 9 },
-    .title = .{ .kind = "aws_iam_role", .name = "web" },
+    .title = .{ .kind = "aws.iam_role", .name = "web" },
     .excerpt = .{ .first_line = 1, .lines = &.{ "f(", "    a = \"*\"" }, .marked_start = 8, .marked_length = 3, .note = "it is open" },
     .value_path = "policy[0].a",
     .help = "Write the name of the owner:\nrepo:octo-org/*",
@@ -136,7 +136,7 @@ test "a message without colors" {
         \\
         \\  ✗ Any repository can use this role
         \\
-        \\    a.star:2:9  aws_iam_role "web"
+        \\    a.star:2:9  aws.iam_role "web"
         \\
         \\    1 │ f(
         \\    2 │     a = "*"
@@ -152,7 +152,7 @@ test "a message without colors" {
 test "a message with colors has the same words" {
     try expect_message(example, .escape_codes, 80, "\n" ++
         "\x1b[1m\x1b[31m  ✗ \x1b[0m\x1b[1m\x1b[31mAny repository can use this role\x1b[0m\n\n" ++
-        "    \x1b[36ma.star:2:9\x1b[0m  \x1b[1m\x1b[35maws_iam_role\x1b[0m \x1b[1m\"web\"\x1b[0m\n\n" ++
+        "    \x1b[36ma.star:2:9\x1b[0m  \x1b[1m\x1b[35maws.iam_role\x1b[0m \x1b[1m\"web\"\x1b[0m\n\n" ++
         "    \x1b[2m1\x1b[0m\x1b[2m │ \x1b[0mf(\n" ++
         "    \x1b[2m2\x1b[0m\x1b[2m │ \x1b[0m    a = \"*\"\n" ++
         "     \x1b[2m │ \x1b[0m        \x1b[1m\x1b[31m^^^\x1b[0m \x1b[1m\x1b[31mit is open\x1b[0m\n\n" ++
@@ -167,7 +167,7 @@ test "a message in a narrow terminal" {
         \\    this role
         \\
         \\    a.star:2:9
-        \\    aws_iam_role "web"
+        \\    aws.iam_role "web"
         \\
         \\    1 │ f(
         \\    2 │     a = "*"

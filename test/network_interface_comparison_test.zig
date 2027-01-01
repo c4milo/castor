@@ -22,19 +22,19 @@ const address_index = 8;
 const association_index = 9;
 
 const network_source = support.vpc_source ++
-    \\subnet = aws_subnet(name = "web-a", vpc = web, cidr_block = "10.0.0.0/24", availability_zone = "us-east-1a")
-    \\gateway = aws_internet_gateway(name = "web", region = region)
-    \\aws_vpc_gateway_attachment(vpc = web, internet_gateway = gateway)
-    \\group = aws_security_group(name = "server", vpc = web, description = "Test", ingress = [], egress = [])
-    \\server = aws_instance(name = "server", subnet = subnet, image_id = "ami-0123456789abcdef0", instance_type = "m7a.large", security_groups = [group])
+    \\subnet = aws.subnet(name = "web-a", vpc = web, cidr_block = "10.0.0.0/24", availability_zone = "us-east-1a")
+    \\gateway = aws.internet_gateway(name = "web", region = region)
+    \\aws.vpc_gateway_attachment(vpc = web, internet_gateway = gateway)
+    \\group = aws.security_group(name = "server", vpc = web, description = "Test", ingress = [], egress = [])
+    \\server = aws.instance(name = "server", subnet = subnet, image_id = "ami-0123456789abcdef0", instance_type = "m7a.large", security_groups = [group])
     \\
 ;
 
 const source = network_source ++
-    \\router = aws_network_interface(name = "router", subnet = subnet, security_groups = [group], description = "Router", private_ip_address = "10.0.0.10", source_dest_check = False)
-    \\aws_network_interface_attachment(network_interface = router, instance = server, device_index = 1)
-    \\address = aws_eip(name = "web", region = region)
-    \\aws_eip_association(eip = address, network_interface = router)
+    \\router = aws.network_interface(name = "router", subnet = subnet, security_groups = [group], description = "Router", private_ip_address = "10.0.0.10", source_dest_check = False)
+    \\aws.network_interface_attachment(network_interface = router, instance = server, device_index = 1)
+    \\address = aws.eip(name = "web", region = region)
+    \\aws.eip_association(eip = address, network_interface = router)
     \\
 ;
 
@@ -120,7 +120,7 @@ test "each field of an interface" {
 }
 
 test "an address that AWS chose" {
-    const self = try Test.start(network_source ++ "aws_network_interface(name = \"router\", subnet = subnet, security_groups = [group], source_dest_check = False)");
+    const self = try Test.start(network_source ++ "aws.network_interface(name = \"router\", subnet = subnet, security_groups = [group], source_dest_check = False)");
     defer self.end();
     const session = self.client.virginia;
     const ids = try make_interface(session);
@@ -178,7 +178,7 @@ test "an address of another interface" {
 test "an address on an interface, without an association in the file" {
     // The interface has an instance or not, and the file gives the address to that instance or to nothing.
     for ([_][]const u8{ "", ", instance = server" }) |argument| for ([_]bool{ true, false }) |is_attached| {
-        const text = try std.mem.concat(testing.allocator, u8, &.{ network_source, "aws_network_interface(name = \"router\", subnet = subnet, security_groups = [group])\naws_eip(name = \"web\", region = region", argument, ")\n" });
+        const text = try std.mem.concat(testing.allocator, u8, &.{ network_source, "aws.network_interface(name = \"router\", subnet = subnet, security_groups = [group])\naws.eip(name = \"web\", region = region", argument, ")\n" });
         defer testing.allocator.free(text);
         const self = try Test.start(text);
         defer self.end();
@@ -194,7 +194,7 @@ test "an address on an interface, without an association in the file" {
 
 test "an address on the first interface of its instance, or on one that no file declares" {
     for ([_]bool{ true, false }) |is_first| {
-        const self = try Test.start(network_source ++ "aws_eip(name = \"web\", region = region, instance = server)\n");
+        const self = try Test.start(network_source ++ "aws.eip(name = \"web\", region = region, instance = server)\n");
         defer self.end();
         const session = self.client.virginia;
         const ids = try make_interface(session);

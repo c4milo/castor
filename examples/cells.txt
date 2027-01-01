@@ -1,119 +1,119 @@
-aws_vpc "us-east"  # cells/network.star:4
-    region               = aws_region "us-east-1" in aws_account "production" (222222222222)
+aws.vpc "us-east"  # cells/network.star:4
+    region               = aws.region "us-east-1" in aws.account "production" (222222222222)
     cidr_block           = "10.16.0.0/16"
     enable_dns_support   = True
     enable_dns_hostnames = False
 
-aws_internet_gateway "us-east"  # cells/network.star:5
-    region = aws_region "us-east-1" in aws_account "production" (222222222222)
+aws.internet_gateway "us-east"  # cells/network.star:5
+    region = aws.region "us-east-1" in aws.account "production" (222222222222)
 
-aws_vpc_gateway_attachment  # cells/network.star:6
-    vpc              = aws_vpc "us-east"
-    internet_gateway = aws_internet_gateway "us-east"
+aws.vpc_gateway_attachment  # cells/network.star:6
+    vpc              = aws.vpc "us-east"
+    internet_gateway = aws.internet_gateway "us-east"
 
-aws_route_table "us-east-public"  # cells/network.star:8
-    vpc = aws_vpc "us-east"
+aws.route_table "us-east-public"  # cells/network.star:8
+    vpc = aws.vpc "us-east"
 
-aws_route  # cells/network.star:9
-    route_table            = aws_route_table "us-east-public"
+aws.route  # cells/network.star:9
+    route_table            = aws.route_table "us-east-public"
     destination_cidr_block = "0.0.0.0/0"
-    internet_gateway       = aws_internet_gateway "us-east"
+    internet_gateway       = aws.internet_gateway "us-east"
 
-aws_route_table "us-east-private"  # cells/network.star:15
-    vpc = aws_vpc "us-east"
+aws.route_table "us-east-private"  # cells/network.star:15
+    vpc = aws.vpc "us-east"
 
-aws_vpc_endpoint "us-east-s3"  # cells/network.star:16
-    vpc          = aws_vpc "us-east"
+aws.vpc_endpoint "us-east-s3"  # cells/network.star:16
+    vpc          = aws.vpc "us-east"
     service_name = "com.amazonaws.us-east-1.s3"
-    route_tables = [aws_route_table "us-east-public", aws_route_table "us-east-private"]
+    route_tables = [aws.route_table "us-east-public", aws.route_table "us-east-private"]
 
-aws_subnet "us-east-public-1"  # cells/network.star:28
-    vpc                             = aws_vpc "us-east"
+aws.subnet "us-east-public-1"  # cells/network.star:28
+    vpc                             = aws.vpc "us-east"
     cidr_block                      = "10.16.0.0/24"
     availability_zone               = "us-east-1a"
     map_public_ip_on_launch         = False
     assign_ipv6_address_on_creation = False
 
-aws_subnet_route_table_association  # cells/network.star:34
-    subnet      = aws_subnet "us-east-public-1"
-    route_table = aws_route_table "us-east-public"
+aws.subnet_route_table_association  # cells/network.star:34
+    subnet      = aws.subnet "us-east-public-1"
+    route_table = aws.route_table "us-east-public"
 
-aws_subnet "us-east-public-2"  # cells/network.star:28
-    vpc                             = aws_vpc "us-east"
+aws.subnet "us-east-public-2"  # cells/network.star:28
+    vpc                             = aws.vpc "us-east"
     cidr_block                      = "10.16.1.0/24"
     availability_zone               = "us-east-1b"
     map_public_ip_on_launch         = False
     assign_ipv6_address_on_creation = False
 
-aws_subnet_route_table_association  # cells/network.star:34
-    subnet      = aws_subnet "us-east-public-2"
-    route_table = aws_route_table "us-east-public"
+aws.subnet_route_table_association  # cells/network.star:34
+    subnet      = aws.subnet "us-east-public-2"
+    route_table = aws.route_table "us-east-public"
 
-aws_subnet "us-east-public-3"  # cells/network.star:28
-    vpc                             = aws_vpc "us-east"
+aws.subnet "us-east-public-3"  # cells/network.star:28
+    vpc                             = aws.vpc "us-east"
     cidr_block                      = "10.16.2.0/24"
     availability_zone               = "us-east-1c"
     map_public_ip_on_launch         = False
     assign_ipv6_address_on_creation = False
 
-aws_subnet_route_table_association  # cells/network.star:34
-    subnet      = aws_subnet "us-east-public-3"
-    route_table = aws_route_table "us-east-public"
+aws.subnet_route_table_association  # cells/network.star:34
+    subnet      = aws.subnet "us-east-public-3"
+    route_table = aws.route_table "us-east-public"
 
-aws_subnet "us-east-private-1"  # cells/network.star:28
-    vpc                             = aws_vpc "us-east"
+aws.subnet "us-east-private-1"  # cells/network.star:28
+    vpc                             = aws.vpc "us-east"
     cidr_block                      = "10.16.100.0/24"
     availability_zone               = "us-east-1a"
     map_public_ip_on_launch         = False
     assign_ipv6_address_on_creation = False
 
-aws_subnet_route_table_association  # cells/network.star:34
-    subnet      = aws_subnet "us-east-private-1"
-    route_table = aws_route_table "us-east-private"
+aws.subnet_route_table_association  # cells/network.star:34
+    subnet      = aws.subnet "us-east-private-1"
+    route_table = aws.route_table "us-east-private"
 
-aws_subnet "us-east-private-2"  # cells/network.star:28
-    vpc                             = aws_vpc "us-east"
+aws.subnet "us-east-private-2"  # cells/network.star:28
+    vpc                             = aws.vpc "us-east"
     cidr_block                      = "10.16.101.0/24"
     availability_zone               = "us-east-1b"
     map_public_ip_on_launch         = False
     assign_ipv6_address_on_creation = False
 
-aws_subnet_route_table_association  # cells/network.star:34
-    subnet      = aws_subnet "us-east-private-2"
-    route_table = aws_route_table "us-east-private"
+aws.subnet_route_table_association  # cells/network.star:34
+    subnet      = aws.subnet "us-east-private-2"
+    route_table = aws.route_table "us-east-private"
 
-aws_subnet "us-east-private-3"  # cells/network.star:28
-    vpc                             = aws_vpc "us-east"
+aws.subnet "us-east-private-3"  # cells/network.star:28
+    vpc                             = aws.vpc "us-east"
     cidr_block                      = "10.16.102.0/24"
     availability_zone               = "us-east-1c"
     map_public_ip_on_launch         = False
     assign_ipv6_address_on_creation = False
 
-aws_subnet_route_table_association  # cells/network.star:34
-    subnet      = aws_subnet "us-east-private-3"
-    route_table = aws_route_table "us-east-private"
+aws.subnet_route_table_association  # cells/network.star:34
+    subnet      = aws.subnet "us-east-private-3"
+    route_table = aws.route_table "us-east-private"
 
-aws_eip "us-east-nat"  # cells/network.star:42
-    region = aws_region "us-east-1" in aws_account "production" (222222222222)
+aws.eip "us-east-nat"  # cells/network.star:42
+    region = aws.region "us-east-1" in aws.account "production" (222222222222)
 
-aws_nat_gateway "us-east"  # cells/network.star:43
-    subnet = aws_subnet "us-east-public-1"
-    eip    = aws_eip "us-east-nat"
+aws.nat_gateway "us-east"  # cells/network.star:43
+    subnet = aws.subnet "us-east-public-1"
+    eip    = aws.eip "us-east-nat"
 
-aws_route  # cells/network.star:44
-    route_table            = aws_route_table "us-east-private"
+aws.route  # cells/network.star:44
+    route_table            = aws.route_table "us-east-private"
     destination_cidr_block = "0.0.0.0/0"
-    nat_gateway            = aws_nat_gateway "us-east"
+    nat_gateway            = aws.nat_gateway "us-east"
 
-aws_route53_hosted_zone "us-east.example.com"  # cells/cell.star:21
-    account = aws_account "production" (222222222222)
+aws.route53_hosted_zone "us-east.example.com"  # cells/cell.star:21
+    account = aws.account "production" (222222222222)
 
-aws_s3_bucket "example-us-east-files"  # cells/cell.star:24
-    region     = aws_region "us-east-1" in aws_account "production" (222222222222)
+aws.s3_bucket "example-us-east-files"  # cells/cell.star:24
+    region     = aws.region "us-east-1" in aws.account "production" (222222222222)
     versioning = "Enabled"
 
-aws_iam_managed_policy "example-us-east-files-read"  # cells/cell.star:25
-    account    = aws_account "production" (222222222222)
+aws.iam_managed_policy "example-us-east-files-read"  # cells/cell.star:25
+    account    = aws.account "production" (222222222222)
     statements = [
         Statement(
             effect    = "Allow",
@@ -127,344 +127,344 @@ aws_iam_managed_policy "example-us-east-files-read"  # cells/cell.star:25
         ),
     ]
 
-aws_iam_managed_policy "example-us-east-files-write"  # cells/cell.star:33
-    account    = aws_account "production" (222222222222)
+aws.iam_managed_policy "example-us-east-files-write"  # cells/cell.star:33
+    account    = aws.account "production" (222222222222)
     statements = [Statement(
         effect    = "Allow",
         actions   = ["s3:PutObject", "s3:DeleteObject"],
         resources = ["arn:aws:s3:::example-us-east-files/*"],
     )]
 
-aws_security_group "us-east-proxy-front"  # cells/proxy.star:18
-    vpc         = aws_vpc "us-east"
+aws.security_group "us-east-proxy-front"  # cells/proxy.star:18
+    vpc         = aws.vpc "us-east"
     description = "Lets anybody reach the load balancer"
     ingress     = [Ingress(from_port = 5432, to_port = 5432, cidr_ip = "0.0.0.0/0")]
     egress      = [Egress(cidr_ip = "0.0.0.0/0")]
 
-aws_security_group "us-east-proxy"  # cells/access.star:10
-    vpc         = aws_vpc "us-east"
+aws.security_group "us-east-proxy"  # cells/access.star:10
+    vpc         = aws.vpc "us-east"
     description = "The instances of us-east-proxy"
     ingress     = [Ingress(
         from_port             = 5432,
         to_port               = 5432,
-        source_security_group = aws_security_group "us-east-proxy-front",
+        source_security_group = aws.security_group "us-east-proxy-front",
     )]
     egress      = [Egress(cidr_ip = "0.0.0.0/0")]
 
-aws_iam_role "us-east-proxy"  # cells/access.star:17
-    account            = aws_account "production" (222222222222)
+aws.iam_role "us-east-proxy"  # cells/access.star:17
+    account            = aws.account "production" (222222222222)
     assume_role_policy = [Statement(
         effect            = "Allow",
         actions           = ["sts:AssumeRole"],
         principal_service = "ec2.amazonaws.com",
     )]
 
-aws_iam_instance_profile "us-east-proxy"  # cells/access.star:26
-    role = aws_iam_role "us-east-proxy"
+aws.iam_instance_profile "us-east-proxy"  # cells/access.star:26
+    role = aws.iam_role "us-east-proxy"
 
-aws_eip "us-east-proxy-1"  # cells/proxy.star:44
-    region = aws_region "us-east-1" in aws_account "production" (222222222222)
+aws.eip "us-east-proxy-1"  # cells/proxy.star:44
+    region = aws.region "us-east-1" in aws.account "production" (222222222222)
 
-aws_eip "us-east-proxy-2"  # cells/proxy.star:44
-    region = aws_region "us-east-1" in aws_account "production" (222222222222)
+aws.eip "us-east-proxy-2"  # cells/proxy.star:44
+    region = aws.region "us-east-1" in aws.account "production" (222222222222)
 
-aws_eip "us-east-proxy-3"  # cells/proxy.star:44
-    region = aws_region "us-east-1" in aws_account "production" (222222222222)
+aws.eip "us-east-proxy-3"  # cells/proxy.star:44
+    region = aws.region "us-east-1" in aws.account "production" (222222222222)
 
-aws_load_balancer "us-east-proxy"  # cells/proxy.star:37
+aws.load_balancer "us-east-proxy"  # cells/proxy.star:37
     type            = "network"
     scheme          = "internet-facing"
     subnet_mappings = [
-        SubnetMapping(subnet = aws_subnet "us-east-public-1", eip = aws_eip "us-east-proxy-1"),
-        SubnetMapping(subnet = aws_subnet "us-east-public-2", eip = aws_eip "us-east-proxy-2"),
-        SubnetMapping(subnet = aws_subnet "us-east-public-3", eip = aws_eip "us-east-proxy-3"),
+        SubnetMapping(subnet = aws.subnet "us-east-public-1", eip = aws.eip "us-east-proxy-1"),
+        SubnetMapping(subnet = aws.subnet "us-east-public-2", eip = aws.eip "us-east-proxy-2"),
+        SubnetMapping(subnet = aws.subnet "us-east-public-3", eip = aws.eip "us-east-proxy-3"),
     ]
-    security_groups = [aws_security_group "us-east-proxy-front"]
+    security_groups = [aws.security_group "us-east-proxy-front"]
 
-aws_target_group "us-east-proxy"  # cells/proxy.star:50
-    vpc                     = aws_vpc "us-east"
+aws.target_group "us-east-proxy"  # cells/proxy.star:50
+    vpc                     = aws.vpc "us-east"
     protocol                = "TCP"
     port                    = 5432
     health_check_protocol   = "TCP"
     target_group_attributes = {"proxy_protocol_v2.enabled": "true"}
 
-aws_listener  # cells/proxy.star:58
-    load_balancer = aws_load_balancer "us-east-proxy"
+aws.listener  # cells/proxy.star:58
+    load_balancer = aws.load_balancer "us-east-proxy"
     port          = 5432
     protocol      = "TCP"
-    target_group  = aws_target_group "us-east-proxy"
+    target_group  = aws.target_group "us-east-proxy"
 
-aws_route53_record_set "*.us-east.example.com"  # cells/proxy.star:64
-    hosted_zone  = aws_route53_hosted_zone "us-east.example.com"
+aws.route53_record_set "*.us-east.example.com"  # cells/proxy.star:64
+    hosted_zone  = aws.route53_hosted_zone "us-east.example.com"
     type         = "A"
-    alias_target = AliasTarget(load_balancer = aws_load_balancer "us-east-proxy")
+    alias_target = AliasTarget(load_balancer = aws.load_balancer "us-east-proxy")
 
-aws_launch_template "us-east-proxy"  # cells/proxy.star:71
-    region               = aws_region "us-east-1" in aws_account "production" (222222222222)
+aws.launch_template "us-east-proxy"  # cells/proxy.star:71
+    region               = aws.region "us-east-1" in aws.account "production" (222222222222)
     image_id             = "ami-0123456789abcdef0"
     instance_type        = "m7a.large"
-    security_groups      = [aws_security_group "us-east-proxy"]
-    iam_instance_profile = aws_iam_instance_profile "us-east-proxy"
+    security_groups      = [aws.security_group "us-east-proxy"]
+    iam_instance_profile = aws.iam_instance_profile "us-east-proxy"
 
-aws_auto_scaling_group "us-east-proxy"  # cells/proxy.star:79
-    launch_template           = aws_launch_template "us-east-proxy"
+aws.auto_scaling_group "us-east-proxy"  # cells/proxy.star:79
+    launch_template           = aws.launch_template "us-east-proxy"
     subnets                   = [
-        aws_subnet "us-east-private-1",
-        aws_subnet "us-east-private-2",
-        aws_subnet "us-east-private-3",
+        aws.subnet "us-east-private-1",
+        aws.subnet "us-east-private-2",
+        aws.subnet "us-east-private-3",
     ]
     min_size                  = 2
     max_size                  = 6
-    target_groups             = [aws_target_group "us-east-proxy"]
+    target_groups             = [aws.target_group "us-east-proxy"]
     health_check_type         = "ELB"
     health_check_grace_period = 60
 
-aws_security_group "us-east-manager"  # cells/access.star:10
-    vpc         = aws_vpc "us-east"
+aws.security_group "us-east-manager"  # cells/access.star:10
+    vpc         = aws.vpc "us-east"
     description = "The instances of us-east-manager"
     ingress     = [Ingress(
         from_port             = 8443,
         to_port               = 8443,
-        source_security_group = aws_security_group "us-east-proxy",
+        source_security_group = aws.security_group "us-east-proxy",
     )]
     egress      = [Egress(cidr_ip = "0.0.0.0/0")]
 
-aws_iam_role "us-east-manager"  # cells/access.star:17
-    account            = aws_account "production" (222222222222)
+aws.iam_role "us-east-manager"  # cells/access.star:17
+    account            = aws.account "production" (222222222222)
     assume_role_policy = [Statement(
         effect            = "Allow",
         actions           = ["sts:AssumeRole"],
         principal_service = "ec2.amazonaws.com",
     )]
-    managed_policies   = [aws_iam_managed_policy "example-us-east-files-read"]
+    managed_policies   = [aws.iam_managed_policy "example-us-east-files-read"]
 
-aws_iam_instance_profile "us-east-manager"  # cells/access.star:26
-    role = aws_iam_role "us-east-manager"
+aws.iam_instance_profile "us-east-manager"  # cells/access.star:26
+    role = aws.iam_role "us-east-manager"
 
-aws_instance "us-east-manager-1"  # cells/service.star:22
-    subnet                  = aws_subnet "us-east-private-1"
+aws.instance "us-east-manager-1"  # cells/service.star:22
+    subnet                  = aws.subnet "us-east-private-1"
     image_id                = "ami-0123456789abcdef0"
     instance_type           = "m7a.large"
-    security_groups         = [aws_security_group "us-east-manager"]
-    iam_instance_profile    = aws_iam_instance_profile "us-east-manager"
+    security_groups         = [aws.security_group "us-east-manager"]
+    iam_instance_profile    = aws.iam_instance_profile "us-east-manager"
     disable_api_termination = False
 
-aws_volume "us-east-manager-1"  # cells/service.star:30
-    region            = aws_region "us-east-1" in aws_account "production" (222222222222)
+aws.volume "us-east-manager-1"  # cells/service.star:30
+    region            = aws.region "us-east-1" in aws.account "production" (222222222222)
     availability_zone = "us-east-1a"
     size              = 50
     volume_type       = "gp3"
     encrypted         = True
 
-aws_volume_attachment  # cells/service.star:36
-    volume   = aws_volume "us-east-manager-1"
-    instance = aws_instance "us-east-manager-1"
+aws.volume_attachment  # cells/service.star:36
+    volume   = aws.volume "us-east-manager-1"
+    instance = aws.instance "us-east-manager-1"
     device   = "/dev/sdf"
 
-aws_security_group "us-east-storage"  # cells/access.star:10
-    vpc         = aws_vpc "us-east"
+aws.security_group "us-east-storage"  # cells/access.star:10
+    vpc         = aws.vpc "us-east"
     description = "The instances of us-east-storage"
     ingress     = [
         Ingress(
             from_port             = 8443,
             to_port               = 8443,
-            source_security_group = aws_security_group "us-east-manager",
+            source_security_group = aws.security_group "us-east-manager",
         ),
         Ingress(from_port = 5433, to_port = 5434, self = True),
     ]
     egress      = [Egress(cidr_ip = "0.0.0.0/0")]
 
-aws_iam_role "us-east-storage"  # cells/access.star:17
-    account            = aws_account "production" (222222222222)
+aws.iam_role "us-east-storage"  # cells/access.star:17
+    account            = aws.account "production" (222222222222)
     assume_role_policy = [Statement(
         effect            = "Allow",
         actions           = ["sts:AssumeRole"],
         principal_service = "ec2.amazonaws.com",
     )]
     managed_policies   = [
-        aws_iam_managed_policy "example-us-east-files-read",
-        aws_iam_managed_policy "example-us-east-files-write",
+        aws.iam_managed_policy "example-us-east-files-read",
+        aws.iam_managed_policy "example-us-east-files-write",
     ]
 
-aws_iam_instance_profile "us-east-storage"  # cells/access.star:26
-    role = aws_iam_role "us-east-storage"
+aws.iam_instance_profile "us-east-storage"  # cells/access.star:26
+    role = aws.iam_role "us-east-storage"
 
-aws_instance "us-east-storage-1"  # cells/service.star:22
-    subnet                  = aws_subnet "us-east-private-1"
+aws.instance "us-east-storage-1"  # cells/service.star:22
+    subnet                  = aws.subnet "us-east-private-1"
     image_id                = "ami-0123456789abcdef0"
     instance_type           = "m7a.2xlarge"
-    security_groups         = [aws_security_group "us-east-storage"]
-    iam_instance_profile    = aws_iam_instance_profile "us-east-storage"
+    security_groups         = [aws.security_group "us-east-storage"]
+    iam_instance_profile    = aws.iam_instance_profile "us-east-storage"
     disable_api_termination = False
 
-aws_volume "us-east-storage-1"  # cells/service.star:30
-    region            = aws_region "us-east-1" in aws_account "production" (222222222222)
+aws.volume "us-east-storage-1"  # cells/service.star:30
+    region            = aws.region "us-east-1" in aws.account "production" (222222222222)
     availability_zone = "us-east-1a"
     size              = 200
     volume_type       = "gp3"
     encrypted         = True
 
-aws_volume_attachment  # cells/service.star:36
-    volume   = aws_volume "us-east-storage-1"
-    instance = aws_instance "us-east-storage-1"
+aws.volume_attachment  # cells/service.star:36
+    volume   = aws.volume "us-east-storage-1"
+    instance = aws.instance "us-east-storage-1"
     device   = "/dev/sdf"
 
-aws_instance "us-east-storage-2"  # cells/service.star:22
-    subnet                  = aws_subnet "us-east-private-2"
+aws.instance "us-east-storage-2"  # cells/service.star:22
+    subnet                  = aws.subnet "us-east-private-2"
     image_id                = "ami-0123456789abcdef0"
     instance_type           = "m7a.2xlarge"
-    security_groups         = [aws_security_group "us-east-storage"]
-    iam_instance_profile    = aws_iam_instance_profile "us-east-storage"
+    security_groups         = [aws.security_group "us-east-storage"]
+    iam_instance_profile    = aws.iam_instance_profile "us-east-storage"
     disable_api_termination = False
 
-aws_volume "us-east-storage-2"  # cells/service.star:30
-    region            = aws_region "us-east-1" in aws_account "production" (222222222222)
+aws.volume "us-east-storage-2"  # cells/service.star:30
+    region            = aws.region "us-east-1" in aws.account "production" (222222222222)
     availability_zone = "us-east-1b"
     size              = 200
     volume_type       = "gp3"
     encrypted         = True
 
-aws_volume_attachment  # cells/service.star:36
-    volume   = aws_volume "us-east-storage-2"
-    instance = aws_instance "us-east-storage-2"
+aws.volume_attachment  # cells/service.star:36
+    volume   = aws.volume "us-east-storage-2"
+    instance = aws.instance "us-east-storage-2"
     device   = "/dev/sdf"
 
-aws_instance "us-east-storage-3"  # cells/service.star:22
-    subnet                  = aws_subnet "us-east-private-3"
+aws.instance "us-east-storage-3"  # cells/service.star:22
+    subnet                  = aws.subnet "us-east-private-3"
     image_id                = "ami-0123456789abcdef0"
     instance_type           = "m7a.2xlarge"
-    security_groups         = [aws_security_group "us-east-storage"]
-    iam_instance_profile    = aws_iam_instance_profile "us-east-storage"
+    security_groups         = [aws.security_group "us-east-storage"]
+    iam_instance_profile    = aws.iam_instance_profile "us-east-storage"
     disable_api_termination = False
 
-aws_volume "us-east-storage-3"  # cells/service.star:30
-    region            = aws_region "us-east-1" in aws_account "production" (222222222222)
+aws.volume "us-east-storage-3"  # cells/service.star:30
+    region            = aws.region "us-east-1" in aws.account "production" (222222222222)
     availability_zone = "us-east-1c"
     size              = 200
     volume_type       = "gp3"
     encrypted         = True
 
-aws_volume_attachment  # cells/service.star:36
-    volume   = aws_volume "us-east-storage-3"
-    instance = aws_instance "us-east-storage-3"
+aws.volume_attachment  # cells/service.star:36
+    volume   = aws.volume "us-east-storage-3"
+    instance = aws.instance "us-east-storage-3"
     device   = "/dev/sdf"
 
-aws_vpc "eu-west"  # cells/network.star:4
-    region               = aws_region "eu-west-1" in aws_account "production" (222222222222)
+aws.vpc "eu-west"  # cells/network.star:4
+    region               = aws.region "eu-west-1" in aws.account "production" (222222222222)
     cidr_block           = "10.17.0.0/16"
     enable_dns_support   = True
     enable_dns_hostnames = False
 
-aws_internet_gateway "eu-west"  # cells/network.star:5
-    region = aws_region "eu-west-1" in aws_account "production" (222222222222)
+aws.internet_gateway "eu-west"  # cells/network.star:5
+    region = aws.region "eu-west-1" in aws.account "production" (222222222222)
 
-aws_vpc_gateway_attachment  # cells/network.star:6
-    vpc              = aws_vpc "eu-west"
-    internet_gateway = aws_internet_gateway "eu-west"
+aws.vpc_gateway_attachment  # cells/network.star:6
+    vpc              = aws.vpc "eu-west"
+    internet_gateway = aws.internet_gateway "eu-west"
 
-aws_route_table "eu-west-public"  # cells/network.star:8
-    vpc = aws_vpc "eu-west"
+aws.route_table "eu-west-public"  # cells/network.star:8
+    vpc = aws.vpc "eu-west"
 
-aws_route  # cells/network.star:9
-    route_table            = aws_route_table "eu-west-public"
+aws.route  # cells/network.star:9
+    route_table            = aws.route_table "eu-west-public"
     destination_cidr_block = "0.0.0.0/0"
-    internet_gateway       = aws_internet_gateway "eu-west"
+    internet_gateway       = aws.internet_gateway "eu-west"
 
-aws_route_table "eu-west-private"  # cells/network.star:15
-    vpc = aws_vpc "eu-west"
+aws.route_table "eu-west-private"  # cells/network.star:15
+    vpc = aws.vpc "eu-west"
 
-aws_vpc_endpoint "eu-west-s3"  # cells/network.star:16
-    vpc          = aws_vpc "eu-west"
+aws.vpc_endpoint "eu-west-s3"  # cells/network.star:16
+    vpc          = aws.vpc "eu-west"
     service_name = "com.amazonaws.eu-west-1.s3"
-    route_tables = [aws_route_table "eu-west-public", aws_route_table "eu-west-private"]
+    route_tables = [aws.route_table "eu-west-public", aws.route_table "eu-west-private"]
 
-aws_subnet "eu-west-public-1"  # cells/network.star:28
-    vpc                             = aws_vpc "eu-west"
+aws.subnet "eu-west-public-1"  # cells/network.star:28
+    vpc                             = aws.vpc "eu-west"
     cidr_block                      = "10.17.0.0/24"
     availability_zone               = "eu-west-1a"
     map_public_ip_on_launch         = False
     assign_ipv6_address_on_creation = False
 
-aws_subnet_route_table_association  # cells/network.star:34
-    subnet      = aws_subnet "eu-west-public-1"
-    route_table = aws_route_table "eu-west-public"
+aws.subnet_route_table_association  # cells/network.star:34
+    subnet      = aws.subnet "eu-west-public-1"
+    route_table = aws.route_table "eu-west-public"
 
-aws_subnet "eu-west-public-2"  # cells/network.star:28
-    vpc                             = aws_vpc "eu-west"
+aws.subnet "eu-west-public-2"  # cells/network.star:28
+    vpc                             = aws.vpc "eu-west"
     cidr_block                      = "10.17.1.0/24"
     availability_zone               = "eu-west-1b"
     map_public_ip_on_launch         = False
     assign_ipv6_address_on_creation = False
 
-aws_subnet_route_table_association  # cells/network.star:34
-    subnet      = aws_subnet "eu-west-public-2"
-    route_table = aws_route_table "eu-west-public"
+aws.subnet_route_table_association  # cells/network.star:34
+    subnet      = aws.subnet "eu-west-public-2"
+    route_table = aws.route_table "eu-west-public"
 
-aws_subnet "eu-west-public-3"  # cells/network.star:28
-    vpc                             = aws_vpc "eu-west"
+aws.subnet "eu-west-public-3"  # cells/network.star:28
+    vpc                             = aws.vpc "eu-west"
     cidr_block                      = "10.17.2.0/24"
     availability_zone               = "eu-west-1c"
     map_public_ip_on_launch         = False
     assign_ipv6_address_on_creation = False
 
-aws_subnet_route_table_association  # cells/network.star:34
-    subnet      = aws_subnet "eu-west-public-3"
-    route_table = aws_route_table "eu-west-public"
+aws.subnet_route_table_association  # cells/network.star:34
+    subnet      = aws.subnet "eu-west-public-3"
+    route_table = aws.route_table "eu-west-public"
 
-aws_subnet "eu-west-private-1"  # cells/network.star:28
-    vpc                             = aws_vpc "eu-west"
+aws.subnet "eu-west-private-1"  # cells/network.star:28
+    vpc                             = aws.vpc "eu-west"
     cidr_block                      = "10.17.100.0/24"
     availability_zone               = "eu-west-1a"
     map_public_ip_on_launch         = False
     assign_ipv6_address_on_creation = False
 
-aws_subnet_route_table_association  # cells/network.star:34
-    subnet      = aws_subnet "eu-west-private-1"
-    route_table = aws_route_table "eu-west-private"
+aws.subnet_route_table_association  # cells/network.star:34
+    subnet      = aws.subnet "eu-west-private-1"
+    route_table = aws.route_table "eu-west-private"
 
-aws_subnet "eu-west-private-2"  # cells/network.star:28
-    vpc                             = aws_vpc "eu-west"
+aws.subnet "eu-west-private-2"  # cells/network.star:28
+    vpc                             = aws.vpc "eu-west"
     cidr_block                      = "10.17.101.0/24"
     availability_zone               = "eu-west-1b"
     map_public_ip_on_launch         = False
     assign_ipv6_address_on_creation = False
 
-aws_subnet_route_table_association  # cells/network.star:34
-    subnet      = aws_subnet "eu-west-private-2"
-    route_table = aws_route_table "eu-west-private"
+aws.subnet_route_table_association  # cells/network.star:34
+    subnet      = aws.subnet "eu-west-private-2"
+    route_table = aws.route_table "eu-west-private"
 
-aws_subnet "eu-west-private-3"  # cells/network.star:28
-    vpc                             = aws_vpc "eu-west"
+aws.subnet "eu-west-private-3"  # cells/network.star:28
+    vpc                             = aws.vpc "eu-west"
     cidr_block                      = "10.17.102.0/24"
     availability_zone               = "eu-west-1c"
     map_public_ip_on_launch         = False
     assign_ipv6_address_on_creation = False
 
-aws_subnet_route_table_association  # cells/network.star:34
-    subnet      = aws_subnet "eu-west-private-3"
-    route_table = aws_route_table "eu-west-private"
+aws.subnet_route_table_association  # cells/network.star:34
+    subnet      = aws.subnet "eu-west-private-3"
+    route_table = aws.route_table "eu-west-private"
 
-aws_eip "eu-west-nat"  # cells/network.star:42
-    region = aws_region "eu-west-1" in aws_account "production" (222222222222)
+aws.eip "eu-west-nat"  # cells/network.star:42
+    region = aws.region "eu-west-1" in aws.account "production" (222222222222)
 
-aws_nat_gateway "eu-west"  # cells/network.star:43
-    subnet = aws_subnet "eu-west-public-1"
-    eip    = aws_eip "eu-west-nat"
+aws.nat_gateway "eu-west"  # cells/network.star:43
+    subnet = aws.subnet "eu-west-public-1"
+    eip    = aws.eip "eu-west-nat"
 
-aws_route  # cells/network.star:44
-    route_table            = aws_route_table "eu-west-private"
+aws.route  # cells/network.star:44
+    route_table            = aws.route_table "eu-west-private"
     destination_cidr_block = "0.0.0.0/0"
-    nat_gateway            = aws_nat_gateway "eu-west"
+    nat_gateway            = aws.nat_gateway "eu-west"
 
-aws_route53_hosted_zone "eu-west.example.com"  # cells/cell.star:21
-    account = aws_account "production" (222222222222)
+aws.route53_hosted_zone "eu-west.example.com"  # cells/cell.star:21
+    account = aws.account "production" (222222222222)
 
-aws_s3_bucket "example-eu-west-files"  # cells/cell.star:24
-    region     = aws_region "eu-west-1" in aws_account "production" (222222222222)
+aws.s3_bucket "example-eu-west-files"  # cells/cell.star:24
+    region     = aws.region "eu-west-1" in aws.account "production" (222222222222)
     versioning = "Enabled"
 
-aws_iam_managed_policy "example-eu-west-files-read"  # cells/cell.star:25
-    account    = aws_account "production" (222222222222)
+aws.iam_managed_policy "example-eu-west-files-read"  # cells/cell.star:25
+    account    = aws.account "production" (222222222222)
     statements = [
         Statement(
             effect    = "Allow",
@@ -478,226 +478,226 @@ aws_iam_managed_policy "example-eu-west-files-read"  # cells/cell.star:25
         ),
     ]
 
-aws_iam_managed_policy "example-eu-west-files-write"  # cells/cell.star:33
-    account    = aws_account "production" (222222222222)
+aws.iam_managed_policy "example-eu-west-files-write"  # cells/cell.star:33
+    account    = aws.account "production" (222222222222)
     statements = [Statement(
         effect    = "Allow",
         actions   = ["s3:PutObject", "s3:DeleteObject"],
         resources = ["arn:aws:s3:::example-eu-west-files/*"],
     )]
 
-aws_security_group "eu-west-proxy-front"  # cells/proxy.star:18
-    vpc         = aws_vpc "eu-west"
+aws.security_group "eu-west-proxy-front"  # cells/proxy.star:18
+    vpc         = aws.vpc "eu-west"
     description = "Lets anybody reach the load balancer"
     ingress     = [Ingress(from_port = 5432, to_port = 5432, cidr_ip = "0.0.0.0/0")]
     egress      = [Egress(cidr_ip = "0.0.0.0/0")]
 
-aws_security_group "eu-west-proxy"  # cells/access.star:10
-    vpc         = aws_vpc "eu-west"
+aws.security_group "eu-west-proxy"  # cells/access.star:10
+    vpc         = aws.vpc "eu-west"
     description = "The instances of eu-west-proxy"
     ingress     = [Ingress(
         from_port             = 5432,
         to_port               = 5432,
-        source_security_group = aws_security_group "eu-west-proxy-front",
+        source_security_group = aws.security_group "eu-west-proxy-front",
     )]
     egress      = [Egress(cidr_ip = "0.0.0.0/0")]
 
-aws_iam_role "eu-west-proxy"  # cells/access.star:17
-    account            = aws_account "production" (222222222222)
+aws.iam_role "eu-west-proxy"  # cells/access.star:17
+    account            = aws.account "production" (222222222222)
     assume_role_policy = [Statement(
         effect            = "Allow",
         actions           = ["sts:AssumeRole"],
         principal_service = "ec2.amazonaws.com",
     )]
 
-aws_iam_instance_profile "eu-west-proxy"  # cells/access.star:26
-    role = aws_iam_role "eu-west-proxy"
+aws.iam_instance_profile "eu-west-proxy"  # cells/access.star:26
+    role = aws.iam_role "eu-west-proxy"
 
-aws_eip "eu-west-proxy-1"  # cells/proxy.star:44
-    region = aws_region "eu-west-1" in aws_account "production" (222222222222)
+aws.eip "eu-west-proxy-1"  # cells/proxy.star:44
+    region = aws.region "eu-west-1" in aws.account "production" (222222222222)
 
-aws_eip "eu-west-proxy-2"  # cells/proxy.star:44
-    region = aws_region "eu-west-1" in aws_account "production" (222222222222)
+aws.eip "eu-west-proxy-2"  # cells/proxy.star:44
+    region = aws.region "eu-west-1" in aws.account "production" (222222222222)
 
-aws_eip "eu-west-proxy-3"  # cells/proxy.star:44
-    region = aws_region "eu-west-1" in aws_account "production" (222222222222)
+aws.eip "eu-west-proxy-3"  # cells/proxy.star:44
+    region = aws.region "eu-west-1" in aws.account "production" (222222222222)
 
-aws_load_balancer "eu-west-proxy"  # cells/proxy.star:37
+aws.load_balancer "eu-west-proxy"  # cells/proxy.star:37
     type            = "network"
     scheme          = "internet-facing"
     subnet_mappings = [
-        SubnetMapping(subnet = aws_subnet "eu-west-public-1", eip = aws_eip "eu-west-proxy-1"),
-        SubnetMapping(subnet = aws_subnet "eu-west-public-2", eip = aws_eip "eu-west-proxy-2"),
-        SubnetMapping(subnet = aws_subnet "eu-west-public-3", eip = aws_eip "eu-west-proxy-3"),
+        SubnetMapping(subnet = aws.subnet "eu-west-public-1", eip = aws.eip "eu-west-proxy-1"),
+        SubnetMapping(subnet = aws.subnet "eu-west-public-2", eip = aws.eip "eu-west-proxy-2"),
+        SubnetMapping(subnet = aws.subnet "eu-west-public-3", eip = aws.eip "eu-west-proxy-3"),
     ]
-    security_groups = [aws_security_group "eu-west-proxy-front"]
+    security_groups = [aws.security_group "eu-west-proxy-front"]
 
-aws_target_group "eu-west-proxy"  # cells/proxy.star:50
-    vpc                     = aws_vpc "eu-west"
+aws.target_group "eu-west-proxy"  # cells/proxy.star:50
+    vpc                     = aws.vpc "eu-west"
     protocol                = "TCP"
     port                    = 5432
     health_check_protocol   = "TCP"
     target_group_attributes = {"proxy_protocol_v2.enabled": "true"}
 
-aws_listener  # cells/proxy.star:58
-    load_balancer = aws_load_balancer "eu-west-proxy"
+aws.listener  # cells/proxy.star:58
+    load_balancer = aws.load_balancer "eu-west-proxy"
     port          = 5432
     protocol      = "TCP"
-    target_group  = aws_target_group "eu-west-proxy"
+    target_group  = aws.target_group "eu-west-proxy"
 
-aws_route53_record_set "*.eu-west.example.com"  # cells/proxy.star:64
-    hosted_zone  = aws_route53_hosted_zone "eu-west.example.com"
+aws.route53_record_set "*.eu-west.example.com"  # cells/proxy.star:64
+    hosted_zone  = aws.route53_hosted_zone "eu-west.example.com"
     type         = "A"
-    alias_target = AliasTarget(load_balancer = aws_load_balancer "eu-west-proxy")
+    alias_target = AliasTarget(load_balancer = aws.load_balancer "eu-west-proxy")
 
-aws_launch_template "eu-west-proxy"  # cells/proxy.star:71
-    region               = aws_region "eu-west-1" in aws_account "production" (222222222222)
+aws.launch_template "eu-west-proxy"  # cells/proxy.star:71
+    region               = aws.region "eu-west-1" in aws.account "production" (222222222222)
     image_id             = "ami-0fedcba9876543210"
     instance_type        = "m7a.large"
-    security_groups      = [aws_security_group "eu-west-proxy"]
-    iam_instance_profile = aws_iam_instance_profile "eu-west-proxy"
+    security_groups      = [aws.security_group "eu-west-proxy"]
+    iam_instance_profile = aws.iam_instance_profile "eu-west-proxy"
 
-aws_auto_scaling_group "eu-west-proxy"  # cells/proxy.star:79
-    launch_template           = aws_launch_template "eu-west-proxy"
+aws.auto_scaling_group "eu-west-proxy"  # cells/proxy.star:79
+    launch_template           = aws.launch_template "eu-west-proxy"
     subnets                   = [
-        aws_subnet "eu-west-private-1",
-        aws_subnet "eu-west-private-2",
-        aws_subnet "eu-west-private-3",
+        aws.subnet "eu-west-private-1",
+        aws.subnet "eu-west-private-2",
+        aws.subnet "eu-west-private-3",
     ]
     min_size                  = 2
     max_size                  = 6
-    target_groups             = [aws_target_group "eu-west-proxy"]
+    target_groups             = [aws.target_group "eu-west-proxy"]
     health_check_type         = "ELB"
     health_check_grace_period = 60
 
-aws_security_group "eu-west-manager"  # cells/access.star:10
-    vpc         = aws_vpc "eu-west"
+aws.security_group "eu-west-manager"  # cells/access.star:10
+    vpc         = aws.vpc "eu-west"
     description = "The instances of eu-west-manager"
     ingress     = [Ingress(
         from_port             = 8443,
         to_port               = 8443,
-        source_security_group = aws_security_group "eu-west-proxy",
+        source_security_group = aws.security_group "eu-west-proxy",
     )]
     egress      = [Egress(cidr_ip = "0.0.0.0/0")]
 
-aws_iam_role "eu-west-manager"  # cells/access.star:17
-    account            = aws_account "production" (222222222222)
+aws.iam_role "eu-west-manager"  # cells/access.star:17
+    account            = aws.account "production" (222222222222)
     assume_role_policy = [Statement(
         effect            = "Allow",
         actions           = ["sts:AssumeRole"],
         principal_service = "ec2.amazonaws.com",
     )]
-    managed_policies   = [aws_iam_managed_policy "example-eu-west-files-read"]
+    managed_policies   = [aws.iam_managed_policy "example-eu-west-files-read"]
 
-aws_iam_instance_profile "eu-west-manager"  # cells/access.star:26
-    role = aws_iam_role "eu-west-manager"
+aws.iam_instance_profile "eu-west-manager"  # cells/access.star:26
+    role = aws.iam_role "eu-west-manager"
 
-aws_instance "eu-west-manager-1"  # cells/service.star:22
-    subnet                  = aws_subnet "eu-west-private-1"
+aws.instance "eu-west-manager-1"  # cells/service.star:22
+    subnet                  = aws.subnet "eu-west-private-1"
     image_id                = "ami-0fedcba9876543210"
     instance_type           = "m7a.large"
-    security_groups         = [aws_security_group "eu-west-manager"]
-    iam_instance_profile    = aws_iam_instance_profile "eu-west-manager"
+    security_groups         = [aws.security_group "eu-west-manager"]
+    iam_instance_profile    = aws.iam_instance_profile "eu-west-manager"
     disable_api_termination = False
 
-aws_volume "eu-west-manager-1"  # cells/service.star:30
-    region            = aws_region "eu-west-1" in aws_account "production" (222222222222)
+aws.volume "eu-west-manager-1"  # cells/service.star:30
+    region            = aws.region "eu-west-1" in aws.account "production" (222222222222)
     availability_zone = "eu-west-1a"
     size              = 50
     volume_type       = "gp3"
     encrypted         = True
 
-aws_volume_attachment  # cells/service.star:36
-    volume   = aws_volume "eu-west-manager-1"
-    instance = aws_instance "eu-west-manager-1"
+aws.volume_attachment  # cells/service.star:36
+    volume   = aws.volume "eu-west-manager-1"
+    instance = aws.instance "eu-west-manager-1"
     device   = "/dev/sdf"
 
-aws_security_group "eu-west-storage"  # cells/access.star:10
-    vpc         = aws_vpc "eu-west"
+aws.security_group "eu-west-storage"  # cells/access.star:10
+    vpc         = aws.vpc "eu-west"
     description = "The instances of eu-west-storage"
     ingress     = [
         Ingress(
             from_port             = 8443,
             to_port               = 8443,
-            source_security_group = aws_security_group "eu-west-manager",
+            source_security_group = aws.security_group "eu-west-manager",
         ),
         Ingress(from_port = 5433, to_port = 5434, self = True),
     ]
     egress      = [Egress(cidr_ip = "0.0.0.0/0")]
 
-aws_iam_role "eu-west-storage"  # cells/access.star:17
-    account            = aws_account "production" (222222222222)
+aws.iam_role "eu-west-storage"  # cells/access.star:17
+    account            = aws.account "production" (222222222222)
     assume_role_policy = [Statement(
         effect            = "Allow",
         actions           = ["sts:AssumeRole"],
         principal_service = "ec2.amazonaws.com",
     )]
     managed_policies   = [
-        aws_iam_managed_policy "example-eu-west-files-read",
-        aws_iam_managed_policy "example-eu-west-files-write",
+        aws.iam_managed_policy "example-eu-west-files-read",
+        aws.iam_managed_policy "example-eu-west-files-write",
     ]
 
-aws_iam_instance_profile "eu-west-storage"  # cells/access.star:26
-    role = aws_iam_role "eu-west-storage"
+aws.iam_instance_profile "eu-west-storage"  # cells/access.star:26
+    role = aws.iam_role "eu-west-storage"
 
-aws_instance "eu-west-storage-1"  # cells/service.star:22
-    subnet                  = aws_subnet "eu-west-private-1"
+aws.instance "eu-west-storage-1"  # cells/service.star:22
+    subnet                  = aws.subnet "eu-west-private-1"
     image_id                = "ami-0fedcba9876543210"
     instance_type           = "m7a.2xlarge"
-    security_groups         = [aws_security_group "eu-west-storage"]
-    iam_instance_profile    = aws_iam_instance_profile "eu-west-storage"
+    security_groups         = [aws.security_group "eu-west-storage"]
+    iam_instance_profile    = aws.iam_instance_profile "eu-west-storage"
     disable_api_termination = False
 
-aws_volume "eu-west-storage-1"  # cells/service.star:30
-    region            = aws_region "eu-west-1" in aws_account "production" (222222222222)
+aws.volume "eu-west-storage-1"  # cells/service.star:30
+    region            = aws.region "eu-west-1" in aws.account "production" (222222222222)
     availability_zone = "eu-west-1a"
     size              = 200
     volume_type       = "gp3"
     encrypted         = True
 
-aws_volume_attachment  # cells/service.star:36
-    volume   = aws_volume "eu-west-storage-1"
-    instance = aws_instance "eu-west-storage-1"
+aws.volume_attachment  # cells/service.star:36
+    volume   = aws.volume "eu-west-storage-1"
+    instance = aws.instance "eu-west-storage-1"
     device   = "/dev/sdf"
 
-aws_instance "eu-west-storage-2"  # cells/service.star:22
-    subnet                  = aws_subnet "eu-west-private-2"
+aws.instance "eu-west-storage-2"  # cells/service.star:22
+    subnet                  = aws.subnet "eu-west-private-2"
     image_id                = "ami-0fedcba9876543210"
     instance_type           = "m7a.2xlarge"
-    security_groups         = [aws_security_group "eu-west-storage"]
-    iam_instance_profile    = aws_iam_instance_profile "eu-west-storage"
+    security_groups         = [aws.security_group "eu-west-storage"]
+    iam_instance_profile    = aws.iam_instance_profile "eu-west-storage"
     disable_api_termination = False
 
-aws_volume "eu-west-storage-2"  # cells/service.star:30
-    region            = aws_region "eu-west-1" in aws_account "production" (222222222222)
+aws.volume "eu-west-storage-2"  # cells/service.star:30
+    region            = aws.region "eu-west-1" in aws.account "production" (222222222222)
     availability_zone = "eu-west-1b"
     size              = 200
     volume_type       = "gp3"
     encrypted         = True
 
-aws_volume_attachment  # cells/service.star:36
-    volume   = aws_volume "eu-west-storage-2"
-    instance = aws_instance "eu-west-storage-2"
+aws.volume_attachment  # cells/service.star:36
+    volume   = aws.volume "eu-west-storage-2"
+    instance = aws.instance "eu-west-storage-2"
     device   = "/dev/sdf"
 
-aws_instance "eu-west-storage-3"  # cells/service.star:22
-    subnet                  = aws_subnet "eu-west-private-3"
+aws.instance "eu-west-storage-3"  # cells/service.star:22
+    subnet                  = aws.subnet "eu-west-private-3"
     image_id                = "ami-0fedcba9876543210"
     instance_type           = "m7a.2xlarge"
-    security_groups         = [aws_security_group "eu-west-storage"]
-    iam_instance_profile    = aws_iam_instance_profile "eu-west-storage"
+    security_groups         = [aws.security_group "eu-west-storage"]
+    iam_instance_profile    = aws.iam_instance_profile "eu-west-storage"
     disable_api_termination = False
 
-aws_volume "eu-west-storage-3"  # cells/service.star:30
-    region            = aws_region "eu-west-1" in aws_account "production" (222222222222)
+aws.volume "eu-west-storage-3"  # cells/service.star:30
+    region            = aws.region "eu-west-1" in aws.account "production" (222222222222)
     availability_zone = "eu-west-1c"
     size              = 200
     volume_type       = "gp3"
     encrypted         = True
 
-aws_volume_attachment  # cells/service.star:36
-    volume   = aws_volume "eu-west-storage-3"
-    instance = aws_instance "eu-west-storage-3"
+aws.volume_attachment  # cells/service.star:36
+    volume   = aws.volume "eu-west-storage-3"
+    instance = aws.instance "eu-west-storage-3"
     device   = "/dev/sdf"
 
 114 resources

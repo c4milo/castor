@@ -1,12 +1,12 @@
 # A PostgreSQL database in private subnets, and a secret that holds the application's key for a payment provider.
 
-production = aws_account(name = "production", id = "222222222222")
-virginia = aws_region(account = production, name = "us-east-1")
-vpc = aws_vpc(name = "shop", region = virginia, cidr_block = "10.0.0.0/16")
+production = aws.account(name = "production", id = "222222222222")
+virginia = aws.region(account = production, name = "us-east-1")
+vpc = aws.vpc(name = "shop", region = virginia, cidr_block = "10.0.0.0/16")
 
 # RDS needs subnets in two availability zones, also for a database in one of them.
 private = [
-    aws_subnet(
+    aws.subnet(
         name              = "database-" + zone,
         vpc               = vpc,
         cidr_block        = block,
@@ -14,21 +14,21 @@ private = [
     )
     for zone, block in [("a", "10.0.10.0/24"), ("b", "10.0.11.0/24")]
 ]
-subnets = aws_db_subnet_group(
+subnets = aws.db_subnet_group(
     name        = "shop",
     description = "The private subnets of the shop",
     subnets     = private,
 )
 
 # Only the application can open connections to the database.
-application = aws_security_group(
+application = aws.security_group(
     name        = "application",
     vpc         = vpc,
     description = "The servers of the application",
     ingress     = [],
     egress      = [Egress(cidr_ip = "0.0.0.0/0")],
 )
-database = aws_security_group(
+database = aws.security_group(
     name        = "database",
     vpc         = vpc,
     description = "Lets the application open connections",
@@ -36,7 +36,7 @@ database = aws_security_group(
     egress      = [],
 )
 
-parameters = aws_db_parameter_group(
+parameters = aws.db_parameter_group(
     name        = "shop-postgres16",
     region      = virginia,
     family      = "postgres16",
@@ -48,7 +48,7 @@ parameters = aws_db_parameter_group(
 )
 
 # RDS makes the password of the master user, and keeps it in Secrets Manager.
-aws_db_instance(
+aws.db_instance(
     name                           = "shop",
     engine                         = "postgres",
     engine_version                 = "16.9",
@@ -73,7 +73,7 @@ aws_db_instance(
 # The encrypted value is only an example, and your key cannot decrypt it. For a secret of your own, delete
 # database_secrets.json, and run this in its folder:
 # castor secrets set database_secrets.json payment_provider api_key
-aws_secrets_manager_secret(
+aws.secrets_manager_secret(
     name          = "shop/payment-key",
     region        = virginia,
     description   = "The key for the API of the payment provider",

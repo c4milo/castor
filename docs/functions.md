@@ -22,7 +22,7 @@ space for two `/17` blocks, four `/18` blocks or 256 `/24` blocks.
 | `cidr_contains(outer, inner)` | Whether each address of the block `inner` is also in the block `outer` |
 | `cidr_overlaps(cidr_blocks)` | A list of the pairs of blocks that have an address in common |
 
-Write the names of the arguments, as for each `aws_` function. Blocks and addresses are strings, so a result can go
+Write the names of the arguments, as for each function in the module `aws`. Blocks and addresses are strings, so a result can go
 directly into an argument such as `cidr_block`.
 
 ## Compute the block of a subnet
@@ -50,11 +50,11 @@ The parts of two sizes cover the same addresses, so skip those that a subnet has
 For other sizes, multiply: the `/18` with the index `n` starts at the `/20` with the index `n * 2^(20 - 18)`. Place the
 largest blocks first, so that no space is lost between them.
 
-`aws_subnet` refuses a block that overlaps another subnet of the VPC. An index that is higher than necessary only leaves
+`aws.subnet` refuses a block that overlaps another subnet of the VPC. An index that is higher than necessary only leaves
 addresses free, if no other subnet has that part. `castor show` prints the block that each subnet gets.
 
-`aws_vpc` and `aws_subnet` accept only blocks from `/16` to `/28`, as AWS does. `cidr_subnet` can return a smaller one,
-and `aws_subnet` then refuses it.
+`aws.vpc` and `aws.subnet` accept only blocks from `/16` to `/28`, as AWS does. `cidr_subnet` can return a smaller one,
+and `aws.subnet` then refuses it.
 
 ### Divide a VPC in two steps
 
@@ -98,7 +98,7 @@ cidr_address(cidr_block = "10.0.1.0/24", index = 10)  # "10.0.1.10"
 ```
 
 The first address has the index 0. AWS keeps the first four addresses of a subnet and the last one. `cidr_address`
-returns these too, and `aws_network_interface` refuses them.
+returns these too, and `aws.network_interface` refuses them.
 
 ## Compare blocks
 
@@ -209,7 +209,7 @@ runcmd:
 > `ec2:DescribeInstanceAttribute` or `ec2:DescribeLaunchTemplateVersions` can read `user_data`. So `mask` does not make a
 > file a safe place for a password.
 
-Two arguments take a masked value: `user_data` of `aws_instance` and `aws_launch_template`, and each value in the
+Two arguments take a masked value: `user_data` of `aws.instance` and `aws.launch_template`, and each value in the
 `engine_env` of an `InferenceRuntime`. They also take a plain string. All other arguments refuse a masked value.
 
 - Mask the whole text. `"TOKEN=" + mask(token)` is an error, also with `%`, `format` and `join`. Write

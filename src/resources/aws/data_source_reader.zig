@@ -230,7 +230,7 @@ pub const DataSourceReader = struct {
 fn find_declared(resources: *const ResourceList, source: *const DataSource, answer: *const Answer) ?[]const u8 {
     switch (source.known) {
         inline else => |_, tag| {
-            const Type = @FieldType(resource_list.Resource, "aws_" ++ @tagName(tag));
+            const Type = @FieldType(resource_list.Resource, "aws." ++ @tagName(tag));
             const index = data_source.find_declared(Type, resources, source.region, answer) orelse return null;
             return resources.entries.items[index].as(Type).?.name;
         },

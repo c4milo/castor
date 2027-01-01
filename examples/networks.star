@@ -4,8 +4,8 @@
 COMPANY_BLOCK = "10.0.0.0/11"
 OFFICE_BLOCK = "10.8.0.0/16"
 
-production = aws_account(name = "production", id = "222222222222")
-test = aws_account(name = "test", id = "333333333333")
+production = aws.account(name = "production", id = "222222222222")
+test = aws.account(name = "test", id = "333333333333")
 
 # The number of each VPC. The office has the addresses of number 8, so no VPC can have it.
 NETWORKS = [
@@ -25,9 +25,9 @@ def check_blocks(cidr_blocks: list[str]) -> None:
 check_blocks([OFFICE_BLOCK] + [vpc_block(network.index) for network in NETWORKS])
 
 [
-    aws_vpc(
+    aws.vpc(
         name       = network.name,
-        region     = aws_region(account = network.account, name = network.region),
+        region     = aws.region(account = network.account, name = network.region),
         cidr_block = vpc_block(network.index),
     )
     for network in NETWORKS

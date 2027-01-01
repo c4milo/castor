@@ -1,15 +1,15 @@
 # The network of one customer. The service calls main with the values of a request.
 
-production = aws_account(name = "production", id = "222222222222")
+production = aws.account(name = "production", id = "222222222222")
 
 def main(customer: str, region: str, cidr_block: str, zones: list[Zone]) -> None:
-    vpc = aws_vpc(
+    vpc = aws.vpc(
         name       = customer,
-        region     = aws_region(account = production, name = region),
+        region     = aws.region(account = production, name = region),
         cidr_block = cidr_block,
     )
     for zone in zones:
-        aws_subnet(
+        aws.subnet(
             name                    = "%s-%s" % (customer, zone.name),
             vpc                     = vpc,
             cidr_block              = cidr_subnet(

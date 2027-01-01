@@ -1,4 +1,4 @@
-//! VPC endpoints: `aws_vpc_endpoint`.
+//! VPC endpoints: `aws.vpc_endpoint`.
 const std = @import("std");
 const alondra = @import("alondra");
 const aws_region = @import("aws").region;
@@ -99,7 +99,7 @@ pub const VpcEndpoint = struct {
         const region = location.region_name_of(scope, endpoint);
         // For S3, AWS gives the DNS name to the gateway endpoint inside the VPC, and refuses the call without one.
         if (is_service(name, region, "s3")) {
-            try data_source.need_in_vpc(scope, endpoint.vpc, "vpc_endpoint", find_gateway_endpoint(scope, endpoint.vpc, name), "private_dns_enabled", "for S3, the VPC {s} needs an earlier call of aws_vpc_endpoint with the type \"Gateway\" and the same service_name", .{vpc.name});
+            try data_source.need_in_vpc(scope, endpoint.vpc, "vpc_endpoint", find_gateway_endpoint(scope, endpoint.vpc, name), "private_dns_enabled", "for S3, the VPC {s} needs an earlier call of aws.vpc_endpoint with the type \"Gateway\" and the same service_name", .{vpc.name});
         }
     }
 

@@ -1,62 +1,62 @@
-aws_vpc "shop"  # database.star:5
-    region               = aws_region "us-east-1" in aws_account "production" (222222222222)
+aws.vpc "shop"  # database.star:5
+    region               = aws.region "us-east-1" in aws.account "production" (222222222222)
     cidr_block           = "10.0.0.0/16"
     enable_dns_support   = True
     enable_dns_hostnames = False
 
-aws_subnet "database-a"  # database.star:9
-    vpc                             = aws_vpc "shop"
+aws.subnet "database-a"  # database.star:9
+    vpc                             = aws.vpc "shop"
     cidr_block                      = "10.0.10.0/24"
     availability_zone               = "us-east-1a"
     map_public_ip_on_launch         = False
     assign_ipv6_address_on_creation = False
 
-aws_subnet "database-b"  # database.star:9
-    vpc                             = aws_vpc "shop"
+aws.subnet "database-b"  # database.star:9
+    vpc                             = aws.vpc "shop"
     cidr_block                      = "10.0.11.0/24"
     availability_zone               = "us-east-1b"
     map_public_ip_on_launch         = False
     assign_ipv6_address_on_creation = False
 
-aws_db_subnet_group "shop"  # database.star:17
+aws.db_subnet_group "shop"  # database.star:17
     description = "The private subnets of the shop"
-    subnets     = [aws_subnet "database-a", aws_subnet "database-b"]
+    subnets     = [aws.subnet "database-a", aws.subnet "database-b"]
 
-aws_security_group "application"  # database.star:24
-    vpc         = aws_vpc "shop"
+aws.security_group "application"  # database.star:24
+    vpc         = aws.vpc "shop"
     description = "The servers of the application"
     ingress     = []
     egress      = [Egress(cidr_ip = "0.0.0.0/0")]
 
-aws_security_group "database"  # database.star:31
-    vpc         = aws_vpc "shop"
+aws.security_group "database"  # database.star:31
+    vpc         = aws.vpc "shop"
     description = "Lets the application open connections"
     ingress     = [Ingress(
         from_port             = 5432,
         to_port               = 5432,
-        source_security_group = aws_security_group "application",
+        source_security_group = aws.security_group "application",
     )]
     egress      = []
 
-aws_db_parameter_group "shop-postgres16"  # database.star:39
-    region      = aws_region "us-east-1" in aws_account "production" (222222222222)
+aws.db_parameter_group "shop-postgres16"  # database.star:39
+    region      = aws.region "us-east-1" in aws.account "production" (222222222222)
     family      = "postgres16"
     description = "Refuses connections without TLS, and logs slow queries"
     parameters  = {"rds.force_ssl": "1", "log_min_duration_statement": "500"}
 
-aws_db_instance "shop"  # database.star:51
+aws.db_instance "shop"  # database.star:51
     engine                             = "postgres"
     engine_version                     = "16.9"
     db_instance_class                  = "db.m7g.large"
     allocated_storage                  = 100
-    db_subnet_group                    = aws_db_subnet_group "shop"
-    vpc_security_groups                = [aws_security_group "database"]
+    db_subnet_group                    = aws.db_subnet_group "shop"
+    vpc_security_groups                = [aws.security_group "database"]
     master_username                    = "shop_owner"
     db_name                            = "shop"
     storage_type                       = "gp3"
     max_allocated_storage              = 500
     storage_encrypted                  = True
-    db_parameter_group                 = aws_db_parameter_group "shop-postgres16"
+    db_parameter_group                 = aws.db_parameter_group "shop-postgres16"
     multi_az                           = True
     publicly_accessible                = False
     backup_retention_period            = 14
@@ -69,8 +69,8 @@ aws_db_instance "shop"  # database.star:51
     enable_cloudwatch_logs_exports     = ["postgresql", "upgrade"]
     tags                               = {"team": "shop"}
 
-aws_secrets_manager_secret "shop/payment-key"  # database.star:76
-    region        = aws_region "us-east-1" in aws_account "production" (222222222222)
+aws.secrets_manager_secret "shop/payment-key"  # database.star:76
+    region        = aws.region "us-east-1" in aws.account "production" (222222222222)
     description   = "The key for the API of the payment provider"
     secret_string = encrypted_secret(file = "database_secrets.json", names = ["payment_provider", "api_key"])
 

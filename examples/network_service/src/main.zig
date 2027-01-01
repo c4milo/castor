@@ -3,7 +3,7 @@
 const std = @import("std");
 const castor = @import("castor");
 
-const Subnet = castor.ResourceType("aws_subnet");
+const Subnet = castor.ResourceType("aws.subnet");
 
 const requests_bytes_max = 1 << 20;
 /// Enough for this file, and less than the default. The program allocates it once.

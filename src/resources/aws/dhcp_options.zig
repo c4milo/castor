@@ -1,4 +1,4 @@
-//! What a VPC tells its instances about names and time: `aws_dhcp_options` and `aws_vpc_dhcp_options_association`.
+//! What a VPC tells its instances about names and time: `aws.dhcp_options` and `aws.vpc_dhcp_options_association`.
 const std = @import("std");
 const alondra = @import("alondra");
 const checks = @import("checks.zig");

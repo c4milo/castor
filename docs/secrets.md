@@ -74,7 +74,7 @@ No command of castor prints a decrypted value.
 Give the file and the names to `encrypted_secret`:
 
 ```python
-aws_secrets_manager_secret(
+aws.secrets_manager_secret(
     name          = "shop/payment-key",
     region        = virginia,
     secret_string = encrypted_secret(file = "secrets.json", names = ["payment_provider", "api_key"]),
@@ -88,7 +88,7 @@ aws_secrets_manager_secret(
   `<Secret>`.
 - castor changes nothing at a provider yet, so no command sends a secret anywhere.
 
-`secret_string` of [`aws_secrets_manager_secret`](aws.md#storage-and-access) is the only argument that takes a `Secret`.
+`secret_string` of [`aws.secrets_manager_secret`](aws.md#storage-and-access) is the only argument that takes a `Secret`.
 [examples/database.star](../examples/database.star) uses it.
 
 ## Share a file with your team

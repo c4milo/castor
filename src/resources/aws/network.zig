@@ -1,4 +1,4 @@
-//! Networks: `aws_vpc`, `aws_subnet`, and the gateways to the internet. vpc_cidr_block.zig has more blocks for a VPC.
+//! Networks: `aws.vpc`, `aws.subnet`, and the gateways to the internet. vpc_cidr_block.zig has more blocks for a VPC.
 const std = @import("std");
 const alondra = @import("alondra");
 const checks = @import("checks.zig");
@@ -131,7 +131,7 @@ pub const Subnet = struct {
     fn check_ipv6_block(scope: Scope, parameter: []const u8, vpc: Handle(Vpc)) Error!void {
         const name = scope.resources.get(vpc).name;
         const source = data_source.find(scope.resources, vpc) orelse {
-            _ = try scope.need(vpc_cidr_block.find_ipv6_block(scope, vpc), parameter, "the VPC {s} needs an earlier call of aws_vpc_cidr_block with amazon_provided_ipv6_cidr_block = True", .{name});
+            _ = try scope.need(vpc_cidr_block.find_ipv6_block(scope, vpc), parameter, "the VPC {s} needs an earlier call of aws.vpc_cidr_block with amazon_provided_ipv6_cidr_block = True", .{name});
             return;
         };
         const answer = source.answer orelse return scope.leave_unchecked(parameter, data_source.position_of(vpc).?, "ipv6_cidr_block", .after_read);
@@ -299,5 +299,5 @@ pub fn has_subnet_in_zone(scope: Scope, parameter: []const u8, subnets: []const 
 /// Refuses a resource with a public address in a VPC that no earlier call attaches to an internet gateway.
 pub fn check_internet(scope: Scope, parameter: []const u8, declared: anytype) Error!void {
     const vpc = vpc_of(scope.resources, declared);
-    try data_source.need_in_vpc(scope, vpc, "internet_gateway", VpcGatewayAttachment.find_internet_gateway(scope, vpc), parameter, "the VPC {s} needs an earlier call of aws_vpc_gateway_attachment with an internet_gateway", .{scope.resources.get(vpc).name});
+    try data_source.need_in_vpc(scope, vpc, "internet_gateway", VpcGatewayAttachment.find_internet_gateway(scope, vpc), parameter, "the VPC {s} needs an earlier call of aws.vpc_gateway_attachment with an internet_gateway", .{scope.resources.get(vpc).name});
 }

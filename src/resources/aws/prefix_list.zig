@@ -1,4 +1,4 @@
-//! Customer-managed prefix lists: `aws_prefix_list`, a named list of blocks that routes and the rules of security groups can use.
+//! Customer-managed prefix lists: `aws.prefix_list`, a named list of blocks that routes and the rules of security groups can use.
 const checks = @import("checks.zig");
 const cidr = @import("../../builtin/cidr.zig");
 const std = @import("std");

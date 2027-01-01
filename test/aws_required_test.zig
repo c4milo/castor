@@ -38,55 +38,55 @@ const no_request = .{};
 /// The main requests that make each resource, and the source of each member that they require. The requests for the
 /// optional parts of a resource are not here.
 const requests = .{
-    .aws_vpc = .{.{ ec2.CreateVpc, .{ .cidr_block = unmodeled("cidr_block") } }},
-    .aws_vpc_cidr_block = no_request,
-    .aws_subnet = .{.{ ec2.CreateSubnet, .{ .vpc_id = argument("vpc"), .cidr_block = unmodeled("cidr_block") } }},
-    .aws_internet_gateway = .{.{ ec2.CreateInternetGateway, .{} }},
-    .aws_egress_only_internet_gateway = no_request,
-    .aws_vpc_gateway_attachment = .{.{ ec2.AttachInternetGateway, .{ .internet_gateway_id = .check, .vpc_id = argument("vpc") } }},
-    .aws_nat_gateway = .{.{ ec2.CreateNatGateway, .{ .allocation_id = argument("eip"), .client_token = .castor, .subnet_id = argument("subnet") } }},
-    .aws_route_table = .{.{ ec2.CreateRouteTable, .{ .client_token = .castor, .vpc_id = argument("vpc") } }},
-    .aws_route = .{.{ ec2.CreateRoute, .{
+    .vpc = .{.{ ec2.CreateVpc, .{ .cidr_block = unmodeled("cidr_block") } }},
+    .vpc_cidr_block = no_request,
+    .subnet = .{.{ ec2.CreateSubnet, .{ .vpc_id = argument("vpc"), .cidr_block = unmodeled("cidr_block") } }},
+    .internet_gateway = .{.{ ec2.CreateInternetGateway, .{} }},
+    .egress_only_internet_gateway = no_request,
+    .vpc_gateway_attachment = .{.{ ec2.AttachInternetGateway, .{ .internet_gateway_id = .check, .vpc_id = argument("vpc") } }},
+    .nat_gateway = .{.{ ec2.CreateNatGateway, .{ .allocation_id = argument("eip"), .client_token = .castor, .subnet_id = argument("subnet") } }},
+    .route_table = .{.{ ec2.CreateRouteTable, .{ .client_token = .castor, .vpc_id = argument("vpc") } }},
+    .route = .{.{ ec2.CreateRoute, .{
         .route_table_id = argument("route_table"),
         .destination_cidr_block = .check,
         .target = .check,
     } }},
-    .aws_subnet_route_table_association = .{.{ ec2.AssociateRouteTable, .{ .subnet_id = argument("subnet"), .route_table_id = argument("route_table") } }},
-    .aws_network_acl = no_request,
-    .aws_network_acl_entry = no_request,
-    .aws_subnet_network_acl_association = no_request,
-    .aws_dhcp_options = no_request,
-    .aws_vpc_dhcp_options_association = no_request,
-    .aws_flow_log = no_request,
-    .aws_vpc_peering_connection = no_request,
-    .aws_transit_gateway = no_request,
-    .aws_transit_gateway_attachment = no_request,
-    .aws_transit_gateway_route_table = no_request,
-    .aws_transit_gateway_route_table_association = no_request,
-    .aws_transit_gateway_route_table_propagation = no_request,
-    .aws_transit_gateway_route = no_request,
-    .aws_customer_gateway = no_request,
-    .aws_vpn_gateway = no_request,
-    .aws_vpn_connection = no_request,
-    .aws_vpn_connection_route = no_request,
+    .subnet_route_table_association = .{.{ ec2.AssociateRouteTable, .{ .subnet_id = argument("subnet"), .route_table_id = argument("route_table") } }},
+    .network_acl = no_request,
+    .network_acl_entry = no_request,
+    .subnet_network_acl_association = no_request,
+    .dhcp_options = no_request,
+    .vpc_dhcp_options_association = no_request,
+    .flow_log = no_request,
+    .vpc_peering_connection = no_request,
+    .transit_gateway = no_request,
+    .transit_gateway_attachment = no_request,
+    .transit_gateway_route_table = no_request,
+    .transit_gateway_route_table_association = no_request,
+    .transit_gateway_route_table_propagation = no_request,
+    .transit_gateway_route = no_request,
+    .customer_gateway = no_request,
+    .vpn_gateway = no_request,
+    .vpn_connection = no_request,
+    .vpn_connection_route = no_request,
     // castor has the request of a gateway endpoint only. Other endpoints have no route table, so `check` demands it.
-    .aws_vpc_endpoint = .{.{ ec2.CreateVpcEndpoint, .{
+    .vpc_endpoint = .{.{ ec2.CreateVpcEndpoint, .{
         .vpc_id = argument("vpc"),
         .service_name = .check,
         .route_table_ids = .check,
         .client_token = .castor,
     } }},
-    .aws_vpc_endpoint_service = no_request,
-    .aws_vpc_endpoint_service_permissions = no_request,
-    .aws_prefix_list = no_request,
-    .aws_security_group = .{.{ ec2.CreateSecurityGroup, .{
+    .vpc_endpoint_service = no_request,
+    .vpc_endpoint_service_permissions = no_request,
+    .prefix_list = no_request,
+    .security_group = .{.{ ec2.CreateSecurityGroup, .{
         .description = argument("description"),
         .group_name = argument("name"),
         .vpc_id = argument("vpc"),
     } }},
-    .aws_image = no_request,
+    .image = no_request,
     // `check` demands one of image and image_id.
-    .aws_instance = .{.{ ec2.RunInstances, .{
+    .instance = .{.{ ec2.RunInstances, .{
         .image_id = .check,
         .instance_type = argument("instance_type"),
         .max_count = .castor,
@@ -96,24 +96,24 @@ const requests = .{
         .metadata_options = .castor,
         .client_token = .castor,
     } }},
-    .aws_eip = .{.{ ec2.AllocateAddress, .{} }},
-    .aws_network_interface = .{.{ ec2.CreateNetworkInterface, .{
+    .eip = .{.{ ec2.AllocateAddress, .{} }},
+    .network_interface = .{.{ ec2.CreateNetworkInterface, .{
         .client_token = .castor,
         .subnet_id = argument("subnet"),
         .groups = argument("security_groups"),
     } }},
-    .aws_network_interface_attachment = .{.{ ec2.AttachNetworkInterface, .{
+    .network_interface_attachment = .{.{ ec2.AttachNetworkInterface, .{
         .network_interface_id = argument("network_interface"),
         .instance_id = argument("instance"),
         .device_index = argument("device_index"),
     } }},
-    .aws_eip_association = .{.{ ec2.AssociateAddress, .{
+    .eip_association = .{.{ ec2.AssociateAddress, .{
         .allocation_id = argument("eip"),
         .allow_reassociation = .castor,
         .target = argument("network_interface"),
     } }},
     // `LaunchTemplateData` is the value of `launch_template_data`, with required members of its own.
-    .aws_launch_template = .{
+    .launch_template = .{
         .{ ec2.CreateLaunchTemplate, .{ .client_token = .castor, .launch_template_name = argument("name"), .launch_template_data = .castor } },
         .{ ec2.LaunchTemplateData, .{
             .image_id = .check,
@@ -122,55 +122,55 @@ const requests = .{
             .metadata_options = .castor,
         } },
     },
-    .aws_auto_scaling_group = .{.{ auto_scaling.CreateAutoScalingGroup, .{
+    .auto_scaling_group = .{.{ auto_scaling.CreateAutoScalingGroup, .{
         .auto_scaling_group_name = argument("name"),
         .min_size = argument("min_size"),
         .max_size = argument("max_size"),
         .launch_template = unmodeled("launch_template"),
         .vpc_zone_identifier = unmodeled("subnets"),
     } }},
-    .aws_load_balancer = .{.{ elastic_load_balancing_v2.CreateLoadBalancer, .{ .name = argument("name"), .subnet_mappings = unmodeled("subnet_mappings") } }},
-    .aws_target_group = .{.{ elastic_load_balancing_v2.CreateTargetGroup, .{
+    .load_balancer = .{.{ elastic_load_balancing_v2.CreateLoadBalancer, .{ .name = argument("name"), .subnet_mappings = unmodeled("subnet_mappings") } }},
+    .target_group = .{.{ elastic_load_balancing_v2.CreateTargetGroup, .{
         .name = argument("name"),
         .protocol = unmodeled("protocol"),
         .port = unmodeled("port"),
         .vpc_id = unmodeled("vpc"),
     } }},
-    .aws_listener = .{.{ elastic_load_balancing_v2.CreateListener, .{
+    .listener = .{.{ elastic_load_balancing_v2.CreateListener, .{
         .load_balancer_arn = argument("load_balancer"),
         .protocol = argument("protocol"),
         .port = argument("port"),
         .default_actions = .check,
     } }},
-    .aws_listener_rule = no_request,
-    .aws_volume = .{.{ ec2.CreateVolume, .{
+    .listener_rule = no_request,
+    .volume = .{.{ ec2.CreateVolume, .{
         .availability_zone = argument("availability_zone"),
         .encrypted = default("encrypted"),
         .size = argument("size"),
         .volume_type = default("volume_type"),
         .client_token = .castor,
     } }},
-    .aws_volume_attachment = .{.{ ec2.AttachVolume, .{
+    .volume_attachment = .{.{ ec2.AttachVolume, .{
         .device = argument("device"),
         .instance_id = argument("instance"),
         .volume_id = argument("volume"),
     } }},
-    .aws_db_subnet_group = no_request,
-    .aws_db_parameter_group = no_request,
-    .aws_db_instance = no_request,
-    .aws_s3_bucket = no_request,
-    .aws_s3_bucket_policy = no_request,
-    .aws_secrets_manager_secret = no_request,
-    .aws_iam_managed_policy = .{.{ iam.CreatePolicy, .{ .policy_name = argument("name"), .policy_document = argument("statements") } }},
-    .aws_iam_role = .{.{ iam.CreateRole, .{ .role_name = argument("name"), .assume_role_policy_document = argument("assume_role_policy") } }},
-    .aws_iam_instance_profile = .{
+    .db_subnet_group = no_request,
+    .db_parameter_group = no_request,
+    .db_instance = no_request,
+    .s3_bucket = no_request,
+    .s3_bucket_policy = no_request,
+    .secrets_manager_secret = no_request,
+    .iam_managed_policy = .{.{ iam.CreatePolicy, .{ .policy_name = argument("name"), .policy_document = argument("statements") } }},
+    .iam_role = .{.{ iam.CreateRole, .{ .role_name = argument("name"), .assume_role_policy_document = argument("assume_role_policy") } }},
+    .iam_instance_profile = .{
         .{ iam.CreateInstanceProfile, .{ .instance_profile_name = argument("name") } },
         .{ iam.AddRoleToInstanceProfile, .{ .instance_profile_name = argument("name"), .role_name = argument("role") } },
     },
-    .aws_iam_oidc_provider = no_request,
-    .aws_iam_saml_provider = no_request,
-    .aws_route53_hosted_zone = no_request,
-    .aws_route53_record_set = no_request,
+    .iam_oidc_provider = no_request,
+    .iam_saml_provider = no_request,
+    .route53_hosted_zone = no_request,
+    .route53_record_set = no_request,
 };
 
 fn argument(comptime name: []const u8) Source {

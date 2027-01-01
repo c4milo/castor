@@ -7,14 +7,14 @@ def main(
     cidr_block: str,
     zones: list[str],
 ) -> None:
-    account = aws_account(name = environment, id = account_id)
-    vpc = aws_vpc(
+    account = aws.account(name = environment, id = account_id)
+    vpc = aws.vpc(
         name       = environment,
-        region     = aws_region(account = account, name = region),
+        region     = aws.region(account = account, name = region),
         cidr_block = cidr_block,
     )
     for index, zone in enumerate(zones):
-        aws_subnet(
+        aws.subnet(
             name              = "%s-%s" % (environment, zone),
             vpc               = vpc,
             cidr_block        = cidr_subnet(

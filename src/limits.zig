@@ -32,7 +32,7 @@ pub const data_source_blocks_max: usize = 8 * data_sources_max;
 pub const data_source_text_bytes_max: usize = 4 << 20;
 /// The mistakes in all data sources: a wrong value counts once for each parameter.
 pub const data_source_problems_max: usize = 4 * data_sources_max;
-/// The checks that castor cannot do before it has read the data sources, or at all. An `aws_subnet` can have 6.
+/// The checks that castor cannot do before it has read the data sources, or at all. An `aws.subnet` can have 6.
 pub const unchecked_max: usize = 8 * resources_max;
 /// The IDs that castor shows when several resources match one data source.
 pub const shown_matches_max: usize = 10;

@@ -260,7 +260,7 @@ fn write_json_value(line: *Line, resources: *const ResourceList, name: []const u
     // A subnet and a security group name their VPC.
     if (data_source.find(resources, value)) |vpc| return write_json_reference(line, resources, vpc);
     try line.json.beginObject();
-    try line.member("ref", "aws_vpc");
+    try line.member("ref", "aws.vpc");
     try line.member("name", resources.get(value).name);
     try line.json.endObject();
 }

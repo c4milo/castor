@@ -24,10 +24,10 @@ status is the same as without `--json`. For `apply`, a difference does not chang
 ## Resources and images
 
 ```console
-$ castor show --json examples/instance.star | jq 'select(.function == "aws_subnet")'
+$ castor show --json examples/instance.star | jq 'select(.function == "aws.subnet")'
 {
   "type": "resource",
-  "function": "aws_subnet",
+  "function": "aws.subnet",
   "name": "web-a",
   "file": "examples/instance.star",
   "line": 7,
@@ -36,7 +36,7 @@ $ castor show --json examples/instance.star | jq 'select(.function == "aws_subne
   "region": "us-east-1",
   "arguments": {
     "vpc": {
-      "ref": "aws_vpc",
+      "ref": "aws.vpc",
       "name": "web",
       "account": "222222222222",
       "region": "us-east-1"
@@ -61,7 +61,7 @@ $ castor show --json examples/instance.star | jq 'select(.function == "aws_subne
 | `arguments` | The arguments, with castor's defaults. An argument that has no value is left out |
 | `adopt` | Only when the file gives the ID of a resource that exists with `adopt`: this ID. The `resource` lines of `castor apply --dry-run` do not have this member |
 | `digest` | Only for an OCI image: its digest. `castor build` prints that of an ISO image or a disk image |
-| `ami_name` | Only from `castor show`, and only for an `aws_image`: [the name of the AMI](disk_images.md#the-name-of-the-ami) at AWS |
+| `ami_name` | Only from `castor show`, and only for an `aws.image`: [the name of the AMI](disk_images.md#the-name-of-the-ami) at AWS |
 
 A reference to another resource is an object with `ref`, the function of that resource, and its `name`, `account` and
 `region`. For a resource of CoreWeave, it has `zone` instead of the last two, or neither when the resource belongs to the
@@ -125,7 +125,7 @@ A `resource` line has the member `unchecked` when castor did not do one or more 
 A value that the file gives to `mask` is the object `{"masked": true}`, and not a string:
 
 ```console
-$ castor show --json examples/masked_values.star | jq -c 'select(.function == "aws_instance") | .arguments.user_data'
+$ castor show --json examples/masked_values.star | jq -c 'select(.function == "aws.instance") | .arguments.user_data'
 {"masked":true}
 ```
 
@@ -147,7 +147,7 @@ When `action` is `replace`, castor does not show yet which resources inside this
 {"field":"instance_type","declared":"m7a.xlarge","actual":"m7a.large","change":"while_stopped"}
 ```
 
-`field` is the name of an argument, `ami_name` for an `aws_image`, or `castor:name` for the tag that an adopted resource does not have yet. `declared` is the value in the file, or `null` when the file gives none. `actual` is
+`field` is the name of an argument, `ami_name` for an `aws.image`, or `castor:name` for the tag that an adopted resource does not have yet. `declared` is the value in the file, or `null` when the file gives none. `actual` is
 the value in the emulator, or `null` when it has none. There, a reference is an ID or an ARN. It is an ARN for:
 
 - an `iam_instance_profile`
@@ -157,7 +157,7 @@ the value in the emulator, or `null` when it has none. There, a reference is an 
 
 The `service` of an endpoint is the name of the service.
 
-For the target of an `aws_route`, `field` is the argument in the file, such as `internet_gateway`. `actual` is the target
+For the target of an `aws.route`, `field` is the argument in the file, such as `internet_gateway`. `actual` is the target
 in the emulator, which can be of another type, such as the ID of a NAT gateway.
 
 `castor apply --dry-run` never prints `user_data`, because it can hold a password. The difference has only `field` and
@@ -190,8 +190,8 @@ also has the number of data sources, and of the checks that castor did not do:
 is one that is not:
 
 ```json
-{"type":"adopted","function":"aws_vpc","name":"web","region":"us-east-1","id":"vpc-0a1b2c3d4e5f60718","variable":"web_vpc"}
-{"type":"left_out","function":"aws_subnet","name":"db","region":"us-east-1","id":"subnet-0a1b2c3d4e5f60718","reason":"needs","detail":"vpc-0fedcba9876543210","needs":["vpc-0fedcba9876543210"]}
+{"type":"adopted","function":"aws.vpc","name":"web","region":"us-east-1","id":"vpc-0a1b2c3d4e5f60718","variable":"web_vpc"}
+{"type":"left_out","function":"aws.subnet","name":"db","region":"us-east-1","id":"subnet-0a1b2c3d4e5f60718","reason":"needs","detail":"vpc-0fedcba9876543210","needs":["vpc-0fedcba9876543210"]}
 ```
 
 | Member | Value |
@@ -228,7 +228,7 @@ resource refers to it. It has `function`, `region`, `id` and `variable`:
 A `not_declared` line is a setting of a resource in the code that castor has no argument for. It has the `function`,
 `name`, `region` and `id` of the resource, and also `setting` and `value`. `setting` is the name in the AWS API, or `tag`
 and the key for a tag that a file cannot set. A `not_searched` line has a `message`, and either `region` or `function`: a region that castor could not search, or a
-type that it does not adopt yet. With `--vpc`, `aws_eip` has such a line too, because castor then finds only the addresses
+type that it does not adopt yet. With `--vpc`, `aws.eip` has such a line too, because castor then finds only the addresses
 of NAT gateways.
 
 The `code` line has the code in `text`. When castor can adopt nothing, this line is missing, and the exit status is 1.
@@ -266,8 +266,8 @@ status is 2. Each error of the kinds `type`, `arguments`, `lookup` and `connecti
 first mistake of any other kind:
 
 ```json
-{"type":"error","kind":"type","message":"aws_vpc: for parameter cidr_block: got int, want str","file":"web.star","line":3,"column":61,"headline":"cidr_block has the wrong type","function":"aws_vpc","parameter":"cidr_block","note":"got int, want str"}
-{"type":"error","kind":"type","message":"aws_subnet: for parameter vpc: got InternetGateway, want Vpc","file":"web.star","line":7,"column":25,"headline":"vpc has the wrong type","function":"aws_subnet","parameter":"vpc","note":"got InternetGateway, want Vpc"}
+{"type":"error","kind":"type","message":"aws.vpc: for parameter cidr_block: got int, want str","file":"web.star","line":3,"column":61,"headline":"cidr_block has the wrong type","function":"aws.vpc","parameter":"cidr_block","note":"got int, want str"}
+{"type":"error","kind":"type","message":"aws.subnet: for parameter vpc: got InternetGateway, want Vpc","file":"web.star","line":7,"column":25,"headline":"vpc has the wrong type","function":"aws.subnet","parameter":"vpc","note":"got InternetGateway, want Vpc"}
 ```
 
 | `kind` | Meaning |
@@ -290,7 +290,7 @@ first mistake of any other kind:
 | --- | --- |
 | `file`, `line`, `column` | The place of the wrong value, or of the call when castor cannot find the value. An error of the kind `read` has only `file`, which is `-` for the standard input. The error for a file without `main` also has only `file`. An error of the kind `apply` or `connection` has none of them |
 | `headline` | What is wrong, as one short sentence. It can name the parameter, and its words can differ from those of `message`. An error of the kind `read`, `apply` or `connection` has none |
-| `function` | The function that refused the call, such as `aws_vpc` |
+| `function` | The function that refused the call, such as `aws.vpc` |
 | `parameter` | The path to the wrong value, such as `ingress[0].cidr_ip` |
 | `note` | More about the wrong value, such as `got int, want str` or `AWS ignores case` |
 | `help` | How to repair the mistake |

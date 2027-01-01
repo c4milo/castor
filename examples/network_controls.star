@@ -1,11 +1,11 @@
 # The controls around the servers of a payment service: who can reach their subnet, which DNS servers they use, and a
 # record of the traffic.
 
-production = aws_account(name = "production", id = "222222222222")
-virginia = aws_region(account = production, name = "us-east-1")
+production = aws.account(name = "production", id = "222222222222")
+virginia = aws.region(account = production, name = "us-east-1")
 
-network = aws_vpc(name = "payments", region = virginia, cidr_block = "10.0.0.0/16")
-servers = aws_subnet(
+network = aws.vpc(name = "payments", region = virginia, cidr_block = "10.0.0.0/16")
+servers = aws.subnet(
     name              = "servers-a",
     vpc               = network,
     cidr_block        = "10.0.0.0/24",
@@ -13,20 +13,20 @@ servers = aws_subnet(
 )
 
 # The instances find the names of the company at its own DNS servers, which are in this VPC.
-company = aws_dhcp_options(
+company = aws.dhcp_options(
     name                = "company",
     region              = virginia,
     domain_name         = "corp.example.com",
     domain_name_servers = ["10.0.8.10", "10.0.8.11"],
 )
-aws_vpc_dhcp_options_association(vpc = network, dhcp_options = company)
+aws.vpc_dhcp_options_association(vpc = network, dhcp_options = company)
 
 # An ACL denies what no entry allows.
-acl = aws_network_acl(name = "servers", vpc = network)
-aws_subnet_network_acl_association(subnet = servers, network_acl = acl)
+acl = aws.network_acl(name = "servers", vpc = network)
+aws.subnet_network_acl_association(subnet = servers, network_acl = acl)
 
 # AWS starts with the lowest number. The machines for tests never reach the servers.
-aws_network_acl_entry(
+aws.network_acl_entry(
     network_acl = acl,
     rule_number = 10,
     protocol    = "-1",
@@ -35,7 +35,7 @@ aws_network_acl_entry(
 )
 
 def allow(number: int, protocol: str, from_port: int, to_port: int, egress: bool) -> None:
-    aws_network_acl_entry(
+    aws.network_acl_entry(
         network_acl = acl,
         egress      = egress,
         rule_number = number,
@@ -57,14 +57,14 @@ allow(120, "tcp", 53, 53, egress = True)
 allow(120, "tcp", 1024, 65535, egress = False)
 
 # The bucket gets a record of all traffic, and CloudWatch Logs one of what the ACL or a security group refused.
-records = aws_s3_bucket(
+records = aws.s3_bucket(
     name            = "example-payments-traffic",
     region          = virginia,
     lifecycle_rules = [LifecycleRule(id = "delete-old-records", expiration_in_days = 90)],
 )
-aws_flow_log(name = "payments", vpc = network, traffic_type = "ALL", log_destination = records)
+aws.flow_log(name = "payments", vpc = network, traffic_type = "ALL", log_destination = records)
 
-writer = aws_iam_role(
+writer = aws.iam_role(
     name               = "payments-flow-logs",
     account            = production,
     assume_role_policy = [Statement(
@@ -86,7 +86,7 @@ writer = aws_iam_role(
         )],
     },
 )
-aws_flow_log(
+aws.flow_log(
     name                     = "payments-refused",
     subnet                   = servers,
     traffic_type             = "REJECT",

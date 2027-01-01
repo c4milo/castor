@@ -1,4 +1,4 @@
-//! Who may do what at AWS: `aws_iam_managed_policy`, `aws_iam_role` and `aws_iam_instance_profile`. castor has no users,
+//! Who may do what at AWS: `aws.iam_managed_policy`, `aws.iam_role` and `aws.iam_instance_profile`. castor has no users,
 //! groups or access keys, because an access key works until somebody deletes it.
 const std = @import("std");
 const alondra = @import("alondra");

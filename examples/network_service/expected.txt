@@ -1,6 +1,6 @@
 acme:
   acme-a 10.16.0.0/20 in us-east-1a
   acme-b 10.16.16.0/20 in us-east-1b
-globex: refused (evaluation): aws_vpc: for parameter cidr_block: 10.17.0.1/16 does not start at the first address of its block
+globex: refused (evaluation): aws.vpc: for parameter cidr_block: 10.17.0.1/16 does not start at the first address of its block
 initech:
   initech-a 10.18.0.0/20 in eu-west-1a

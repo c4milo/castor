@@ -24,18 +24,18 @@ const bucket_log_index = 10;
 const group_log_index = 12;
 
 const source = support.vpc_source ++
-    \\subnet = aws_subnet(name = "web-a", vpc = web, cidr_block = "10.0.0.0/24", availability_zone = "us-east-1a")
-    \\options = aws_dhcp_options(name = "office", region = region, domain_name = "example.com", domain_name_servers = ["10.0.0.2", "10.0.0.3"], netbios_node_type = 2)
-    \\aws_vpc_dhcp_options_association(vpc = web, dhcp_options = options)
-    \\acl = aws_network_acl(name = "public", vpc = web)
-    \\aws_network_acl_entry(network_acl = acl, rule_number = 100, protocol = "tcp", rule_action = "allow", ipv6_cidr_block = "2001:DB8:0::/32", from_port = 443, to_port = 443)
-    \\aws_network_acl_entry(network_acl = acl, rule_number = 110, protocol = "icmp", rule_action = "allow", cidr_block = "10.0.0.0/8", from_port = 8, to_port = -1)
-    \\aws_network_acl_entry(network_acl = acl, egress = True, rule_number = 100, protocol = "-1", rule_action = "allow", cidr_block = "0.0.0.0/0")
-    \\aws_subnet_network_acl_association(subnet = subnet, network_acl = acl)
-    \\logs = aws_s3_bucket(name = "web-logs", region = region)
-    \\aws_flow_log(name = "web", vpc = web, traffic_type = "ALL", log_destination = logs)
-    \\role = aws_iam_role(name = "Logs", account = production, assume_role_policy = [Statement(actions = ["sts:AssumeRole"], principal_service = "vpc-flow-logs.amazonaws.com")])
-    \\aws_flow_log(name = "subnet", subnet = subnet, traffic_type = "REJECT", log_group_name = "web", deliver_logs_permission = role, max_aggregation_interval = 60)
+    \\subnet = aws.subnet(name = "web-a", vpc = web, cidr_block = "10.0.0.0/24", availability_zone = "us-east-1a")
+    \\options = aws.dhcp_options(name = "office", region = region, domain_name = "example.com", domain_name_servers = ["10.0.0.2", "10.0.0.3"], netbios_node_type = 2)
+    \\aws.vpc_dhcp_options_association(vpc = web, dhcp_options = options)
+    \\acl = aws.network_acl(name = "public", vpc = web)
+    \\aws.network_acl_entry(network_acl = acl, rule_number = 100, protocol = "tcp", rule_action = "allow", ipv6_cidr_block = "2001:DB8:0::/32", from_port = 443, to_port = 443)
+    \\aws.network_acl_entry(network_acl = acl, rule_number = 110, protocol = "icmp", rule_action = "allow", cidr_block = "10.0.0.0/8", from_port = 8, to_port = -1)
+    \\aws.network_acl_entry(network_acl = acl, egress = True, rule_number = 100, protocol = "-1", rule_action = "allow", cidr_block = "0.0.0.0/0")
+    \\aws.subnet_network_acl_association(subnet = subnet, network_acl = acl)
+    \\logs = aws.s3_bucket(name = "web-logs", region = region)
+    \\aws.flow_log(name = "web", vpc = web, traffic_type = "ALL", log_destination = logs)
+    \\role = aws.iam_role(name = "Logs", account = production, assume_role_policy = [Statement(actions = ["sts:AssumeRole"], principal_service = "vpc-flow-logs.amazonaws.com")])
+    \\aws.flow_log(name = "subnet", subnet = subnet, traffic_type = "REJECT", log_group_name = "web", deliver_logs_permission = role, max_aggregation_interval = 60)
     \\
 ;
 

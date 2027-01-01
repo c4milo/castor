@@ -17,9 +17,9 @@ const testing = std.testing;
 const vpc_source = support.vpc_source;
 
 const network_source = vpc_source ++
-    \\aws_subnet(name = "web-a", vpc = web, cidr_block = "10.0.0.0/24", availability_zone = "us-east-1a")
-    \\gateway = aws_internet_gateway(name = "web", region = region)
-    \\aws_vpc_gateway_attachment(vpc = web, internet_gateway = gateway)
+    \\aws.subnet(name = "web-a", vpc = web, cidr_block = "10.0.0.0/24", availability_zone = "us-east-1a")
+    \\gateway = aws.internet_gateway(name = "web", region = region)
+    \\aws.vpc_gateway_attachment(vpc = web, internet_gateway = gateway)
     \\
 ;
 
@@ -35,7 +35,7 @@ fn make_network(self: *Test) ![]const u8 {
 
 test "an empty account" {
     const self = try Test.start(network_source ++
-        \\bucket = aws_s3_bucket(name = "castor-test", region = region)
+        \\bucket = aws.s3_bucket(name = "castor-test", region = region)
     );
     defer self.end();
     try self.compare();
@@ -46,10 +46,10 @@ test "an empty account" {
 
 test "castor does not compare the resources of IAM and the policy of a bucket" {
     const self = try Test.start(vpc_source ++
-        \\github = aws_iam_oidc_provider(name = "github", account = production, url = "https://token.actions.githubusercontent.com")
-        \\aws_iam_saml_provider(name = "okta", account = production, saml_metadata_document = "<" * 1000)
-        \\bucket = aws_s3_bucket(name = "castor-test", region = region)
-        \\aws_s3_bucket_policy(bucket = bucket, statements = [Statement(principals = [Principal(account = production)], actions = ["s3:*"], resources = ["arn:aws:s3:::castor-test"])])
+        \\github = aws.iam_oidc_provider(name = "github", account = production, url = "https://token.actions.githubusercontent.com")
+        \\aws.iam_saml_provider(name = "okta", account = production, saml_metadata_document = "<" * 1000)
+        \\bucket = aws.s3_bucket(name = "castor-test", region = region)
+        \\aws.s3_bucket_policy(bucket = bucket, statements = [Statement(principals = [Principal(account = production)], actions = ["s3:*"], resources = ["arn:aws:s3:::castor-test"])])
     );
     defer self.end();
     try self.compare();
@@ -136,7 +136,7 @@ test "changed tags" {
 }
 
 test "the tag Name of a file" {
-    const self = try Test.start("region = aws_region(account = aws_account(name = \"production\", id = \"111122223333\"), name = \"us-east-1\")\naws_internet_gateway(name = \"web\", region = region, tags = {\"Name\": \"Web gateway\"})");
+    const self = try Test.start("region = aws.region(account = aws.account(name = \"production\", id = \"111122223333\"), name = \"us-east-1\")\naws.internet_gateway(name = \"web\", region = region, tags = {\"Name\": \"Web gateway\"})");
     defer self.end();
     _ = try make_gateway(self.client.virginia, &.{ .{ .key = "Name", .value = "Web gateway" }, .{ .key = "castor:name", .value = "web" } });
     try self.compare();
@@ -254,8 +254,8 @@ test "an answer that never ends" {
 
 test "the same name in two regions" {
     const self = try Test.start(vpc_source ++
-        \\ireland = aws_region(account = production, name = "eu-west-1")
-        \\aws_vpc(name = "web", region = ireland, cidr_block = "10.0.0.0/16", tags = {"team": "web", "stage": "live"})
+        \\ireland = aws.region(account = production, name = "eu-west-1")
+        \\aws.vpc(name = "web", region = ireland, cidr_block = "10.0.0.0/16", tags = {"team": "web", "stage": "live"})
     );
     defer self.end();
     _ = try make_vpc(self.client.ireland, "10.0.0.0/16");
@@ -273,7 +273,7 @@ test "a resource that no file declares, and one that castor did not make" {
     try self.compare();
     try testing.expectEqual(1, self.comparison.undeclared.items.len);
     const undeclared = self.comparison.undeclared.items[0];
-    try testing.expectEqualStrings("aws_internet_gateway", undeclared.function);
+    try testing.expectEqualStrings("aws.internet_gateway", undeclared.function);
     try testing.expectEqualStrings("old", undeclared.name);
     try testing.expectEqualStrings(gateway_id, undeclared.id);
 }

@@ -41,10 +41,10 @@ test "a file can adopt each type that has tags" {
         \\adopt(resource = gateway, id = "igw-0123456789abcdef0")
         \\adopt(resource = routes, id = "rtb-01234567")
         \\adopt(resource = group, id = "sg-0123456789abcdef0")
-        \\address = aws_eip(name = "a", region = virginia)
+        \\address = aws.eip(name = "a", region = virginia)
         \\adopt(resource = address, id = "eipalloc-0123456789abcdef0")
-        \\adopt(resource = aws_nat_gateway(name = "a", subnet = subnet, eip = address), id = "nat-0123456789abcdef0")
-        \\adopt(resource = aws_egress_only_internet_gateway(name = "a", vpc = vpc), id = "eigw-0123456789abcdef0")
+        \\adopt(resource = aws.nat_gateway(name = "a", subnet = subnet, eip = address), id = "nat-0123456789abcdef0")
+        \\adopt(resource = aws.egress_only_internet_gateway(name = "a", vpc = vpc), id = "eigw-0123456789abcdef0")
     );
 }
 
@@ -62,7 +62,7 @@ test "an adopted resource differs only in the tag of castor" {
     try support.expect_shown(self,
         \\AWS › production 111122223333 › us-east-1
         \\
-        \\ ~ aws_vpc web  vpc-00000000000000001  a.star:3
+        \\ ~ aws.vpc web  vpc-00000000000000001  a.star:3
         \\     castor:name  None → "web"
         \\
         \\~ 1 to change
@@ -89,8 +89,8 @@ test "other fields of an adopted resource differ too" {
 
 test "a subnet finds the VPC that a file adopts" {
     const self = try Test.start(source ++
-        \\subnet = aws_subnet(name = "web-a", vpc = web, cidr_block = "10.0.0.0/24", availability_zone = "us-east-1a")
-        \\gateway = aws_egress_only_internet_gateway(name = "web", vpc = web)
+        \\subnet = aws.subnet(name = "web-a", vpc = web, cidr_block = "10.0.0.0/24", availability_zone = "us-east-1a")
+        \\gateway = aws.egress_only_internet_gateway(name = "web", vpc = web)
         \\adopt(resource = gateway, id = "eigw-00000000000000003")
     );
     defer self.end();
@@ -117,21 +117,21 @@ fn expect_refusal(self: *Test, expected: []const u8) !void {
 test "an ID that AWS does not have" {
     const self = try Test.start(source);
     defer self.end();
-    try expect_refusal(self, "a.star:4:6 adopts vpc-00000000000000001 as aws_vpc \"web\", but the region has no such resource with this ID");
+    try expect_refusal(self, "a.star:4:6 adopts vpc-00000000000000001 as aws.vpc \"web\", but the region has no such resource with this ID");
 }
 
 test "a resource that AWS deletes cannot be adopted" {
     const self = try Test.start(source);
     defer self.end();
     self.client.virginia.service.find(try make_untagged_vpc(self, &other_tags)).?.state = "deleting";
-    try expect_refusal(self, "a.star:4:6 adopts vpc-00000000000000001 as aws_vpc \"web\", but the region has no such resource with this ID");
+    try expect_refusal(self, "a.star:4:6 adopts vpc-00000000000000001 as aws.vpc \"web\", but the region has no such resource with this ID");
 }
 
 test "a resource with another name of castor" {
     const self = try Test.start(source);
     defer self.end();
     _ = try make_untagged_vpc(self, &support.named("api"));
-    try expect_refusal(self, "a.star:4:6 adopts vpc-00000000000000001 as aws_vpc \"web\", but its tag castor:name is \"api\". Another configuration can manage it");
+    try expect_refusal(self, "a.star:4:6 adopts vpc-00000000000000001 as aws.vpc \"web\", but its tag castor:name is \"api\". Another configuration can manage it");
 }
 
 test "another resource with the name" {
@@ -139,7 +139,7 @@ test "another resource with the name" {
     defer self.end();
     _ = try make_untagged_vpc(self, &other_tags);
     _ = try support.make_vpc(self.client.virginia, "10.0.0.0/16");
-    try expect_refusal(self, "a.star:4:6 adopts vpc-00000000000000001 as aws_vpc \"web\", but vpc-00000000000000002 has the tag castor:name with this name already");
+    try expect_refusal(self, "a.star:4:6 adopts vpc-00000000000000001 as aws.vpc \"web\", but vpc-00000000000000002 has the tag castor:name with this name already");
 }
 
 test "show writes the ID of an adopted resource" {

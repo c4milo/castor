@@ -1,4 +1,4 @@
-//! Network ACLs: `aws_network_acl`, `aws_network_acl_entry` and `aws_subnet_network_acl_association`. An ACL filters the
+//! Network ACLs: `aws.network_acl`, `aws.network_acl_entry` and `aws.subnet_network_acl_association`. An ACL filters the
 //! traffic of whole subnets, and a security group that of network interfaces.
 const alondra = @import("alondra");
 const checks = @import("checks.zig");

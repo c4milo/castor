@@ -8,131 +8,131 @@ const expect_success = support.expect_success;
 
 /// A device, and one gateway of each type that it can have a connection to.
 const names =
-    \\office = aws_customer_gateway(name = "office", region = virginia, ip_address = "192.0.2.1")
-    \\side = aws_vpn_gateway(name = "side", region = virginia)
-    \\hub = aws_transit_gateway(name = "hub", region = virginia)
+    \\office = aws.customer_gateway(name = "office", region = virginia, ip_address = "192.0.2.1")
+    \\side = aws.vpn_gateway(name = "side", region = virginia)
+    \\hub = aws.transit_gateway(name = "hub", region = virginia)
     \\
 ;
 
 inline fn customer(comptime arguments: []const u8) []const u8 {
-    return names ++ "aws_customer_gateway(name = 'a', region = virginia, " ++ arguments ++ ")\n";
+    return names ++ "aws.customer_gateway(name = 'a', region = virginia, " ++ arguments ++ ")\n";
 }
 
 /// A connection to the virtual private gateway.
 inline fn to_side(comptime arguments: []const u8) []const u8 {
-    return names ++ "link = aws_vpn_connection(name = 'a', customer_gateway = office, vpn_gateway = side" ++ arguments ++ ")\n";
+    return names ++ "link = aws.vpn_connection(name = 'a', customer_gateway = office, vpn_gateway = side" ++ arguments ++ ")\n";
 }
 
 /// A connection to the transit gateway.
 inline fn to_hub(comptime arguments: []const u8) []const u8 {
-    return names ++ "link = aws_vpn_connection(name = 'a', customer_gateway = office, transit_gateway = hub" ++ arguments ++ ")\n";
+    return names ++ "link = aws.vpn_connection(name = 'a', customer_gateway = office, transit_gateway = hub" ++ arguments ++ ")\n";
 }
 
 inline fn tunnel(comptime options: []const u8) []const u8 {
     return ", vpn_tunnel_options_specifications = [VpnTunnelOptionsSpecification(" ++ options ++ ")]";
 }
 
-const in_tunnel = "aws_vpn_connection: for parameter vpn_tunnel_options_specifications[0].";
+const in_tunnel = "aws.vpn_connection: for parameter vpn_tunnel_options_specifications[0].";
 
 test "customer gateways" {
     const private = " is not a public address. AWS takes a private one only for a VPN over AWS Direct Connect, which castor does not have";
     try expect_failures(&.{
-        .{ customer("ip_address = 'office'"), "aws_customer_gateway: for parameter ip_address: \"office\" is not an IP address such as 192.0.2.1" },
-        .{ customer("ip_address = '10.0.0.1'"), "aws_customer_gateway: for parameter ip_address: 10.0.0.1" ++ private },
-        .{ customer("ip_address = '172.31.0.1'"), "aws_customer_gateway: for parameter ip_address: 172.31.0.1" ++ private },
-        .{ customer("ip_address = '192.168.0.1'"), "aws_customer_gateway: for parameter ip_address: 192.168.0.1" ++ private },
-        .{ customer("ip_address = '100.127.0.1'"), "aws_customer_gateway: for parameter ip_address: 100.127.0.1" ++ private },
-        .{ customer("ip_address = '169.254.0.1'"), "aws_customer_gateway: for parameter ip_address: 169.254.0.1" ++ private },
-        .{ customer("ip_address = '255.255.255.255'"), "aws_customer_gateway: for parameter ip_address: 255.255.255.255" ++ private },
-        .{ customer("ip_address = 'fd00::1'"), "aws_customer_gateway: for parameter ip_address: fd00::1" ++ private },
-        .{ customer("ip_address = '192.0.2.2', bgp_asn = 0"), "aws_customer_gateway: for parameter bgp_asn: 0 is not between 1 and 4294967294" },
-        .{ customer("ip_address = '192.0.2.2', bgp_asn = 4294967295"), "aws_customer_gateway: for parameter bgp_asn: 4294967295 is not between 1 and 4294967294" },
-        .{ customer("ip_address = '192.0.2.2', bgp_asn = 7224"), "aws_customer_gateway: for parameter bgp_asn: AWS keeps 7224 for itself in us-east-1" },
-        .{ "aws_customer_gateway(name = 'a', region = ireland, ip_address = '192.0.2.2', bgp_asn = 9059)", "aws_customer_gateway: for parameter bgp_asn: AWS keeps 9059 for itself in eu-west-1" },
-        .{ "aws_customer_gateway(name = 'a', region = aws_region(account = production, name = 'ap-northeast-1'), ip_address = '192.0.2.2', bgp_asn = 10124)", "aws_customer_gateway: for parameter bgp_asn: AWS keeps 10124 for itself in ap-northeast-1" },
-        .{ "aws_customer_gateway(name = 'a', region = aws_region(account = production, name = 'ap-southeast-1'), ip_address = '192.0.2.2', bgp_asn = 17943)", "aws_customer_gateway: for parameter bgp_asn: AWS keeps 17943 for itself in ap-southeast-1" },
-        .{ customer("ip_address = '192.0.2.2', device_name = ''"), "aws_customer_gateway: for parameter device_name: the text is empty" },
-        .{ customer("ip_address = '192.0.2.2', device_name = 'x' * 256"), "aws_customer_gateway: for parameter device_name: the text has 256 characters, and the limit is 255" },
-        .{ customer("ip_address = '192.0.2.1'"), "aws_customer_gateway: for parameter device_name: the customer gateway office has the same ip_address, bgp_asn and device_name. Use that one, or give this one another device_name" },
-        .{ names ++ "aws_customer_gateway(name = 'office', region = virginia, ip_address = '192.0.2.2')", "aws_customer_gateway: a.star:22:30 already declares one with the same name" },
+        .{ customer("ip_address = 'office'"), "aws.customer_gateway: for parameter ip_address: \"office\" is not an IP address such as 192.0.2.1" },
+        .{ customer("ip_address = '10.0.0.1'"), "aws.customer_gateway: for parameter ip_address: 10.0.0.1" ++ private },
+        .{ customer("ip_address = '172.31.0.1'"), "aws.customer_gateway: for parameter ip_address: 172.31.0.1" ++ private },
+        .{ customer("ip_address = '192.168.0.1'"), "aws.customer_gateway: for parameter ip_address: 192.168.0.1" ++ private },
+        .{ customer("ip_address = '100.127.0.1'"), "aws.customer_gateway: for parameter ip_address: 100.127.0.1" ++ private },
+        .{ customer("ip_address = '169.254.0.1'"), "aws.customer_gateway: for parameter ip_address: 169.254.0.1" ++ private },
+        .{ customer("ip_address = '255.255.255.255'"), "aws.customer_gateway: for parameter ip_address: 255.255.255.255" ++ private },
+        .{ customer("ip_address = 'fd00::1'"), "aws.customer_gateway: for parameter ip_address: fd00::1" ++ private },
+        .{ customer("ip_address = '192.0.2.2', bgp_asn = 0"), "aws.customer_gateway: for parameter bgp_asn: 0 is not between 1 and 4294967294" },
+        .{ customer("ip_address = '192.0.2.2', bgp_asn = 4294967295"), "aws.customer_gateway: for parameter bgp_asn: 4294967295 is not between 1 and 4294967294" },
+        .{ customer("ip_address = '192.0.2.2', bgp_asn = 7224"), "aws.customer_gateway: for parameter bgp_asn: AWS keeps 7224 for itself in us-east-1" },
+        .{ "aws.customer_gateway(name = 'a', region = ireland, ip_address = '192.0.2.2', bgp_asn = 9059)", "aws.customer_gateway: for parameter bgp_asn: AWS keeps 9059 for itself in eu-west-1" },
+        .{ "aws.customer_gateway(name = 'a', region = aws.region(account = production, name = 'ap-northeast-1'), ip_address = '192.0.2.2', bgp_asn = 10124)", "aws.customer_gateway: for parameter bgp_asn: AWS keeps 10124 for itself in ap-northeast-1" },
+        .{ "aws.customer_gateway(name = 'a', region = aws.region(account = production, name = 'ap-southeast-1'), ip_address = '192.0.2.2', bgp_asn = 17943)", "aws.customer_gateway: for parameter bgp_asn: AWS keeps 17943 for itself in ap-southeast-1" },
+        .{ customer("ip_address = '192.0.2.2', device_name = ''"), "aws.customer_gateway: for parameter device_name: the text is empty" },
+        .{ customer("ip_address = '192.0.2.2', device_name = 'x' * 256"), "aws.customer_gateway: for parameter device_name: the text has 256 characters, and the limit is 255" },
+        .{ customer("ip_address = '192.0.2.1'"), "aws.customer_gateway: for parameter device_name: the customer gateway office has the same ip_address, bgp_asn and device_name. Use that one, or give this one another device_name" },
+        .{ names ++ "aws.customer_gateway(name = 'office', region = virginia, ip_address = '192.0.2.2')", "aws.customer_gateway: a.star:22:30 already declares one with the same name" },
     });
     inline for (.{ "bgp_asn = 1", "bgp_asn = 4294967294", "bgp_asn = 9059", "device_name = 'x' * 255" }) |rest| try expect_success(customer("ip_address = '192.0.2.1', " ++ rest));
     inline for (.{ "2001:db8::1", "172.32.0.1", "100.128.0.1", "223.255.255.255" }) |address| try expect_success(customer("ip_address = '" ++ address ++ "'"));
     // The same device can have a gateway in each region.
-    try expect_success(names ++ "aws_customer_gateway(name = 'office', region = ireland, ip_address = '192.0.2.1')");
+    try expect_success(names ++ "aws.customer_gateway(name = 'office', region = ireland, ip_address = '192.0.2.1')");
 }
 
 test "virtual private gateways" {
     const ranges = " is not between 64512 and 65534, or between 4200000000 and 4294967294";
     try expect_failures(&.{
-        .{ "aws_vpn_gateway(name = 'a', region = virginia, amazon_side_asn = 64511)", "aws_vpn_gateway: for parameter amazon_side_asn: 64511" ++ ranges },
-        .{ "aws_vpn_gateway(name = 'a', region = virginia, amazon_side_asn = 4294967295)", "aws_vpn_gateway: for parameter amazon_side_asn: 4294967295" ++ ranges },
+        .{ "aws.vpn_gateway(name = 'a', region = virginia, amazon_side_asn = 64511)", "aws.vpn_gateway: for parameter amazon_side_asn: 64511" ++ ranges },
+        .{ "aws.vpn_gateway(name = 'a', region = virginia, amazon_side_asn = 4294967295)", "aws.vpn_gateway: for parameter amazon_side_asn: 4294967295" ++ ranges },
     });
-    try expect_success("aws_vpn_gateway(name = 'a', region = virginia, amazon_side_asn = 65534)");
+    try expect_success("aws.vpn_gateway(name = 'a', region = virginia, amazon_side_asn = 65534)");
 }
 
-const attachment = names ++ "aws_vpc_gateway_attachment(vpc = vpc, vpn_gateway = side)\n";
+const attachment = names ++ "aws.vpc_gateway_attachment(vpc = vpc, vpn_gateway = side)\n";
 
 test "attachments of gateways to a VPC" {
-    const one_gateway = "aws_vpc_gateway_attachment: the call needs exactly one of internet_gateway and vpn_gateway";
+    const one_gateway = "aws.vpc_gateway_attachment: the call needs exactly one of internet_gateway and vpn_gateway";
     try expect_failures(&.{
-        .{ "aws_vpc_gateway_attachment(vpc = other_vpc)", one_gateway },
-        .{ names ++ "aws_vpc_gateway_attachment(vpc = other_vpc, internet_gateway = aws_internet_gateway(name = 'b', region = virginia), vpn_gateway = side)", one_gateway },
-        .{ attachment ++ "aws_vpc_gateway_attachment(vpc = other_vpc, vpn_gateway = side)", "aws_vpc_gateway_attachment: for parameter vpn_gateway: it is attached to the VPC a already" },
-        .{ attachment ++ "aws_vpc_gateway_attachment(vpc = vpc, vpn_gateway = aws_vpn_gateway(name = 'b', region = virginia))", "aws_vpc_gateway_attachment: a.star:25:27 already declares one with the same vpc. A VPC can have one vpn_gateway" },
-        .{ "aws_vpc_gateway_attachment(vpc = vpc, internet_gateway = aws_internet_gateway(name = 'b', region = virginia))", "aws_vpc_gateway_attachment: a.star:21:27 already declares one with the same vpc. A VPC can have one internet_gateway" },
-        .{ "aws_vpc_gateway_attachment(vpc = vpc, vpn_gateway = aws_vpn_gateway(name = 'b', region = ireland))", "aws_vpc_gateway_attachment: for parameter vpn_gateway: b is in another account or region" },
+        .{ "aws.vpc_gateway_attachment(vpc = other_vpc)", one_gateway },
+        .{ names ++ "aws.vpc_gateway_attachment(vpc = other_vpc, internet_gateway = aws.internet_gateway(name = 'b', region = virginia), vpn_gateway = side)", one_gateway },
+        .{ attachment ++ "aws.vpc_gateway_attachment(vpc = other_vpc, vpn_gateway = side)", "aws.vpc_gateway_attachment: for parameter vpn_gateway: it is attached to the VPC a already" },
+        .{ attachment ++ "aws.vpc_gateway_attachment(vpc = vpc, vpn_gateway = aws.vpn_gateway(name = 'b', region = virginia))", "aws.vpc_gateway_attachment: a.star:25:27 already declares one with the same vpc. A VPC can have one vpn_gateway" },
+        .{ "aws.vpc_gateway_attachment(vpc = vpc, internet_gateway = aws.internet_gateway(name = 'b', region = virginia))", "aws.vpc_gateway_attachment: a.star:21:27 already declares one with the same vpc. A VPC can have one internet_gateway" },
+        .{ "aws.vpc_gateway_attachment(vpc = vpc, vpn_gateway = aws.vpn_gateway(name = 'b', region = ireland))", "aws.vpc_gateway_attachment: for parameter vpn_gateway: b is in another account or region" },
         // A virtual private gateway does not lead to the internet.
-        .{ names ++ "aws_vpc_gateway_attachment(vpc = other_vpc, vpn_gateway = side)\nother_subnet = aws_subnet(name = 'b', vpc = other_vpc, cidr_block = '10.1.0.0/24', availability_zone = 'us-east-1b')\naws_nat_gateway(name = 'b', subnet = other_subnet, eip = aws_eip(name = 'b', region = virginia))", "aws_nat_gateway: for parameter subnet: the VPC b needs an earlier call of aws_vpc_gateway_attachment with an internet_gateway" },
+        .{ names ++ "aws.vpc_gateway_attachment(vpc = other_vpc, vpn_gateway = side)\nother_subnet = aws.subnet(name = 'b', vpc = other_vpc, cidr_block = '10.1.0.0/24', availability_zone = 'us-east-1b')\naws.nat_gateway(name = 'b', subnet = other_subnet, eip = aws.eip(name = 'b', region = virginia))", "aws.nat_gateway: for parameter subnet: the VPC b needs an earlier call of aws.vpc_gateway_attachment with an internet_gateway" },
     });
     // The VPC has an internet gateway too.
     try expect_success(attachment);
 }
 
 test "routes to a virtual private gateway" {
-    const route = "aws_route(route_table = routes, destination_cidr_block = '192.168.0.0/16', vpn_gateway = side)";
+    const route = "aws.route(route_table = routes, destination_cidr_block = '192.168.0.0/16', vpn_gateway = side)";
     try expect_failures(&.{
-        .{ names ++ route, "aws_route: for parameter vpn_gateway: the route needs an earlier call of aws_vpc_gateway_attachment for this gateway" },
-        .{ attachment ++ "aws_route(route_table = other_routes, destination_cidr_block = '192.168.0.0/16', vpn_gateway = side)", "aws_route: for parameter vpn_gateway: it is attached to another VPC than that of the route table b" },
+        .{ names ++ route, "aws.route: for parameter vpn_gateway: the route needs an earlier call of aws.vpc_gateway_attachment for this gateway" },
+        .{ attachment ++ "aws.route(route_table = other_routes, destination_cidr_block = '192.168.0.0/16', vpn_gateway = side)", "aws.route: for parameter vpn_gateway: it is attached to another VPC than that of the route table b" },
     });
     try expect_success(attachment ++ route);
 }
 
 test "the two ends of a connection" {
-    const one_gateway = "aws_vpn_connection: the connection needs exactly one of vpn_gateway and transit_gateway";
-    const start = names ++ "aws_vpn_connection(name = 'a', customer_gateway = office";
+    const one_gateway = "aws.vpn_connection: the connection needs exactly one of vpn_gateway and transit_gateway";
+    const start = names ++ "aws.vpn_connection(name = 'a', customer_gateway = office";
     try expect_failures(&.{
         .{ start ++ ")", one_gateway },
         .{ start ++ ", vpn_gateway = side, transit_gateway = hub)", one_gateway },
-        .{ start ++ ", vpn_gateway = aws_vpn_gateway(name = 'b', region = ireland))", "aws_vpn_connection: for parameter vpn_gateway: b is in another account or region" },
-        .{ start ++ ", transit_gateway = aws_transit_gateway(name = 'b', region = ireland))", "aws_vpn_connection: for parameter transit_gateway: b is in another account or region" },
-        .{ to_side("") ++ "aws_vpn_connection(name = 'a', customer_gateway = office, transit_gateway = hub)", "aws_vpn_connection: a.star:25:26 already declares one with the same name" },
+        .{ start ++ ", vpn_gateway = aws.vpn_gateway(name = 'b', region = ireland))", "aws.vpn_connection: for parameter vpn_gateway: b is in another account or region" },
+        .{ start ++ ", transit_gateway = aws.transit_gateway(name = 'b', region = ireland))", "aws.vpn_connection: for parameter transit_gateway: b is in another account or region" },
+        .{ to_side("") ++ "aws.vpn_connection(name = 'a', customer_gateway = office, transit_gateway = hub)", "aws.vpn_connection: a.star:25:26 already declares one with the same name" },
     });
     try expect_success(to_side(""));
     try expect_success(to_hub(""));
-    const same_number = names ++ "near = aws_customer_gateway(name = 'near', region = virginia, ip_address = '192.0.2.2', bgp_asn = 64512)\naws_vpn_connection(name = 'a', customer_gateway = near, vpn_gateway = side";
-    try expect_failure(same_number ++ ")", "aws_vpn_connection: for parameter vpn_gateway: side and the customer gateway near both have the number 64512, and BGP needs two different ones");
+    const same_number = names ++ "near = aws.customer_gateway(name = 'near', region = virginia, ip_address = '192.0.2.2', bgp_asn = 64512)\naws.vpn_connection(name = 'a', customer_gateway = near, vpn_gateway = side";
+    try expect_failure(same_number ++ ")", "aws.vpn_connection: for parameter vpn_gateway: side and the customer gateway near both have the number 64512, and BGP needs two different ones");
     try expect_success(same_number ++ ", static_routes_only = True)");
 }
 
 test "what only a transit gateway has" {
     const reason = "a connection to a virtual private gateway takes only the default. Use a transit_gateway for another value";
     try expect_failures(&.{
-        .{ to_side(", enable_acceleration = True"), "aws_vpn_connection: for parameter enable_acceleration: " ++ reason },
-        .{ to_side(", outside_ip_address_type = 'Ipv6'"), "aws_vpn_connection: for parameter outside_ip_address_type: " ++ reason },
-        .{ to_side(", tunnel_inside_ip_version = 'ipv6'"), "aws_vpn_connection: for parameter tunnel_inside_ip_version: " ++ reason },
-        .{ to_side(", tunnel_bandwidth = 'large'"), "aws_vpn_connection: for parameter tunnel_bandwidth: " ++ reason },
-        .{ to_hub(", tunnel_bandwidth = 'large', enable_acceleration = True"), "aws_vpn_connection: for parameter tunnel_bandwidth: a connection with enable_acceleration takes only standard" },
+        .{ to_side(", enable_acceleration = True"), "aws.vpn_connection: for parameter enable_acceleration: " ++ reason },
+        .{ to_side(", outside_ip_address_type = 'Ipv6'"), "aws.vpn_connection: for parameter outside_ip_address_type: " ++ reason },
+        .{ to_side(", tunnel_inside_ip_version = 'ipv6'"), "aws.vpn_connection: for parameter tunnel_inside_ip_version: " ++ reason },
+        .{ to_side(", tunnel_bandwidth = 'large'"), "aws.vpn_connection: for parameter tunnel_bandwidth: " ++ reason },
+        .{ to_hub(", tunnel_bandwidth = 'large', enable_acceleration = True"), "aws.vpn_connection: for parameter tunnel_bandwidth: a connection with enable_acceleration takes only standard" },
         .{ to_hub(", tunnel_bandwidth = 'huge'"), "\"huge\" is not a TunnelBandwidth, want \"standard\" or \"large\"" },
     });
     inline for (.{ "enable_acceleration = True", "tunnel_inside_ip_version = 'ipv6'", "tunnel_bandwidth = 'large'", "pre_shared_key_storage = 'SecretsManager'" }) |argument| try expect_success(to_hub(", " ++ argument));
 }
 
 test "the address of the device and the outside of the tunnels" {
-    const far = names ++ "far = aws_customer_gateway(name = 'far', region = virginia, ip_address = '2001:db8::1')\naws_vpn_connection(name = 'b', customer_gateway = far, transit_gateway = hub";
+    const far = names ++ "far = aws.customer_gateway(name = 'far', region = virginia, ip_address = '2001:db8::1')\naws.vpn_connection(name = 'b', customer_gateway = far, transit_gateway = hub";
     try expect_failures(&.{
-        .{ to_hub(", outside_ip_address_type = 'Ipv6'"), "aws_vpn_connection: for parameter outside_ip_address_type: the customer gateway office has the address 192.0.2.1, which needs PublicIpv4" },
-        .{ far ++ ")", "aws_vpn_connection: for parameter outside_ip_address_type: the customer gateway far has the address 2001:db8::1, which needs Ipv6" },
+        .{ to_hub(", outside_ip_address_type = 'Ipv6'"), "aws.vpn_connection: for parameter outside_ip_address_type: the customer gateway office has the address 192.0.2.1, which needs PublicIpv4" },
+        .{ far ++ ")", "aws.vpn_connection: for parameter outside_ip_address_type: the customer gateway far has the address 2001:db8::1, which needs Ipv6" },
     });
     try expect_success(far ++ ", outside_ip_address_type = 'Ipv6')");
 }
@@ -140,11 +140,11 @@ test "the address of the device and the outside of the tunnels" {
 test "the networks that can use the tunnels" {
     const ipv6 = ", tunnel_inside_ip_version = 'ipv6'";
     try expect_failures(&.{
-        .{ to_side(", local_ipv4_network_cidr = '192.168.0.1/16'"), "aws_vpn_connection: for parameter local_ipv4_network_cidr: 192.168.0.1/16 does not start at the first address of its block" },
-        .{ to_side(", remote_ipv4_network_cidr = '::/0'"), "aws_vpn_connection: for parameter remote_ipv4_network_cidr: \"::/0\" is not an IPv4 CIDR block such as 10.0.0.0/16" },
-        .{ to_hub(ipv6 ++ ", local_ipv4_network_cidr = '192.168.0.0/16'"), "aws_vpn_connection: for parameter local_ipv4_network_cidr: it needs tunnel_inside_ip_version = \"ipv4\"" },
-        .{ to_hub(ipv6 ++ ", local_ipv6_network_cidr = '10.0.0.0/8'"), "aws_vpn_connection: for parameter local_ipv6_network_cidr: \"10.0.0.0/8\" is not an IPv6 CIDR block such as 2001:db8::/32" },
-        .{ to_hub(", remote_ipv6_network_cidr = '2001:db8::/32'"), "aws_vpn_connection: for parameter remote_ipv6_network_cidr: it needs tunnel_inside_ip_version = \"ipv6\"" },
+        .{ to_side(", local_ipv4_network_cidr = '192.168.0.1/16'"), "aws.vpn_connection: for parameter local_ipv4_network_cidr: 192.168.0.1/16 does not start at the first address of its block" },
+        .{ to_side(", remote_ipv4_network_cidr = '::/0'"), "aws.vpn_connection: for parameter remote_ipv4_network_cidr: \"::/0\" is not an IPv4 CIDR block such as 10.0.0.0/16" },
+        .{ to_hub(ipv6 ++ ", local_ipv4_network_cidr = '192.168.0.0/16'"), "aws.vpn_connection: for parameter local_ipv4_network_cidr: it needs tunnel_inside_ip_version = \"ipv4\"" },
+        .{ to_hub(ipv6 ++ ", local_ipv6_network_cidr = '10.0.0.0/8'"), "aws.vpn_connection: for parameter local_ipv6_network_cidr: \"10.0.0.0/8\" is not an IPv6 CIDR block such as 2001:db8::/32" },
+        .{ to_hub(", remote_ipv6_network_cidr = '2001:db8::/32'"), "aws.vpn_connection: for parameter remote_ipv6_network_cidr: it needs tunnel_inside_ip_version = \"ipv6\"" },
     });
     try expect_success(to_side(", local_ipv4_network_cidr = '192.168.0.0/16', remote_ipv4_network_cidr = '10.0.0.0/16'"));
     try expect_success(to_hub(ipv6 ++ ", local_ipv6_network_cidr = '2001:db8::/32', remote_ipv6_network_cidr = '::/0'"));
@@ -169,13 +169,13 @@ test "the inside addresses of a tunnel" {
 test "one inside block for two tunnels" {
     const block = tunnel("tunnel_inside_cidr = '169.254.10.0/30'");
     const ipv6 = ", tunnel_inside_ip_version = 'ipv6'" ++ tunnel("tunnel_inside_ipv6_cidr = 'fd00::/126'");
-    const second = "home = aws_customer_gateway(name = 'home', region = virginia, ip_address = '192.0.2.9')\naws_vpn_connection(name = 'b', customer_gateway = home, ";
+    const second = "home = aws.customer_gateway(name = 'home', region = virginia, ip_address = '192.0.2.9')\naws.vpn_connection(name = 'b', customer_gateway = home, ";
     const twice = ", vpn_tunnel_options_specifications = [VpnTunnelOptionsSpecification(tunnel_inside_cidr = '169.254.10.0/30')] * 2";
     try expect_failures(&.{
-        .{ to_hub(twice), "aws_vpn_connection: for parameter vpn_tunnel_options_specifications[1].tunnel_inside_cidr: 169.254.10.0/30 is the block of another tunnel already, in the connection a" },
+        .{ to_hub(twice), "aws.vpn_connection: for parameter vpn_tunnel_options_specifications[1].tunnel_inside_cidr: 169.254.10.0/30 is the block of another tunnel already, in the connection a" },
         .{ to_side(block) ++ second ++ "vpn_gateway = side" ++ block ++ ")", in_tunnel ++ "tunnel_inside_cidr: 169.254.10.0/30 is the block of another tunnel already, in the connection a" },
         .{ to_hub(ipv6) ++ second ++ "transit_gateway = hub, tunnel_inside_ip_version = 'ipv6'" ++ tunnel("tunnel_inside_ipv6_cidr = 'fd00:0::/126'") ++ ")", in_tunnel ++ "tunnel_inside_ipv6_cidr: fd00:0::/126 is the block of another tunnel already, in the connection a" },
-        .{ to_side(", vpn_tunnel_options_specifications = [VpnTunnelOptionsSpecification()] * 3"), "aws_vpn_connection: for parameter vpn_tunnel_options_specifications: a connection has 2 tunnels, and the list has 3" },
+        .{ to_side(", vpn_tunnel_options_specifications = [VpnTunnelOptionsSpecification()] * 3"), "aws.vpn_connection: for parameter vpn_tunnel_options_specifications: a connection has 2 tunnels, and the list has 3" },
     });
     // AWS allows it for two connections to a transit gateway, and for two gateways.
     try expect_success(to_hub(block) ++ second ++ "transit_gateway = hub" ++ block ++ ")");
@@ -228,14 +228,14 @@ test "castor takes no key" {
 
 test "static routes of a connection" {
     const static = ", static_routes_only = True";
-    const route = "aws_vpn_connection_route(vpn_connection = link, destination_cidr_block = '192.168.0.0/16')\n";
-    const many = "[aws_vpn_connection_route(vpn_connection = link, destination_cidr_block = '192.168.%d.0/24' % i) for i in range(";
+    const route = "aws.vpn_connection_route(vpn_connection = link, destination_cidr_block = '192.168.0.0/16')\n";
+    const many = "[aws.vpn_connection_route(vpn_connection = link, destination_cidr_block = '192.168.%d.0/24' % i) for i in range(";
     try expect_failures(&.{
-        .{ to_side(static) ++ "aws_vpn_connection_route(vpn_connection = link, destination_cidr_block = 'office')", "aws_vpn_connection_route: for parameter destination_cidr_block: \"office\" is not an IPv4 CIDR block such as 10.0.0.0/16" },
-        .{ to_side("") ++ route, "aws_vpn_connection_route: for parameter vpn_connection: a needs static_routes_only = True, because it gets its routes from BGP otherwise" },
-        .{ to_hub(static) ++ route, "aws_vpn_connection_route: for parameter vpn_connection: a leads to a transit gateway. Use aws_transit_gateway_route instead" },
-        .{ to_side(static) ++ route ++ route, "aws_vpn_connection_route: a.star:26:25 already declares one with the same vpn_connection and destination_cidr_block" },
-        .{ to_side(static) ++ many ++ "101)]", "aws_vpn_connection_route: for parameter vpn_connection: a has more than 100 static routes" },
+        .{ to_side(static) ++ "aws.vpn_connection_route(vpn_connection = link, destination_cidr_block = 'office')", "aws.vpn_connection_route: for parameter destination_cidr_block: \"office\" is not an IPv4 CIDR block such as 10.0.0.0/16" },
+        .{ to_side("") ++ route, "aws.vpn_connection_route: for parameter vpn_connection: a needs static_routes_only = True, because it gets its routes from BGP otherwise" },
+        .{ to_hub(static) ++ route, "aws.vpn_connection_route: for parameter vpn_connection: a leads to a transit gateway. Use aws.transit_gateway_route instead" },
+        .{ to_side(static) ++ route ++ route, "aws.vpn_connection_route: a.star:26:25 already declares one with the same vpn_connection and destination_cidr_block" },
+        .{ to_side(static) ++ many ++ "101)]", "aws.vpn_connection_route: for parameter vpn_connection: a has more than 100 static routes" },
     });
     try expect_success(to_side(static) ++ many ++ "100)]");
 }

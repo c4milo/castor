@@ -1,4 +1,4 @@
-//! Load balancers and where their traffic goes: `aws_load_balancer` and `aws_target_group`.
+//! Load balancers and where their traffic goes: `aws.load_balancer` and `aws.target_group`.
 const std = @import("std");
 const alondra = @import("alondra");
 const checks = @import("checks.zig");

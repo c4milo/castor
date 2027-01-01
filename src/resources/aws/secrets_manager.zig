@@ -1,4 +1,4 @@
-//! `aws_secrets_manager_secret`. A file never has the value in it, because everyone who can read the file could
+//! `aws.secrets_manager_secret`. A file never has the value in it, because everyone who can read the file could
 //! read the value too. It can name an encrypted value of another file.
 const alondra = @import("alondra");
 const dique = @import("dique");

@@ -187,5 +187,5 @@ const value_types = .{
 /// Gives the files every function and type of CoreWeave. The functions add to `resources`, which must not move.
 pub fn define(evaluator: *alondra.Evaluator, resources: *resource_list.ResourceList) alondra.Error!void {
     inline for (value_types) |Type| try evaluator.define_type(Type);
-    try resource.define(evaluator, resources, Resource, null);
+    try resource.define(evaluator, resources, Resource);
 }

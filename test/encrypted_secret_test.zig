@@ -5,7 +5,7 @@ const castor = @import("castor");
 
 const gpa = std.testing.allocator;
 const preamble =
-    \\virginia = aws_region(account = aws_account(name = "production", id = "222222222222"), name = "us-east-1")
+    \\virginia = aws.region(account = aws.account(name = "production", id = "222222222222"), name = "us-east-1")
     \\
 ;
 const right = declare("encrypted_secret(file = 'secrets.json', names = ['payment', 'api key'])");
@@ -21,7 +21,7 @@ const reader: castor.SecretReader = .{ .context = null, .check = check };
 
 /// A secret of AWS whose value is this Starlark expression.
 inline fn declare(comptime value: []const u8) []const u8 {
-    return comptime "aws_secrets_manager_secret(name = 'payment', region = virginia, secret_string = " ++ value ++ ")";
+    return comptime "aws.secrets_manager_secret(name = 'payment', region = virginia, secret_string = " ++ value ++ ")";
 }
 
 fn start(configuration: *castor.Configuration, secret_reader: ?castor.SecretReader) !void {
@@ -56,13 +56,13 @@ test "the mistakes in a reference to a secret" {
 
 test "only an encrypted value can be the value of a secret, and no text can have it" {
     inline for ([_][2][]const u8{
-        .{ declare("'hunter2'"), "aws_secrets_manager_secret: for parameter secret_string: got str, want Secret | None" },
+        .{ declare("'hunter2'"), "aws.secrets_manager_secret: for parameter secret_string: got str, want Secret | None" },
         .{ "print('%s' % encrypted_secret(file = 'secrets.json', names = ['a']))", "cannot format a value of type Secret" },
         .{ "fail(str(encrypted_secret(file = 'secrets.json', names = ['a'])))", "fail: <Secret>" },
         .{
-            "vpc = aws_vpc(name = 'n', region = virginia, cidr_block = '10.0.0.0/16')\ngroup = aws_security_group(name = 'web', description = 'Web', vpc = vpc, ingress = [], egress = [])\n" ++
-                "aws_launch_template(name = 'web', region = virginia, image_id = 'ami-0123456789abcdef0', instance_type = 'm7a.large', security_groups = [group], user_data = str(encrypted_secret(file = 'secrets.json', names = ['a'])))",
-            "aws_launch_template: for parameter user_data: the text has <Secret> in place of an encrypted value",
+            "vpc = aws.vpc(name = 'n', region = virginia, cidr_block = '10.0.0.0/16')\ngroup = aws.security_group(name = 'web', description = 'Web', vpc = vpc, ingress = [], egress = [])\n" ++
+                "aws.launch_template(name = 'web', region = virginia, image_id = 'ami-0123456789abcdef0', instance_type = 'm7a.large', security_groups = [group], user_data = str(encrypted_secret(file = 'secrets.json', names = ['a'])))",
+            "aws.launch_template: for parameter user_data: the text has <Secret> in place of an encrypted value",
         },
     }) |case| try expect_failure(case[0], reader, case[1]);
 }
@@ -71,8 +71,8 @@ test "a text can have <Secret> in it when the file names no secret" {
     var configuration: castor.Configuration = undefined;
     try start(&configuration, reader);
     defer configuration.deinit(gpa);
-    try configuration.run("a.star", preamble ++ "vpc = aws_vpc(name = 'n', region = virginia, cidr_block = '10.0.0.0/16')\ngroup = aws_security_group(name = 'web', description = 'Web', vpc = vpc, ingress = [], egress = [])\n" ++
-        "aws_launch_template(name = 'web', region = virginia, image_id = 'ami-0123456789abcdef0', instance_type = 'm7a.large', security_groups = [group], user_data = '<Config><Secret>from-ssm</Secret></Config>')");
+    try configuration.run("a.star", preamble ++ "vpc = aws.vpc(name = 'n', region = virginia, cidr_block = '10.0.0.0/16')\ngroup = aws.security_group(name = 'web', description = 'Web', vpc = vpc, ingress = [], egress = [])\n" ++
+        "aws.launch_template(name = 'web', region = virginia, image_id = 'ami-0123456789abcdef0', instance_type = 'm7a.large', security_groups = [group], user_data = '<Config><Secret>from-ssm</Secret></Config>')");
 }
 
 test "the place and the help of a refused file" {
@@ -100,8 +100,8 @@ test "the output has the place of a secret" {
     defer output.deinit();
     try castor.show(&configuration, .{ .writer = &output.writer, .mode = .no_color });
     try std.testing.expectEqualStrings(
-        \\aws_secrets_manager_secret "payment"  # a.star:2
-        \\    region        = aws_region "us-east-1" in aws_account "production" (222222222222)
+        \\aws.secrets_manager_secret "payment"  # a.star:2
+        \\    region        = aws.region "us-east-1" in aws.account "production" (222222222222)
         \\    secret_string = encrypted_secret(file = "secrets.json", names = ["payment", "api key"])
         \\
         \\1 resource

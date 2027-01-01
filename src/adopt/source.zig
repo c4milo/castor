@@ -41,14 +41,14 @@ const Source = struct {
 
     /// Names the account, and each region that has a resource in the code.
     fn write_places(source: *Source, account: Account) Error!void {
-        try source.writer.print("account = aws_account(name = {f}, id = {f})", .{ literal(account.name), literal(account.id) });
+        try source.writer.print("account = aws.account(name = {f}, id = {f})", .{ literal(account.name), literal(account.id) });
         try source.end_line();
         for (source.draft.regions.items, 0..) |region, index| {
             const is_used = for (source.draft.order.items) |position| {
                 if (source.draft.resources.items[position].region == index) break true;
             } else false;
             if (!is_used) continue;
-            try source.writer.print("{s} = aws_region(account = account, name = {f})", .{ region.variable, literal(region.name) });
+            try source.writer.print("{s} = aws.region(account = account, name = {f})", .{ region.variable, literal(region.name) });
             try source.end_line();
         }
     }
