@@ -3,7 +3,7 @@
 `castor adopt` takes a filter, and prints the code for the resources that the filter finds. Another tool made them, or a
 person made them in the console. With the code, castor can manage them. The command only reads from the account: it
 creates, changes and tags nothing. Like `castor apply --dry-run`, it works only with
-[an emulator of AWS](../README.md#see-what-differs-from-an-emulator) today.
+[an emulator of AWS](../README.md#see-what-castor-would-change-in-an-emulator) today.
 
 ```console
 $ castor adopt --id subnet-0a1b2c3d4e5f60718

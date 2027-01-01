@@ -418,7 +418,7 @@ need more actions:
 | `aws.vpc` | `ec2:DescribeVpcAttribute` |
 | `aws.security_group` | `ec2:DescribeSecurityGroupRules` |
 | `aws.instance` | `ec2:DescribeInstanceAttribute` |
-| `aws_ec2_managed_prefix_list` | `ec2:GetManagedPrefixListEntries` |
+| `aws.prefix_list` | `ec2:GetManagedPrefixListEntries` |
 | `aws.vpc_endpoint_service_permissions` | `ec2:DescribeVpcEndpointServicePermissions` |
 | `aws.transit_gateway_route_table_association` | `ec2:DescribeTransitGatewayAttachments` |
 | `aws.transit_gateway_route_table_propagation` | `ec2:GetTransitGatewayRouteTablePropagations` |
