@@ -60,6 +60,33 @@ pub const Tokens = struct {
     }
 };
 
+/// The most levels of brackets that `has_matching_brackets` follows.
+const bracket_depth_max = 64;
+
+/// Whether each bracket has its other one, of the same kind. Returns false for more levels than castor follows.
+pub fn has_matching_brackets(start: Tokens) bool {
+    var tokens = start;
+    var closing: [bracket_depth_max]u8 = undefined;
+    var depth: usize = 0;
+    while (tokens.next()) |token| switch (token.kind) {
+        .open => {
+            if (depth == closing.len) return false;
+            closing[depth] = switch (tokens.source[token.start]) {
+                '(' => ')',
+                '[' => ']',
+                else => '}',
+            };
+            depth += 1;
+        },
+        .close => {
+            if (depth == 0 or closing[depth - 1] != tokens.source[token.start]) return false;
+            depth -= 1;
+        },
+        else => {},
+    };
+    return depth == 0;
+}
+
 fn kind_of(token: alondra.Token, source: []const u8) Token.Kind {
     return switch (token.kind) {
         .identifier => .name,
@@ -136,6 +163,11 @@ test "the tokens of a file" {
         try std.testing.expectEqualStrings(token[1], found.text(source));
     }
     try std.testing.expectEqual(null, tokens.next());
+}
+
+test "the brackets of a text" {
+    for ([_][]const u8{ "", "f(a[b], {\"(\": ()}) # ]", "(" ** 64 ++ ")" ** 64 }) |source| try std.testing.expect(has_matching_brackets(.{ .source = source }));
+    for ([_][]const u8{ "(", ")", "(]", "([)]", "())", "(" ** 65 ++ ")" ** 65 }) |source| try std.testing.expect(!has_matching_brackets(.{ .source = source }));
 }
 
 test "the content of a string" {
