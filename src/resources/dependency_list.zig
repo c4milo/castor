@@ -1,7 +1,9 @@
 //! What each resource waits for: the earlier resources that must be ready at the provider before castor creates or changes
 //! this one. A resource can wait only for earlier ones, so no two of them can wait for each other.
 const std = @import("std");
+const alondra = @import("alondra");
 const limits = @import("../limits.zig");
+const Secret = @import("../builtin/encrypted_secret.zig").Secret;
 const resource_list = @import("resource_list.zig");
 const resource_module = @import("resource.zig");
 
@@ -48,6 +50,8 @@ pub const DependencyList = struct {
     fn add_fields(list: *DependencyList, value: anytype) void {
         const Type = @TypeOf(value);
         if (@hasDecl(Type, "is_handle")) {
+            // castor does not create a secret, and its index counts only secrets.
+            if (comptime Type == alondra.Handle(Secret)) return;
             // An account or a region is no resource, and castor does not create it.
             if (comptime resource_module.is_resource(resource_list.Target(Type))) list.add(value.index);
             return;

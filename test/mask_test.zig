@@ -157,7 +157,7 @@ test "only some arguments take a masked value" {
     const help = "Only user_data and the values of engine_env take a masked value";
     try expect_parts("aws.vpc(name = " ++ masked ++ ", region = virginia, cidr_block = '10.1.0.0/16')", .{ .headline = "name has the wrong type", .note = "got Masked, want str", .help = help });
     try expect_parts("aws.vpc(name = 'x', region = virginia, cidr_block = '10.1.0.0/16', tags = {'a': " ++ masked ++ "})", .{ .headline = "A value has the wrong type", .note = "got Masked, want str", .help = help });
-    try expect_failure("aws.secrets_manager_secret(name = 'a', region = virginia, secret_string = " ++ masked ++ ")", "aws.secrets_manager_secret: unexpected keyword argument secret_string");
+    try expect_failure("aws.secrets_manager_secret(name = 'a', region = virginia, secret_string = " ++ masked ++ ")", "aws.secrets_manager_secret: for parameter secret_string: got Masked, want Secret | None");
     try expect_failure("aws.db_instance(master_user_password = " ++ masked ++ ")", "aws.db_instance: unexpected keyword argument master_user_password");
 }
 

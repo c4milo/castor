@@ -73,6 +73,9 @@ A public hosted zone and a private one can have the same name, so a reference to
 A kernel of an ISO image or a disk image is a string when it is a path. A kernel that castor compiles is an object with `version`, `sha256` and
 `config`.
 
+A secret from an [encrypted file](secrets.md) is an object with three members: `secret`, which is always
+`"encrypted_secret"`, `file`, and `names`, which lead to the value. The output never has the value.
+
 A function or a loop can declare several resources without a name on one line of the file. Their `arguments` tell them
 apart.
 

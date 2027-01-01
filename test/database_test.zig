@@ -128,7 +128,7 @@ test "secrets" {
         .{ "aws.secrets_manager_secret(name = 'a b', region = virginia)", "aws.secrets_manager_secret: for parameter name: \"a b\" can have only ASCII letters, digits and these characters: /_+=.@-" },
         .{ "aws.secrets_manager_secret(name = 'a' * 513, region = virginia)", "aws.secrets_manager_secret: for parameter name: the text has 513 characters, and the limit is 512" },
         .{ "aws.secrets_manager_secret(name = 'a', region = virginia, description = 'a' * 2049)", "aws.secrets_manager_secret: for parameter description: the text has 2049 characters, and the limit is 2048" },
-        .{ "aws.secrets_manager_secret(name = 'a', region = virginia, secret_string = 'a')", "aws.secrets_manager_secret: unexpected keyword argument secret_string" },
+        .{ "aws.secrets_manager_secret(name = 'a', region = virginia, secret_string = 'a')", "aws.secrets_manager_secret: for parameter secret_string: got str, want Secret | None" },
         .{ "[aws.secrets_manager_secret(name = 'a', region = virginia) for i in range(2)]", "aws.secrets_manager_secret: a.star:22:28 already declares one with the same name" },
     });
     // The names of secrets are the same only in the same case.

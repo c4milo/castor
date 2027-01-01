@@ -8,7 +8,8 @@ general tool: it names no organization that uses it.
 
 - `REVIEW.md`, before you review a pull request or ask for a review: who reviews what, and what stops
   a merge.
-- `README.md`, `docs/aws.md`, `docs/coreweave.md`, `docs/images.md`, `docs/iso_images.md` and `docs/disk_images.md`: what a file can declare.
+- `README.md`, `docs/aws.md`, `docs/coreweave.md`, `docs/images.md`, `docs/iso_images.md`, `docs/disk_images.md` and
+  `docs/secrets.md`: what a file can declare.
 - `src/resources/aws/aws.zig` and `src/resources/coreweave/coreweave.zig`: how the functions of each provider get their names.
 
 ## Non-negotiables

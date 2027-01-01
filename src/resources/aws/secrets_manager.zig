@@ -1,10 +1,11 @@
-//! `aws.secrets_manager_secret`. A file declares the secret and never its value, because everyone who can read the file
-//! could read the value too.
+//! `aws.secrets_manager_secret`. A file never has the value in it, because everyone who can read the file could
+//! read the value too. It can name an encrypted value of another file.
 const alondra = @import("alondra");
 const dique = @import("dique");
 const kms_key = @import("kms_key.zig");
 const limits = @import("../../limits.zig");
 const location = @import("location.zig");
+const Secret = @import("../../builtin/encrypted_secret.zig").Secret;
 const scope_module = @import("../scope.zig");
 
 const Key = scope_module.Key;
@@ -19,6 +20,8 @@ pub const SecretsManagerSecret = struct {
     description: ?[]const u8 = null,
     /// Null means AWS's own key for the account, `aws/secretsmanager`. Another account cannot use that key.
     kms_key_id: ?[]const u8 = null,
+    /// Null means that castor does not set the value.
+    secret_string: ?alondra.Handle(Secret) = null,
     tags: Tags = scope_module.no_tags,
 
     pub const rules = .{

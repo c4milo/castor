@@ -149,7 +149,10 @@ pub const Scope = struct {
     /// itself. A message must not have the text in it.
     pub fn check_maskable(scope: Scope, parameter: ?[]const u8, value: MaskableText) Error![]const u8 {
         const text = scope.resources.masked_texts.text_of(value);
-        // `str` and `repr` write this for a masked value, and the provider would get it in place of the real text.
+        // `str` and `repr` write these for a value that castor hides, and the provider would get them in place of the real text.
+        // `<Secret>` is also a name that people use in XML.
+        const has_secrets = scope.resources.secrets.references.items.len > 0;
+        if (has_secrets and std.mem.find(u8, text, "<Secret>") != null) return scope.refuse(parameter, "the text has <Secret> in place of an encrypted value", .{});
         if (std.mem.find(u8, text, "<Masked>") == null) return text;
         scope.mistake.help.print("Make the whole text first, and then mask it, as in mask(\"TOKEN=\" + token)", .{});
         return scope.refuse(parameter, "the text has <Masked> in place of a masked value", .{});
