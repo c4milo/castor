@@ -6,6 +6,9 @@ pub const gpt = @import("gpt.zig");
 pub const iso9660 = @import("iso9660.zig");
 
 test {
+    // stdx's C code links only together with its Zig part. `-Dtest-filter` can leave out every test that uses stdx, so this
+    // line names a function that uses that part.
+    _ = &@import("stdx").crypto.init;
     _ = fat;
     _ = gpt;
     _ = iso9660;
