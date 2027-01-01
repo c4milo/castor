@@ -60,10 +60,10 @@ pub const MaskedTexts = struct {
     fn mask(evaluator: *Evaluator, arguments: *const Arguments) Error!alondra.Value {
         const masked: *MaskedTexts = @ptrCast(@alignCast(arguments.function.context.?));
         const value = (try arguments.bind(evaluator, &.{"text"}))[0];
-        const text = value.text() orelse return evaluator.fail("mask: for parameter text: got {s}, want str", .{value.type_name()});
+        const text = value.text() orelse return evaluator.fail_argument("mask", &.{.{ .name = "text" }}, "got {s}, want str", .{value.type_name()});
         const index: u32 = @intCast(masked.texts.items.len);
         // Equal texts get different handles, so that a file cannot compare a masked text with a guess.
-        masked.texts.appendBounded(text) catch return evaluator.fail("mask: the files mask more than {d} texts", .{limits.masked_texts_max});
+        masked.texts.appendBounded(text) catch return evaluator.fail_argument("mask", &.{}, "the files mask more than {d} texts", .{limits.masked_texts_max});
         return .from_object(try evaluator.heap.create(alondra.object.Handle, 0, .{ .index = index, .type = &MaskedHandle.handle_type }));
     }
 };

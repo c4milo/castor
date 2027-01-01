@@ -5,7 +5,9 @@ const DependencyList = @import("dependency_list.zig").DependencyList;
 const dique = @import("dique");
 const limits = @import("../limits.zig");
 const MaskableText = @import("../builtin/mask.zig").MaskableText;
-const Mistake = @import("../mistake.zig").Mistake;
+const mistake_module = @import("../mistake.zig");
+const Mistake = mistake_module.Mistake;
+const Path = mistake_module.Path;
 const resource_list = @import("resource_list.zig");
 
 /// What tells the resources of one type apart, for castor and at the provider.
@@ -55,8 +57,8 @@ pub const Scope = struct {
         /// Null for the one record of a parameter.
         index: ?usize = null,
 
+        /// Writes this element without the one that has it inside.
         pub fn format(element: Element, writer: *std.Io.Writer) std.Io.Writer.Error!void {
-            if (element.parent) |parent| try writer.print("{f}.", .{parent.*});
             try writer.writeAll(element.list);
             if (element.key) |key| try writer.print(".{s}", .{key});
             if (element.index) |index| try writer.print("[{d}]", .{index});
@@ -69,11 +71,11 @@ pub const Scope = struct {
         }
 
         /// Adds the way to this element, from the outermost one.
-        pub fn add_steps(element: Element, mistake: *Mistake) void {
-            if (element.parent) |parent| parent.add_steps(mistake);
-            mistake.add_step(.{ .argument = element.list });
-            if (element.key) |key| mistake.add_step(.{ .key = key });
-            if (element.index) |index| mistake.add_step(.{ .index = index });
+        pub fn add_to(element: Element, path: *Path) void {
+            if (element.parent) |parent| parent.add_to(path);
+            path.add_name(element.list);
+            if (element.key) |key| path.add_name(key);
+            if (element.index) |index| path.add_index(index);
         }
     };
 
@@ -112,17 +114,17 @@ pub const Scope = struct {
 
     /// Fails because of the whole call, or of the whole element.
     pub fn fail(scope: Scope, comptime format: []const u8, arguments: anytype) Error {
-        scope.keep_mistake(null, format, arguments);
-        const element = scope.element orelse return scope.evaluator.fail("{s}: " ++ format, .{scope.function} ++ arguments);
-        return scope.evaluator.fail("{s}: for parameter {f}: " ++ format, .{ scope.function, element } ++ arguments);
+        return scope.refuse(null, format, arguments);
     }
 
     /// Fails because of one parameter, or of one field of the element. Null means the element itself.
     pub fn refuse(scope: Scope, parameter: ?[]const u8, comptime format: []const u8, arguments: anytype) Error {
-        const name = parameter orelse return scope.fail(format, arguments);
-        scope.keep_mistake(name, format, arguments);
-        const element = scope.element orelse return scope.evaluator.fail("{s}: for parameter {s}: " ++ format, .{ scope.function, name } ++ arguments);
-        return scope.evaluator.fail("{s}: for parameter {f}.{s}: " ++ format, .{ scope.function, element, name } ++ arguments);
+        var path: Path = .{};
+        if (scope.element) |element| element.add_to(&path);
+        // A check can name a field of a record too, as in `redirect_config.port`.
+        var fields = std.mem.splitScalar(u8, parameter orelse "", '.');
+        while (fields.next()) |field| if (field.len > 0) path.add_name(field);
+        return scope.mistake.fail(scope.evaluator, scope.function, &path, format, arguments);
     }
 
     /// Fails as `refuse` does. The headline says it in one sentence that names the parameter.
@@ -151,21 +153,6 @@ pub const Scope = struct {
         if (std.mem.find(u8, text, "<Masked>") == null) return text;
         scope.mistake.help.print("Make the whole text first, and then mask it, as in mask(\"TOKEN=\" + token)", .{});
         return scope.refuse(parameter, "the text has <Masked> in place of a masked value", .{});
-    }
-
-    fn keep_mistake(scope: Scope, parameter: ?[]const u8, comptime format: []const u8, arguments: anytype) void {
-        var path_len: usize = 0;
-        if (scope.element) |element| {
-            element.add_steps(scope.mistake);
-            path_len = std.fmt.count("{f}", .{element});
-        }
-        if (parameter) |name| {
-            // A check can name a field of a record too, as in `redirect_config.port`.
-            var fields = std.mem.splitScalar(u8, name, '.');
-            while (fields.next()) |field| scope.mistake.add_step(.{ .argument = field });
-            path_len += @intFromBool(path_len > 0) + name.len;
-        }
-        scope.mistake.keep_reason(scope.function, path_len, format, arguments);
     }
 
     /// Records that castor cannot check `parameter`, because it does not know `needs` of the data source. When the scope has an

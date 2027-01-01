@@ -12,15 +12,8 @@ const keywords = [_][]const u8{ "and", "elif", "else", "for", "if", "in", "not",
 
 /// Whether a quote is missing or left over at the token. `previous` is the token before it.
 pub fn has_wrong_quote(source: []const u8, previous: ?Token, token: Token) bool {
-    if (is_unclosed(source, token) or is_stray(source, token)) return true;
+    if (token.is_unclosed or is_stray(source, token)) return true;
     return if (previous) |before| touches(source, before, token) else false;
-}
-
-/// Whether the string ends without its quote.
-pub fn is_unclosed(source: []const u8, token: Token) bool {
-    if (token.kind != .string) return false;
-    const text = std.mem.trimStart(u8, token.text(source), "rRbB");
-    return text.len < 2 or text[text.len - 1] != text[0];
 }
 
 /// Whether the token is a character that Starlark does not have outside a string, or a comment with a quote. That one can be
@@ -34,13 +27,22 @@ fn is_stray(source: []const u8, token: Token) bool {
         }
     }
     if (token.kind != .other) return false;
-    if (std.mem.eql(u8, text, "!=")) return false;
-    if (std.ascii.isDigit(text[0])) return !is_number(text);
+    if (std.mem.eql(u8, text, "!=")) return is_beside_sign(source, token);
+    if (token.starts_number(source)) return !is_number(text);
     return std.mem.findNone(u8, text, "+-*/%&|^<>=~.;") != null;
 }
 
-/// Whether a string has another string or a word beside it, without an operator between them.
+/// Whether another sign touches the token, as in `!==`. No operator of Starlark has these characters, but a password can.
+pub fn is_beside_sign(source: []const u8, token: Token) bool {
+    const signs = "+-*/%&|^<>=!~";
+    if (token.start > 0 and std.mem.findScalar(u8, signs, source[token.start - 1]) != null) return true;
+    return token.end < source.len and std.mem.findScalar(u8, signs, source[token.end]) != null;
+}
+
+/// Whether a string has another string or a word beside it, without an operator between them, or a number has a word directly
+/// after it, as in `0x1_b`.
 fn touches(source: []const u8, before: Token, token: Token) bool {
+    if (before.starts_number(source) and token.kind == .name and token.start == before.end) return true;
     if (before.kind != .string and token.kind != .string) return false;
     return is_operand(source, before) and is_operand(source, token);
 }
@@ -51,7 +53,7 @@ fn is_operand(source: []const u8, token: Token) bool {
         .name => for (keywords) |word| {
             if (token.is_name(source, word)) break false;
         } else true,
-        .other => std.ascii.isDigit(source[token.start]),
+        .other => token.starts_number(source),
         else => false,
     };
 }

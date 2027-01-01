@@ -123,7 +123,7 @@ test "what only a transit gateway has" {
         .{ to_side(", tunnel_inside_ip_version = 'ipv6'"), "aws_vpn_connection: for parameter tunnel_inside_ip_version: " ++ reason },
         .{ to_side(", tunnel_bandwidth = 'large'"), "aws_vpn_connection: for parameter tunnel_bandwidth: " ++ reason },
         .{ to_hub(", tunnel_bandwidth = 'large', enable_acceleration = True"), "aws_vpn_connection: for parameter tunnel_bandwidth: a connection with enable_acceleration takes only standard" },
-        .{ to_hub(", tunnel_bandwidth = 'huge'"), "\"huge\" is not a TunnelBandwidth" },
+        .{ to_hub(", tunnel_bandwidth = 'huge'"), "\"huge\" is not a TunnelBandwidth, want \"standard\" or \"large\"" },
     });
     inline for (.{ "enable_acceleration = True", "tunnel_inside_ip_version = 'ipv6'", "tunnel_bandwidth = 'large'", "pre_shared_key_storage = 'SecretsManager'" }) |argument| try expect_success(to_hub(", " ++ argument));
 }
