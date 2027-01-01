@@ -1,31 +1,31 @@
-redfish_service "web-1"  # boot_hosts.star:15
+redfish.service "web-1"  # boot_hosts.star:15
     url                          = "https://192.0.2.11"
     username                     = "castor"
     password                     = encrypted_secret(file = "boot_hosts_secrets.json", names = ["bmc", "web-1"])
     certificate                  = "certificates/bmc_authority.pem"
     allow_classical_key_exchange = False
 
-redfish_computer_system "web-1"  # boot_hosts.star:26
-    service       = redfish_service "web-1"
+redfish.computer_system "web-1"  # boot_hosts.star:26
+    service       = redfish.service "web-1"
     serial_number = "EXAMPLE0001"
 
-redfish_virtual_media  # boot_hosts.star:33
-    system = redfish_computer_system "web-1"
+redfish.virtual_media  # boot_hosts.star:33
+    system = redfish.computer_system "web-1"
     image  = "https://images.example.com/2026-12-31/web-1.iso"
 
-redfish_service "web-2"  # boot_hosts.star:15
+redfish.service "web-2"  # boot_hosts.star:15
     url                          = "https://192.0.2.12"
     username                     = "castor"
     password                     = encrypted_secret(file = "boot_hosts_secrets.json", names = ["bmc", "web-2"])
     certificate                  = "certificates/bmc_authority.pem"
     allow_classical_key_exchange = False
 
-redfish_computer_system "web-2"  # boot_hosts.star:26
-    service       = redfish_service "web-2"
+redfish.computer_system "web-2"  # boot_hosts.star:26
+    service       = redfish.service "web-2"
     serial_number = "EXAMPLE0002"
 
-redfish_virtual_media  # boot_hosts.star:33
-    system = redfish_computer_system "web-2"
+redfish.virtual_media  # boot_hosts.star:33
+    system = redfish.computer_system "web-2"
     image  = "https://images.example.com/2026-12-31/web-2.iso"
 
 6 resources

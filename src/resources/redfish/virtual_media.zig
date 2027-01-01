@@ -1,4 +1,4 @@
-//! `redfish_virtual_media`: an ISO image in the virtual CD drive of a host. The BMC reads the image over the network.
+//! `redfish.virtual_media`: an ISO image in the virtual CD drive of a host. The BMC reads the image over the network.
 const alondra = @import("alondra");
 const ComputerSystem = @import("computer_system.zig").ComputerSystem;
 const dique = @import("dique");

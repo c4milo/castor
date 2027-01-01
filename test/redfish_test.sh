@@ -41,9 +41,9 @@ start() {
 
 write_file() {
   cat > rack.star <<STAR
-bmc = redfish_service(name = "bmc-1", url = "$1", username = "castor", password = encrypted_secret(file = "secrets.json", names = ["${key:-bmc}"]))
-host = redfish_computer_system(name = "web-1", service = bmc, serial_number = "${serial_number:-EXAMPLE1}")
-redfish_virtual_media(system = host, image = "https://images.example.com/web-1.iso")
+bmc = redfish.service(name = "bmc-1", url = "$1", username = "castor", password = encrypted_secret(file = "secrets.json", names = ["${key:-bmc}"]))
+host = redfish.computer_system(name = "web-1", service = bmc, serial_number = "${serial_number:-EXAMPLE1}")
+redfish.virtual_media(system = host, image = "https://images.example.com/web-1.iso")
 ${second_host:-}
 STAR
 }
@@ -85,7 +85,7 @@ run secrets set secrets.json wrong <<< hunter3 2> /dev/null
 start On ''
 expect 0 'Redfish
 
- + redfish_virtual_media web-1  rack.star:3
+ + redfish.virtual_media web-1  rack.star:3
 
 = 2 the same, + 1 new' apply --dry-run rack.star
 expect 1 'castor: cannot run: web-1, at the BMC bmc-1: the drive is empty. Run castor apply first' run rack.star web-1 boot_iso
@@ -101,19 +101,19 @@ expect 0 'Redfish
 expect 0 "web-1: the BMC accepted the restart (GracefulRestart). The next boot starts from $image"$'\n''A BMC cannot say which system started, so look at the console of the host' run rack.star web-1 boot_iso
 expect_requests "$insert" "$boot" "${reset}GracefulRestart\"}"
 expect 0 '{"type":"action","action":"boot_iso","host":"web-1","image":"'$image'","reset_type":"ForceRestart"}' run --json --force rack.star web-1 boot_iso
-expect 1 'castor: cannot run: the file declares no redfish_virtual_media for a host with the name web-2' run rack.star web-2 boot_iso
+expect 1 'castor: cannot run: the file declares no redfish.virtual_media for a host with the name web-2' run rack.star web-2 boot_iso
 
 # Another image, in a host that is off.
 start Off "$old"
 expect 0 'Redfish
 
- ~ redfish_virtual_media web-1  rack.star:3
+ ~ redfish.virtual_media web-1  rack.star:3
      image  "'$old'" → "'$image'"
 
 = 2 the same, ~ 1 to change' apply --dry-run rack.star
 expect 1 'castor: cannot run: web-1, at the BMC bmc-1: the drive has another image than the file. Run castor apply first' run rack.star web-1 boot_iso
 expect_requests
-expect 0 '{"type":"change","function":"redfish_virtual_media","name":null,"file":"rack.star","line":3,"column":22,"host":"web-1","operation":"replace","previous_image":"'$old'","is_previous_image_hidden":false,"image":"'$image'"}
+expect 0 '{"type":"change","function":"redfish.virtual_media","name":null,"file":"rack.star","line":3,"column":22,"host":"web-1","operation":"replace","previous_image":"'$old'","is_previous_image_hidden":false,"image":"'$image'"}
 {"type":"summary","changed":1,"same":0}' apply --json rack.star
 start Off "$old"
 expect 0 "web-1: replaced $old with $image"$'\n''1 changed, 0 the same. castor restarted no host' apply rack.star
@@ -167,12 +167,12 @@ key=wrong write_file "http://127.0.0.1:$(< port)"
 expect 1 'castor: cannot apply: the BMC bmc-1: it refused the login with the status 401. Correct username in the file, or write the password again with castor secrets set. castor does not try again, because a BMC can lock the account' apply rack.star
 [[ $(grep -c '^POST' requests) -eq 1 ]] || exit 1
 # Without sessions, each request has the password. One wrong try must be enough, also with two hosts at the BMC.
-second_host='redfish_virtual_media(system = redfish_computer_system(name = "web-2", service = bmc, serial_number = "EXAMPLE2"), image = "https://images.example.com/web-2.iso")'
+second_host='redfish.virtual_media(system = redfish.computer_system(name = "web-2", service = bmc, serial_number = "EXAMPLE2"), image = "https://images.example.com/web-2.iso")'
 key=wrong start On '' no_sessions
 [[ $(run apply rack.star 2>&1 | grep -c 'refused the login') -eq 1 ]] || exit 1
 [[ $(grep -c 'a refused login' requests) -eq 1 ]] || exit 1
 # The same host twice, once by its serial number and once by its UUID.
-second_host='redfish_virtual_media(system = redfish_computer_system(name = "web-2", service = bmc, uuid = "38947555-7742-3448-3784-823347823834"), image = "https://images.example.com/web-2.iso")'
+second_host='redfish.virtual_media(system = redfish.computer_system(name = "web-2", service = bmc, uuid = "38947555-7742-3448-3784-823347823834"), image = "https://images.example.com/web-2.iso")'
 start On ''
 expect 1 'castor: cannot apply: web-2, at the BMC bmc-1: it is the same host as web-1 of the file. Declare each host once' apply rack.star
 expect_requests
@@ -184,7 +184,7 @@ key_file=none expect 1 'castor: cannot apply: cannot read your key: you have no 
 key_file=$folder/ben.key run secrets keygen ben 2> /dev/null
 key_file=$folder/ben.key expect 1 'castor: cannot apply: cannot decrypt secrets.json: you are not one of its readers. Give the output of castor secrets public-key to a reader, who then runs castor secrets add-reader, or castor secrets replace-reader if you had another key' apply rack.star
 stop
-expect 1 'castor: cannot apply: the BMC bmc-1: nothing listens at its url. Check the url of the redfish_service, and that the BMC is on' apply rack.star
+expect 1 'castor: cannot apply: the BMC bmc-1: nothing listens at its url. Check the url of the redfish.service, and that the BMC is on' apply rack.star
 cat > other.star <<'STAR'
 region = aws.region(account = aws.account(name = "production", id = "111122223333"), name = "us-east-1")
 aws.vpc(region = region, name = "web", cidr_block = "10.0.0.0/16")
@@ -215,7 +215,7 @@ expect 0 'AWS › production 111122223333 › us-east-1
 
 Redfish
 
- ~ redfish_virtual_media web-1  rack.star:3
+ ~ redfish.virtual_media web-1  rack.star:3
      image  "'$old'" → "'$image'"
 
 = 2 the same, ~ 1 to change, + 1 new

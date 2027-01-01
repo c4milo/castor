@@ -1,4 +1,4 @@
-//! `redfish_computer_system`: a host that a BMC controls.
+//! `redfish.computer_system`: a host that a BMC controls.
 const std = @import("std");
 const alondra = @import("alondra");
 const dique = @import("dique");
@@ -38,10 +38,10 @@ pub const ComputerSystem = struct {
     }
 
     fn refuse_same_host(system: ComputerSystem, scope: Scope, other: ComputerSystem) Error!void {
-        if (is_same(system.uuid, other.uuid)) return scope.refuse("uuid", "the redfish_computer_system {s} has the same one", .{other.name});
+        if (is_same(system.uuid, other.uuid)) return scope.refuse("uuid", "the redfish.computer_system {s} has the same one", .{other.name});
         // Two manufacturers can use the same serial number, so castor compares only the hosts of one BMC.
         if (system.service.index == other.service.index and is_same(system.serial_number, other.serial_number)) {
-            return scope.refuse("serial_number", "the redfish_computer_system {s} has the same one", .{other.name});
+            return scope.refuse("serial_number", "the redfish.computer_system {s} has the same one", .{other.name});
         }
     }
 };

@@ -93,7 +93,7 @@ fn help_for_wrong_type(parts: MessageParts, message: []const u8) []const u8 {
     if (std.mem.startsWith(u8, message, "an element: ")) return arguments ++ ". Make the whole text first, and then mask it, as in mask(cloud_config(...))";
     const name = parts.function orelse return arguments;
     if (std.mem.eql(u8, name, "mask")) return "The text is masked already. Call mask once";
-    for ([_][]const u8{ "aws.", "cidr_", "coreweave_", "iso_", "linux_", "oci_", "redfish_" }) |start| {
+    for ([_][]const u8{ "aws.", "cidr_", "coreweave_", "iso_", "linux_", "oci_", "redfish." }) |start| {
         if (std.mem.startsWith(u8, name, start)) return arguments;
     }
     // alondra numbers the parameters of its own functions, such as `len`.

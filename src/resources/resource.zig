@@ -41,8 +41,8 @@ pub const Provider = enum {
     /// The start of the name of each function: the module that has it, if any.
     fn function_prefix(comptime provider: Provider) []const u8 {
         return switch (provider) {
-            .aws => "aws.",
-            .coreweave, .redfish => "",
+            .aws, .redfish => @tagName(provider) ++ ".",
+            .coreweave => "",
         };
     }
 
@@ -66,15 +66,15 @@ pub fn provider_of(comptime Type: type) Provider {
 
 /// The name `aws.vpc` for `aws_vpc`, which other tools use. Null when castor has no such function for a resource.
 pub fn name_in_module(name: []const u8) ?[]const u8 {
-    return find_in_module(std.mem.cutPrefix(u8, name, "aws_") orelse return null);
+    const module, const member = std.mem.cut(u8, name, "_") orelse return null;
+    return find_in_module(std.meta.stringToEnum(Provider, module) orelse return null, member);
 }
 
-/// The full name `aws.vpc` for `vpc`, or null when the module `aws` has no such function for a resource.
-pub fn find_in_module(wanted: []const u8) ?[]const u8 {
-    const prefix = comptime Provider.aws.function_prefix();
-    return for ([_][]const u8{ prefix ++ "account", prefix ++ "region" } ++ comptime std.meta.fieldNames(Resource)) |known| {
-        const member = std.mem.cutPrefix(u8, known, prefix) orelse continue;
-        if (std.mem.eql(u8, member, wanted)) break known;
+/// The full name `aws.vpc` for `vpc`, or null when the module of the provider has no such function for a resource.
+pub fn find_in_module(provider: Provider, wanted: []const u8) ?[]const u8 {
+    return for ([_][]const u8{ "aws.account", "aws.region" } ++ comptime std.meta.fieldNames(Resource)) |known| {
+        const module, const member = std.mem.cut(u8, known, ".") orelse continue;
+        if (std.mem.eql(u8, module, @tagName(provider)) and std.mem.eql(u8, member, wanted)) break known;
     } else null;
 }
 
@@ -173,8 +173,8 @@ pub fn define_types(evaluator: *Evaluator, comptime Resources: type) Error!void 
 }
 
 /// The type of the members of a module, for `alondra.create_module`: `members`, and a function for each resource of the
-/// provider. `check_tags` checks the argument `tags` of each resource that has one.
-pub fn WithDeclarations(comptime members: anytype, comptime provider: Provider, comptime check_tags: fn (Scope, Tags) Error!void) type {
+/// provider. `check_tags`, if any, checks the argument `tags` of each resource that has one.
+pub fn WithDeclarations(comptime members: anytype, comptime provider: Provider, comptime check_tags: ?fn (Scope, Tags) Error!void) type {
     @setEvalBranchQuota(10_000);
     const Attributes = std.builtin.Type.StructField.Attributes;
     var names: []const []const u8 = &.{};

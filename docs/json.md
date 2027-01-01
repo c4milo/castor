@@ -192,13 +192,13 @@ also has the number of data sources, and of the checks that castor did not do:
 none. castor writes the line after the change, so the output of a run that failed has the changes before the failure:
 
 ```json
-{"type":"change","function":"redfish_virtual_media","name":null,"file":"rack.star","line":3,"column":22,"host":"web-1","operation":"replace","previous_image":"https://images.example.com/old.iso","is_previous_image_hidden":false,"image":"https://images.example.com/web-1.iso"}
+{"type":"change","function":"redfish.virtual_media","name":null,"file":"rack.star","line":3,"column":22,"host":"web-1","operation":"replace","previous_image":"https://images.example.com/old.iso","is_previous_image_hidden":false,"image":"https://images.example.com/web-1.iso"}
 {"type":"summary","changed":1,"same":4}
 ```
 
 | Member | Value |
 | --- | --- |
-| `host` | The name of the `redfish_computer_system` |
+| `host` | The name of the `redfish.computer_system` |
 | `operation` | `insert` for an empty drive, or `replace` |
 | `previous_image` | The URL in the drive before, or `null` for an empty drive or a hidden URL |
 | `is_previous_image_hidden` | Whether castor hides the URL, because it can have a password. A dry run then writes `(hidden URL, because it can have a password)` as `actual` |
@@ -319,7 +319,7 @@ and `run`, castor writes one line for each BMC or host that it cannot read. It s
 | Member | Value |
 | --- | --- |
 | `file`, `line`, `column` | The place of the wrong value, or of the call when castor cannot find the value. An error of the kind `read` has only `file`, which is `-` for the standard input. The error for a file without `main` also has only `file`. An error of the kind `apply`, `adopt`, `run` or `connection` has none of them |
-| `service`, `host` | Only for an error at a BMC: the names of the `redfish_service` and of the `redfish_computer_system` |
+| `service`, `host` | Only for an error at a BMC: the names of the `redfish.service` and of the `redfish.computer_system` |
 | `headline` | What is wrong, as one short sentence. It can name the parameter, and its words can differ from those of `message`. An error of the kind `read`, `apply`, `adopt`, `run` or `connection` has none |
 | `function` | The function that refused the call, such as `aws.vpc` |
 | `parameter` | The path to the wrong value, such as `ingress[0].cidr_ip` |

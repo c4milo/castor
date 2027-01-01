@@ -8,14 +8,14 @@ fn check(_: ?*anyopaque, _: castor.SecretReference) ?castor.SecretReader.Refusal
     return null;
 }
 
-const service_message = "redfish_service: for parameter ";
-const system_message = "redfish_computer_system: for parameter ";
-const media_message = "redfish_virtual_media: for parameter ";
+const service_message = "redfish.service: for parameter ";
+const system_message = "redfish.computer_system: for parameter ";
+const media_message = "redfish.virtual_media: for parameter ";
 const password = "password = encrypted_secret(file = 'bmc.json', names = ['password']), ";
 const uuid = "38947555-7742-3448-3784-823347823834";
 
 inline fn service(comptime arguments: []const u8) []const u8 {
-    return comptime "redfish_service(username = 'root', " ++ password ++ arguments ++ ")";
+    return comptime "redfish.service(username = 'root', " ++ password ++ arguments ++ ")";
 }
 
 const bmc = "bmc = " ++ service("name = 'web-1', url = 'https://192.0.2.10'") ++ "\n";
@@ -25,13 +25,13 @@ inline fn url(comptime text: []const u8) []const u8 {
 }
 
 inline fn system(comptime arguments: []const u8) []const u8 {
-    return comptime bmc ++ "redfish_computer_system(service = bmc, " ++ arguments ++ ")";
+    return comptime bmc ++ "redfish.computer_system(service = bmc, " ++ arguments ++ ")";
 }
 
-const host = bmc ++ "host = redfish_computer_system(name = 'web-1', service = bmc, serial_number = 'EXAMPLE1')\n";
+const host = bmc ++ "host = redfish.computer_system(name = 'web-1', service = bmc, serial_number = 'EXAMPLE1')\n";
 
 inline fn media(comptime image: []const u8) []const u8 {
-    return comptime host ++ "redfish_virtual_media(system = host, image = '" ++ image ++ "')";
+    return comptime host ++ "redfish.virtual_media(system = host, image = '" ++ image ++ "')";
 }
 
 fn run(configuration: *castor.Configuration, source: []const u8) !void {
@@ -75,30 +75,30 @@ test "the arguments of a service" {
     try expect_failures(&.{
         .{ service("name = '', url = 'https://a'"), service_message ++ "name: the text is empty" },
         .{ service("name = 'a' * 256, url = 'https://a'"), service_message ++ "name: the text has 256 characters, and the limit is 255" },
-        .{ "redfish_service(name = 'a', url = 'https://a', username = 'root', password = 'hunter2')", service_message ++ "password: got str, want Secret" },
-        .{ "redfish_service(name = 'a', url = 'https://a', username = 'root')", "redfish_service: missing argument for password" },
-        .{ "redfish_service(name = 'a', url = 'https://a', username = 'a:b', " ++ password ++ ")", service_message ++ "username: a user name cannot have a colon, because HTTP ends it there" },
+        .{ "redfish.service(name = 'a', url = 'https://a', username = 'root', password = 'hunter2')", service_message ++ "password: got str, want Secret" },
+        .{ "redfish.service(name = 'a', url = 'https://a', username = 'root')", "redfish.service: missing argument for password" },
+        .{ "redfish.service(name = 'a', url = 'https://a', username = 'a:b', " ++ password ++ ")", service_message ++ "username: a user name cannot have a colon, because HTTP ends it there" },
         .{ service("name = 'a', url = 'https://a', certificate = '../a.pem'"), service_message ++ "certificate: \"../a.pem\" is not a path that goes down from the folder of the file, such as certificates/bmc.pem" },
         .{ service("name = 'a', url = 'http://localhost', certificate = 'a.pem'"), service_message ++ "certificate: an http URL has no TLS, so remove it" },
         .{ service("name = 'a', url = 'http://localhost', allow_classical_key_exchange = True"), service_message ++ "allow_classical_key_exchange: an http URL has no TLS, so remove it" },
-        .{ bmc ++ service("name = 'web-1', url = 'https://a'"), "redfish_service: a.star:1:22 already declares one with the same name" },
-        .{ bmc ++ service("name = 'web-2', url = 'https://192.0.2.10:443/'"), service_message ++ "url: the redfish_service web-1 has the same one" },
+        .{ bmc ++ service("name = 'web-1', url = 'https://a'"), "redfish.service: a.star:1:22 already declares one with the same name" },
+        .{ bmc ++ service("name = 'web-2', url = 'https://192.0.2.10:443/'"), service_message ++ "url: the redfish.service web-1 has the same one" },
     });
 }
 
 test "the identity of a host" {
     const second = "\nother = " ++ service("name = 'web-2', url = 'https://192.0.2.11'") ++ "\n";
     try expect_failures(&.{
-        .{ system("name = 'web-1'"), "redfish_computer_system: it needs serial_number or uuid, so that castor changes no other host" },
+        .{ system("name = 'web-1'"), "redfish.computer_system: it needs serial_number or uuid, so that castor changes no other host" },
         .{ system("name = 'web-1', serial_number = ''"), system_message ++ "serial_number: the text is empty" },
         .{ system("name = 'web-1', uuid = 'a'"), system_message ++ "uuid: \"a\" is not a UUID such as 38947555-7742-3448-3784-823347823834" },
         .{ system("name = 'web-1', uuid = '00000000-0000-0000-0000-000000000000'"), system_message ++ "uuid: 00000000-0000-0000-0000-000000000000 is what a host without a UUID says" },
-        .{ host ++ "redfish_computer_system(name = 'web-2', service = bmc, serial_number = 'example1')", system_message ++ "serial_number: the redfish_computer_system web-1 has the same one" },
-        .{ system("name = 'web-1', uuid = '" ++ uuid ++ "'") ++ second ++ "redfish_computer_system(name = 'web-2', service = other, uuid = '" ++ uuid ++ "')", system_message ++ "uuid: the redfish_computer_system web-1 has the same one" },
-        .{ host ++ "redfish_computer_system(name = 'web-1', service = bmc, serial_number = 'EXAMPLE2')", "redfish_computer_system: a.star:2:31 already declares one with the same name" },
+        .{ host ++ "redfish.computer_system(name = 'web-2', service = bmc, serial_number = 'example1')", system_message ++ "serial_number: the redfish.computer_system web-1 has the same one" },
+        .{ system("name = 'web-1', uuid = '" ++ uuid ++ "'") ++ second ++ "redfish.computer_system(name = 'web-2', service = other, uuid = '" ++ uuid ++ "')", system_message ++ "uuid: the redfish.computer_system web-1 has the same one" },
+        .{ host ++ "redfish.computer_system(name = 'web-1', service = bmc, serial_number = 'EXAMPLE2')", "redfish.computer_system: a.star:2:31 already declares one with the same name" },
     });
     // Two manufacturers can use one serial number.
-    try expect_resources(host ++ second ++ "redfish_computer_system(name = 'web-2', service = other, serial_number = 'EXAMPLE1')", 4);
+    try expect_resources(host ++ second ++ "redfish.computer_system(name = 'web-2', service = other, serial_number = 'EXAMPLE1')", 4);
 }
 
 test "the image of a host" {
@@ -108,7 +108,7 @@ test "the image of a host" {
         .{ media("https://a"), media_message ++ "image: \"https://a\" is not the URL of a file with http, https or nfs, such as https://images.example.com/web.iso" },
         .{ media("https://root:hunter2@a/b.iso"), media_message ++ "image: a URL cannot have a user name or a password, because castor and the BMC show it" },
         .{ media("https://a/b.iso?token=hunter2"), no_query },
-        .{ media("https://a/b.iso") ++ "\nredfish_virtual_media(system = host, image = 'https://a/c.iso')", "redfish_virtual_media: a.star:3:22 already declares one with the same system" },
+        .{ media("https://a/b.iso") ++ "\nredfish.virtual_media(system = host, image = 'https://a/c.iso')", "redfish.virtual_media: a.star:3:22 already declares one with the same system" },
     });
 }
 

@@ -54,8 +54,6 @@ pub const show_refused_adoption = @import("show_comparison.zig").show_refused_ad
 pub const show_same_name = @import("show_comparison.zig").show_same_name;
 pub const SecretReader = @import("builtin/encrypted_secret.zig").SecretReader;
 pub const SecretReference = @import("builtin/encrypted_secret.zig").SecretReference;
-/// The resources of Redfish. Each field has the name of the function that declares it.
-pub const RedfishResource = @import("resources/redfish/redfish.zig").Resource;
 /// Writes what castor does with the ISO image of a host.
 pub const ImageChangeShow = @import("show_image_change.zig").ImageChangeShow;
 pub const OldImage = @import("show_image_change.zig").OldImage;

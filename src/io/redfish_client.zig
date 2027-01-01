@@ -23,7 +23,7 @@ pub const RedfishClient = struct {
     /// How long one request can take, with its answer.
     seconds_max: u32 = limits.redfish_request_seconds,
 
-    /// `url` is the one of a `redfish_service`.
+    /// `url` is the one of a `redfish.service`.
     pub fn init(client: *RedfishClient, gpa: Allocator, io: Io, url: []const u8) (Allocator.Error || error{NoHttps})!void {
         const endpoint = LocalEndpoint.parse(url) catch return error.NoHttps;
         client.* = .{

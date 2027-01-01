@@ -403,6 +403,8 @@ test "a function of another module is no resource" {
         // castor has no such function.
         .{ "x = aws.secret(name = \"a\")", "x = aws.secret(name = \"*\")" },
         .{ "app_secret = aws.secret(name = \"a\")", "app_secret = aws.secret(name = \"*\")" },
+        .{ "host_secret = redfish.service(name = \"a\")", "host_secret = redfish.service(name = \"a\")" },
+        .{ "host_secret = aws.service(name = \"a\")", "host_secret = aws.service(name = \"*\")" },
         .{ "x = aws.cloud_config(runcmd = [\"a\"])", "x = aws.cloud_config(runcmd = [\"*\"])" },
         .{ "api_token = aws + coreweave_x(\"a\")", "api_token = aws + coreweave_x(\"*\")" },
         .{ "app_secret = aws.coreweave_x(\"a\")", "app_secret = aws.coreweave_x(\"*\")" },

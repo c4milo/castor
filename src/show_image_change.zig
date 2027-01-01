@@ -9,7 +9,7 @@ const Configuration = @import("configuration.zig").Configuration;
 const Entry = @import("resources/resource_list.zig").ResourceList.Entry;
 const Error = json_lines.Error;
 const Line = json_lines.Line;
-const VirtualMedia = @FieldType(@import("resources/redfish/redfish.zig").Resource, "redfish_virtual_media");
+const VirtualMedia = @FieldType(@import("resources/redfish/redfish.zig").Resource, "virtual_media");
 const VisibleText = uikit.VisibleText;
 const Writer = std.Io.Writer;
 
@@ -31,7 +31,7 @@ pub const ImageChangeShow = struct {
     /// Null for text.
     json: ?JsonShow,
 
-    /// `index` is the position of the `redfish_virtual_media` in the `ResourceList`.
+    /// `index` is the position of the `redfish.virtual_media` in the `ResourceList`.
     pub fn show(output: ImageChangeShow, index: usize, old: OldImage) Error!void {
         const entry = &output.configuration.resources.entries.items[index];
         const media = entry.as(VirtualMedia).?;
@@ -49,7 +49,7 @@ pub const ImageChangeShow = struct {
 
     fn show_json(output: ImageChangeShow, json: JsonShow, entry: *const Entry, media: VirtualMedia, host: []const u8, old: OldImage) Error!void {
         var line: Line = try .start(output.writer, "change");
-        try json.heading(&line, "redfish_virtual_media", media, &entry.trace);
+        try json.heading(&line, "redfish.virtual_media", media, &entry.trace);
         try line.member("host", host);
         try line.member("operation", if (old == .none) "insert" else "replace");
         try line.name("previous_image");

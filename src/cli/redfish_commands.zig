@@ -8,11 +8,11 @@ const Reporter = @import("reporter.zig").Reporter;
 const SecretValues = @import("secret_values.zig").SecretValues;
 
 const Allocator = std.mem.Allocator;
-const ComputerSystem = castor.ResourceType("redfish_computer_system");
+const ComputerSystem = castor.ResourceType("redfish.computer_system");
 const OldImage = castor.OldImage;
-const RedfishService = castor.ResourceType("redfish_service");
+const RedfishService = castor.ResourceType("redfish.service");
 const Session = redfish.Session;
-const VirtualMedia = castor.ResourceType("redfish_virtual_media");
+const VirtualMedia = castor.ResourceType("redfish.virtual_media");
 const VisibleText = castor.VisibleText;
 
 /// What castor read about one resource.
@@ -130,7 +130,7 @@ pub const RedfishCommands = struct {
     /// castor must not look as if it applied a resource that it cannot change.
     fn refuse_other_types(commands: *const RedfishCommands) !bool {
         for (commands.configuration.resources.entries.items) |entry| switch (entry.resource) {
-            inline else => |_, tag| if (!@hasField(castor.RedfishResource, @tagName(tag))) {
+            inline else => |declared, tag| if (comptime castor.provider_of(@TypeOf(declared)) != .redfish) {
                 _ = try commands.reporter.refuse_command("castor cannot change " ++ @tagName(tag) ++ " yet. Put the resources of Redfish into a file of their own, or give --dry-run to compare all of them");
                 return true;
             },
@@ -149,7 +149,7 @@ pub const RedfishCommands = struct {
     pub fn run(commands: *RedfishCommands, options: command_line.Run) !bool {
         if (try commands.refuse_data_sources()) return false;
         const media = commands.find_media(options.host) orelse {
-            const reason = try std.fmt.allocPrint(commands.arena, "the file declares no redfish_virtual_media for a host with the name {f}", .{VisibleText{ .text = options.host }});
+            const reason = try std.fmt.allocPrint(commands.arena, "the file declares no redfish.virtual_media for a host with the name {f}", .{VisibleText{ .text = options.host }});
             return commands.reporter.refuse_command(reason);
         };
         const host = commands.configuration.resources.get(media.system);
@@ -356,10 +356,10 @@ fn has_secret_place(url: []const u8) bool {
 /// Null for an error of the connection.
 fn error_text(err: anyerror) ?[]const u8 {
     return switch (err) {
-        error.InvalidAnswer, error.HttpHeadersInvalid, error.HttpContentEncodingUnsupported => "its answer is not one of Redfish. Check the url of the redfish_service",
+        error.InvalidAnswer, error.HttpHeadersInvalid, error.HttpContentEncodingUnsupported => "its answer is not one of Redfish. Check the url of the redfish.service",
         error.AnswerTooLong => "its answers are larger than castor's limits",
         error.LoginTooLong => "the username and the password are too long",
-        error.ConnectionRefused => "nothing listens at its url. Check the url of the redfish_service, and that the BMC is on",
+        error.ConnectionRefused => "nothing listens at its url. Check the url of the redfish.service, and that the BMC is on",
         error.Timeout => std.fmt.comptimePrint("it did not answer in {d} seconds", .{castor.limits.redfish_request_seconds}),
         error.SeveralSystems => "the BMC has more than one host with this identity. Give both serial_number and uuid",
         error.NoDrive => "the BMC shows no virtual CD drive for this host. Check that the BMC has the license for virtual media",

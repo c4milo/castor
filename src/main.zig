@@ -39,7 +39,7 @@ const usage =
     \\                                 PEM file. castor compiles a kernel of linux_kernel with Docker, or with
     \\                                 Podman when there is no Docker
     \\  castor apply [--dry-run] [--json] <file>
-    \\                                 Attach the ISO image of each redfish_virtual_media to its host. This restarts no
+    \\                                 Attach the ISO image of each redfish.virtual_media to its host. This restarts no
     \\                                 host. castor cannot change another resource yet.
     \\                                 With --dry-run, castor changes nothing. It prints what it would create, change or
     \\                                 replace in an AWS emulator and at the BMCs

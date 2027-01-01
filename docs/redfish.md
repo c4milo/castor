@@ -28,18 +28,18 @@ longer uses the image. Give each version of the image its own URL, because casto
 [examples/boot_hosts.star](../examples/boot_hosts.star) declares two hosts. This file, `rack.star`, has one:
 
 ```python
-bmc = redfish_service(
+bmc = redfish.service(
     name     = "bmc-1",
     url      = "https://192.0.2.11",
     username = "castor",
     password = encrypted_secret(file = "secrets.json", names = ["bmc", "web-1"]),
 )
-host = redfish_computer_system(
+host = redfish.computer_system(
     name          = "web-1",
     service       = bmc,
     serial_number = "EXAMPLE0001",
 )
-redfish_virtual_media(
+redfish.virtual_media(
     system = host,
     image  = "https://images.example.com/2026-12-31/web-1.iso",
 )
@@ -69,7 +69,7 @@ castor cannot connect to the `https` URL of this BMC today. To try the commands 
 $ castor apply --dry-run rack.star
 Redfish
 
- ~ redfish_virtual_media web-1  rack.star:12
+ ~ redfish.virtual_media web-1  rack.star:12
      image  "https://images.example.com/old.iso" → "https://images.example.com/2026-12-31/web-1.iso"
 
 = 2 the same, ~ 1 to change
@@ -89,10 +89,10 @@ web-1: replaced https://images.example.com/old.iso with https://images.example.c
 - castor reads every host first. When one BMC does not answer in 2 minutes, or has another host than the file says, castor
   changes nothing.
 - `--dry-run` changes nothing. It shows the URL of the image in the drive, and then the one in the file. For an empty drive,
-  it shows the `redfish_virtual_media` as new. castor hides the URL of an old image when it can have a password.
+  it shows the `redfish.virtual_media` as new. castor hides the URL of an old image when it can have a password.
 - castor changes the hosts one after the other. Each one can take more than a minute.
 - castor stops at the first change that fails. The drive of that host can then be empty. Run the command again to continue.
-- When you delete a `redfish_virtual_media` from the file, castor does not eject its image. castor has no command for that.
+- When you delete a `redfish.virtual_media` from the file, castor does not eject its image. castor has no command for that.
   Eject it in the web interface of the BMC.
 - `castor apply` changes only resources of Redfish. It refuses a file that also declares other ones, such as an `aws.vpc`, or
   that reads some of AWS. With `--dry-run`, it compares all of them.
@@ -109,7 +109,7 @@ web-1: the BMC accepted the restart (GracefulRestart). The next boot starts from
 A BMC cannot say which system started, so look at the console of the host
 ```
 
-`web-1` is the `name` of the `redfish_computer_system`. The command restarts one host. For several hosts, run it once for
+`web-1` is the `name` of the `redfish.computer_system`. The command restarts one host. For several hosts, run it once for
 each. Before the restart, castor checks these things, and stops when one is wrong:
 
 1. The BMC has a host with the `serial_number` and the `uuid` of the file.
@@ -129,7 +129,7 @@ not know whether the host restarts, and says so.
 
 ## Arguments
 
-### `redfish_service`
+### `redfish.service`
 
 The BMC, and how castor logs in to it.
 
@@ -150,14 +150,14 @@ BMC is will not resist a quantum computer.
 
 castor makes a session at the BMC, and deletes it at the end. A BMC without sessions gets the password with each request.
 
-### `redfish_computer_system`
+### `redfish.computer_system`
 
 A host that the BMC controls.
 
 | Argument | Default | Meaning |
 | --- | --- | --- |
 | `name` | | What the files, the messages and `castor run` call the host |
-| `service` | | The `redfish_service` of its BMC |
+| `service` | | The `redfish.service` of its BMC |
 | `serial_number` | None | The `SerialNumber` that the BMC gives for the host. castor ignores the case |
 | `uuid` | None | The `UUID` that the BMC gives for the host |
 
@@ -170,13 +170,13 @@ On a Dell server, do not write the service tag. Redfish gives the service tag as
 Some BMCs have the virtual CD drive at their manager. When such a manager controls several hosts, castor cannot know which
 host gets the image, and refuses.
 
-### `redfish_virtual_media`
+### `redfish.virtual_media`
 
 The ISO image in the first virtual CD drive of a host. A host can have one.
 
 | Argument | Default | Meaning |
 | --- | --- | --- |
-| `system` | | The `redfish_computer_system` |
+| `system` | | The `redfish.computer_system` |
 | `image` | | The URL of the image, with `http`, `https` or `nfs`. It cannot have a password, a query or a fragment, because castor and the BMC show it |
 
 A BMC can refuse a scheme. OpenBMC, for example, takes neither `http` nor `nfs`.

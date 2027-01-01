@@ -1,4 +1,4 @@
-//! `redfish_service`: the Redfish service of a BMC, and how castor logs in to it.
+//! `redfish.service`: the Redfish service of a BMC, and how castor logs in to it.
 const std = @import("std");
 const alondra = @import("alondra");
 const dique = @import("dique");
@@ -47,7 +47,7 @@ pub const RedfishService = struct {
         var services = scope.resources.all(RedfishService);
         while (services.next()) |other| {
             const other_address = url_module.parse_service(other.url) catch unreachable; // The check of the other one passed.
-            if (address.is_same(other_address)) return scope.refuse("url", "the redfish_service {s} has the same one", .{other.name});
+            if (address.is_same(other_address)) return scope.refuse("url", "the redfish.service {s} has the same one", .{other.name});
         }
     }
 

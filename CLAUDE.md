@@ -40,12 +40,12 @@ emulator until castor has HTTPS. It is a general tool: it names no organization 
    - The signature of an ISO image or a disk image for Secure Boot is RSA, because the firmware of today checks RSA. Only
      `src/boot/PrivateKey.zig` makes it.
    - A file can name one BMC that may use another TLS 1.3 key exchange. The output of castor must then say so. The
-     argument is `allow_classical_key_exchange` of `redfish_service`. It has no effect until castor has HTTPS.
+     argument is `allow_classical_key_exchange` of `redfish.service`. It has no effect until castor has HTTPS.
 
 ## Conventions
 
 - A resource and an argument have the provider's own names, in lower case with underscores. The functions of AWS are in
-  the module `aws`, such as `aws.vpc`.
+  the module `aws`, such as `aws.vpc`, and those of Redfish in `redfish`.
 - The files of each provider are in their own folder: `src/resources/aws/`, `src/resources/coreweave/` and
   `src/resources/redfish/`. They import nothing of another provider. A file directly in `src/resources/` holds no rule of
   one provider, and only `resource.zig` imports from the folders. The lint rule `provider-imports` checks the imports.

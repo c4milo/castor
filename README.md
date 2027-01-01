@@ -377,7 +377,7 @@ The last line of a complete output is a summary, or an `action` for `castor run`
 | CoreWeave access and registry | `coreweave_iam_service_account`, `coreweave_iam_access_policy`, `coreweave_workload_federation_oidc_config`, `coreweave_iam_service_account_oidc_trust_config`, `coreweave_container_registry_namespace`, `coreweave_container_registry_access_configuration`, `coreweave_container_registry_lifecycle_policy` |
 | CoreWeave inference and sandboxes | `coreweave_inference_capacity_claim`, `coreweave_inference_gateway`, `coreweave_inference_deployment`, `coreweave_inference_hot_load`, `coreweave_sandbox_managed_runner` |
 | CoreWeave telemetry relay | `coreweave_observability_telemetry_relay_endpoint_https`, `coreweave_observability_telemetry_relay_endpoint_s3`, `coreweave_observability_telemetry_relay_pipeline` |
-| Redfish, for physical servers | `redfish_service`, `redfish_computer_system`, `redfish_virtual_media` |
+| Redfish, for physical servers | `redfish.service`, `redfish.computer_system`, `redfish.virtual_media` |
 | Images | `oci_image`, `iso_image`, `linux_kernel`, `disk_image` |
 
 castor has no function for an IAM user, a group or an access key, because an access key works until somebody deletes it.
@@ -390,7 +390,7 @@ in git. [Keep a value out of the output](docs/functions.md#keep-a-value-out-of-t
 
 [AWS resources](docs/aws.md) has the arguments, the defaults and the rules of each function in the module `aws`,
 [CoreWeave resources](docs/coreweave.md) has those of each `coreweave_` function, and [Redfish](docs/redfish.md) has those
-of each `redfish_` function.
+of each function in the module `redfish`.
 [examples/shared_network.star](examples/shared_network.star) puts servers into a VPC that another team owns.
 [examples/bucket.star](examples/bucket.star) declares a bucket with encryption, lifecycle rules and a copy in another region.
 [OCI images](docs/images.md) explains `oci_image`, and how to run an image with Podman or Docker.
@@ -493,8 +493,8 @@ cell(
 - Every path in `load` starts at the folder of the file that you give to castor, also in a loaded file. No part of the
   path can be `.`, `..` or a symbolic link.
 - The parameters and the result of each `def` need a type, such as `vpc: Vpc` and `-> Subnet`. The type of a resource
-  has the name of its function without `aws.`, `coreweave_` or `redfish_`: `aws.vpc_endpoint` returns a `VpcEndpoint`. But
-  `redfish_service` returns a `RedfishService`. `oci_image` returns an `OciImage`, `iso_image` an `IsoImage`, `linux_kernel` a
+  has the name of its function without `aws.`, `coreweave_` or `redfish.`: `aws.vpc_endpoint` returns a `VpcEndpoint`. But
+  `redfish.service` returns a `RedfishService`. `oci_image` returns an `OciImage`, `iso_image` an `IsoImage`, `linux_kernel` a
   `LinuxKernel`, and `disk_image` a `DiskImage`.
 - A `for` or an `if` statement must be inside a `def`. A list comprehension also works outside one.
 - `struct(...)` groups several values in one result, as in [examples/cells/network.star](examples/cells/network.star).

@@ -12,7 +12,7 @@ HOSTS = {
 def host(name: str, url: str, serial_number: str) -> ComputerSystem:
     # The encrypted values are only an example, and your key cannot decrypt them. For your own hosts, delete
     # boot_hosts_secrets.json, and run this in its folder for each host: castor secrets set boot_hosts_secrets.json bmc web-1
-    bmc = redfish_service(
+    bmc = redfish.service(
         name        = name,
         url         = url,
         username    = "castor",
@@ -23,14 +23,14 @@ def host(name: str, url: str, serial_number: str) -> ComputerSystem:
         # Put the certificate of your BMCs here. castor does not read it until it has HTTPS.
         certificate = "certificates/bmc_authority.pem",
     )
-    return redfish_computer_system(
+    return redfish.computer_system(
         name          = name,
         service       = bmc,
         serial_number = serial_number,
     )
 
 [
-    redfish_virtual_media(
+    redfish.virtual_media(
         system = host(name, url, serial_number),
         image  = "%s%s.iso" % (IMAGES, name),
     )
