@@ -2,7 +2,6 @@
 const std = @import("std");
 const comparison_module = @import("resources/aws/comparison.zig");
 const data_source = @import("resources/aws/data_source.zig");
-const ec2_image = @import("resources/aws/ec2_image.zig");
 const prefix_list = @import("resources/aws/prefix_list.zig");
 const security_group = @import("resources/aws/security_group.zig");
 const security_group_comparison = @import("resources/aws/security_group_comparison.zig");
@@ -151,9 +150,10 @@ pub const ChangeLines = struct {
     fn write_field(changes: ChangeLines, declared: anytype, difference: Difference) Error!void {
         const name: Name = .{ .field = difference.field };
         const need: Need = .of(difference.change);
-        if (@TypeOf(declared) == ec2_image.Image and std.mem.eql(u8, name.field, "ami_name")) {
-            return changes.write_change(name, difference.actual, declared.ami_name(changes.printer.resources).slice(), need);
-        }
+        const Type = @TypeOf(declared);
+        if (@hasDecl(Type, "computed_field")) if (std.mem.eql(u8, name.field, Type.computed_field)) {
+            return changes.write_change(name, difference.actual, declared.computed_text(changes.printer.resources).slice(), need);
+        };
         const parameter = comparison_module.parameter_of(name.field);
         inline for (@typeInfo(@TypeOf(declared)).@"struct".fields) |field| {
             if (std.mem.eql(u8, field.name, parameter)) {

@@ -2,8 +2,8 @@
 //! function in the module `aws`. The function has the name of its field in `Resource`.
 //!
 //! The names are those of AWS CloudFormation. A function has the name of the resource type: `AWS::EC2::VPCEndpoint` is
-//! `aws.vpc_endpoint`. The functions of S3, IAM, Route 53 and Secrets Manager have the service in their names
-//! too, such as `aws.s3_bucket`. An argument has the name of the property: `CidrBlock` is `cidr_block`. A property with the ID or the
+//! `aws.vpc_endpoint`. The functions of S3, IAM, ECR, Route 53 and Secrets Manager have the service in their
+//! names too, such as `aws.s3_bucket`. An argument has the name of the property: `CidrBlock` is `cidr_block`. A property with the ID or the
 //! ARN of another resource takes the resource itself: `VpcId` is `vpc`. These names differ:
 //!
 //! - `region` and `account` are castor's own. They say where the resource belongs.
@@ -23,8 +23,12 @@
 //!   `from_port` and `to_port` of an entry in a network ACL are `PortRange`, or the type and the code in `Icmp`. `vpc`,
 //!   `subnet` and so on of a flow log are `ResourceId`, and its `log_destination` is a bucket.
 //!   CloudFormation has no resource type for an AMI, so `aws.image` has the name in the API of EC2, as in `RegisterImage`
-//!   and `DescribeImages`. `uefi_data` is `UefiData` there, and `disk_image` is castor's own. `image` of an instance and of
-//!   a launch template is `ImageId`, for an AMI of the files.
+//!   and `DescribeImages`. `uefi_data` is `UefiData` there, and `snapshot` is `SnapshotId` of the root volume. `image` of an
+//!   instance and of a launch template is `ImageId`, for an AMI of the files. CloudFormation has no resource type for a
+//!   snapshot either. The API of EC2 calls it `Snapshot`. `aws.ebs_snapshot` has the service in its name, because RDS has
+//!   snapshots too. Its `disk_image` is castor's own.
+//! - ECR: `name` of a repository is `RepositoryName`. CloudFormation has no resource type for an image, so `aws.ecr_image`
+//!   has the name in the API of ECR, as in `PutImage`. Its `oci_image` is castor's own.
 //! - Route 53: an element of `vpcs` of a hosted zone is both `VPCId` and `VPCRegion`.
 //! - Auto scaling: `subnets` of a group is `VPCZoneIdentifier`.
 //! - Load balancing: `target_group`, `redirect_config` and `fixed_response_config` of a listener or a rule are the one action
@@ -53,8 +57,10 @@ const checks = @import("checks.zig");
 const data_source = @import("data_source.zig");
 const database = @import("database.zig");
 const dhcp_options = @import("dhcp_options.zig");
+const ebs_snapshot = @import("ebs_snapshot.zig");
 const ec2_image = @import("ec2_image.zig");
 const ec2_instance = @import("ec2_instance.zig");
+const ecr = @import("ecr.zig");
 const flow_log = @import("flow_log.zig");
 const iam = @import("iam.zig");
 const iam_provider = @import("iam_provider.zig");
@@ -133,6 +139,7 @@ pub const Resource = union(enum) {
     vpc_endpoint_service_permissions: vpc_endpoint_service.VpcEndpointServicePermissions,
     prefix_list: prefix_list.PrefixList,
     security_group: security_group.SecurityGroup,
+    ebs_snapshot: ebs_snapshot.EbsSnapshot,
     image: ec2_image.Image,
     instance: ec2_instance.Instance,
     eip: ec2_instance.Eip,
@@ -150,6 +157,8 @@ pub const Resource = union(enum) {
     db_subnet_group: database.DbSubnetGroup,
     db_parameter_group: database.DbParameterGroup,
     db_instance: database.DbInstance,
+    ecr_repository: ecr.EcrRepository,
+    ecr_image: ecr.EcrImage,
     s3_bucket: s3_bucket.S3Bucket,
     s3_bucket_policy: s3_bucket_policy.S3BucketPolicy,
     secrets_manager_secret: secrets_manager.SecretsManagerSecret,

@@ -16,9 +16,11 @@ const source =
     \\region = aws.region(account = account, name = 'us-east-1')
     \\plain = disk_image(name = 'plain', image = web, kernel = 'kernel')
     \\signed = disk_image(name = 'signed', image = web, kernel = 'kernel', certificate = 'certificate.pem')
-    \\aws.image(name = 'plain', region = region, disk_image = plain)
-    \\aws.image(name = 'signed', region = region, disk_image = signed, uefi_data = 'uefi_data')
-    \\aws.image(name = 'other', region = region, disk_image = signed, uefi_data = 'other_uefi_data')
+    \\plain_snapshot = aws.ebs_snapshot(name = 'plain', region = region, disk_image = plain)
+    \\signed_snapshot = aws.ebs_snapshot(name = 'signed', region = region, disk_image = signed)
+    \\aws.image(name = 'plain', snapshot = plain_snapshot)
+    \\aws.image(name = 'signed', snapshot = signed_snapshot, uefi_data = 'uefi_data')
+    \\aws.image(name = 'other', snapshot = signed_snapshot, uefi_data = 'other_uefi_data')
     \\
 ;
 
@@ -33,8 +35,9 @@ fn read_digests_of(files: anytype, text: []const u8) ![3][64]u8 {
     defer configuration.deinit(testing.allocator);
     try configuration.run("a.star", text);
     var digests: [3][64]u8 = undefined;
-    for (&digests, configuration.resources.entries.items) |*digest, entry| {
-        const name = entry.resource.@"aws.image".ami_name(&configuration.resources);
+    // The snapshots come first.
+    for (&digests, configuration.resources.entries.items[2..]) |*digest, entry| {
+        const name = entry.resource.@"aws.image".computed_text(&configuration.resources);
         digest.* = name.slice()[entry.resource.@"aws.image".name.len + 1 ..][0..64].*;
     }
     return digests;

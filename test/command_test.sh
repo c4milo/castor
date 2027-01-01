@@ -348,7 +348,7 @@ expect 1 'castor: the file declares no ISO image, and no disk image with a certi
 
 # The example needs a program, a kernel and a certificate, and the repository has none of its own.
 mkdir -p rack/build rack/machines
-cp "$repository"/examples/{install_images,ami,host_system}.star rack/
+cp "$repository"/examples/{install_images,ami,container_registry,host_system}.star rack/
 for architecture in amd64 arm64; do
   cp app/server rack/build/server-$architecture
   cp app/kernel rack/build/vmlinuz-$architecture
@@ -365,6 +365,8 @@ diff -u "$repository/examples/install_images.txt" install_images.txt
 # castor knows the name of the AMI before it compiles the kernel, and without a container program.
 env -u HOME -u XDG_CACHE_HOME PATH=/none "$castor" show rack/ami.star > ami.txt
 diff -u "$repository/examples/ami.txt" ami.txt
+"$castor" show rack/container_registry.star > container_registry.txt
+diff -u "$repository/examples/container_registry.txt" container_registry.txt
 # The layer of an image is a tar file with a root file system.
 cat > rack/root.star <<'STAR'
 oci_image(name = "root", files = {"/usr/lib/systemd/systemd": "build/server-amd64"}, architecture = "amd64", entrypoint = ["/usr/lib/systemd/systemd"])

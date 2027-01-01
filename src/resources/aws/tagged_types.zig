@@ -28,6 +28,7 @@ pub const IdPrefix = enum {
     pl,
     rtb,
     sg,
+    snap,
     subnet,
     tgw,
     @"tgw-attach",
@@ -91,5 +92,5 @@ test "the prefix of an ID" {
     try std.testing.expectEqual(.i, IdPrefix.of("i-0123456789abcdef0"));
     try std.testing.expectEqual(.tgw, IdPrefix.of("tgw-0123456789abcdef0"));
     try std.testing.expectEqual(.@"tgw-rtb", IdPrefix.of("tgw-rtb-0123456789abcdef0"));
-    for ([_][]const u8{ "", "i", "-", "snap-0123456789abcdef0" }) |id| try std.testing.expectEqual(null, IdPrefix.of(id));
+    for ([_][]const u8{ "", "i", "-", "key-0123456789abcdef0" }) |id| try std.testing.expectEqual(null, IdPrefix.of(id));
 }

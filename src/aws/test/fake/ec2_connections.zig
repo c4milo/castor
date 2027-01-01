@@ -14,6 +14,7 @@ const Writer = std.Io.Writer;
 
 pub const actions = [_]Action{
     .{ "DescribeImages", describe_images },
+    .{ "DescribeSnapshots", describe_snapshots },
     .{ "DescribeNetworkAcls", describe_network_acls },
     .{ "DescribeDhcpOptions", describe_dhcp_options },
     .{ "DescribeFlowLogs", describe_flow_logs },
@@ -75,6 +76,7 @@ pub fn write_connection(writer: *Writer, resource: *const Resource) Writer.Error
         .@"vpn-connection" => "vpnConnectionId",
         .@"transit-gateway-route-table" => "transitGatewayRouteTableId",
         .image => "imageId",
+        .snapshot => "snapshotId",
         else => unreachable,
     };
     try writer.print("<{s}>{s}</{s}>{s}", .{ element, resource.id.slice(), element, resource.xml.slice() });
@@ -117,6 +119,14 @@ fn describe_images(call: Call) Call.Result {
     const include_disabled = call.form.get(&buffer, "IncludeDisabled", .{}) orelse "false";
     if (!std.mem.eql(u8, include_disabled, "true")) return "InvalidParameterValue";
     return call.describe(.image, "imagesSet", "ImageId.{d}");
+}
+
+/// Without an owner, AWS gives the public snapshots of all accounts too.
+fn describe_snapshots(call: Call) Call.Result {
+    var buffer: Call.Buffer = undefined;
+    const owner = call.form.get(&buffer, "Owner.1", .{}) orelse return "InvalidParameterValue";
+    if (!std.mem.eql(u8, owner, "self")) return "InvalidUserID.Malformed";
+    return call.describe(.snapshot, "snapshotSet", "SnapshotId.{d}");
 }
 
 fn describe_network_acls(call: Call) Call.Result {

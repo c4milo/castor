@@ -1,5 +1,5 @@
 //! `disk_image`: a disk with an OCI image and a Linux kernel, for a virtual machine that starts from it. The call checks the
-//! kernel and the certificate. `castor build` writes the disk to a file, and `aws.image` declares an AMI with it.
+//! kernel and the certificate. `castor build` writes the disk to a file, and `aws.ebs_snapshot` declares a snapshot with it.
 const std = @import("std");
 const alondra = @import("alondra");
 const dique = @import("dique");
@@ -62,10 +62,10 @@ pub const Disk = struct {
     trace: alondra.StackTrace,
 };
 
-/// What an AMI holds: a disk, and the keys for Secure Boot.
+/// What a snapshot or an AMI holds: a disk, and for an AMI also the keys for Secure Boot.
 pub const Contents = struct {
     disk: DiskImage,
-    /// The path of the file with the keys.
+    /// The path of the file with the keys. Null for a snapshot, and for an AMI without keys.
     uefi_data: ?[]const u8,
     digest: oci.Digest,
 };
@@ -78,7 +78,7 @@ pub const DiskList = struct {
     entries: std.ArrayList(Disk),
     images: *const oci_image.ImageList,
     isos: *const iso_image.IsoList,
-    /// What the AMIs of the files hold.
+    /// What the snapshots and the AMIs of the files hold.
     contents: std.ArrayList(Contents),
     /// What the check that failed knows about the mistake.
     mistake: Mistake = .{},
@@ -133,7 +133,7 @@ pub const DiskList = struct {
         return null;
     }
 
-    /// The digest of an AMI with this disk and these keys, or null before `keep_contents`.
+    /// The digest of this disk and these keys, or null before `keep_contents`.
     pub fn find_contents(disks: *const DiskList, disk: DiskImage, uefi_data: ?[]const u8) ?oci.Digest {
         for (disks.contents.items) |known| {
             if (!std.mem.eql(u8, known.disk.name, disk.name)) continue;
