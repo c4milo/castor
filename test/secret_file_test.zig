@@ -13,6 +13,11 @@ const ben: PrivateKey = .{ .bytes = @splat(2), .name = "ben" };
 const eve: PrivateKey = .{ .bytes = @splat(3), .name = "eve" };
 const plain = "{\"bmc\": {\"web-1\": \"hunter2\", \"web-2\": \"hunter3\"}, \"token\": \"hunter4\"}";
 
+test {
+    // `-Dtest-filter` can leave out every test that uses this function, and stdx needs it to link.
+    _ = &stdx.crypto.init;
+}
+
 const Fixture = struct {
     arena_state: std.heap.ArenaAllocator,
     /// The same random numbers in each run.
