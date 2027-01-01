@@ -125,7 +125,8 @@ test "the result says what the next run does with a resource that castor did not
     const run = try Run.start(apply_support.network_source);
     defer run.end();
     run.client.gateway_state = "pending";
-    while (run.apply.counts().get(.created) < 6) run.now_ms = @max(run.now_ms, run.apply.poll(run.now_ms).?);
+    // AWS must have the NAT gateway before the stop.
+    while (run.apply.counts().get(.created) < 6 or !run.apply.work_of(apply_support.nat).is_created) run.now_ms = @max(run.now_ms, run.apply.poll(run.now_ms).?);
     run.apply.stop();
     try run.finish();
     var buffer: [4096]u8 = undefined;

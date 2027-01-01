@@ -229,7 +229,7 @@ explains how to take a newer schema, and how to refuse a key.
 | [src/plan.zig](src/plan.zig) | What castor has to do for each resource, and what each one waits for |
 | [src/show_data_source.zig](src/show_data_source.zig) and [src/lookup_report.zig](src/lookup_report.zig) | The output for data sources, and for what is wrong with them |
 | [src/show_comparison.zig](src/show_comparison.zig) and [src/change_lines.zig](src/change_lines.zig) | The output of `castor apply --dry-run`. The second file has the values that differ |
-| [src/apply/](src/apply) | The run of `castor apply` for AWS: the workflow of a create, the order, the progress and the result, also with `--json`. [oruga](https://github.com/c4milo/oruga) translates `create_workflow.zig` during the build. After a change to the output, also change [docs/json.md](docs/json.md) |
+| [src/apply/](src/apply) | The run of `castor apply` for AWS: the order of the creates, the waits, the progress and the result, also with `--json`. After a change to the output, also change [docs/json.md](docs/json.md) |
 | [src/cli/apply_command.zig](src/cli/apply_command.zig) and [src/cli/live_area.zig](src/cli/live_area.zig) | The clock, Ctrl-C and the terminal of that run |
 | [src/show_image_change.zig](src/show_image_change.zig) | The output of `castor apply` for Redfish without `--dry-run`, and of `castor run`, also with `--json`. After a change, also change [docs/json.md](docs/json.md) |
 | [src/identity_show.zig](src/identity_show.zig) | The output of `castor identity`, as text and with `--json`, and the connection failures of `castor apply --dry-run` and `castor adopt`. After a change, also change [docs/json.md](docs/json.md) |

@@ -1,23 +1,21 @@
-//! Creates what the files declare and AWS does not have. Each resource is a workflow of hormiga, which starts when all that it needs
-//! is ready. One thread runs them all: a resource that waits for AWS lets the others go on.
+//! Creates what the files declare and AWS does not have. castor starts a resource when all that it needs is ready. One thread does the
+//! steps of them all: a resource that waits for AWS lets the others go on.
 //!
 //! It does no I/O and has no clock. `src/cli/` gives it the client, the time and the random number.
 const std = @import("std");
 const Comparison = @import("../resources/aws/comparison.zig").Comparison;
-const create_run = @import("create_run");
-const create_workflow = @import("create_workflow");
 const creation = @import("../resources/aws/creation.zig");
-const hormiga = @import("hormiga");
 const limits = @import("../limits.zig");
 const plan = @import("../plan.zig");
 const ResourceList = @import("../resources/resource_list.zig").ResourceList;
 const resource_label = @import("../resource_label.zig");
-const stdx = @import("stdx");
 const uikit = @import("uikit");
 
 const Allocator = std.mem.Allocator;
-const Workflow = hormiga.Workflow("create", 1, create_workflow.create);
-const Engine = hormiga.Engine(hormiga.Memory, &.{Workflow});
+
+/// How long castor waits before it does a step again. The wait doubles each time, up to the second value.
+const pause_ms_min = 50;
+const pause_ms_max = 30_000;
 
 /// How far castor is with a resource.
 pub const Status = enum {
@@ -47,6 +45,10 @@ pub const Item = struct {
     ended_ms: u64 = 0,
     /// The position of the resource that failed, for one that castor skipped.
     cause: u32 = 0,
+    /// When castor does the next step of a running resource.
+    next_ms: u64 = 0,
+    /// How long castor waits when that step must run again.
+    pause_ms: u64 = pause_ms_min,
 
     /// How long castor worked on a resource that has ended. Null when it never started.
     pub fn duration_ms(item: Item) ?u64 {
@@ -89,110 +91,97 @@ pub const Apply = struct {
     resources: *const ResourceList,
     comparison: *const Comparison,
     work_list: *creation.WorkList,
-    /// Sends the requests.
-    creator: create_run.Worker,
-    /// Calls `do_step`, which calls `creator`.
-    worker: create_run.Worker,
-    memory: hormiga.Memory,
-    engine: Engine,
+    /// Does the steps.
+    worker: creation.Worker,
     /// One for each resource of the files.
     items: []Item,
     /// The positions of the resources that have ended, in that order.
     ended: std.ArrayList(u32),
     /// Whether castor starts nothing more.
     is_stopping: bool = false,
-    has_engine_stopped: bool = false,
-    /// Whether a step ran in this call of `poll`.
-    has_done_step: bool = false,
-    /// Whether `poll` has more to do at once.
-    has_more_now: bool = false,
 
     /// It allocates all that the run needs. `creator` is a pointer to a `Creator`, whose comparison has run, and in which `find_refusal`
-    /// found nothing. `apply` and `creator` must not move after it.
+    /// found nothing. `creator` must not move after it.
     pub fn init(apply: *Apply, gpa: Allocator, creator: anytype) Allocator.Error!void {
         const resources = creator.reader.resources;
         const comparison = creator.reader.comparison;
         const entries = resources.entries.items;
         const items = try gpa.alloc(Item, entries.len);
         errdefer gpa.free(items);
-        var ended: std.ArrayList(u32) = try .initCapacity(gpa, entries.len);
-        errdefer ended.deinit(gpa);
+        const ended: std.ArrayList(u32) = try .initCapacity(gpa, entries.len);
         for (items, comparison.states.items, creator.work_list.works, entries) |*item, state, *work, entry| {
             // An earlier run can have stopped before AWS had finished the resource.
             work.was_there = state == .found and state.found.is_pending and creation.refusal_of(entry.resource) == null;
             work.is_created = work.was_there;
             item.* = .{ .status = if (plan.action_of(state) == null and !work.was_there) .same else .waiting };
         }
-        const creates = count_items(items).get(.waiting);
-        const steps_max = @typeInfo(create_run.Step).@"enum".fields.len;
         apply.* = .{
             .resources = resources,
             .comparison = comparison,
             .work_list = creator.work_list,
-            .creator = creator.worker(),
-            .worker = .{ .context = apply, .do_step = do_step },
-            .memory = try .init(gpa, .{ .workflows_max = creates, .steps_max = creates * steps_max }),
-            .engine = undefined,
+            .worker = creator.worker(),
             .items = items,
             .ended = ended,
         };
-        errdefer apply.memory.deinit(gpa);
-        apply.engine = try .init(gpa, .{
-            .context = &apply.worker,
-            .storage = &apply.memory,
-            .concurrent_workflows_max = limits.concurrent_creates_max,
-            .steps_max = steps_max,
-            .concurrent_steps_max = 1,
-            .seed = std.mem.readInt(u64, creator.work_list.run_id[0..8], .little),
-            .features = creator.crypto.features,
-            .observe = observe,
-        });
     }
 
-    /// Call it only after `poll` has returned null.
     pub fn deinit(apply: *Apply, gpa: Allocator) void {
-        apply.engine.deinit(gpa);
-        apply.memory.deinit(gpa);
         apply.ended.deinit(gpa);
         gpa.free(apply.items);
         apply.* = undefined;
     }
 
-    /// Does at most one step, which can block until AWS has answered. Returns the time of the next call, or null at the end.
-    /// The times are in milliseconds.
+    /// Does at most one step, which can block until AWS has answered, so that the progress on the terminal goes on. Returns the time of
+    /// the next call, or null at the end. The times are in milliseconds.
     pub fn poll(apply: *Apply, now_ms: u64) ?u64 {
         apply.work_list.now_ms = now_ms;
-        apply.has_done_step = false;
-        apply.has_more_now = false;
         if (!apply.is_stopping) apply.start_ready(now_ms);
-        const next_ms = apply.engine.poll(now_ms);
-        if (!apply.has_more()) apply.stop_engine();
-        if (apply.has_engine_stopped and apply.engine.is_idle()) {
+        const index = apply.find_next() orelse {
             apply.end_rest(now_ms);
             return null;
+        };
+        const next_ms = apply.items[index].next_ms;
+        if (next_ms > now_ms) return next_ms;
+        apply.do_step(index, now_ms);
+        return now_ms;
+    }
+
+    /// The running resource whose next step comes first. Null when castor has nothing more to do.
+    fn find_next(apply: *const Apply) ?u32 {
+        var first: ?u32 = null;
+        for (apply.items, 0..) |item, index| {
+            if (item.status != .running or !apply.can_go_on(index)) continue;
+            if (first == null or item.next_ms < apply.items[first.?].next_ms) first = @intCast(index);
         }
-        return if (apply.has_more_now or apply.has_done_step or apply.has_engine_stopped) now_ms else next_ms;
+        return first;
+    }
+
+    fn can_go_on(apply: *const Apply, index: usize) bool {
+        if (!apply.is_stopping) return true;
+        return apply.work_list.works[index].is_created and !creation.is_slow(apply.resources.entries.items[index].resource);
+    }
+
+    fn do_step(apply: *Apply, index: u32, now_ms: u64) void {
+        const item = &apply.items[index];
+        const work = apply.work_of(index);
+        const is_last = apply.worker.do_step(apply.worker.context, index) catch |err| switch (err) {
+            error.NotReady => {
+                item.next_ms = now_ms + item.pause_ms;
+                item.pause_ms = @min(2 * item.pause_ms, pause_ms_max);
+                return;
+            },
+            // Without a failure of its own, castor sent nothing more in the region.
+            error.Failed => return apply.end(index, if (work.failure != null) .failed else apply.unfinished_status(index), now_ms),
+        };
+        if (is_last) return apply.end(index, if (work.was_there) .ready else .created, now_ms);
+        item.next_ms = now_ms;
+        item.pause_ms = pause_ms_min;
     }
 
     /// Creates nothing more. `poll` still finishes what AWS has already, such as a subnet without its attributes, because the next run
     /// cannot change it. It does not wait for a slow resource, and leaves the rest as stopped.
     pub fn stop(apply: *Apply) void {
         apply.is_stopping = true;
-    }
-
-    fn stop_engine(apply: *Apply) void {
-        if (apply.has_engine_stopped) return;
-        apply.has_engine_stopped = true;
-        apply.engine.stop();
-    }
-
-    fn has_more(apply: *const Apply) bool {
-        for (apply.items, apply.work_list.works, apply.resources.entries.items) |item, work, entry| {
-            if (item.status != .waiting and item.status != .running) continue;
-            if (!apply.is_stopping) return true;
-            if (item.status == .running and work.is_created and !creation.is_slow(entry.resource)) return true;
-        }
-        return false;
     }
 
     pub fn counts(apply: *const Apply) Counts {
@@ -217,7 +206,7 @@ pub const Apply = struct {
                 },
                 .ready => if (running < limits.concurrent_creates_max) {
                     running += 1;
-                    apply.start(@intCast(index), now_ms);
+                    item.* = .{ .status = .running, .started_ms = now_ms, .next_ms = now_ms };
                 },
             }
         }
@@ -237,28 +226,11 @@ pub const Apply = struct {
         return readiness;
     }
 
-    fn start(apply: *Apply, index: u32, now_ms: u64) void {
-        var pending = apply.engine.start(Workflow, apply.id_of(index), .{ .index = index }, now_ms);
-        // The storage is in memory, and has space for each create.
-        const started = pending.wait_poll().? catch unreachable;
-        std.debug.assert(started != .exists);
-        apply.items[index] = .{ .status = .running, .started_ms = now_ms };
-    }
-
-    /// The ID of a workflow ends with the position of its resource.
-    fn id_of(apply: *const Apply, index: u32) hormiga.Uuid {
-        var id: hormiga.Uuid = .{ .bytes = apply.work_list.run_id };
-        std.mem.writeInt(u32, id.bytes[12..16], index, .big);
-        return id;
-    }
-
     fn end(apply: *Apply, index: u32, status: Status, now_ms: u64) void {
         const item = &apply.items[index];
         item.status = status;
         item.ended_ms = now_ms;
         apply.ended.appendAssumeCapacity(index);
-        // Another resource can have waited for it.
-        apply.has_more_now = true;
     }
 
     fn end_rest(apply: *Apply, now_ms: u64) void {
@@ -270,29 +242,6 @@ pub const Apply = struct {
     fn unfinished_status(apply: *const Apply, index: usize) Status {
         const work = &apply.work_list.works[index];
         return if (work.is_created or work.lost_answer != null) .stopped else .not_created;
-    }
-
-    /// Does one step in each `poll`, so that the progress on the terminal goes on.
-    fn do_step(context: *anyopaque, step: create_run.Step, index: u32) ?create_run.Error!void {
-        const apply: *Apply = @ptrCast(@alignCast(context));
-        if (apply.is_stopping and !apply.work_list.works[index].is_created) return error.NotReady;
-        if (apply.has_done_step) return null;
-        apply.has_done_step = true;
-        return apply.creator.do_step(apply.creator.context, step, index);
-    }
-
-    fn observe(worker: *create_run.Worker, event: *const hormiga.Event) void {
-        const apply: *Apply = @ptrCast(@alignCast(worker.context));
-        const index = std.mem.readInt(u32, event.id.bytes[12..16], .big);
-        const work = &apply.work_list.works[index];
-        const status: Status = switch (event.name) {
-            .completed => if (work.was_there) .ready else .created,
-            // Without a failure of its own, castor sent nothing more in the region.
-            .failed => if (work.failure != null) .failed else apply.unfinished_status(index),
-            // hormiga goes on by itself after each other event.
-            else => return,
-        };
-        apply.end(index, status, apply.work_list.now_ms);
     }
 };
 

@@ -171,7 +171,7 @@ fn stop_after(steps: usize) !bool {
     return true;
 }
 
-test "a slow answer that loses the lease of hormiga makes no second resource" {
+test "castor makes no second resource when each answer takes long" {
     const run = try Run.start(network_source);
     defer run.end();
     for (0..10_000) |_| {
@@ -217,6 +217,24 @@ test "castor waits for a NAT gateway until it is available" {
     actual.state = "available";
     try run.finish();
     try run.expect(&@as([7]Status, @splat(.created)));
+}
+
+test "castor waits longer each time before it asks for a NAT gateway again" {
+    const run = try Run.start(network_source);
+    defer run.end();
+    _ = try create_gateway(run, "pending");
+    while (run.apply.counts().get(.created) < 6) run.now_ms = @max(run.now_ms, run.apply.poll(run.now_ms).?);
+    var pauses: [14]u64 = undefined;
+    for (&pauses) |*pause| {
+        var next_ms = run.now_ms;
+        while (next_ms == run.now_ms) next_ms = run.apply.poll(run.now_ms).?;
+        pause.* = next_ms - run.now_ms;
+        run.now_ms = next_ms;
+    }
+    const last = std.mem.trimStart(u64, &pauses, &.{ 50, 100, 200, 400, 800, 1_600, 3_200, 6_400, 12_800, 25_600 });
+    try testing.expect(last.len >= 4 and last.len < pauses.len);
+    for (last) |pause| try testing.expectEqual(30_000, pause);
+    for (pauses[0 .. pauses.len - last.len - 1], pauses[1 .. pauses.len - last.len]) |pause, next| try testing.expectEqual(2 * pause, next);
 }
 
 test "castor stops waiting for a NAT gateway after the limit" {

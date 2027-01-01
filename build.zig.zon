@@ -20,18 +20,6 @@
             .url = "git+https://github.com/c4milo/stdx#ab30e32d9dc1e3952cb2d9a226e662a385b0d704",
             .hash = "stdx-0.14.0-BD60trCOfQBDRTiwiwANEL8INuctmzRNZALb-zbSueH3",
         },
-        // Runs the workflows of `castor apply`, which create the resources. castor's build gives it the stdx above.
-        .hormiga = .{
-            .url = "git+https://github.com/c4milo/hormiga#ce40eae29922653ae70975650c170adf09fbe0db",
-            .hash = "hormiga-0.1.0-_gt619D-AwAusFpdrdvPIFrA-r-UMnpK4opJktyIyzYa",
-            .lazy = true,
-        },
-        // Translates the `await` of these workflows during the build. hormiga pins the same commit.
-        .oruga = .{
-            .url = "git+https://github.com/c4milo/oruga#d92877e9295582779355e8c0b83601ad4018e79c",
-            .hash = "oruga-0.2.1-KnCDO8HVBAC4Bla-FtWlmadz4tNSUYbsAJoacBpqMMgJ",
-            .lazy = true,
-        },
         // The linters, for castor's own build alone.
         .pepegrillo = .{
             .url = "git+https://github.com/c4milo/pepegrillo#beb039a6aab60e0574e3e100c38f202a56b1f70e",

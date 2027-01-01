@@ -7,7 +7,6 @@ const arguments_digest = @import("../../arguments_digest.zig");
 const aws = @import("aws");
 const checks = @import("checks.zig");
 const comparison_module = @import("comparison.zig");
-const create_run = @import("create_run");
 const limits = @import("../../limits.zig");
 const location = @import("location.zig");
 const network_creation = @import("network_creation.zig");
@@ -111,8 +110,22 @@ pub const Work = struct {
     failure: ?Failure = null,
 };
 
-pub const Step = create_run.Step;
-pub const Error = create_run.Error;
+/// What castor does for a new resource, in this order.
+pub const Step = enum { create, wait_until_ready, set_attributes };
+
+pub const Error = error{
+    /// The step must run again later.
+    NotReady,
+    /// castor ends the resource. The `Work` has the reason, or none when castor sends nothing more in the region.
+    Failed,
+};
+
+/// A `Creator` without the type of its client.
+pub const Worker = struct {
+    context: *anyopaque,
+    /// Calls `do_step` of this file.
+    do_step: *const fn (context: *anyopaque, index: usize) Error!bool,
+};
 
 /// What each new resource gets from castor.
 pub const New = struct {
@@ -174,14 +187,14 @@ pub fn Creator(comptime Client: type) type {
 
         const Self = @This();
 
-        /// What the workflow calls. `creator` must not move after it.
-        pub fn worker(creator: *Self) create_run.Worker {
+        /// `creator` must not move after it.
+        pub fn worker(creator: *Self) Worker {
             return .{ .context = creator, .do_step = do_erased };
         }
 
-        fn do_erased(context: *anyopaque, step: Step, index: u32) ?Error!void {
+        fn do_erased(context: *anyopaque, index: usize) Error!bool {
             const creator: *Self = @ptrCast(@alignCast(context));
-            return do_step(creator, step, index);
+            return do_step(creator, index);
         }
 
         /// Sends a request for a resource, and keeps its answer until the next one.
@@ -219,16 +232,9 @@ pub fn Creator(comptime Client: type) type {
     };
 }
 
-/// Does a step for a resource, and blocks until AWS has answered. It can run again after it has ended. After `error.NotReady`, it
-/// must run again later. After `error.Failed`, the `Work` has the reason, or none when castor sends nothing more in the region.
-fn do_step(creator: anytype, step: Step, index: usize) Error!void {
+/// Does the current step of a resource, and blocks until AWS has answered. Returns whether it was the last step.
+fn do_step(creator: anytype, index: usize) Error!bool {
     const work = &creator.work_list.works[index];
-    if (work.failure != null) return error.Failed;
-    if (work.step != step) {
-        work.step = step;
-        work.step_deadline_ms = null;
-        work.error_deadline_ms = null;
-    }
     work.is_throttled = false;
     switch (creator.reader.resources.entries.items[index].resource) {
         inline else => |declared| {
@@ -236,9 +242,17 @@ fn do_step(creator: anytype, step: Step, index: usize) Error!void {
             // `refusal_of` refused each other type before the run.
             if (Type == void) unreachable;
             if (creator.work_list.ended_regions[creator.reader.region_of(declared).index]) return error.Failed;
-            return do_typed_step(creator, Type, declared, step, index);
+            try do_typed_step(creator, Type, declared, work.step, index);
         },
     }
+    work.step_deadline_ms = null;
+    work.error_deadline_ms = null;
+    work.step = switch (work.step) {
+        .create => .wait_until_ready,
+        .wait_until_ready => .set_attributes,
+        .set_attributes => return true,
+    };
+    return false;
 }
 
 fn do_typed_step(creator: anytype, comptime Type: type, declared: Type.Declared, step: Step, index: usize) Error!void {
