@@ -112,7 +112,7 @@ test "a request that AWS throttles goes out again, and counts once" {
 }
 
 test "castor gives up after the last attempt" {
-    for ([_]anyerror!Answer{ throttled, unavailable, error.ConnectionResetByPeer, error.HttpConnectionClosing }) |result| {
+    for ([_]anyerror!Answer{ throttled, unavailable, error.ConnectionClosed, error.Timeout }) |result| {
         var fixture: Fixture = undefined;
         try fixture.init();
         defer fixture.deinit();
@@ -124,7 +124,7 @@ test "castor gives up after the last attempt" {
 }
 
 test "castor does not repeat a request after a failure that stays" {
-    for ([_]anyerror!Answer{ no_permission, error.ConnectionRefused, error.UnknownHostName, error.InvalidAnswer, error.Canceled }) |result| {
+    for ([_]anyerror!Answer{ no_permission, error.NotConnected, error.InvalidAnswer, error.Canceled }) |result| {
         var fixture: Fixture = undefined;
         try fixture.init();
         defer fixture.deinit();

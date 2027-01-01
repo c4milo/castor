@@ -457,7 +457,7 @@ test "castor refuses a compressed answer" {
     var fixture: Fixture = undefined;
     try fixture.init(first, &.{ role_identity, .{ .content_encoding = "gzip", .body = "\x1f\x8bgarbage" } });
     defer fixture.deinit();
-    try testing.expectError(error.HttpContentEncodingUnsupported, fixture.describe(no_role, "us-east-1"));
+    try testing.expectError(error.CompressedAnswer, fixture.describe(no_role, "us-east-1"));
 }
 
 test "an answer of another program is no identity" {
