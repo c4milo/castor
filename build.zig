@@ -37,6 +37,7 @@ pub fn build(b: *std.Build) void {
     const alondra_package = b.lazyDependency("alondra", .{ .target = target, .optimize = optimize }) orelse return;
     const alondra = alondra_package.module("alondra");
     alondra.addImport("stdx", stdx);
+    const create = add_create(b, stdx, target, optimize) orelse return;
     const dique = b.createModule(.{ .root_source_file = b.path("src/dique/dique.zig"), .target = target, .optimize = optimize });
     const oci = b.createModule(.{ .root_source_file = b.path("src/oci/oci.zig"), .target = target, .optimize = optimize });
     oci.addImport("stdx", stdx);
@@ -57,7 +58,10 @@ pub fn build(b: *std.Build) void {
     castor.addImport("aws", aws);
     castor.addImport("boot", boot);
     castor.addImport("colibri", colibri.module("colibri"));
+    castor.addImport("create_run", create.run);
+    castor.addImport("create_workflow", create.workflow);
     castor.addImport("dique", dique);
+    castor.addImport("hormiga", create.hormiga);
     castor.addImport("oci", oci);
     castor.addImport("stdx", stdx);
     castor.addImport("uikit", uikit);
@@ -166,6 +170,27 @@ pub fn build(b: *std.Build) void {
     b.step("pre-push", "Run the quick checks that .githooks/pre-push runs").dependOn(tools.step);
 }
 
+/// The modules of the workflow that creates a resource.
+const Create = struct { hormiga: *std.Build.Module, run: *std.Build.Module, workflow: *std.Build.Module };
+
+/// Null until Zig has fetched hormiga and oruga. Zig then runs `build` again.
+fn add_create(b: *std.Build, stdx: *std.Build.Module, target: std.Build.ResolvedTarget, optimize: std.builtin.OptimizeMode) ?Create {
+    const hormiga_package = b.lazyDependency("hormiga", .{ .target = target, .optimize = optimize });
+    // oruga runs during the build, so it takes the target of the host.
+    const oruga_package = b.lazyDependency("oruga", .{ .target = b.graph.host });
+    const oruga_build = b.lazyImport(@This(), "oruga") orelse return null;
+    const oruga = oruga_package orelse return null;
+    const hormiga = (hormiga_package orelse return null).module("hormiga");
+    hormiga.addImport("stdx", stdx);
+    const run = b.createModule(.{ .root_source_file = b.path("src/apply/create_run.zig"), .target = target, .optimize = optimize });
+    run.addImport("hormiga", hormiga);
+    // The file that oruga writes is in the cache of Zig, so it can import only modules.
+    const workflow = b.createModule(.{ .root_source_file = oruga_build.generate(b, oruga, b.path("src/apply/create_workflow.zig")), .target = target, .optimize = optimize });
+    workflow.addImport("create_run", run);
+    workflow.addImport("oruga", oruga.module("oruga"));
+    return .{ .hormiga = hormiga, .run = run, .workflow = workflow };
+}
+
 /// Each folder in src/aws whose types.zig and outputs.zig come from its operations.zon.
 const aws_services = [_][]const u8{ "auto_scaling", "ec2", "elastic_load_balancing_v2", "iam", "sts" };
 
@@ -218,7 +243,7 @@ fn add_example_checks(b: *std.Build, step: *std.Build.Step, executable: *std.Bui
     // The build does not see the files in the folder.
     format_check.has_side_effects = true;
     step.dependOn(&format_check.step);
-    for ([_][]const u8{ "instance", "two_accounts", "adopted_network", "network_interface", "masked_values", "database", "bucket", "bucket_names", "subnets", "networks", "shared_network", "connected_vpcs", "office_vpn", "ipv6_network", "private_link", "web_application", "web_servers", "network_controls", "github_deploy", "saml_login", "cells", "coreweave", "coreweave_inference", "coreweave_sandbox", "boot_hosts", "environments/production", "environments/staging" }) |name| {
+    for ([_][]const u8{ "instance", "two_accounts", "adopted_network", "network_interface", "masked_values", "database", "bucket", "bucket_names", "subnets", "networks", "network_base", "shared_network", "connected_vpcs", "office_vpn", "ipv6_network", "private_link", "web_application", "web_servers", "network_controls", "github_deploy", "saml_login", "cells", "coreweave", "coreweave_inference", "coreweave_sandbox", "boot_hosts", "environments/production", "environments/staging" }) |name| {
         add_example_check(b, step, executable, name, name, null);
     }
     // The values from JSON give the same resources as those from staging.star.

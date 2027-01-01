@@ -10,6 +10,7 @@ object on each line, for a script or an AI agent to read. Each object has the me
 | `resource` | `show`, dry run | For `show`, a resource that the file declares. For a dry run, one that is not the same in the emulator or at the BMC, or that has a check that castor did not do |
 | `data_source` | `show`, dry run | A [data source](aws.md#data-sources): a resource that castor only reads |
 | `undeclared` | dry run | A resource that has the tag `castor:project` of the project in the emulator, but is not in the files |
+| `result` | `apply` | A resource of AWS that was missing or not ready before the run, and [what castor did with it](#created-resources) |
 | `change` | `apply` | An ISO image that castor put into the drive of a host |
 | `action` | `run` | What castor did with a host |
 | `adopted`, `left_out`, `looked_up`, `not_declared`, `not_searched`, `code` | `adopt` | What castor found, as [below](#adopted-resources) |
@@ -22,7 +23,8 @@ object on each line, for a script or an AI agent to read. Each object has the me
 
 So check that the last line is a `summary`, or an `action` for `run`. Without one, a file has a mistake, castor could not
 finish, or something cut the output. `identity` prints a `summary` also when a region is not ready, so check that its `failed`
-is 0 too. The exit status is the same as without `--json`. For a dry run, a difference does not change it.
+is 0 too. `apply` for AWS prints a `summary` also when castor did not create everything, so check that its `failed`,
+`skipped`, `stopped` and `not_created` are 0 too. The exit status is the same as without `--json`. For a dry run, a difference does not change it.
 
 ## Resources and images
 
@@ -196,9 +198,46 @@ AWS, without other attempts of the same request. `seconds_min` is the least time
 {"type":"summary","create":1,"change":3,"replace":0,"same":8,"different":3,"missing":1,"not_compared":0,"undeclared":1,"data_sources":0,"unchecked":0,"requests":213,"seconds_min":15,"slowest_operation":"DescribeInstanceAttribute"}
 ```
 
+## Created resources
+
+`castor apply` without `--dry-run` writes a `result` line for each resource of AWS that the emulator did not have, or had
+not finished, in the order of the files. It writes them at the end of the run:
+
+```json
+{"type":"result","function":"aws.subnet","name":"web-a","file":"web.star","line":9,"column":17,"provider":"aws","account":"222222222222","region":"us-east-1","status":"failed","id":null,"message":"The CIDR '10.0.2.0/24' conflicts with another subnet","code":"InvalidSubnet.Conflict"}
+{"type":"result","function":"aws.nat_gateway","name":"web-a","file":"web.star","line":12,"column":16,"provider":"aws","account":"222222222222","region":"us-east-1","status":"skipped","id":null,"needs":{"ref":"aws.subnet","name":"web-a","account":"222222222222","region":"us-east-1"}}
+{"type":"summary","created":0,"ready":0,"failed":1,"skipped":1,"stopped":0,"not_created":0,"same":8,"undeclared":0}
+```
+
+| Member | Value |
+| --- | --- |
+| `status` | One of the values below |
+| `id` | The ID at AWS, or `null` when AWS has none, or castor does not know it |
+| `message`, `code` | Only for `failed`: the reason, and the name of the error at AWS when it gave one |
+| `help` | Only for `failed`, when castor knows it: what you can do |
+| `note` | Only when castor did not finish a resource that AWS has or can have: what you must know about it |
+| `needs` | Only for `skipped`: the resource that failed |
+
+| `status` | The resource |
+| --- | --- |
+| `created` | Is new, and ready |
+| `ready` | Is ready. An earlier run created it, and AWS was still making it |
+| `failed` | Is not there or not ready, for the reason in `message` |
+| `skipped` | Needs a resource that failed |
+| `stopped` | The run ended before the resource was ready. AWS has it, or castor does not know whether AWS has it |
+| `not_created` | The run ended before castor created it |
+
+In this `summary`, `same` counts the resources that the emulator had already, and `undeclared` those of the project that no
+file declares. The exit status is 0 only when `failed`, `skipped`,
+`stopped` and `not_created` are 0.
+
+During the run, castor writes a `progress` line to the standard error for each resource that has ended. It has the members of
+a `result`. When castor started the resource, it also has `milliseconds`, the time that castor worked on it. The order of
+these lines can differ between two runs.
+
 ## Changes and actions
 
-`castor apply` without `--dry-run` writes a `change` line for each drive that has another image than the file, or
+For Redfish, `castor apply` without `--dry-run` writes a `change` line for each drive that has another image than the file, or
 none. castor writes the line after the change, so the output of a run that failed has the changes before the failure:
 
 ```json
@@ -328,7 +367,7 @@ and `run`, castor writes one line for each BMC or host that it cannot read. It s
 | `read` | castor cannot read the file that you gave to it, or the JSON of `--arguments` |
 | `lookup` | castor cannot use a data source. Each problem has its own line |
 | `adopt` | castor cannot adopt, for example because no region has the ID |
-| `apply`, `run` | castor cannot do it, for example because an answer of the emulator is not complete, or the BMC refuses the login. For `apply` without `--dry-run`, castor made the changes of the lines before. For the host of the error, it can also have ejected the old image. `castor apply --dry-run` shows what is in the drive |
+| `apply`, `run` | castor cannot do it, for example because an answer of the emulator is not complete, or the BMC refuses the login. For `apply` without `--dry-run`, castor made the changes of the `change` lines before. For the host of the error, it can also have ejected the old image. `castor apply --dry-run` shows what is in the drive |
 | `connection` | castor cannot connect to a provider, or the credentials there are wrong. An error at a BMC has the kind `apply` or `run` |
 
 `message` says what is wrong, for a person to read. Its text can change between versions, so a script must decide by

@@ -8,6 +8,7 @@ const location_module = @import("resources/aws/location.zig");
 const plan = @import("plan.zig");
 const resource = @import("resources/resource.zig");
 const resource_list = @import("resources/resource_list.zig");
+const resource_label = @import("resource_label.zig");
 const show = @import("show.zig");
 const show_data_source = @import("show_data_source.zig");
 const uikit = @import("uikit");
@@ -349,10 +350,10 @@ const ResourceLine = struct {
             try canvas.print(.name, "{f}", .{VisibleText{ .text = name }});
             columns += 1 + uikit.columns_in(name, .line);
         }
-        if (comptime has_only_key(@TypeOf(declared))) {
+        if (comptime resource_label.has_only_key(@TypeOf(declared))) {
             var counter: uikit.ColumnCounter = .{};
-            try write_key(.{ .resources = printer.resources, .canvas = .plain(&counter.writer) }, declared);
-            try write_key(.{ .resources = printer.resources, .canvas = canvas.in_style(.name) }, declared);
+            try resource_label.write_key(.{ .resources = printer.resources, .canvas = .plain(&counter.writer) }, declared);
+            try resource_label.write_key(.{ .resources = printer.resources, .canvas = canvas.in_style(.name) }, declared);
             columns += counter.columns;
         }
         if (line.id) |id| {
@@ -376,38 +377,6 @@ fn write_location(canvas: Canvas, width: usize, columns: usize, location: uikit.
     const spare_columns = if (canvas.has_colors()) width -| (columns + columns_of_location) else 0;
     try canvas.terminal.writer.splatByteAll(' ', @max(2, spare_columns));
     try canvas.print(.quiet, "{f}:{d}", .{ VisibleText{ .text = location.file }, location.line });
-}
-
-/// Whether the resource has no name, such as a route. What it connects then identifies it.
-fn has_only_key(comptime Declared: type) bool {
-    return Declared != void and resource_list.name_field(Declared) == null and @hasDecl(Declared, "key");
-}
-
-/// Writes what identifies a resource without a name: ` public, 0.0.0.0/0`.
-fn write_key(printer: Printer, declared: anytype) Error!void {
-    const canvas = printer.canvas;
-    var is_first = true;
-    inline for (@TypeOf(declared).key.fields) |name| {
-        const value = @field(declared, name);
-        const has_value = if (@typeInfo(@TypeOf(value)) == .optional) value != null else true;
-        if (has_value) {
-            try canvas.write(.plain, if (is_first) " " else ", ");
-            is_first = false;
-            try write_key_value(printer, name, if (@typeInfo(@TypeOf(value)) == .optional) value.? else value);
-        }
-    }
-}
-
-fn write_key_value(printer: Printer, name: []const u8, value: anytype) Error!void {
-    const Value = @TypeOf(value);
-    if (@typeInfo(Value) == .@"struct" and @hasDecl(Value, "is_handle")) {
-        if (show.name_of(printer.resources.get(value))) |target| return printer.canvas.print(.plain, "{f}", .{VisibleText{ .text = target }});
-        return printer.write_value(value);
-    }
-    if (Value == []const u8) return printer.canvas.print(.plain, "{f}", .{VisibleText{ .text = value }});
-    // A number or a boolean alone says nothing.
-    try printer.canvas.print(.plain, "{s} ", .{name});
-    try printer.write_value(value);
 }
 
 fn is_in_place(resources: *const ResourceList, declared: anytype, place: BlockPlace) bool {

@@ -249,9 +249,8 @@ aws.secrets_manager_secret(
 For a secret with several fields, such as the login of a database, encrypt the whole JSON text as one value:
 `castor secrets set secrets.json database < login.json`. Then delete `login.json`.
 
-castor changes nothing in AWS yet. It checks that the file has an encrypted string at these names, and it does not decrypt
-or send it. Until castor can apply changes, set the value with the AWS CLI or the console, even if the file has
-`secret_string`.
+castor cannot create or change a secret yet. It checks that the file has an encrypted string at these names, and it does
+not decrypt or send it. Set the value with the AWS CLI or the console, even if the file has `secret_string`.
 
 `kms_key_id` is the ID, the ARN or the alias of a KMS key in the same region. Without it, AWS uses its own key, and then no
 other account can read the secret.
@@ -434,7 +433,8 @@ adopt(resource = web, id = "vpc-0a1b2c3d4e5f60718")
 ```
 
 `castor apply --dry-run` then finds the VPC by this ID, and reports that the tags `castor:project` and
-`castor:name` are missing. When the resource has the tags, the call does nothing, and you can delete it.
+`castor:name` are missing. `castor apply` without `--dry-run` refuses the file until the resource has these tags. When it
+has them, the call does nothing, and you can delete it.
 
 `resource` is one of these: `aws.vpc`, `aws.subnet`, `aws.internet_gateway`, `aws.egress_only_internet_gateway`, `aws.eip`,
 `aws.nat_gateway`, `aws.route_table` and `aws.security_group`. The ID of an `aws.eip` is its allocation ID, such as
@@ -499,11 +499,57 @@ castor cannot see an order that only a text shows, such as the ARN of a role in 
 replacement, `castor apply --dry-run` does not show yet that the resources inside it, such as the subnets of a VPC, need
 one too.
 
+## Create resources
+
+`castor apply` creates these resources in an emulator, when it does not have them yet:
+
+| Function | What castor cannot create yet |
+| --- | --- |
+| `aws.vpc`, `aws.internet_gateway`, `aws.nat_gateway` | |
+| `aws.subnet` | One with `ipv6_cidr_block_index` |
+| `aws.vpc_gateway_attachment` | One with `vpn_gateway` |
+| `aws.eip` | One with `instance` |
+
+Each new resource, except `aws.vpc_gateway_attachment`, gets its tags from the file and three tags of castor:
+`castor:project`, `castor:name` and `castor:source`. The last one has a digest of the path of the file, and a digest of
+the arguments. The second digest leaves out each text that the file gives to [`mask`](functions.md#keep-a-value-out-of-the-output).
+
+The credentials need the permission for each create, and `ec2:CreateTags` for the tags.
+
+castor creates a resource only after those that it [waits for](#order-of-the-calls), and only when AWS shows them. A VPC, a
+subnet or a NAT gateway must also have the state `available`. castor waits up to 15 minutes for a NAT gateway, and up to 3
+minutes for each other resource.
+
+These rules apply when a create does not work:
+
+- **AWS refuses it.** castor prints the reason of AWS, and skips each resource that needs this one. It creates all the others,
+  and then ends with the exit status 1. It deletes nothing.
+- **Each other request would fail too**, for example because the credentials expired. castor creates nothing more in that
+  region, and goes on in the other ones.
+- **The answer does not arrive.** AWS can have made the resource, and could make a second one if castor sent the request
+  again. So castor does not send it again. It looks for the resource by its tags for up to 3 minutes, because AWS can take
+  some minutes to show a new resource. If castor does not find it, it says that it does not know.
+- **You press Ctrl-C.** castor creates nothing more. It finishes each resource that AWS has already, which takes some seconds,
+  but it does not wait for a NAT gateway. A second Ctrl-C ends castor at once. AWS can then have a resource that castor did
+  not print or did not finish.
+
+Correct the cause, and then run `castor apply` again. It finds by its tags what AWS has, waits for a NAT gateway that is not
+available yet, and creates the rest. Wait some minutes before that run when castor does not know whether AWS made a
+resource, or after a second Ctrl-C. Otherwise, AWS may not show the resource yet, and castor would create a second one.
+
+One case needs your help: castor sets some arguments of a new VPC or subnet with another request, such as
+`enable_dns_hostnames` and `map_public_ip_on_launch`. If that request fails, the next `castor apply` refuses the file, because
+castor cannot change a resource yet. Set the argument with the AWS CLI, or delete the resource.
+
+Do not run castor twice at the same time for one project. Both runs would create the resources. castor has no lock yet.
+
 ## Request limits
 
 AWS refuses requests when an account sends too many. EC2 counts them for each account, region and operation. Most
 operations that read allow 100 requests at once, and then 20 in each second. Other tools of the account use the same
-limits, so castor takes only half of them: 50 requests at once, and then 10 in each second.
+limits, so castor takes only half of them: 50 requests at once, and then 10 in each second. For a request that creates or
+changes something, half of the limit is 25 requests at once, and then 5 in each 2 seconds. For `CreateNatGateway`, it is 5
+requests at once, and then 1 in each 2 seconds.
 
 castor sends requests only to an emulator today. It uses the same limits there.
 
@@ -520,7 +566,7 @@ At least 15 seconds: castor uses half of the limit of DescribeInstanceAttribute
 ```
 
 castor computes this time from the limits, so it is the same for each run with the same resources. The real time is
-longer. When all the waits of a run for limits are longer than 2 seconds together, castor says so on the standard error.
+longer. When all the waits of a comparison for limits are longer than 2 seconds together, castor says so on the standard error.
 It says so again after about 5 more seconds of waiting:
 
 ```text
@@ -536,7 +582,11 @@ operation more slowly for a while:
 castor: AWS refused DescribeInstanceAttribute in us-east-1. Attempt 3 of 5 in 2 seconds
 ```
 
-After the last attempt, castor stops with an error that names the operation. If the error says that the account sent too
+After a create whose answer does not arrive, castor sends the request again only if AWS can recognize it, as with
+`CreateNatGateway`. [Create resources](#create-resources) says what castor does for the other ones.
+
+After the last attempt, castor stops with an error that names the operation. Only `castor apply` without `--dry-run` goes
+on: it tries again for up to 3 minutes, and then creates what does not need the resource. If the error says that the account sent too
 many requests, another tool probably uses the limit. Run castor again when that tool is done.
 
 Two runs of castor in one account and region do not know of each other. Together they can use the whole limit. Then a

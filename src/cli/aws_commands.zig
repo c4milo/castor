@@ -1,5 +1,5 @@
-//! The commands that send requests to an emulator of AWS for the accounts of a file: `castor apply --dry-run` and
-//! `castor identity`. `castor adopt` is in adopt_command.zig, and connects in the same way.
+//! The commands that read from an emulator of AWS for the accounts of a file: `castor apply --dry-run` and
+//! `castor identity`. apply_command.zig creates what is missing. `castor adopt` is in adopt_command.zig, and connects in the same way.
 const std = @import("std");
 const aws_client = @import("io").aws_client;
 const castor = @import("castor");
@@ -17,40 +17,78 @@ const Usage = castor.request_limiter.RequestLimiter.Usage;
 /// castor asks this region for the identity of the first credentials when the files name no region.
 const default_region = "us-east-1";
 
-/// Fills `comparison` with the differences from the emulator, and `usage` with the number of requests. Returns false after it
-/// has printed why castor could not compare them. The files can point into `reader` after it.
-/// `root` says where the file is.
-pub fn compare(init: std.process.Init, file_run: *FileRun, root: RootFolder, comparison: *castor.Comparison, reader: *castor.DataSourceReader, usage: *Usage, crypto: stdx.crypto.Context, reporter: Reporter) !bool {
-    const configuration = file_run.configuration;
-    const resources = &configuration.resources;
+/// What a comparison needs.
+pub const Inputs = struct {
+    init: std.process.Init,
+    file_run: *FileRun,
+    /// It says where the file is.
+    root: RootFolder,
+    /// Gets the differences from the emulator.
+    comparison: *castor.Comparison,
+    /// The files can point into it after the comparison.
+    reader: *castor.DataSourceReader,
+    crypto: stdx.crypto.Context,
+    reporter: Reporter,
+};
+
+/// Fills the comparison, and `usage` with the number of requests. Returns false after it has printed why castor could not compare
+/// the files with the emulator.
+pub fn compare(inputs: Inputs, usage: *Usage) !bool {
+    const resources = &inputs.file_run.configuration.resources;
     // Such resources are all of another provider than AWS, so no emulator is necessary.
     if (resources.providers.aws.accounts.items.len == 0 and resources.entries.items.len > 0) {
-        comparison.skip(resources);
+        inputs.comparison.skip(resources);
         return true;
     }
+    var client: AwsClient = undefined;
+    if (!try connect_and_compare(inputs, &client)) return false;
+    defer client.deinit(inputs.init.gpa);
+    usage.* = client.usage();
+    return true;
+}
+
+/// Starts the client, and fills the comparison. Returns false after it has printed why it could not, and then leaves no client.
+pub fn connect_and_compare(inputs: Inputs, client: *AwsClient) !bool {
+    const init = inputs.init;
+    const reporter = inputs.reporter;
+    const resources = &inputs.file_run.configuration.resources;
     var buffer: [4096]u8 = undefined;
     var stderr = std.Io.File.stderr().writerStreaming(init.io, &buffer);
     defer stderr.interface.flush() catch {};
     var show = reporter.show_failures(&stderr.interface);
     try show.start_provider(.aws);
-    var client: AwsClient = undefined;
     const regions = count_regions(resources);
-    const first = try connect(init, &client, first_region(resources), crypto, &show) orelse return stop(&show, 0, regions);
-    defer client.deinit(init.gpa);
+    const first = try connect(init, client, first_region(resources), inputs.crypto, &show) orelse return stop(&show, 0, regions);
+    var is_compared = false;
+    defer if (!is_compared) client.deinit(init.gpa);
     client.show_waits(&stderr.interface);
+    defer if (is_compared) client.show_waits(null);
     // A comparison that stops at the last account would waste the time of the first ones.
-    const ready = try check_accounts(&client, resources, first.home_region, &show);
+    const ready = try check_accounts(client, resources, first.home_region, &show);
     if (ready < regions) return stop(&show, ready, regions);
+    if (reporter.command == .apply and reporter.json == null) {
+        const count = resources.entries.items.len;
+        try stderr.interface.print("castor: comparing {d} {s} with the emulator\n", .{ count, if (count == 1) "resource" else "resources" });
+        stderr.interface.flush() catch {};
+    }
+    is_compared = try read(inputs, client, &show, regions);
+    return is_compared;
+}
+
+/// Reads the data sources and the resources of the files.
+fn read(inputs: Inputs, client: *AwsClient, show: *castor.IdentityShow, regions: usize) !bool {
+    const configuration = inputs.file_run.configuration;
+    const resources = &configuration.resources;
+    const reporter = inputs.reporter;
     if (resources.providers.aws.data_sources.items.len > 0) {
-        reader.read(resources, &client) catch |err| return refuse(&client, err, &show, regions, reporter);
-        if (!try use_answers(file_run, reader)) return false;
+        inputs.reader.read(resources, client) catch |err| return refuse(client, err, show, regions, reporter);
+        if (!try use_answers(inputs.file_run, inputs.reader)) return false;
     }
     // Without a resource, the files need no project.
-    if (resources.project != null) comparison.source_path = .init(crypto, root.file_path.?);
-    comparison.run(resources, &client) catch |err| {
-        return try refuse_resource(configuration, comparison, root, reporter) orelse refuse(&client, err, &show, regions, reporter);
+    if (resources.project != null) inputs.comparison.source_path = .init(inputs.crypto, inputs.root.file_path.?);
+    inputs.comparison.run(resources, client) catch |err| {
+        return try refuse_resource(configuration, inputs.comparison, inputs.root, reporter) orelse refuse(client, err, show, regions, reporter);
     };
-    usage.* = client.usage();
     return true;
 }
 

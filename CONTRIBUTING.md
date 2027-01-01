@@ -34,13 +34,14 @@ CI compares its output with `expected.txt`:
 `zig build test -Dtest-filter="volumes"` leaves out the unit tests that do not have that text in
 their name. The lint, the example checks and `test/command_test.sh` still run.
 
-After a change to `castor apply --dry-run`, to `castor adopt`, to `castor identity`, to `src/io/http_client.zig` or to an
+After a change to `castor apply`, to `castor adopt`, to `castor identity`, to `src/io/http_client.zig` or to an
 `aws_` file in `src/io/`, also run castor against moto, an emulator of AWS. You need [uv](https://docs.astral.sh/uv/), which
 gets Python and moto. CI does not run this test:
 
 ```sh
 zig build
 uv run test/emulator_test.py zig-out/bin/castor
+uv run test/apply_emulator_test.py zig-out/bin/castor
 ```
 
 After a change to `src/redfish/` or to `src/cli/redfish_commands.zig`, also run castor against
@@ -228,12 +229,14 @@ explains how to take a newer schema, and how to refuse a key.
 | [src/plan.zig](src/plan.zig) | What castor has to do for each resource, and what each one waits for |
 | [src/show_data_source.zig](src/show_data_source.zig) and [src/lookup_report.zig](src/lookup_report.zig) | The output for data sources, and for what is wrong with them |
 | [src/show_comparison.zig](src/show_comparison.zig) and [src/change_lines.zig](src/change_lines.zig) | The output of `castor apply --dry-run`. The second file has the values that differ |
-| [src/show_image_change.zig](src/show_image_change.zig) | The output of `castor apply` without `--dry-run`, and of `castor run`, also with `--json`. After a change, also change [docs/json.md](docs/json.md) |
+| [src/apply/](src/apply) | The run of `castor apply` for AWS: the workflow of a create, the order, the progress and the result, also with `--json`. [oruga](https://github.com/c4milo/oruga) translates `create_workflow.zig` during the build. After a change to the output, also change [docs/json.md](docs/json.md) |
+| [src/cli/apply_command.zig](src/cli/apply_command.zig) and [src/cli/live_area.zig](src/cli/live_area.zig) | The clock, Ctrl-C and the terminal of that run |
+| [src/show_image_change.zig](src/show_image_change.zig) | The output of `castor apply` for Redfish without `--dry-run`, and of `castor run`, also with `--json`. After a change, also change [docs/json.md](docs/json.md) |
 | [src/identity_show.zig](src/identity_show.zig) | The output of `castor identity`, as text and with `--json`, and the connection failures of `castor apply --dry-run` and `castor adopt`. After a change, also change [docs/json.md](docs/json.md) |
-| [src/cli/aws_commands.zig](src/cli/aws_commands.zig) | The run of these two commands. `castor adopt` uses its connection |
+| [src/cli/aws_commands.zig](src/cli/aws_commands.zig) | The connection and the comparison of `castor apply`, and the run of `castor identity`. `castor adopt` uses its connection |
 | [src/json_show.zig](src/json_show.zig) and [src/json_lines.zig](src/json_lines.zig) | The output of `castor show` and `castor apply --dry-run` with `--json`. After a change, also change [docs/json.md](docs/json.md) |
 | [src/cli/reporter.zig](src/cli/reporter.zig) | The choice between text and JSON |
-| [src/resources/](src/resources) | The resources and their checks, with a folder for each provider. [aws/](src/resources/aws) also has the comparison with what AWS has, and the data sources. The files outside the folders serve all providers |
+| [src/resources/](src/resources) | The resources and their checks, with a folder for each provider. [aws/](src/resources/aws) also has the comparison with what AWS has, the requests that create a resource (`creation.zig`), and the data sources. The files outside the folders serve all providers |
 | [src/aws/](src/aws) | The library that writes and signs requests to AWS, reads the answers, the files of the AWS tools and the output of `credential_process`, and makes login tokens for RDS. Its tests have a fake EC2 |
 | [src/redfish/](src/redfish) | The library that logs in to a BMC, and changes the drive, the boot and the power of a host. It knows nothing about castor, and does no I/O. [fake_bmc.zig](test/fake_bmc.zig) is the BMC of its tests |
 | [src/oci/](src/oci) | The library that writes the documents of an OCI image. It knows nothing about castor, and does no I/O |
@@ -241,6 +244,6 @@ explains how to take a newer schema, and how to refuse a key.
 | [src/disk/](src/disk) | The library that writes a partition table, a FAT32 volume and an ISO 9660 image. The installer uses it too |
 | [src/dique/](src/dique) | dique, the library that checks the fields of a struct against the rules that the struct declares. It knows nothing about AWS or castor |
 | [src/uikit/](src/uikit) | uikit, the styles and the parts of what castor prints, such as a title and a summary. It knows nothing about castor, and does no I/O |
-| [test/](test) | The message for each mistake in a file, also in an image, the command line, the start of an ISO image and of disk images in virtual machines, what `castor show` writes for files that are right, the comparison of declared resources with a fake EC2, the code that `castor adopt` prints for it, the comparison of castor's limits with those of AWS's models, and the test of `castor apply --dry-run`, `castor adopt` and `castor identity` with moto, which CI does not run. [library_test.zig](test/library_test.zig) tests what another program uses |
+| [test/](test) | The message for each mistake in a file, also in an image, the command line, the start of an ISO image and of disk images in virtual machines, what `castor show` writes for files that are right, the comparison of declared resources with a fake EC2, the code that `castor adopt` prints for it, the comparison of castor's limits with those of AWS's models, and the tests of `castor apply`, `castor adopt` and `castor identity` with moto, which CI does not run. [library_test.zig](test/library_test.zig) tests what another program uses |
 | [build/](build) and [tools/](tools) | The lint, the check of the commit messages, and the tools that write the types of `src/aws/` and compare its regions with those of AWS |
 | [examples/](examples) | Files that are right, and what `castor show` prints for them. [network_service](examples/network_service) is a program that uses castor as a library |

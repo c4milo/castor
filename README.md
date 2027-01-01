@@ -21,10 +21,10 @@ These are the main differences from Terraform:
 > declare, and builds [container images](docs/images.md) in the OCI format, without Docker. From them, it makes
 > [ISO images](docs/iso_images.md) that install them on a computer, and [disk images](docs/disk_images.md) that a virtual
 > machine starts from. With `castor apply --dry-run`, it also prints what it would create, change or replace in an emulator
-> of AWS on your computer. `castor adopt` prints the code for networks that the emulator has. castor does not call AWS or
-> CoreWeave yet, so it cannot create or change a resource there. Through [Redfish](docs/redfish.md), it can attach an ISO
-> image to a server, and start the server from it. We tested that only with emulators, and the start from
-> the image only with the one in castor's own tests.
+> of AWS on your computer, and `castor apply` [creates a network](#create-a-network-in-an-emulator) there. `castor adopt`
+> prints the code for networks that the emulator has. castor does not call AWS or CoreWeave yet, so it cannot create or
+> change a resource there. Through [Redfish](docs/redfish.md), it can attach an ISO image to a server, and start the
+> server from it. We tested that only with emulators, and the start from the image only with the one in castor's own tests.
 
 This 43-second video shows the [JSON](docs/json.md) that castor prints for files with mistakes and for a correct file.
 Since the video, an error has more members, such as `headline` and `help`, and the function `aws_vpc` is now `aws.vpc`:
@@ -85,7 +85,7 @@ The program is `zig-out/bin/castor`. The other examples call it `castor`, as if 
 | --- | --- |
 | `castor show [--json] [--arguments <values.json>] <file>` | Checks the file, and prints each image, each data source and each resource in it. It reads nothing from AWS |
 | `castor build [--arguments <values.json>] [--secure-boot-key <key file>] [--container-program <docker or podman>] <file> <folder>` | Checks the file, and writes each image that it declares into the folder. An ISO image, and a disk image with a certificate, need the private key of the certificate. A kernel of `linux_kernel` needs Docker or Podman |
-| `castor apply [--dry-run] [--root <folder>] [--json] [--arguments <values.json>] <file>` | Checks the file, and [attaches the ISO image](docs/redfish.md#attach-the-image) of each host that it declares. It cannot change another resource yet. With `--dry-run`, it changes nothing, and prints what it would create, change or replace in an emulator of AWS and at the BMCs |
+| `castor apply [--dry-run] [--root <folder>] [--json] [--arguments <values.json>] <file>` | Checks the file, and [creates its VPCs, subnets, internet gateways, elastic IPs and NAT gateways](#create-a-network-in-an-emulator) in an emulator of AWS, or [attaches the ISO image](docs/redfish.md#attach-the-image) of each host that it declares. It can change no other resource yet. With `--dry-run`, it changes nothing, and prints what it would create, change or replace in an emulator of AWS and at the BMCs |
 | `castor run [--force] [--json] [--arguments <values.json>] <file> <host> boot_iso` | Restarts the host, and [starts it once from its ISO image](docs/redfish.md#start-a-host-from-the-image) |
 | `castor adopt [--json] <filter>...` | Prints the code that declares the network resources that the filter finds in an emulator of AWS. [Adopt resources that exist](docs/adopt.md) has the filters |
 | `castor identity [--json] [--arguments <values.json>] <file>` | Checks the file, and prints the AWS identity (ARN) that castor uses in each account and region |
@@ -139,10 +139,11 @@ formatter of [alondra](https://github.com/c4milo/alondra#the-formatter), whose R
 
 ### See what castor would change in an emulator
 
-`castor apply` will make the provider match your files. Today it can change only the
+`castor apply` will make the provider match your files. Today it can only
+[create some networks](#create-a-network-in-an-emulator) and change the
 [ISO image of a host](docs/redfish.md#attach-the-image). With `--dry-run`, it prints what it would do and changes nothing.
 
-For resources of AWS, it works only with `--dry-run`. For these, castor sends signed requests to an emulator of AWS, such as
+For resources of AWS, castor sends signed requests to an emulator of AWS, such as
 [moto](https://github.com/getmoto/moto). It accepts only an `http` URL on this computer, so it cannot send a request to AWS.
 
 Start moto with [uv](https://docs.astral.sh/uv/):
@@ -195,8 +196,8 @@ castor apply --dry-run examples/instance.star
 In an empty emulator, each resource is new.
 
 castor finds a resource by two tags: `castor:project`, which has the name from [`project`](docs/projects.md), and
-`castor:name`, which has the `name` from the file. castor cannot create resources of AWS yet, so make them in the emulator with
-another tool, such as the AWS CLI, and give them these tags. castor cannot find a resource without the tags, and shows the
+`castor:name`, which has the `name` from the file. `castor apply` gives these tags to each resource that it
+creates. Make the types that it cannot create yet with another tool, such as the AWS CLI, and give them these tags. castor cannot find a resource without the tags, and shows the
 one in the file as new, unless the file gives its ID with [`adopt`](docs/aws.md#adopt-a-resource-that-exists). It finds a
 resource that has no tags, such as a route, by what identifies it at AWS.
 
@@ -252,6 +253,54 @@ resources of CoreWeave and Redfish needs no emulator of AWS. For a BMC, castor c
 
 When a file has [data sources](docs/aws.md#data-sources), castor reads them first. It then runs the file again with their
 values, and does the checks that need them. A line with `not checked` names a check that only AWS can do.
+
+### Create a network in an emulator
+
+`castor apply` without `--dry-run` creates what the file declares and the emulator does not have. It can create a VPC, a
+subnet, an internet gateway and its attachment, an elastic IP, and a NAT gateway.
+[examples/network_base.star](examples/network_base.star) has all of them.
+
+First start moto, write the file `credentials` and set the two variables, as in
+[See what castor would change in an emulator](#see-what-castor-would-change-in-an-emulator). Then run castor. This is the
+terminal during the run:
+
+```console
+$ castor apply examples/network_base.star
+castor: comparing 11 resources with the emulator
+AWS › production 222222222222 › us-east-1   11 to create
+
+✓ aws.vpc base                           created   0s  vpc-eac02de94470bb9bc
+✓ aws.subnet public-a                    created   0s  subnet-b241563d31625a99c
+✓ aws.internet_gateway base              created   1s  igw-0a122a5f4688e9cae
+✓ aws.vpc_gateway_attachment base, base  created   0s
+✓ aws.eip nat-a                          created   2s  eipalloc-2d94619864547d2d9
+✓ aws.eip nat-b                          created   4s  eipalloc-bb90dad4fbbe0f941
+✓ aws.subnet private-a                   created   4s  subnet-5cf7cdb223e24855e
+✓ aws.subnet public-b                    created   4s  subnet-2edb0dc4a9069bee2
+
+⠧ aws.nat_gateway nat-a                   3s
+⠧ aws.subnet private-b                    4s
+ ━━━━━━━━━━━━━━━━━───────  8 of 11   5s
+ 2 running, 1 waiting
+```
+
+![`castor apply` in a terminal, during a run in two regions: each running resource has a spinner and its time, and a bar shows how many are done](docs/apply_progress.png)
+
+At the end, the lines with a spinner and the bar disappear, and the last line has the total, such as `11 created   9s`. Run
+the command again to check the result: castor prints `0 created, 11 the same`. moto keeps the resources only in memory, so
+they are gone when you stop it.
+
+castor creates up to 10 resources at the same time, and each one after those that it needs. When AWS refuses one, castor
+skips what needs it, and creates all the others. [What castor does when a create fails](docs/aws.md#create-resources) has
+the details. The exit status is 0 only when the emulator has everything that the file declares.
+
+To stop, press Ctrl-C. castor then creates nothing more, and prints what it did. Run the same command again to go on.
+
+When the file also needs a change, a replacement, or a resource that castor [cannot create yet](docs/aws.md#create-resources),
+castor names the first one and creates nothing. It never deletes a resource.
+
+For a screen reader, or a terminal that shows the progress wrongly, set `TERM=dumb`. castor then prints one line for each
+resource that has ended, and draws nothing again.
 
 ### Connect to each account
 

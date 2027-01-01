@@ -27,7 +27,13 @@ pub fn is_gone(comptime Kind: type, actual: anytype) bool {
     return false;
 }
 
-fn state_of(comptime Kind: type, actual: anytype) ?[]const u8 {
+/// Whether AWS still makes the resource.
+pub fn is_pending(comptime Kind: type, actual: anytype) bool {
+    return std.ascii.eqlIgnoreCase(state_of(Kind, actual) orelse return false, "pending");
+}
+
+/// Null for a type without a state.
+pub fn state_of(comptime Kind: type, actual: anytype) ?[]const u8 {
     if (@hasDecl(Kind, "state_of")) return Kind.state_of(actual);
     if (!@hasField(@TypeOf(actual), "state")) return null;
     return if (@TypeOf(actual.state) == []const u8) actual.state else actual.state.name;

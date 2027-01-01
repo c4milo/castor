@@ -101,11 +101,9 @@ pub const JsonShow = struct {
             const outcome = state.outcome();
             if (outcome == .same and !show_data_source.has_unchecked(resources, index)) continue;
             var line: Line = try .start(json.writer, "resource");
+            try json.place_heading(&line, resources, index);
             switch (entry.resource) {
-                inline else => |declared, tag| {
-                    try json.heading(&line, @tagName(tag), declared, &entry.trace);
-                    try write_provider(&line, declared);
-                    try write_place(&line, resources, declared);
+                inline else => |declared| {
                     try line.member("status", outcome);
                     if (plan.action_of(state)) |action| try write_action(&line, resources, action, entry.dependencies, states);
                     try write_arguments(&line, resources, declared, .apply);
@@ -234,6 +232,26 @@ pub const JsonShow = struct {
         try json.write_position(line, trace.call(0).position);
     }
 
+    /// Writes which resource a line is about: its function, its name, its place in the files and its place at the provider.
+    pub fn place_heading(json: JsonShow, line: *Line, resources: *const ResourceList, index: usize) Error!void {
+        const entry = &resources.entries.items[index];
+        switch (entry.resource) {
+            inline else => |declared, tag| {
+                try json.heading(line, @tagName(tag), declared, &entry.trace);
+                try write_provider(line, declared);
+                try write_place(line, resources, declared);
+            },
+        }
+    }
+
+    /// Writes the resource that failed, for one that castor skipped.
+    pub fn write_cause(_: JsonShow, line: *Line, resources: *const ResourceList, index: u32) Error!void {
+        try line.name("needs");
+        switch (resources.entries.items[index].resource) {
+            inline else => |declared| try write_reference(line, resources, alondra.Handle(@TypeOf(declared)){ .index = index }),
+        }
+    }
+
     /// Writes where a file has something. The path starts at the current folder, so that a program can open it.
     fn write_position(json: JsonShow, line: *Line, position: alondra.Position) Error!void {
         if (position.file.len == 0) return;
@@ -244,6 +262,16 @@ pub const JsonShow = struct {
         try line.member("column", position.column);
     }
 };
+
+/// Writes a line with the arguments of a resource alone, for a digest of them. A masked text is not in it, because a person who
+/// can read the digest could test guesses of a short text.
+pub fn write_arguments_alone(writer: *Writer, resources: *const ResourceList, index: usize) Error!void {
+    var line: Line = try .start(writer, "arguments");
+    switch (resources.entries.items[index].resource) {
+        inline else => |declared| try write_arguments(&line, resources, declared, .show),
+    }
+    try line.end();
+}
 
 fn write_provider(line: *Line, declared: anytype) Error!void {
     try line.member("provider", comptime resource.provider_of(@TypeOf(declared)));

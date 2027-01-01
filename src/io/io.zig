@@ -22,6 +22,7 @@ test {
     _ = @import("castor");
     _ = aws_client;
     _ = @import("aws_client_test.zig");
+    _ = @import("aws_create_test.zig");
     _ = @import("aws_credential_source.zig");
     _ = @import("aws_endpoint.zig");
     _ = @import("aws_failure.zig");
