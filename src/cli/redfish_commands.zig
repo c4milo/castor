@@ -272,8 +272,6 @@ pub const RedfishCommands = struct {
             error.Refused => commands.words_of(login.session.refusal.?),
             error.LoginRefused => std.fmt.allocPrint(arena, "{s}. Correct username in the file, or write the password again with castor secrets set. castor does not try again, because a BMC can lock the account", .{try commands.words_of(login.session.refusal.?)}),
             error.TlsRefused => commands.trust.tls_reason(login.client.http.alert.?, login.service),
-            // colibri does not say whether the BMC took the connection.
-            error.NotConnected => if (login.client.http.server.trust != null) "castor could not connect to it, or it closed the connection in the TLS handshake. Check the url of the redfish.service, and that the BMC is on and has TLS 1.3" else error_text(err).?,
             else => error_text(err) orelse std.fmt.allocPrint(arena, "the connection failed ({t}). Check the network to the BMC, and try again", .{err}),
         };
     }
@@ -352,7 +350,9 @@ fn error_text(err: anyerror) ?[]const u8 {
         error.InvalidAnswer, error.InvalidHttp, error.CompressedAnswer => "its answer is not one of Redfish. Check the url of the redfish.service",
         error.AnswerTooLong => "its answers are larger than castor's limits",
         error.LoginTooLong => "the username and the password are too long",
-        error.NotConnected => "nothing listens at its url. Check the url of the redfish.service, and that the BMC is on",
+        error.NotConnected => "castor could not connect to it. Check the url of the redfish.service, that the BMC is on, and that no firewall blocks the connection",
+        error.HandshakeTimeout => std.fmt.comptimePrint("it took the connection, and the TLS handshake did not end in {d} seconds. Check that the port in the url of the redfish.service is the one for HTTPS, and try again", .{castor.limits.http_handshake_seconds_max}),
+        error.HandshakeClosed => "it took the connection, and the TLS handshake then stopped. Check that the port in the url of the redfish.service is the one for HTTPS. If it is, the BMC probably has no TLS 1.3, or no key exchange that castor accepts. Update its firmware",
         error.Timeout => std.fmt.comptimePrint("it did not answer in {d} seconds", .{castor.limits.redfish_read_seconds_max}),
         error.SeveralSystems => "the BMC has more than one host with this identity. Give both serial_number and uuid",
         error.NoDrive => "the BMC shows no virtual CD drive for this host. Check that the BMC has the license for virtual media",

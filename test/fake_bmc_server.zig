@@ -27,6 +27,7 @@ pub fn main(init: std.process.Init) !void {
     while (true) {
         var stream = try server.accept(io);
         defer stream.close(io);
+        if (bmc.quirks.closes_connections) continue;
         answer(io, arena, &bmc, &stream) catch |err| {
             // `loses_reset_answer` gives it on purpose.
             if (err != error.ReadFailed) std.debug.print("fake_bmc: {t}\n", .{err});

@@ -49,6 +49,8 @@ pub const Quirks = struct {
     refuses_reset: bool = false,
     /// Restarts the host, and closes the connection without an answer.
     loses_reset_answer: bool = false,
+    /// Takes each connection and closes it, as a BMC without TLS 1.3 can do in the handshake.
+    closes_connections: bool = false,
     /// What the BMC says when it refuses a request, in place of its own words.
     refusal: ?[]const u8 = null,
     root_answer: ?[]const u8 = null,

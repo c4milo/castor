@@ -3,10 +3,12 @@
 const std = @import("std");
 const castor = @import("castor");
 const colibri = @import("colibri");
+const network_module = @import("network.zig");
 const stdx = @import("stdx");
 
 const Io = std.Io;
 const limits = castor.limits;
+const Network = network_module.Network;
 
 pub const Address = colibri.client.Address;
 pub const AlertReport = colibri.tls_provider.AlertReport;
@@ -22,10 +24,16 @@ pub const loopback_ipv6: Address = .init(&(@as([15]u8, @splat(0)) ++ .{1}), 0);
 /// `pins`, which name its own key.
 pub const Trust = colibri.tls.Trust;
 
+pub const Host = union(enum) {
+    /// The client tries them in this order.
+    addresses: []const Address,
+    /// The client looks it up each time it opens a connection after `init` or `close`. The server must have `trust`, because a DNS answer can be wrong.
+    name: []const u8,
+};
+
 /// Its slices must live as long as the client.
 pub const Server = struct {
-    /// The client tries them in this order. It looks up no name.
-    addresses: []const Address,
+    host: Host,
     port: u16,
     /// The host, and the port if the URL names one.
     authority: []const u8,
@@ -34,6 +42,8 @@ pub const Server = struct {
     /// Also takes the key exchanges X25519 and P-256 of TLS 1.3, which a quantum computer could break. Only the Redfish client
     /// sets it, for a BMC whose `redfish.service` has `allow_classical_key_exchange`.
     allow_classical_key_exchange: bool = false,
+    /// How long a TLS handshake can take.
+    handshake_seconds_max: u64 = limits.http_handshake_seconds_max,
     /// How long the client waits for the next byte of an answer.
     read_seconds_max: u64 = limits.http_read_seconds_max,
 };
@@ -58,8 +68,13 @@ pub const Answer = struct {
 };
 
 pub const Error = error{
-    /// No address of the server took the connection. Over TLS, also a handshake that stopped without an alert.
+    /// No address of the server took the connection.
     NotConnected,
+    /// The server took the connection, and the TLS handshake then stopped without an alert. The server did not get the request.
+    HandshakeClosed,
+    /// The server took the connection, and the TLS handshake did not end in `Server.handshake_seconds_max`. The server did not get
+    /// the request.
+    HandshakeTimeout,
     /// The connection ended before the whole answer arrived. The server may have done what the request asks.
     ConnectionClosed,
     /// No whole answer came, and the request took `Server.read_seconds_max` or longer.
@@ -75,12 +90,17 @@ pub const Error = error{
     CompressedAnswer,
     /// The operating system gave no memory, or no way to wait for a connection.
     NoResources,
-};
+} || network_module.LookupError;
 
 /// It must not move after `init`.
 pub const HttpClient = struct {
     io: Io,
+    network: *Network,
     server: Server,
+    /// The addresses of `server`, while the client is open.
+    addresses: []const Address,
+    /// The ones that the client looked up.
+    found_addresses: [Network.addresses_max]Address,
     crypto: stdx.crypto.Context,
     /// It has a value only when `is_open`.
     client: Client,
@@ -90,11 +110,16 @@ pub const HttpClient = struct {
     alert: ?AlertReport,
     header_memory: [limits.http_header_bytes_max]u8,
 
-    const Client = colibri.Client(.{ .quic = false, .requests = 1, .connection_requests = 1 });
+    const Client = Network.HttpClient;
 
-    pub fn init(http: *HttpClient, io: Io, server: Server, crypto: stdx.crypto.Context) void {
-        std.debug.assert(server.addresses.len > 0);
+    /// `network` must live longer than the client.
+    pub fn init(http: *HttpClient, io: Io, network: *Network, server: Server, crypto: stdx.crypto.Context) void {
+        switch (server.host) {
+            .addresses => |addresses| std.debug.assert(addresses.len > 0),
+            .name => std.debug.assert(server.trust != null),
+        }
         http.io = io;
+        http.network = network;
         http.server = server;
         http.crypto = crypto;
         http.is_open = false;
@@ -105,7 +130,10 @@ pub const HttpClient = struct {
     /// connection.
     pub fn close(http: *HttpClient) void {
         if (!http.is_open) return;
+        http.client.shutdown();
+        http.network.run_until_stopped(&http.client);
         http.client.deinit();
+        http.network.leave();
         std.crypto.secureZero(u8, std.mem.asBytes(&http.client));
         std.crypto.secureZero(u8, &http.header_memory);
         http.is_open = false;
@@ -115,51 +143,67 @@ pub const HttpClient = struct {
     pub fn send(http: *HttpClient, request: Request, memory: []u8) Error!Answer {
         errdefer http.close();
         http.alert = null;
-        for (0..http.server.addresses.len) |_| {
-            return http.send_once(request, memory) catch |err| {
-                // colibri uses the next address after an attempt that fails.
-                if (err == error.NotConnected) continue;
-                return err;
+        try http.open();
+        var failure: Error = error.NotConnected;
+        for (http.addresses) |_| {
+            return http.send_once(request, memory) catch |err| switch (err) {
+                // The server did not get the request. colibri uses the next address after such an attempt.
+                error.NotConnected, error.HandshakeClosed, error.HandshakeTimeout => {
+                    // An address that took the connection says more than another one that did not.
+                    if (failure == error.NotConnected) failure = err;
+                    continue;
+                },
+                else => return err,
             };
         }
-        return error.NotConnected;
+        return failure;
     }
 
     fn send_once(http: *HttpClient, request: Request, memory: []u8) Error!Answer {
-        try http.open();
         const started = http.now();
-        const fetched = http.client.fetch(&.{
+        var response: colibri.client.Response = .{ .headers = .{ .buffer = &http.header_memory }, .body = memory };
+        try http.exchange(&.{
             .method = request.method,
             .path = request.path,
             .never_indexed = .{ .headers = request.headers },
-            .request_body = request.body,
-            .response_body = memory,
-            .response_headers = &http.header_memory,
-        }) catch |err| return switch (err) {
-            error.RequestUnsupported, error.FieldReserved => error.InvalidRequest,
-            else => error.NoResources,
-        };
-        switch (fetched.result) {
+            .body = request.body,
+        }, &response);
+        switch (response.result) {
             .response => {},
-            .refused, .reset, .closed => return http.explain(fetched, started),
+            .refused, .reset, .closed => return http.explain(&response, started),
             .too_large => return error.AnswerTooLong,
             .malformed => return error.InvalidHttp,
             .invalid => return error.InvalidRequest,
             .pending => unreachable,
         }
-        if (fetched.headers.get("content-encoding")) |coding| {
+        if (response.headers.get("content-encoding")) |coding| {
             if (!std.ascii.eqlIgnoreCase(coding, "identity")) return error.CompressedAnswer;
         }
-        return .{ .status = @intFromEnum(fetched.status), .headers = fetched.headers, .body = memory[0..fetched.body_len] };
+        return .{ .status = @intFromEnum(response.status), .headers = response.headers, .body = response.body_received() };
+    }
+
+    /// Runs the network until the request has ended. `response` then has the result.
+    fn exchange(http: *HttpClient, request: *const colibri.client.Request, response: *colibri.client.Response) Error!void {
+        http.watcher.is_finished = false;
+        const id = http.client.request(request, response) catch |err| return switch (err) {
+            error.RequestUnsupported, error.FieldReserved => error.InvalidRequest,
+            else => error.NoResources,
+        };
+        // colibri keeps both pointers until the request ends.
+        errdefer http.client.cancel(id);
+        while (!http.watcher.is_finished) try http.network.tick(std.time.ns_per_s);
     }
 
     /// Why no answer came.
-    fn explain(http: *HttpClient, fetched: Client.FetchResult, started: Io.Timestamp) Error {
-        http.alert = fetched.handshake_alert;
+    fn explain(http: *HttpClient, response: *const colibri.client.Response, started: Io.Timestamp) Error {
+        http.alert = response.handshake_alert;
         if (http.alert != null) return error.TlsRefused;
-        if (!http.watcher.was_connected) return error.NotConnected;
-        const waited = started.durationTo(http.now());
-        return if (waited.toSeconds() >= http.server.read_seconds_max) error.Timeout else error.ConnectionClosed;
+        const waited_seconds = started.durationTo(http.now()).toSeconds();
+        if (!http.watcher.was_connected) {
+            if (!response.tcp_connected) return error.NotConnected;
+            return if (waited_seconds >= http.server.handshake_seconds_max) error.HandshakeTimeout else error.HandshakeClosed;
+        }
+        return if (waited_seconds >= http.server.read_seconds_max) error.Timeout else error.ConnectionClosed;
     }
 
     fn now(http: *const HttpClient) Io.Timestamp {
@@ -168,9 +212,17 @@ pub const HttpClient = struct {
 
     fn open(http: *HttpClient) Error!void {
         if (http.is_open) return;
+        http.addresses = switch (http.server.host) {
+            .addresses => |addresses| addresses,
+            .name => |name| try http.network.find(name, &http.found_addresses),
+        };
+        const loop = try http.network.join();
+        errdefer http.network.leave();
         http.watcher = .{};
         http.client.init(&.{
-            .destination = .{ .addresses = http.server.addresses, .port = http.server.port },
+            .loop = loop,
+            .group = .default,
+            .destination = .{ .addresses = http.addresses, .port = http.server.port },
             .pool = .{
                 .tls = if (http.server.trust) |trust| .{
                     .trust = trust,
@@ -182,7 +234,7 @@ pub const HttpClient = struct {
                 .cpu_features = http.crypto.features,
                 .timeouts = .{
                     .connect_ns = limits.http_connect_seconds_max * std.time.ns_per_s,
-                    .handshake_ns = limits.http_handshake_seconds_max * std.time.ns_per_s,
+                    .handshake_ns = http.server.handshake_seconds_max * std.time.ns_per_s,
                     .read_ns = http.server.read_seconds_max * std.time.ns_per_s,
                 },
             },
@@ -191,16 +243,20 @@ pub const HttpClient = struct {
         http.is_open = true;
     }
 
-    /// Records whether colibri made a connection.
+    /// Records what colibri did.
     const Watcher = struct {
+        /// colibri made a connection. Over TLS, the handshake is complete.
         was_connected: bool = false,
+        /// The last request has ended.
+        is_finished: bool = false,
 
         pub fn on_connected(watcher: *Watcher, _: *Client, _: colibri.client.Connected) void {
             watcher.was_connected = true;
         }
 
-        /// colibri needs this function. `fetch` returns the result itself.
-        pub fn on_finished(_: *Watcher, _: *Client, _: colibri.client.Finished) void {}
+        pub fn on_finished(watcher: *Watcher, _: *Client, _: colibri.client.Finished) void {
+            watcher.is_finished = true;
+        }
     };
 };
 

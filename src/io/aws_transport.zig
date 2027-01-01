@@ -8,6 +8,7 @@ const HttpClient = @import("http_client.zig").HttpClient;
 const Header = @import("http_client.zig").Header;
 const has_secret = @import("secret_filter.zig").has_secret;
 const LocalEndpoint = @import("aws_endpoint.zig").LocalEndpoint;
+const Network = @import("network.zig").Network;
 const Pacer = aws_pacer.Pacer;
 
 const Allocator = std.mem.Allocator;
@@ -17,6 +18,7 @@ const limits = castor.limits;
 
 /// It must not move after `init`.
 pub const Transport = struct {
+    network: *Network,
     http: HttpClient,
     pacer: Pacer,
     endpoint: LocalEndpoint,
@@ -33,7 +35,10 @@ pub const Transport = struct {
         errdefer gpa.free(request_body);
         const response_body = try gpa.alloc(u8, limits.response_body_bytes);
         errdefer gpa.free(response_body);
+        const network: *Network = try .create(gpa, io);
+        errdefer network.destroy(gpa);
         transport.* = .{
+            .network = network,
             .http = undefined,
             .endpoint = endpoint,
             .crypto = crypto,
@@ -41,12 +46,13 @@ pub const Transport = struct {
             .response_body = response_body,
             .pacer = try .init(gpa, io),
         };
-        transport.http.init(io, .{ .addresses = endpoint.addresses, .port = endpoint.port, .authority = endpoint.authority }, crypto);
+        transport.http.init(io, network, .{ .host = .{ .addresses = endpoint.addresses }, .port = endpoint.port, .authority = endpoint.authority }, crypto);
     }
 
     pub fn deinit(transport: *Transport, gpa: Allocator) void {
         transport.pacer.deinit(gpa);
         transport.wipe();
+        transport.network.destroy(gpa);
         gpa.free(transport.request_body);
         gpa.free(transport.response_body);
         transport.* = undefined;

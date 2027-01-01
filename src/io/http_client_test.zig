@@ -1,7 +1,9 @@
 //! Tests the HTTP client with servers on this computer: one that sends the bytes of a list, and the TLS server of colibri.
 const std = @import("std");
+const cocuyo = @import("cocuyo");
 const colibri = @import("colibri");
 const http_client = @import("http_client.zig");
+const Network = @import("network.zig").Network;
 const stdx = @import("stdx");
 
 const Address = http_client.Address;
@@ -68,20 +70,24 @@ const Fixture = struct {
     server: Io.net.Server,
     served: Io.Future(@typeInfo(@TypeOf(serve)).@"fn".return_type.?),
     seen: Seen = .{},
+    network: *Network,
     http: HttpClient,
     memory: [64]u8 = undefined,
 
     fn init(fixture: *Fixture, connections: []const Connection, options: struct { addresses: []const Address = &.{ipv4}, trust: ?http_client.Trust = null, allow_classical_key_exchange: bool = false }) !void {
         const io = testing.io;
         var address: Io.net.IpAddress = try .parse("127.0.0.1", 0);
-        fixture.* = .{ .server = try address.listen(io, .{}), .served = undefined, .http = undefined };
+        fixture.* = .{ .server = try address.listen(io, .{}), .served = undefined, .network = undefined, .http = undefined };
         errdefer fixture.server.deinit(io);
-        fixture.http.init(io, .{ .addresses = options.addresses, .port = fixture.server.socket.address.getPort(), .authority = "localhost", .trust = options.trust, .allow_classical_key_exchange = options.allow_classical_key_exchange, .read_seconds_max = 1 }, crypto_context());
+        fixture.network = try .create(testing.allocator, io);
+        errdefer fixture.network.destroy(testing.allocator);
+        fixture.http.init(io, fixture.network, .{ .host = .{ .addresses = options.addresses }, .port = fixture.server.socket.address.getPort(), .authority = "localhost", .trust = options.trust, .allow_classical_key_exchange = options.allow_classical_key_exchange, .read_seconds_max = 1 }, crypto_context());
         fixture.served = try io.concurrent(serve, .{ io, &fixture.server, connections, &fixture.seen });
     }
 
     fn deinit(fixture: *Fixture) void {
         fixture.http.close();
+        fixture.network.destroy(testing.allocator);
         fixture.served.cancel(testing.io) catch {};
         fixture.server.deinit(testing.io);
     }
@@ -199,7 +205,7 @@ test "over TLS, the client offers only TLS 1.3 and the post-quantum key exchange
     try fixture.init(&.{.{ .answers = &.{""} }}, .{ .trust = .{ .web_pki = .{ .anchors = try roots.read(@embedFile("test_tls/root.pem")), .server_name = "localhost" } } });
     defer fixture.deinit();
     // The server closes the connection in the handshake.
-    try testing.expectError(error.NotConnected, fixture.send());
+    try testing.expectError(error.HandshakeClosed, fixture.send());
     const record = fixture.seen.last[0..fixture.seen.last_len];
     const supported_versions = 43;
     const supported_groups = 10;
@@ -217,11 +223,55 @@ test "with the exception, the client still offers only TLS 1.3, and the post-qua
     var fixture: Fixture = undefined;
     try fixture.init(&.{.{ .answers = &.{""} }}, .{ .trust = .{ .pins = .{ .pins = &.{@splat(0)} } }, .allow_classical_key_exchange = true });
     defer fixture.deinit();
-    try testing.expectError(error.NotConnected, fixture.send());
+    try testing.expectError(error.HandshakeClosed, fixture.send());
     const record = fixture.seen.last[0..fixture.seen.last_len];
     try testing.expectEqualStrings("\x02\x03\x04", try extension_of(record, 43));
     // X25519MLKEM768, X25519 and P-256.
     try testing.expectEqualStrings("\x00\x06\x11\xec\x00\x1d\x00\x17", try extension_of(record, 10));
+}
+
+test "the client tries the next address when a server closes the connection in the handshake" {
+    var roots: Roots = .{};
+    var fixture: Fixture = undefined;
+    const closes: Connection = .{ .answers = &.{""} };
+    try fixture.init(&.{ closes, closes }, .{ .addresses = &.{ ipv4, ipv4 }, .trust = .{ .web_pki = .{ .anchors = try roots.read(@embedFile("test_tls/root.pem")), .server_name = "localhost" } } });
+    defer fixture.deinit();
+    try testing.expectError(error.HandshakeClosed, fixture.send());
+    try testing.expectEqual(2, fixture.seen.requests);
+}
+
+test "an address that refuses the connection does not hide a handshake that stopped" {
+    var roots: Roots = .{};
+    var fixture: Fixture = undefined;
+    // The server has no IPv6 address.
+    try fixture.init(&.{.{ .answers = &.{""} }}, .{ .addresses = &.{ ipv4, http_client.loopback_ipv6 }, .trust = .{ .web_pki = .{ .anchors = try roots.read(@embedFile("test_tls/root.pem")), .server_name = "localhost" } } });
+    defer fixture.deinit();
+    try testing.expectError(error.HandshakeClosed, fixture.send());
+}
+
+test "the client waits a limited time for the handshake" {
+    var roots: Roots = .{};
+    var fixture: Fixture = undefined;
+    try fixture.init(&.{.{ .answers = &.{}, .stays_open = true }}, .{ .trust = .{ .web_pki = .{ .anchors = try roots.read(@embedFile("test_tls/root.pem")), .server_name = "localhost" } } });
+    defer fixture.deinit();
+    fixture.http.server.handshake_seconds_max = 1;
+    try testing.expectError(error.HandshakeTimeout, fixture.send());
+}
+
+test "after an error, the client looks up the name again" {
+    var roots: Roots = .{};
+    var fixture: Fixture = undefined;
+    try fixture.init(&.{.{ .answers = &.{""} }}, .{ .trust = .{ .web_pki = .{ .anchors = try roots.read(@embedFile("test_tls/root.pem")), .server_name = "localhost" } } });
+    defer fixture.deinit();
+    fixture.http.server.host = .{ .name = "server.example" };
+    var hosts: cocuyo.hosts.Storage = .{};
+    var resolv_conf: cocuyo.resolv_conf.Storage = .{};
+    const settings = &fixture.network.lookup.settings;
+    settings.* = .{ .config = cocuyo.resolv_conf.parse("", &resolv_conf), .hosts = cocuyo.hosts.parse("127.0.0.1 server.example\n", &hosts) };
+    try testing.expectError(error.HandshakeClosed, fixture.send());
+    // The server has no IPv6 address.
+    settings.*.?.hosts = cocuyo.hosts.parse("::1 server.example\n", &hosts);
+    try testing.expectError(error.NotConnected, fixture.send());
 }
 
 test "the client reports the alert of a server that refuses the handshake" {
@@ -294,7 +344,12 @@ fn send_over_tls(http: *HttpClient, certificate: []const u8, root: []const u8, s
     try tls_server.start(certificate);
     defer tls_server.stop();
     var roots: Roots = .{};
-    http.init(testing.io, .{ .addresses = &.{ipv4}, .port = tls_server.engine.port(), .authority = "localhost", .trust = .{ .web_pki = .{ .anchors = try roots.read(root), .server_name = server_name } } }, crypto_context());
+    const network: *Network = try .create(testing.allocator, testing.io);
+    defer network.destroy(testing.allocator);
+    var hosts: cocuyo.hosts.Storage = .{};
+    var resolv_conf: cocuyo.resolv_conf.Storage = .{};
+    network.lookup.settings = .{ .config = cocuyo.resolv_conf.parse("", &resolv_conf), .hosts = cocuyo.hosts.parse("127.0.0.1 server.example\n", &hosts) };
+    http.init(testing.io, network, .{ .host = .{ .name = "server.example" }, .port = tls_server.engine.port(), .authority = "localhost", .trust = .{ .web_pki = .{ .anchors = try roots.read(root), .server_name = server_name } } }, crypto_context());
     defer http.close();
     var memory: [64]u8 = undefined;
     for (0..2) |_| try testing.expectEqualStrings("hello", (try http.send(post, &memory)).body);

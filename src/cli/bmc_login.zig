@@ -113,7 +113,7 @@ test "only the argument of the service gives its BMC the older key exchanges" {
         var buffer: [8192]u8 = undefined;
         var served = try Fixture.io.concurrent(Fixture.read_hello, .{ &fixture.server, &buffer });
         defer _ = served.cancel(Fixture.io) catch {};
-        try std.testing.expectError(error.NotConnected, fixture.login.session.open());
+        try std.testing.expectError(error.HandshakeClosed, fixture.login.session.open());
         const hello = try served.await(Fixture.io);
         try std.testing.expectEqual(!allows, std.mem.find(u8, hello, only_post_quantum) != null);
         try std.testing.expectEqual(allows, std.mem.find(u8, hello, with_classical) != null);

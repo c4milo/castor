@@ -167,6 +167,12 @@ pub const http_connect_seconds_max: u64 = 10;
 pub const http_handshake_seconds_max: u64 = 10;
 /// How long castor waits for the next byte of an answer.
 pub const http_read_seconds_max: u64 = 30;
+/// The HTTP clients of one `Network` that are open at the same time.
+pub const http_clients_max: usize = 1;
+/// How long castor waits for the addresses of a name.
+pub const http_lookup_seconds_max: u64 = 30;
+/// The IPv4 addresses, and the IPv6 addresses, that castor tries for one name.
+pub const http_addresses_per_family_max: usize = 4;
 
 /// The memory for one answer of a BMC, and for all that castor keeps of them during one login.
 pub const redfish_answer_bytes: usize = 1 << 20;
