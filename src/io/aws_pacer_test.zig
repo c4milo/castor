@@ -135,6 +135,33 @@ test "castor does not repeat a request after a failure that stays" {
     }
 }
 
+test "a create without a token goes out again only after a throttled attempt" {
+    const Create = aws.ec2.CreateVpc;
+    const Vpc = struct {
+        sent: usize = 0,
+        first: anyerror!aws.Answer(Create),
+
+        fn send(provider: *@This()) anyerror!aws.Answer(Create) {
+            defer provider.sent += 1;
+            return if (provider.sent == 0) provider.first else .{ .output = undefined };
+        }
+    };
+    const cases = [_]struct { anyerror!aws.Answer(Create), usize }{
+        .{ .{ .service_error = throttled.service_error }, 2 },
+        .{ .{ .service_error = unavailable.service_error }, 1 },
+        .{ error.ConnectionClosed, 1 },
+        .{ error.Timeout, 1 },
+    };
+    for (cases) |case| {
+        var fixture: Fixture = undefined;
+        try fixture.init();
+        defer fixture.deinit();
+        var provider: Vpc = .{ .first = case[0] };
+        _ = fixture.pacer.send(virginia, Create, Vpc.send, .{&provider}) catch {};
+        try testing.expectEqual(case[1], provider.sent);
+    }
+}
+
 test "a person can stop castor while it waits" {
     var fixture: Fixture = undefined;
     try fixture.init();

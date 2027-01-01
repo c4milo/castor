@@ -7,8 +7,10 @@ const types = @import("types.zig");
 
 pub const service = types.service_metadata;
 pub const RequestRate = request_rate.RequestRate;
-/// How many requests of an operation an account can send. It takes only operations that read.
+/// How many requests of an operation an account can send. Of the operations that write, it
+/// takes only those in `request_rate.zig`.
 pub const request_rate_of = request_rate.of;
+pub const is_repeatable = request_rate.is_repeatable;
 
 pub const Blob = blob.Blob;
 pub const Filter = types.Filter;
