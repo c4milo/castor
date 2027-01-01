@@ -3,7 +3,7 @@ const std = @import("std");
 const support = @import("mistake_support.zig");
 
 /// The start of a call for a bucket. A case adds the settings and the parenthesis.
-const bucket = "aws_s3_bucket(name = 'files', region = virginia, ";
+const bucket = "aws.s3_bucket(name = 'files', region = virginia, ";
 const versioned = bucket ++ "versioning = 'Enabled', ";
 const rule = versioned ++ "lifecycle_rules = [LifecycleRule(";
 const cors_rule = bucket ++ "cors_rules = [CorsRule(";
@@ -12,9 +12,9 @@ const cors_start = cors_rule ++ "allowed_methods = ['GET'], allowed_origins = ['
 
 /// Other buckets, for the logs and for the copies.
 const others =
-    \\logs = aws_s3_bucket(name = "logs", region = virginia)
-    \\locked = aws_s3_bucket(name = "locked", region = ireland, versioning = "Enabled", object_lock_configuration = ObjectLockConfiguration())
-    \\copy = aws_s3_bucket(name = "copy", region = ireland, versioning = "Enabled")
+    \\logs = aws.s3_bucket(name = "logs", region = virginia)
+    \\locked = aws.s3_bucket(name = "locked", region = ireland, versioning = "Enabled", object_lock_configuration = ObjectLockConfiguration())
+    \\copy = aws.s3_bucket(name = "copy", region = ireland, versioning = "Enabled")
     \\
 ;
 
@@ -27,11 +27,11 @@ test "encryption" {
     const arn = "arn:aws:kms:us-east-1:222222222222:key/1234abcd-12ab-34cd-56ef-1234567890ab";
     const far_arn = "arn:aws:kms:eu-west-1:222222222222:alias/files";
     try support.expect_failures(&.{
-        .{ encryption ++ "sse_algorithm = 'aws:kms', kms_master_key_id = 'files'))", "aws_s3_bucket: for parameter bucket_encryption.kms_master_key_id: \"files\" is not the ID, the ARN or the alias of a KMS key, such as alias/database" },
-        .{ encryption ++ "sse_algorithm = 'AES256', kms_master_key_id = 'alias/files'))", "aws_s3_bucket: for parameter bucket_encryption.kms_master_key_id: AES256 takes no key of KMS" },
-        .{ encryption ++ "sse_algorithm = 'aws:kms', kms_master_key_id = '" ++ far_arn ++ "'))", "aws_s3_bucket: for parameter bucket_encryption.kms_master_key_id: the key is in eu-west-1, and not in us-east-1" },
-        .{ encryption ++ "sse_algorithm = 'AES256', bucket_key_enabled = True))", "aws_s3_bucket: for parameter bucket_encryption.bucket_key_enabled: it needs sse_algorithm = \"aws:kms\", and not \"AES256\"" },
-        .{ encryption ++ "sse_algorithm = 'aws:kms:dsse', bucket_key_enabled = True))", "aws_s3_bucket: for parameter bucket_encryption.bucket_key_enabled: it needs sse_algorithm = \"aws:kms\", and not \"aws:kms:dsse\"" },
+        .{ encryption ++ "sse_algorithm = 'aws:kms', kms_master_key_id = 'files'))", "aws.s3_bucket: for parameter bucket_encryption.kms_master_key_id: \"files\" is not the ID, the ARN or the alias of a KMS key, such as alias/database" },
+        .{ encryption ++ "sse_algorithm = 'AES256', kms_master_key_id = 'alias/files'))", "aws.s3_bucket: for parameter bucket_encryption.kms_master_key_id: AES256 takes no key of KMS" },
+        .{ encryption ++ "sse_algorithm = 'aws:kms', kms_master_key_id = '" ++ far_arn ++ "'))", "aws.s3_bucket: for parameter bucket_encryption.kms_master_key_id: the key is in eu-west-1, and not in us-east-1" },
+        .{ encryption ++ "sse_algorithm = 'AES256', bucket_key_enabled = True))", "aws.s3_bucket: for parameter bucket_encryption.bucket_key_enabled: it needs sse_algorithm = \"aws:kms\", and not \"AES256\"" },
+        .{ encryption ++ "sse_algorithm = 'aws:kms:dsse', bucket_key_enabled = True))", "aws.s3_bucket: for parameter bucket_encryption.bucket_key_enabled: it needs sse_algorithm = \"aws:kms\", and not \"aws:kms:dsse\"" },
     });
     for ([_][]const u8{
         "sse_algorithm = 'AES256'",
@@ -54,13 +54,13 @@ test "object lock" {
     const lock = "object_lock_configuration = ObjectLockConfiguration(";
     const retention = versioned ++ lock ++ "default_retention = DefaultRetention(mode = 'GOVERNANCE'";
     try support.expect_failures(&.{
-        .{ bucket ++ lock ++ "))", "aws_s3_bucket: for parameter object_lock_configuration: it needs versioning = \"Enabled\"" },
-        .{ bucket ++ "versioning = 'Suspended', " ++ lock ++ "))", "aws_s3_bucket: for parameter object_lock_configuration: it needs versioning = \"Enabled\"" },
-        .{ retention ++ ")))", "aws_s3_bucket: for parameter object_lock_configuration.default_retention: it needs exactly one of days and years" },
-        .{ retention ++ ", days = 1, years = 1)))", "aws_s3_bucket: for parameter object_lock_configuration.default_retention: it needs exactly one of days and years" },
-        .{ retention ++ ", days = 0)))", "aws_s3_bucket: for parameter object_lock_configuration.default_retention.days: 0 is not between 1 and 36500" },
-        .{ retention ++ ", days = 36501)))", "aws_s3_bucket: for parameter object_lock_configuration.default_retention.days: 36501 is not between 1 and 36500" },
-        .{ retention ++ ", years = 101)))", "aws_s3_bucket: for parameter object_lock_configuration.default_retention.years: 101 is not between 1 and 100" },
+        .{ bucket ++ lock ++ "))", "aws.s3_bucket: for parameter object_lock_configuration: it needs versioning = \"Enabled\"" },
+        .{ bucket ++ "versioning = 'Suspended', " ++ lock ++ "))", "aws.s3_bucket: for parameter object_lock_configuration: it needs versioning = \"Enabled\"" },
+        .{ retention ++ ")))", "aws.s3_bucket: for parameter object_lock_configuration.default_retention: it needs exactly one of days and years" },
+        .{ retention ++ ", days = 1, years = 1)))", "aws.s3_bucket: for parameter object_lock_configuration.default_retention: it needs exactly one of days and years" },
+        .{ retention ++ ", days = 0)))", "aws.s3_bucket: for parameter object_lock_configuration.default_retention.days: 0 is not between 1 and 36500" },
+        .{ retention ++ ", days = 36501)))", "aws.s3_bucket: for parameter object_lock_configuration.default_retention.days: 36501 is not between 1 and 36500" },
+        .{ retention ++ ", years = 101)))", "aws.s3_bucket: for parameter object_lock_configuration.default_retention.years: 101 is not between 1 and 100" },
     });
     try expect_right(versioned, lock, "))");
     for ([_][]const u8{ ", days = 1", ", days = 36500", ", years = 100" }) |fields| try expect_right(retention, fields, ")))");
@@ -68,25 +68,25 @@ test "object lock" {
 
 test "access logs" {
     const logging = others ++ bucket ++ "logging_configuration = LoggingConfiguration(destination_bucket = ";
-    const encrypted = "secret = aws_s3_bucket(name = 'secret', region = virginia, bucket_encryption = BucketEncryption(sse_algorithm = 'aws:kms'))\n";
-    const locked = "locked_logs = aws_s3_bucket(name = 'locked-logs', region = virginia, versioning = 'Enabled', object_lock_configuration = ObjectLockConfiguration())\n";
+    const encrypted = "secret = aws.s3_bucket(name = 'secret', region = virginia, bucket_encryption = BucketEncryption(sse_algorithm = 'aws:kms'))\n";
+    const locked = "locked_logs = aws.s3_bucket(name = 'locked-logs', region = virginia, versioning = 'Enabled', object_lock_configuration = ObjectLockConfiguration())\n";
     try support.expect_failures(&.{
-        .{ logging ++ "copy))", "aws_s3_bucket: for parameter logging_configuration.destination_bucket: copy is in another account or region" },
-        .{ encrypted ++ logging ++ "secret))", "aws_s3_bucket: for parameter logging_configuration.destination_bucket: secret has the encryption aws:kms, and a bucket for logs needs AES256" },
-        .{ locked ++ logging ++ "locked_logs))", "aws_s3_bucket: for parameter logging_configuration.destination_bucket: locked-logs has object_lock_configuration, and S3 writes no logs to such a bucket" },
-        .{ logging ++ "logs, log_file_prefix = ''))", "aws_s3_bucket: for parameter logging_configuration.log_file_prefix: \"\" is not a text in UTF-8 of 1 to 1024 bytes, without control characters" },
+        .{ logging ++ "copy))", "aws.s3_bucket: for parameter logging_configuration.destination_bucket: copy is in another account or region" },
+        .{ encrypted ++ logging ++ "secret))", "aws.s3_bucket: for parameter logging_configuration.destination_bucket: secret has the encryption aws:kms, and a bucket for logs needs AES256" },
+        .{ locked ++ logging ++ "locked_logs))", "aws.s3_bucket: for parameter logging_configuration.destination_bucket: locked-logs has object_lock_configuration, and S3 writes no logs to such a bucket" },
+        .{ logging ++ "logs, log_file_prefix = ''))", "aws.s3_bucket: for parameter logging_configuration.log_file_prefix: \"\" is not a text in UTF-8 of 1 to 1024 bytes, without control characters" },
     });
     for ([_][]const u8{ "logs", "logs, log_file_prefix = 'files/'" }) |fields| try expect_right(logging, fields, "))");
 }
 
 test "the filters of a lifecycle rule" {
     const end = ", expiration_in_days = 1)])";
-    const at = "aws_s3_bucket: for parameter lifecycle_rules[0]";
+    const at = "aws.s3_bucket: for parameter lifecycle_rules[0]";
     try support.expect_failures(&.{
         .{ rule ++ "id = ''" ++ end, at ++ ".id: the text is empty" },
         .{ rule ++ "id = '" ++ "a" ** 256 ++ "'" ++ end, at ++ ".id: the text has 256 characters, and the limit is 255" },
-        .{ versioned ++ "lifecycle_rules = [LifecycleRule(id = 'a', expiration_in_days = 1)] * 2)", "aws_s3_bucket: for parameter lifecycle_rules[1].id: \"a\" is the ID of lifecycle_rules[0] already" },
-        .{ versioned ++ "lifecycle_rules = [LifecycleRule(expiration_in_days = 1)] * 1001)", "aws_s3_bucket: for parameter lifecycle_rules: 1001 elements are more than 1000" },
+        .{ versioned ++ "lifecycle_rules = [LifecycleRule(id = 'a', expiration_in_days = 1)] * 2)", "aws.s3_bucket: for parameter lifecycle_rules[1].id: \"a\" is the ID of lifecycle_rules[0] already" },
+        .{ versioned ++ "lifecycle_rules = [LifecycleRule(expiration_in_days = 1)] * 1001)", "aws.s3_bucket: for parameter lifecycle_rules: 1001 elements are more than 1000" },
         .{ rule ++ "prefix = ''" ++ end, at ++ ".prefix: \"\" is not a text in UTF-8 of 1 to 1024 bytes, without control characters" },
         .{ rule ++ "tag_filters = {str(i): '' for i in range(11)}" ++ end, at ++ ".tag_filters: 11 tags are more than 10, the most for an object" },
         .{ rule ++ "tag_filters = {'': 'a'}" ++ end, at ++ ".tag_filters: the text is empty" },
@@ -110,7 +110,7 @@ test "the filters of a lifecycle rule" {
 }
 
 test "the actions of a lifecycle rule" {
-    const at = "aws_s3_bucket: for parameter lifecycle_rules[0]";
+    const at = "aws.s3_bucket: for parameter lifecycle_rules[0]";
     const no_versions = bucket ++ "lifecycle_rules = [LifecycleRule(";
     const no_effect = ": it has no effect without versioning. Set versioning = \"Enabled\" for the bucket";
     try support.expect_failures(&.{
@@ -142,7 +142,7 @@ fn transitions(comptime list: []const struct { []const u8, []const u8 }) []const
 }
 
 test "the order and the days of transitions" {
-    const at = "aws_s3_bucket: for parameter lifecycle_rules[0]";
+    const at = "aws.s3_bucket: for parameter lifecycle_rules[0]";
     const noncurrent = "noncurrent_version_transitions = [NoncurrentVersionTransition(storage_class = 'GLACIER_IR', transition_in_days = 4)";
     try support.expect_failures(&.{
         .{ rule ++ comptime transitions(&.{.{ "STANDARD", "1" }}) ++ ")])", "\"STANDARD\" is not a TransitionStorageClass (did you mean \"STANDARD_IA\"?)" },
@@ -170,7 +170,7 @@ test "the order and the days of transitions" {
 }
 
 test "CORS rules" {
-    const at = "aws_s3_bucket: for parameter cors_rules[0]";
+    const at = "aws.s3_bucket: for parameter cors_rules[0]";
     try support.expect_failures(&.{
         .{ cors_rule ++ "allowed_methods = [], allowed_origins = ['*'])])", at ++ ".allowed_methods: the rule needs a method" },
         .{ cors_rule ++ "allowed_methods = ['GET', 'PUT', 'GET'], allowed_origins = ['*'])])", at ++ ".allowed_methods[2]: the list has it already" },
@@ -180,32 +180,32 @@ test "CORS rules" {
         .{ cors_start ++ "allowed_headers = ['x-*-*'])])", at ++ ".allowed_headers: \"x-*-*\" is not the name of a header, with one * at most" },
         .{ cors_start ++ "exposed_headers = ['*'])])", at ++ ".exposed_headers: \"*\" is not the name of a header such as ETag" },
         .{ cors_start ++ "max_age = 2147483648)])", at ++ ".max_age: 2147483648 is not between 0 and 2147483647" },
-        .{ cors_start ++ "id = 'a')] * 2)", "aws_s3_bucket: for parameter cors_rules[1].id: \"a\" is the ID of cors_rules[0] already" },
-        .{ cors_start ++ ")] * 101)", "aws_s3_bucket: for parameter cors_rules: 101 rules are more than 100" },
+        .{ cors_start ++ "id = 'a')] * 2)", "aws.s3_bucket: for parameter cors_rules[1].id: \"a\" is the ID of cors_rules[0] already" },
+        .{ cors_start ++ ")] * 101)", "aws.s3_bucket: for parameter cors_rules: 101 rules are more than 100" },
     });
     try expect_right(cors_start, "allowed_headers = ['*'], exposed_headers = ['ETag'], max_age = 0", ")] * 100)");
 }
 
 test "replication" {
-    const at = "aws_s3_bucket: for parameter replication_rules[0]";
-    const needs_versions = "aws_s3_bucket: for parameter replication_rules: they need versioning = \"Enabled\"";
+    const at = "aws.s3_bucket: for parameter replication_rules[0]";
+    const needs_versions = "aws.s3_bucket: for parameter replication_rules: they need versioning = \"Enabled\"";
     const one_rule = "replication_rules = [ReplicationRule(priority = 1, " ++ to_copy ++ ")])";
     const encrypted = others ++ versioned ++ "bucket_encryption = BucketEncryption(sse_algorithm = 'aws:kms'), replication_role = role, replication_rules = [ReplicationRule(priority = 1, destination = ReplicationDestination(bucket = copy";
     const second_rule = "), ReplicationRule(priority = 1, destination = ReplicationDestination(bucket = ";
     try support.expect_failures(&.{
-        .{ versioned ++ "replication_role = role)", "aws_s3_bucket: for parameter replication_role: it needs replication_rules" },
-        .{ others ++ versioned ++ one_rule, "aws_s3_bucket: for parameter replication_rules: they need replication_role, the role that S3 assumes to copy the objects" },
-        .{ others ++ versioned ++ "replication_role = test_role, " ++ one_rule, "aws_s3_bucket: for parameter replication_role: a is in another account" },
+        .{ versioned ++ "replication_role = role)", "aws.s3_bucket: for parameter replication_role: it needs replication_rules" },
+        .{ others ++ versioned ++ one_rule, "aws.s3_bucket: for parameter replication_rules: they need replication_role, the role that S3 assumes to copy the objects" },
+        .{ others ++ versioned ++ "replication_role = test_role, " ++ one_rule, "aws.s3_bucket: for parameter replication_role: a is in another account" },
         .{ others ++ bucket ++ "replication_role = role, " ++ one_rule, needs_versions },
         .{ others ++ bucket ++ "versioning = 'Suspended', replication_role = role, " ++ one_rule, needs_versions },
         .{ others ++ versioned ++ "replication_role = role, replication_rules = [ReplicationRule(priority = 2147483648, " ++ to_copy ++ ")])", at ++ ".priority: 2147483648 is not between 0 and 2147483647" },
-        .{ replication ++ "id = 'a', " ++ to_copy ++ ")] * 2)", "aws_s3_bucket: for parameter replication_rules[1].id: \"a\" is the ID of replication_rules[0] already" },
-        .{ replication ++ to_copy ++ second_rule ++ "copy))])", "aws_s3_bucket: for parameter replication_rules[1].priority: replication_rules[0] has the priority 1 already" },
-        .{ replication ++ to_copy ++ second_rule ++ "locked))])", "aws_s3_bucket: for parameter replication_rules[1].priority: replication_rules[0] has the priority 1 already" },
+        .{ replication ++ "id = 'a', " ++ to_copy ++ ")] * 2)", "aws.s3_bucket: for parameter replication_rules[1].id: \"a\" is the ID of replication_rules[0] already" },
+        .{ replication ++ to_copy ++ second_rule ++ "copy))])", "aws.s3_bucket: for parameter replication_rules[1].priority: replication_rules[0] has the priority 1 already" },
+        .{ replication ++ to_copy ++ second_rule ++ "locked))])", "aws.s3_bucket: for parameter replication_rules[1].priority: replication_rules[0] has the priority 1 already" },
         .{ replication ++ "id = '\u{e9}', " ++ to_copy ++ ")])", at ++ ".id: \"\u{e9}\" is not an ID of 1 to 255 ASCII characters, without control characters" },
         .{ replication ++ "tag_filters = {'': 'a'}, " ++ to_copy ++ ")])", at ++ ".tag_filters: the text is empty" },
         .{ replication ++ "tag_filters = {'a': 'b'}, delete_marker_replication = 'Enabled', " ++ to_copy ++ ")])", at ++ ".delete_marker_replication: S3 does not copy delete markers for a rule with tag_filters" },
-        .{ "far = aws_s3_bucket(name = 'far', region = aws_region(account = test, name = 'us-east-1'), versioning = 'Enabled')\n" ++ replication ++ "destination = ReplicationDestination(bucket = far))])", at ++ ".destination.bucket: far is in another account. castor cannot declare that yet" },
+        .{ "far = aws.s3_bucket(name = 'far', region = aws.region(account = test, name = 'us-east-1'), versioning = 'Enabled')\n" ++ replication ++ "destination = ReplicationDestination(bucket = far))])", at ++ ".destination.bucket: far is in another account. castor cannot declare that yet" },
         .{ replication ++ "destination = ReplicationDestination(bucket = logs))])", at ++ ".destination.bucket: logs needs versioning = \"Enabled\"" },
         .{ others ++ versioned ++ "object_lock_configuration = ObjectLockConfiguration(), replication_role = role, " ++ one_rule, at ++ ".destination.bucket: copy needs object_lock_configuration, because files has it" },
         .{ replication ++ "destination = ReplicationDestination(bucket = copy, replica_kms_key_id = 'arn:aws:kms:us-east-1:222222222222:alias/files'))])", at ++ ".destination.replica_kms_key_id: the key is in us-east-1, and not in eu-west-1" },

@@ -66,7 +66,7 @@ fn write_heading(canvas: Canvas, function: []const u8, declared: anytype, trace:
     try canvas.end_line();
 }
 
-/// The function, and the name of a resource that has one: `aws_vpc "web"`.
+/// The function, and the name of a resource that has one: `aws.vpc "web"`.
 pub fn title_of(function: []const u8, declared: anytype) uikit.Title {
     return .{ .kind = function, .name = name_of(declared) };
 }
@@ -314,18 +314,18 @@ pub const Printer = struct {
         try printer.canvas.write(.quiet, ")");
     }
 
-    /// Writes what a handle stands for: `aws_vpc "web"`, or `aws_region "us-east-1" in aws_account "production" (111122223333)`.
+    /// Writes what a handle stands for: `aws.vpc "web"`, or `aws.region "us-east-1" in aws.account "production" (111122223333)`.
     /// When another account, region or zone has a resource with the same type and name, that place follows the name. So do the
     /// VPCs of a private hosted zone.
     fn write_reference(printer: Printer, handle: anytype) Error!void {
         if (data_source.find(printer.resources, handle)) |source| return show_data_source.write_reference(printer, source);
         const target = printer.resources.target_of(handle);
         if (@TypeOf(target) == aws.Account) {
-            try printer.write_reference_title("aws_account", target);
+            try printer.write_reference_title("aws.account", target);
             return printer.canvas.print(.quiet, " ({s})", .{target.id});
         }
         if (@TypeOf(target) == aws.Region) {
-            try printer.write_reference_title("aws_region", target);
+            try printer.write_reference_title("aws.region", target);
             try printer.canvas.write(.quiet, " in ");
             return printer.write_reference(target.account);
         }
@@ -352,7 +352,7 @@ pub const Printer = struct {
         }
     }
 
-    /// Writes what identifies a resource without a name: `aws_listener(load_balancer = aws_load_balancer "web", port = 443)`.
+    /// Writes what identifies a resource without a name: `aws.listener(load_balancer = aws.load_balancer "web", port = 443)`.
     fn write_key_reference(printer: Printer, function: []const u8, target: anytype) Error!void {
         try printer.canvas.write(.record, function);
         try printer.canvas.write(.quiet, "(");

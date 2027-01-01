@@ -1,9 +1,9 @@
 # Values that a parser of YAML can change. tools/cloud_init/check_user_data.py compares them with cloud_init_values.json.
 
-production = aws_account(name = "production", id = "222222222222")
-virginia = aws_region(account = production, name = "us-east-1")
-vpc = aws_vpc(name = "values", region = virginia, cidr_block = "10.0.0.0/16")
-group = aws_security_group(
+production = aws.account(name = "production", id = "222222222222")
+virginia = aws.region(account = production, name = "us-east-1")
+vpc = aws.vpc(name = "values", region = virginia, cidr_block = "10.0.0.0/16")
+group = aws.security_group(
     name        = "values",
     vpc         = vpc,
     description = "Values",
@@ -11,7 +11,7 @@ group = aws_security_group(
     egress      = [],
 )
 
-aws_launch_template(
+aws.launch_template(
     name            = "values",
     region          = virginia,
     image_id        = "ami-0123456789abcdef0",

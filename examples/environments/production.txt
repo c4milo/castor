@@ -1,25 +1,25 @@
-aws_vpc "production"  # network.star:11
-    region               = aws_region "us-east-1" in aws_account "production" (222222222222)
+aws.vpc "production"  # network.star:11
+    region               = aws.region "us-east-1" in aws.account "production" (222222222222)
     cidr_block           = "10.0.0.0/16"
     enable_dns_support   = True
     enable_dns_hostnames = False
 
-aws_subnet "production-a"  # network.star:17
-    vpc                             = aws_vpc "production"
+aws.subnet "production-a"  # network.star:17
+    vpc                             = aws.vpc "production"
     cidr_block                      = "10.0.0.0/20"
     availability_zone               = "us-east-1a"
     map_public_ip_on_launch         = False
     assign_ipv6_address_on_creation = False
 
-aws_subnet "production-b"  # network.star:17
-    vpc                             = aws_vpc "production"
+aws.subnet "production-b"  # network.star:17
+    vpc                             = aws.vpc "production"
     cidr_block                      = "10.0.16.0/20"
     availability_zone               = "us-east-1b"
     map_public_ip_on_launch         = False
     assign_ipv6_address_on_creation = False
 
-aws_subnet "production-c"  # network.star:17
-    vpc                             = aws_vpc "production"
+aws.subnet "production-c"  # network.star:17
+    vpc                             = aws.vpc "production"
     cidr_block                      = "10.0.32.0/20"
     availability_zone               = "us-east-1c"
     map_public_ip_on_launch         = False

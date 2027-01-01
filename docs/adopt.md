@@ -7,12 +7,12 @@ creates, changes and tags nothing. Like `castor apply --dry-run`, it works only 
 
 ```console
 $ castor adopt --id subnet-0a1b2c3d4e5f60718
-account = aws_account(name = "123456789012", id = "123456789012")
-us_east_1 = aws_region(account = account, name = "us-east-1")
+account = aws.account(name = "123456789012", id = "123456789012")
+us_east_1 = aws.region(account = account, name = "us-east-1")
 
 vpc_0fedcba9876543210 = aws.data.vpc(region = us_east_1, id = "vpc-0fedcba9876543210")
 
-web_a_subnet = aws_subnet(
+web_a_subnet = aws.subnet(
     name              = "web-a",
     vpc               = vpc_0fedcba9876543210,
     cidr_block        = "10.0.0.0/24",
@@ -89,15 +89,15 @@ castor leaves out what another account owns, such as a subnet of a VPC that the 
 
 The name of the account in the code is its ID. `--account-name production` gives it another one.
 
-To join the code of several runs, keep only one call of `aws_account` for each account. Two calls with the same ID and
+To join the code of several runs, keep only one call of `aws.account` for each account. Two calls with the same ID and
 different names are an error. When castor must assume a role in the account later, add the
 [`role_name`](aws.md#accounts-and-regions) to this call.
 
 ## What castor finds
 
-castor adopts these types: `aws_vpc`, `aws_vpc_cidr_block`, `aws_subnet`, `aws_internet_gateway`,
-`aws_egress_only_internet_gateway`, `aws_vpc_gateway_attachment`, `aws_eip`, `aws_nat_gateway`, `aws_route_table`,
-`aws_route`, `aws_subnet_route_table_association` and `aws_security_group`. The report names the other types that a
+castor adopts these types: `aws.vpc`, `aws.vpc_cidr_block`, `aws.subnet`, `aws.internet_gateway`,
+`aws.egress_only_internet_gateway`, `aws.vpc_gateway_attachment`, `aws.eip`, `aws.nat_gateway`, `aws.route_table`,
+`aws.route`, `aws.subnet_route_table_association` and `aws.security_group`. The report names the other types that a
 network often has, and that castor did not search.
 
 The name of a resource is its tag `Name`, or its ID when it has none. When several resources of a type have the same name in

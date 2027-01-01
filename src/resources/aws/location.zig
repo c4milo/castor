@@ -123,7 +123,7 @@ pub fn partition_of(resources: *const ResourceList, account: Handle(Account)) aw
 }
 
 pub fn declare_account(resources: *ResourceList, evaluator: *Evaluator, account: Account) Error!Handle(Account) {
-    const scope: Scope = .init(resources, evaluator, "aws_account");
+    const scope: Scope = .init(resources, evaluator, "aws.account");
     try dique.check(scope, account);
     for (resources.providers.aws.accounts.items, 0..) |known, index| {
         const has_same_name = std.mem.eql(u8, known.name, account.name);
@@ -141,7 +141,7 @@ pub fn declare_account(resources: *ResourceList, evaluator: *Evaluator, account:
 
 /// A second call for the same region returns the first handle, so that each file can name the regions that it needs.
 pub fn declare_region(resources: *ResourceList, evaluator: *Evaluator, region: Region) Error!Handle(Region) {
-    const scope: Scope = .init(resources, evaluator, "aws_region");
+    const scope: Scope = .init(resources, evaluator, "aws.region");
     const partition = (aws_region.find(region.name) orelse return scope.refuse("name", "\"{s}\" is not a region that castor knows, such as us-east-1", .{region.name})).partition;
     for (resources.providers.aws.regions.items, 0..) |known, index| {
         if (known.account.index == region.account.index and std.mem.eql(u8, known.name, region.name)) return .{ .index = @intCast(index) };

@@ -18,11 +18,11 @@ const proxy_index = 1;
 const server_index = 2;
 
 const source = support.vpc_source ++
-    \\proxy = aws_security_group(name = "proxy", vpc = web, description = "The proxy", ingress = [
+    \\proxy = aws.security_group(name = "proxy", vpc = web, description = "The proxy", ingress = [
     \\    Ingress(from_port = 443, to_port = 443, cidr_ip = "0.0.0.0/0", description = "HTTPS & more"),
     \\    Ingress(ip_protocol = "-1", self = True),
     \\], egress = [Egress(cidr_ip = "0.0.0.0/0")])
-    \\aws_security_group(name = "server", vpc = web, description = "The server", ingress = [
+    \\aws.security_group(name = "server", vpc = web, description = "The server", ingress = [
     \\    Ingress(from_port = 5432, to_port = 5433, source_security_group = proxy),
     \\], egress = [Egress(from_port = 443, to_port = 443, destination_security_group = proxy)])
     \\
@@ -80,7 +80,7 @@ test "one rule on each page" {
 
 test "the fields that need a new group" {
     const self = try Test.start(support.vpc_source ++
-        \\aws_security_group(name = "proxy", vpc = web, description = "The proxy", ingress = [], egress = [Egress(cidr_ip = "0.0.0.0/0")])
+        \\aws.security_group(name = "proxy", vpc = web, description = "The proxy", ingress = [], egress = [Egress(cidr_ip = "0.0.0.0/0")])
     );
     defer self.end();
     const session = self.client.virginia;
@@ -113,7 +113,7 @@ test "a rule that the file does not declare" {
 
 test "the outgoing rule that AWS gives a new group" {
     const self = try Test.start(support.vpc_source ++
-        \\aws_security_group(name = "server", vpc = web, description = "The server", ingress = [], egress = [])
+        \\aws.security_group(name = "server", vpc = web, description = "The server", ingress = [], egress = [])
     );
     defer self.end();
     const session = self.client.virginia;

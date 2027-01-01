@@ -1,4 +1,4 @@
-//! What a load balancer does with its traffic: `aws_listener` and `aws_listener_rule`.
+//! What a load balancer does with its traffic: `aws.listener` and `aws.listener_rule`.
 const std = @import("std");
 const alondra = @import("alondra");
 const checks = @import("checks.zig");

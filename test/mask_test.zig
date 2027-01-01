@@ -12,15 +12,15 @@ const secret = "hunter2";
 const masked = "mask('" ++ secret ++ "')";
 
 const preamble =
-    \\production = aws_account(name = "production", id = "222222222222")
-    \\virginia = aws_region(account = production, name = "us-east-1")
-    \\vpc = aws_vpc(name = "web", region = virginia, cidr_block = "10.0.0.0/16")
-    \\group = aws_security_group(name = "web", vpc = vpc, description = "web", ingress = [], egress = [])
+    \\production = aws.account(name = "production", id = "222222222222")
+    \\virginia = aws.region(account = production, name = "us-east-1")
+    \\vpc = aws.vpc(name = "web", region = virginia, cidr_block = "10.0.0.0/16")
+    \\group = aws.security_group(name = "web", vpc = vpc, description = "web", ingress = [], egress = [])
     \\
 ;
 
 fn template_with(comptime user_data: []const u8) []const u8 {
-    return "aws_launch_template(name = 'web', region = virginia, image_id = 'ami-0123456789abcdef0', instance_type = 'm7a.large', security_groups = [group], user_data = " ++ user_data ++ ")\n";
+    return "aws.launch_template(name = 'web', region = virginia, image_id = 'ami-0123456789abcdef0', instance_type = 'm7a.large', security_groups = [group], user_data = " ++ user_data ++ ")\n";
 }
 
 fn deployment_with(comptime engine_env: []const u8) []const u8 {
@@ -111,9 +111,9 @@ test "no output has the text" {
         "x = cloud_config(hostname = " ++ masked ++ ")",
         "x = cloud_config(autoinstall = {'a': " ++ masked ++ "})",
         // alondra finds the wrong enum value before the run.
-        "x = mask(str(aws_volume(name = 'a', region = virginia, availability_zone = 'us-east-1a', size = 1, volume_type = '" ++ secret ++ "')))",
-        "aws_vpc(name = " ++ masked ++ ", region = virginia, cidr_block = '10.1.0.0/16')",
-        "aws_secrets_manager_secret(name = 'a', region = virginia, secret_string = " ++ masked ++ ")",
+        "x = mask(str(aws.volume(name = 'a', region = virginia, availability_zone = 'us-east-1a', size = 1, volume_type = '" ++ secret ++ "')))",
+        "aws.vpc(name = " ++ masked ++ ", region = virginia, cidr_block = '10.1.0.0/16')",
+        "aws.secrets_manager_secret(name = 'a', region = virginia, secret_string = " ++ masked ++ ")",
         "fail(" ++ masked ++ ", str(" ++ masked ++ "), repr([" ++ masked ++ "]))",
         "x = '%s' % [" ++ masked ++ "]",
         "x = '{}'.format(" ++ masked ++ ")",
@@ -155,10 +155,10 @@ test "a masked value in another text" {
 
 test "only some arguments take a masked value" {
     const help = "Only user_data and the values of engine_env take a masked value";
-    try expect_parts("aws_vpc(name = " ++ masked ++ ", region = virginia, cidr_block = '10.1.0.0/16')", .{ .headline = "name has the wrong type", .note = "got Masked, want str", .help = help });
-    try expect_parts("aws_vpc(name = 'x', region = virginia, cidr_block = '10.1.0.0/16', tags = {'a': " ++ masked ++ "})", .{ .headline = "A value has the wrong type", .note = "got Masked, want str", .help = help });
-    try expect_failure("aws_secrets_manager_secret(name = 'a', region = virginia, secret_string = " ++ masked ++ ")", "aws_secrets_manager_secret: unexpected keyword argument secret_string");
-    try expect_failure("aws_db_instance(master_user_password = " ++ masked ++ ")", "aws_db_instance: unexpected keyword argument master_user_password");
+    try expect_parts("aws.vpc(name = " ++ masked ++ ", region = virginia, cidr_block = '10.1.0.0/16')", .{ .headline = "name has the wrong type", .note = "got Masked, want str", .help = help });
+    try expect_parts("aws.vpc(name = 'x', region = virginia, cidr_block = '10.1.0.0/16', tags = {'a': " ++ masked ++ "})", .{ .headline = "A value has the wrong type", .note = "got Masked, want str", .help = help });
+    try expect_failure("aws.secrets_manager_secret(name = 'a', region = virginia, secret_string = " ++ masked ++ ")", "aws.secrets_manager_secret: unexpected keyword argument secret_string");
+    try expect_failure("aws.db_instance(master_user_password = " ++ masked ++ ")", "aws.db_instance: unexpected keyword argument master_user_password");
 }
 
 test "the help for a masked value in the wrong place" {
@@ -177,7 +177,7 @@ test "cloud_config writes a plain text, so it refuses a masked value" {
     try expect_parts("x = cloud_config(hostname = " ++ masked ++ ")", .{ .headline = "hostname has the wrong type", .note = "got Masked, want str | None", .help = help });
     try expect_parts("x = cloud_init.WriteFile(path = '/a', content = " ++ masked ++ ")", .{ .headline = "content has the wrong type", .note = "got Masked, want str | None", .help = help });
     try expect_failure("x = cloud_config(autoinstall = {'a': " ++ masked ++ "})", "cloud_config: for parameter autoinstall.a: the value has the type Masked, and it can be only None, a bool, an int, a float, a str, a list, a tuple or a dict");
-    try expect_failure(template_with("cloud_config(runcmd = [str(" ++ masked ++ ")])"), "aws_launch_template: for parameter user_data: the text has <Masked> in place of a masked value");
+    try expect_failure(template_with("cloud_config(runcmd = [str(" ++ masked ++ ")])"), "aws.launch_template: for parameter user_data: the text has <Masked> in place of a masked value");
     // A record that is not of `cloud_init`.
     try expect_parts("x = Ingress(description = " ++ masked ++ ")", .{ .headline = "description has the wrong type", .note = "got Masked, want str | None", .help = "Only user_data and the values of engine_env take a masked value" });
     // castor still refuses a secret.
@@ -205,15 +205,15 @@ test "a mistake below more calls than alondra keeps" {
 test "the name of the type in place of the text" {
     const parts: support.Parts = .{ .headline = "The text has <Masked> in place of a masked value", .help = "Make the whole text first, and then mask it, as in mask(\"TOKEN=\" + token)" };
     inline for (.{ "'a' + str(" ++ masked ++ ")", "repr([" ++ masked ++ "])", "mask(str(" ++ masked ++ "))" }) |text| {
-        try expect_parts("aws_launch_template(name = 'web', region = virginia, image_id = 'ami-0123456789abcdef0', instance_type = 'm7a.large', security_groups = [group], user_data = " ++ text ++ ")", parts);
+        try expect_parts("aws.launch_template(name = 'web', region = virginia, image_id = 'ami-0123456789abcdef0', instance_type = 'm7a.large', security_groups = [group], user_data = " ++ text ++ ")", parts);
     }
     try expect_failure(deployment_with("{'A': str(" ++ masked ++ ")}"), "coreweave_inference_deployment: for parameter runtime.engine_env.A: the text has <Masked> in place of a masked value");
 }
 
 test "the wrong type for an argument that takes a masked value" {
-    try expect_failure(template_with("1"), "aws_launch_template: for parameter user_data: got int, want str | Masked | None");
+    try expect_failure(template_with("1"), "aws.launch_template: for parameter user_data: got int, want str | Masked | None");
     // castor finds it before the run, so also in a function that nothing calls.
-    try expect_failure(comptime "def f() -> None:\n    " ++ template_with("1"), "aws_launch_template: for parameter user_data: got int, want str | Masked | None");
+    try expect_failure(comptime "def f() -> None:\n    " ++ template_with("1"), "aws.launch_template: for parameter user_data: got int, want str | Masked | None");
     try expect_parts(template_with("vpc"), .{ .headline = "user_data has the wrong type", .note = "got Vpc, want str | Masked | None" });
     try expect_parts(deployment_with("{'A': 1}"), .{ .headline = "A value has the wrong type", .note = "got int, want str | Masked" });
     try expect_success(template_with("None"));
@@ -221,8 +221,8 @@ test "the wrong type for an argument that takes a masked value" {
 
 test "the checks of a masked text" {
     try expect_success(template_with("mask('a' * 16384)"));
-    try expect_failure(template_with("mask('a' * 16385)"), "aws_launch_template: for parameter user_data: 16385 bytes are more than 16384");
-    try expect_failure(template_with("mask(' #!/bin/sh')"), "aws_launch_template: for parameter user_data: the text has white space or a line break before \"#!\", so Linux cannot run the script. Start the text with \"#!\", directly after the opening quotes");
+    try expect_failure(template_with("mask('a' * 16385)"), "aws.launch_template: for parameter user_data: 16385 bytes are more than 16384");
+    try expect_failure(template_with("mask(' #!/bin/sh')"), "aws.launch_template: for parameter user_data: the text has white space or a line break before \"#!\", so Linux cannot run the script. Start the text with \"#!\", directly after the opening quotes");
     try expect_failure(deployment_with("{'A': mask('é'[1:])}"), "coreweave_inference_deployment: for parameter runtime.engine_env: the value of A is not UTF-8");
 }
 

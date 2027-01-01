@@ -1,4 +1,4 @@
-//! The conditions of `aws_listener_rule`: what a request must have before the rule applies.
+//! The conditions of `aws.listener_rule`: what a request must have before the rule applies.
 const cidr = @import("../../builtin/cidr.zig");
 const std = @import("std");
 const alondra = @import("alondra");

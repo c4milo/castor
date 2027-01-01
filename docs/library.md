@@ -33,16 +33,16 @@ Without the option, a project gets only the module `aws`, which sends requests t
 The parameters of a function say which values the file needs. By convention, its name is `main`. This is `network.star`:
 
 ```python
-production = aws_account(name = "production", id = "222222222222")
+production = aws.account(name = "production", id = "222222222222")
 
 def main(customer: str, region: str, cidr_block: str, zones: list[Zone]) -> None:
-    vpc = aws_vpc(
+    vpc = aws.vpc(
         name       = customer,
-        region     = aws_region(account = production, name = region),
+        region     = aws.region(account = production, name = region),
         cidr_block = cidr_block,
     )
     for zone in zones:
-        aws_subnet(
+        aws.subnet(
             name                    = "%s-%s" % (customer, zone.name),
             vpc                     = vpc,
             cidr_block              = cidr_subnet(
@@ -113,7 +113,7 @@ try configuration.call("network.star", @embedFile("network.star"), "main", reque
 `all` gives the resources of one type, in the order of the calls. `get` gives the resource that an argument names:
 
 ```zig
-var subnets = configuration.resources.all(castor.ResourceType("aws_subnet"));
+var subnets = configuration.resources.all(castor.ResourceType("aws.subnet"));
 while (subnets.next()) |subnet| {
     const vpc = configuration.resources.get(subnet.vpc);
     std.debug.print("{s} {s} in {s}\n", .{ subnet.name, subnet.cidr_block, vpc.name });

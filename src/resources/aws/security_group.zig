@@ -1,4 +1,4 @@
-//! Security groups: `aws_security_group`, and its rules `Ingress` and `Egress`.
+//! Security groups: `aws.security_group`, and its rules `Ingress` and `Egress`.
 const checks = @import("checks.zig");
 const cidr = @import("../../builtin/cidr.zig");
 const data_source = @import("data_source.zig");
@@ -152,7 +152,7 @@ pub const SecurityGroup = struct {
             scope.depend_on(connection);
         } else if (position == null or std.mem.eql(u8, region, other_region)) {
             if (position) |known| return scope.leave_unchecked(parameter, known, "vpc_peering_connection", .not_read);
-            return scope.refuse(parameter, "{s} is in the VPC {s}, and the rule needs an earlier call of aws_vpc_peering_connection between {s} and {s}", .{ other.name, other_vpc.name, vpc.name, other_vpc.name });
+            return scope.refuse(parameter, "{s} is in the VPC {s}, and the rule needs an earlier call of aws.vpc_peering_connection between {s} and {s}", .{ other.name, other_vpc.name, vpc.name, other_vpc.name });
         }
         if (!std.mem.eql(u8, region, other_region)) return scope.refuse(parameter, "{s} is in {s}, and a rule can name a group of a peer VPC only in {s}, the region of its own group", .{ other.name, other_region, region });
     }

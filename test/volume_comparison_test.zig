@@ -20,11 +20,11 @@ const volume_index = 4;
 const attachment_index = 5;
 
 const source = support.vpc_source ++
-    \\subnet = aws_subnet(name = "web-a", vpc = web, cidr_block = "10.0.0.0/24", availability_zone = "us-east-1a")
-    \\server_group = aws_security_group(name = "server", vpc = web, description = "Test", ingress = [], egress = [])
-    \\server = aws_instance(name = "server", subnet = subnet, image_id = "ami-0123456789abcdef0", instance_type = "m7a.large", security_groups = [server_group])
-    \\data = aws_volume(name = "data", region = region, availability_zone = "us-east-1a", size = 100)
-    \\aws_volume_attachment(volume = data, instance = server, device = "/dev/sdf")
+    \\subnet = aws.subnet(name = "web-a", vpc = web, cidr_block = "10.0.0.0/24", availability_zone = "us-east-1a")
+    \\server_group = aws.security_group(name = "server", vpc = web, description = "Test", ingress = [], egress = [])
+    \\server = aws.instance(name = "server", subnet = subnet, image_id = "ami-0123456789abcdef0", instance_type = "m7a.large", security_groups = [server_group])
+    \\data = aws.volume(name = "data", region = region, availability_zone = "us-east-1a", size = 100)
+    \\aws.volume_attachment(volume = data, instance = server, device = "/dev/sdf")
     \\
 ;
 
@@ -109,7 +109,7 @@ test "the performance of each volume type" {
         .{ .arguments = "volume_type = \"io2\", iops = 500", .volume_type = .io2, .iops = 500, .differences = 0 },
         .{ .arguments = "volume_type = \"gp2\"", .volume_type = .gp2, .differences = 0 },
     }) |case| {
-        const self = try Test.start(support.vpc_source ++ "aws_volume(name = \"data\", region = region, availability_zone = \"us-east-1a\", size = 100, " ++ case.arguments ++ ")");
+        const self = try Test.start(support.vpc_source ++ "aws.volume(name = \"data\", region = region, availability_zone = \"us-east-1a\", size = 100, " ++ case.arguments ++ ")");
         defer self.end();
         _ = try self.client.virginia.call(ec2.CreateVolume{ .availability_zone = "us-east-1a", .size = 100, .volume_type = case.volume_type, .iops = case.iops, .throughput = case.throughput, .encrypted = true, .client_token = "token", .tag_specifications = &.{.{ .resource_type = .volume, .tags = &named("data") }} });
         try self.compare();
@@ -149,8 +149,8 @@ test "a volume without an instance, and the states of an attachment" {
 
 test "two volumes of one instance" {
     const self = try Test.start(source ++
-        \\logs = aws_volume(name = "logs", region = region, availability_zone = "us-east-1a", size = 10)
-        \\aws_volume_attachment(volume = logs, instance = server, device = "/dev/sdg")
+        \\logs = aws.volume(name = "logs", region = region, availability_zone = "us-east-1a", size = 10)
+        \\aws.volume_attachment(volume = logs, instance = server, device = "/dev/sdg")
     );
     defer self.end();
     const session = self.client.virginia;

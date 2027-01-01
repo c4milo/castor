@@ -2,9 +2,9 @@
 # such as that of a CI job, and assumes the role of each account. No file has a credential.
 
 def network(stage: str, id: str, role_name: str, cidr_block: str) -> None:
-    account = aws_account(name = stage, id = id, role_name = role_name)
-    region = aws_region(account = account, name = "us-east-1")
-    aws_vpc(name = stage, region = region, cidr_block = cidr_block)
+    account = aws.account(name = stage, id = id, role_name = role_name)
+    region = aws.region(account = account, name = "us-east-1")
+    aws.vpc(name = stage, region = region, cidr_block = cidr_block)
 
 network("staging", "222222222222", "castor", "10.0.0.0/16")
 # This role has the path /deploy/.

@@ -309,7 +309,7 @@ const Blocks = struct {
     }
 };
 
-/// The first line of a resource: `~ aws_vpc web  vpc-0a1b2c3d`.
+/// The first line of a resource: `~ aws.vpc web  vpc-0a1b2c3d`.
 const ResourceLine = struct {
     sign: Sign,
     function: []const u8,

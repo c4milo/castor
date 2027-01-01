@@ -1,8 +1,8 @@
 # The servers of an application, in a VPC that another team owns. castor only reads the VPC, its two private subnets and the
 # security group of the VPN. It makes the servers, their security group and two subnets for a database.
 
-production = aws_account(name = "production", id = "222222222222")
-virginia = aws_region(account = production, name = "us-east-1")
+production = aws.account(name = "production", id = "222222222222")
+virginia = aws.region(account = production, name = "us-east-1")
 
 network = aws.data.vpc(
     region     = virginia,
@@ -24,7 +24,7 @@ vpn = aws.data.security_group(
     id     = "sg-0a1b2c3d4e5f60718",
 )
 
-web = aws_security_group(
+web = aws.security_group(
     name        = "web",
     vpc         = network,
     description = "The web servers",
@@ -34,7 +34,7 @@ web = aws_security_group(
 
 def add_servers() -> None:
     for zone, subnet in subnets.items():
-        aws_instance(
+        aws.instance(
             name            = "web-" + zone,
             subnet          = subnet,
             image_id        = "ami-0123456789abcdef0",
@@ -45,7 +45,7 @@ def add_servers() -> None:
 # The database of the application needs subnets of its own. These blocks must be free in the VPC.
 def add_database_subnets() -> None:
     for zone, block in {"a": "10.20.200.0/28", "b": "10.20.200.16/28"}.items():
-        aws_subnet(
+        aws.subnet(
             name              = "database-" + zone,
             vpc               = network,
             cidr_block        = block,

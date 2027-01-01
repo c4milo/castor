@@ -1,9 +1,9 @@
 //! The resources of AWS that a file can declare. Each one is a Zig struct, whose fields are the named arguments of a
-//! function in Starlark. The function has the name of its field in `Resource`.
+//! function in the module `aws`. The function has the name of its field in `Resource`.
 //!
 //! The names are those of AWS CloudFormation. A function has the name of the resource type: `AWS::EC2::VPCEndpoint` is
-//! `aws_vpc_endpoint`. The functions of S3, IAM, Route 53 and Secrets Manager have the service in their names
-//! too, such as `aws_s3_bucket`. An argument has the name of the property: `CidrBlock` is `cidr_block`. A property with the ID or the
+//! `aws.vpc_endpoint`. The functions of S3, IAM, Route 53 and Secrets Manager have the service in their names
+//! too, such as `aws.s3_bucket`. An argument has the name of the property: `CidrBlock` is `cidr_block`. A property with the ID or the
 //! ARN of another resource takes the resource itself: `VpcId` is `vpc`. These names differ:
 //!
 //! - `region` and `account` are castor's own. They say where the resource belongs.
@@ -22,7 +22,7 @@
 //!   `TransitGatewayAttachmentId`: AWS makes the attachment of a VPN connection, and no property has its ID.
 //!   `from_port` and `to_port` of an entry in a network ACL are `PortRange`, or the type and the code in `Icmp`. `vpc`,
 //!   `subnet` and so on of a flow log are `ResourceId`, and its `log_destination` is a bucket.
-//!   CloudFormation has no resource type for an AMI, so `aws_image` has the name in the API of EC2, as in `RegisterImage`
+//!   CloudFormation has no resource type for an AMI, so `aws.image` has the name in the API of EC2, as in `RegisterImage`
 //!   and `DescribeImages`. `uefi_data` is `UefiData` there, and `disk_image` is castor's own. `image` of an instance and of
 //!   a launch template is `ImageId`, for an AMI of the files.
 //! - Route 53: an element of `vpcs` of a hosted zone is both `VPCId` and `VPCRegion`.
@@ -99,67 +99,67 @@ const ResourceList = resource_list.ResourceList;
 pub const Account = location.Account;
 pub const Region = location.Region;
 
-/// One declared resource of AWS. The name of the field is the name of the function.
+/// One declared resource of AWS. The name of the field is the name of the function in the module `aws`.
 pub const Resource = union(enum) {
-    aws_vpc: network.Vpc,
-    aws_vpc_cidr_block: vpc_cidr_block.VpcCidrBlock,
-    aws_subnet: network.Subnet,
-    aws_internet_gateway: network.InternetGateway,
-    aws_egress_only_internet_gateway: network.EgressOnlyInternetGateway,
-    aws_vpc_gateway_attachment: network.VpcGatewayAttachment,
-    aws_nat_gateway: route.NatGateway,
-    aws_route_table: route.RouteTable,
-    aws_route: route.Route,
-    aws_subnet_route_table_association: route.SubnetRouteTableAssociation,
-    aws_network_acl: network_acl.NetworkAcl,
-    aws_network_acl_entry: network_acl.NetworkAclEntry,
-    aws_subnet_network_acl_association: network_acl.SubnetNetworkAclAssociation,
-    aws_dhcp_options: dhcp_options.DhcpOptions,
-    aws_vpc_dhcp_options_association: dhcp_options.VpcDhcpOptionsAssociation,
-    aws_flow_log: flow_log.FlowLog,
-    aws_vpc_peering_connection: vpc_peering_connection.VpcPeeringConnection,
-    aws_transit_gateway: transit_gateway.TransitGateway,
-    aws_transit_gateway_attachment: transit_gateway.TransitGatewayAttachment,
-    aws_customer_gateway: vpn.CustomerGateway,
-    aws_vpn_gateway: vpn.VpnGateway,
-    aws_vpn_connection: vpn.VpnConnection,
-    aws_vpn_connection_route: vpn.VpnConnectionRoute,
-    aws_transit_gateway_route_table: transit_gateway_route_table.TransitGatewayRouteTable,
-    aws_transit_gateway_route_table_association: transit_gateway_route_table.TransitGatewayRouteTableAssociation,
-    aws_transit_gateway_route_table_propagation: transit_gateway_route_table.TransitGatewayRouteTablePropagation,
-    aws_transit_gateway_route: transit_gateway_route_table.TransitGatewayRoute,
-    aws_vpc_endpoint: vpc_endpoint.VpcEndpoint,
-    aws_vpc_endpoint_service: vpc_endpoint_service.VpcEndpointService,
-    aws_vpc_endpoint_service_permissions: vpc_endpoint_service.VpcEndpointServicePermissions,
-    aws_prefix_list: prefix_list.PrefixList,
-    aws_security_group: security_group.SecurityGroup,
-    aws_image: ec2_image.Image,
-    aws_instance: ec2_instance.Instance,
-    aws_eip: ec2_instance.Eip,
-    aws_network_interface: network_interface.NetworkInterface,
-    aws_network_interface_attachment: network_interface.NetworkInterfaceAttachment,
-    aws_eip_association: network_interface.EipAssociation,
-    aws_launch_template: auto_scaling.LaunchTemplate,
-    aws_auto_scaling_group: auto_scaling.AutoScalingGroup,
-    aws_load_balancer: load_balancer.LoadBalancer,
-    aws_target_group: load_balancer.TargetGroup,
-    aws_listener: listener.Listener,
-    aws_listener_rule: listener.ListenerRule,
-    aws_volume: volume.Volume,
-    aws_volume_attachment: volume.VolumeAttachment,
-    aws_db_subnet_group: database.DbSubnetGroup,
-    aws_db_parameter_group: database.DbParameterGroup,
-    aws_db_instance: database.DbInstance,
-    aws_s3_bucket: s3_bucket.S3Bucket,
-    aws_s3_bucket_policy: s3_bucket_policy.S3BucketPolicy,
-    aws_secrets_manager_secret: secrets_manager.SecretsManagerSecret,
-    aws_iam_managed_policy: iam.IamManagedPolicy,
-    aws_iam_role: iam.IamRole,
-    aws_iam_instance_profile: iam.IamInstanceProfile,
-    aws_iam_oidc_provider: iam_provider.IamOidcProvider,
-    aws_iam_saml_provider: iam_provider.IamSamlProvider,
-    aws_route53_hosted_zone: route53.Route53HostedZone,
-    aws_route53_record_set: route53.Route53RecordSet,
+    vpc: network.Vpc,
+    vpc_cidr_block: vpc_cidr_block.VpcCidrBlock,
+    subnet: network.Subnet,
+    internet_gateway: network.InternetGateway,
+    egress_only_internet_gateway: network.EgressOnlyInternetGateway,
+    vpc_gateway_attachment: network.VpcGatewayAttachment,
+    nat_gateway: route.NatGateway,
+    route_table: route.RouteTable,
+    route: route.Route,
+    subnet_route_table_association: route.SubnetRouteTableAssociation,
+    network_acl: network_acl.NetworkAcl,
+    network_acl_entry: network_acl.NetworkAclEntry,
+    subnet_network_acl_association: network_acl.SubnetNetworkAclAssociation,
+    dhcp_options: dhcp_options.DhcpOptions,
+    vpc_dhcp_options_association: dhcp_options.VpcDhcpOptionsAssociation,
+    flow_log: flow_log.FlowLog,
+    vpc_peering_connection: vpc_peering_connection.VpcPeeringConnection,
+    transit_gateway: transit_gateway.TransitGateway,
+    transit_gateway_attachment: transit_gateway.TransitGatewayAttachment,
+    customer_gateway: vpn.CustomerGateway,
+    vpn_gateway: vpn.VpnGateway,
+    vpn_connection: vpn.VpnConnection,
+    vpn_connection_route: vpn.VpnConnectionRoute,
+    transit_gateway_route_table: transit_gateway_route_table.TransitGatewayRouteTable,
+    transit_gateway_route_table_association: transit_gateway_route_table.TransitGatewayRouteTableAssociation,
+    transit_gateway_route_table_propagation: transit_gateway_route_table.TransitGatewayRouteTablePropagation,
+    transit_gateway_route: transit_gateway_route_table.TransitGatewayRoute,
+    vpc_endpoint: vpc_endpoint.VpcEndpoint,
+    vpc_endpoint_service: vpc_endpoint_service.VpcEndpointService,
+    vpc_endpoint_service_permissions: vpc_endpoint_service.VpcEndpointServicePermissions,
+    prefix_list: prefix_list.PrefixList,
+    security_group: security_group.SecurityGroup,
+    image: ec2_image.Image,
+    instance: ec2_instance.Instance,
+    eip: ec2_instance.Eip,
+    network_interface: network_interface.NetworkInterface,
+    network_interface_attachment: network_interface.NetworkInterfaceAttachment,
+    eip_association: network_interface.EipAssociation,
+    launch_template: auto_scaling.LaunchTemplate,
+    auto_scaling_group: auto_scaling.AutoScalingGroup,
+    load_balancer: load_balancer.LoadBalancer,
+    target_group: load_balancer.TargetGroup,
+    listener: listener.Listener,
+    listener_rule: listener.ListenerRule,
+    volume: volume.Volume,
+    volume_attachment: volume.VolumeAttachment,
+    db_subnet_group: database.DbSubnetGroup,
+    db_parameter_group: database.DbParameterGroup,
+    db_instance: database.DbInstance,
+    s3_bucket: s3_bucket.S3Bucket,
+    s3_bucket_policy: s3_bucket_policy.S3BucketPolicy,
+    secrets_manager_secret: secrets_manager.SecretsManagerSecret,
+    iam_managed_policy: iam.IamManagedPolicy,
+    iam_role: iam.IamRole,
+    iam_instance_profile: iam.IamInstanceProfile,
+    iam_oidc_provider: iam_provider.IamOidcProvider,
+    iam_saml_provider: iam_provider.IamSamlProvider,
+    route53_hosted_zone: route53.Route53HostedZone,
+    route53_record_set: route53.Route53RecordSet,
 };
 
 /// The types that a file makes values of, or names in an annotation, besides the resources.
@@ -224,13 +224,18 @@ const value_types = .{
     route53.AliasTarget,
 };
 
+/// The members of the module `aws`.
+const functions: resource.WithDeclarations(.{
+    .account = location.declare_account,
+    .region = location.declare_region,
+    .data = data_source.functions,
+}, .aws, checks.check_tags) = .{};
+
 /// Gives the files every function and type of AWS. The functions add to `resources`, which must not move.
 pub fn define(evaluator: *Evaluator, resources: *ResourceList) Error!void {
     inline for (value_types) |Type| try evaluator.define_type(Type);
     try evaluator.define_type(Handle(Account));
     try evaluator.define_type(Handle(Region));
-    try evaluator.define_function("aws_account", resources, location.declare_account);
-    try evaluator.define_function("aws_region", resources, location.declare_region);
-    try evaluator.define("aws", try alondra.create_module(evaluator, "aws", resources, .{ .data = data_source.functions }));
-    try resource.define(evaluator, resources, Resource, checks.check_tags);
+    try resource.define_types(evaluator, Resource);
+    try evaluator.define("aws", try alondra.create_module(evaluator, "aws", resources, functions));
 }

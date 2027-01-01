@@ -1,4 +1,4 @@
-//! Elastic network interfaces: `aws_network_interface`, `aws_network_interface_attachment` and `aws_eip_association`.
+//! Elastic network interfaces: `aws.network_interface`, `aws.network_interface_attachment` and `aws.eip_association`.
 const std = @import("std");
 const alondra = @import("alondra");
 const checks = @import("checks.zig");
@@ -103,7 +103,7 @@ pub const NetworkInterfaceAttachment = struct {
     }
 };
 
-/// AWS::EC2::EIPAssociation. For the first network interface of an instance, `aws_eip` has the argument `instance`.
+/// AWS::EC2::EIPAssociation. For the first network interface of an instance, `aws.eip` has the argument `instance`.
 pub const EipAssociation = struct {
     eip: Handle(ec2_instance.Eip),
     network_interface: Handle(NetworkInterface),

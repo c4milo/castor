@@ -1,27 +1,27 @@
-aws_vpc "orders"  # masked_values.star:7
-    region               = aws_region "us-east-1" in aws_account "production" (222222222222)
+aws.vpc "orders"  # masked_values.star:7
+    region               = aws.region "us-east-1" in aws.account "production" (222222222222)
     cidr_block           = "10.0.0.0/16"
     enable_dns_support   = True
     enable_dns_hostnames = False
 
-aws_subnet "orders-a"  # masked_values.star:8
-    vpc                             = aws_vpc "orders"
+aws.subnet "orders-a"  # masked_values.star:8
+    vpc                             = aws.vpc "orders"
     cidr_block                      = "10.0.0.0/24"
     availability_zone               = "us-east-1a"
     map_public_ip_on_launch         = False
     assign_ipv6_address_on_creation = False
 
-aws_security_group "orders"  # masked_values.star:14
-    vpc         = aws_vpc "orders"
+aws.security_group "orders"  # masked_values.star:14
+    vpc         = aws.vpc "orders"
     description = "Lets the network of the company in"
     ingress     = [Ingress(from_port = 443, to_port = 443, cidr_ip = "10.0.0.0/8")]
     egress      = [Egress(cidr_ip = "0.0.0.0/0")]
 
-aws_instance "orders-1"  # masked_values.star:23
-    subnet                  = aws_subnet "orders-a"
+aws.instance "orders-1"  # masked_values.star:23
+    subnet                  = aws.subnet "orders-a"
     image_id                = "ami-0123456789abcdef0"
     instance_type           = "m7a.large"
-    security_groups         = [aws_security_group "orders"]
+    security_groups         = [aws.security_group "orders"]
     user_data               = (masked)
     disable_api_termination = False
 

@@ -1,4 +1,4 @@
-//! Instances and their public addresses: `aws_instance` and `aws_eip`.
+//! Instances and their public addresses: `aws.instance` and `aws.eip`.
 const std = @import("std");
 const alondra = @import("alondra");
 const checks = @import("checks.zig");
@@ -25,7 +25,7 @@ const Scope = scope_module.Scope;
 const Tags = scope_module.Tags;
 const text_module = dique.text;
 
-// What `aws_instance` and `aws_launch_template` both say about an instance.
+// What `aws.instance` and `aws.launch_template` both say about an instance.
 pub const image_id_rule: Rule = checks.id_rule("ami-");
 pub const instance_type_rule: Rule = .{ .format = .{ .is_valid = is_instance_type, .description = "a type such as m7a.large" } };
 /// AWS would use the default group of the VPC, which no file shows.

@@ -1,4 +1,4 @@
-//! The route tables of a transit gateway: `aws_transit_gateway_route_table`, the attachments that use one, the attachments
+//! The route tables of a transit gateway: `aws.transit_gateway_route_table`, the attachments that use one, the attachments
 //! that add their routes to one, and its static routes.
 const std = @import("std");
 const alondra = @import("alondra");

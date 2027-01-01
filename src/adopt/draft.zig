@@ -73,7 +73,7 @@ pub const Reason = enum {
 };
 
 pub const Resource = struct {
-    /// The function of its type, such as `aws_vpc`.
+    /// The function of its type, such as `aws.vpc`.
     function: []const u8,
     /// The place of its type in the code. A type comes after those that it names.
     rank: u8,

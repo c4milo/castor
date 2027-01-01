@@ -1,4 +1,4 @@
-//! `aws_s3_bucket_policy`: who may do what with a bucket and its objects, also from another account.
+//! `aws.s3_bucket_policy`: who may do what with a bucket and its objects, also from another account.
 const std = @import("std");
 const alondra = @import("alondra");
 const dique = @import("dique");

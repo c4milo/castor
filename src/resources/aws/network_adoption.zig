@@ -60,7 +60,7 @@ pub const Vpc = struct {
         for (actual.cidr_block_association_set) |association| {
             const block = association.cidr_block orelse continue;
             if (!comparison.is_in_use(association.cidr_block_state) or std.mem.eql(u8, block, cidr_block)) continue;
-            const part = try reader.add_part("aws_vpc_cidr_block", try reader.draft.print("{s} {s}", .{ resource.id, block }));
+            const part = try reader.add_part("aws.vpc_cidr_block", try reader.draft.print("{s} {s}", .{ resource.id, block }));
             part.add("vpc", .{ .reference = resource.id });
             part.add("cidr_block", .{ .text = try reader.keep(block) });
         }
@@ -82,7 +82,7 @@ pub const Vpc = struct {
         }
     }
 
-    const ipv6_function = "aws_vpc_cidr_block";
+    const ipv6_function = "aws.vpc_cidr_block";
 
     /// Whether the block is a part of the IPv6 block that the code gives the VPC. A VPC can also have blocks that castor cannot
     /// declare. castor does not know the blocks of a VPC that it did not search. For one that the code looks up, a
@@ -205,7 +205,7 @@ pub const InternetGateway = struct {
     pub fn fill(reader: anytype, resource: *Resource, actual: anytype) !void {
         resource.add("region", .region);
         const vpc_id = network_comparison.attached_vpc_id(actual.attachments) orelse return;
-        const part = try reader.add_part("aws_vpc_gateway_attachment", try reader.draft.print("{s} {s}", .{ resource.id, vpc_id }));
+        const part = try reader.add_part("aws.vpc_gateway_attachment", try reader.draft.print("{s} {s}", .{ resource.id, vpc_id }));
         part.add("vpc", .{ .reference = try reader.keep(vpc_id) });
         part.add("internet_gateway", .{ .reference = resource.id });
     }
@@ -272,7 +272,7 @@ pub const Eip = struct {
 
     /// The address of a NAT gateway in the region, or null for another resource.
     fn address_of(reader: anytype, resource: *const Resource) ?[]const u8 {
-        if (resource.region != reader.region or !std.mem.eql(u8, resource.function, "aws_nat_gateway")) return null;
+        if (resource.region != reader.region or !std.mem.eql(u8, resource.function, "aws.nat_gateway")) return null;
         for (resource.arguments[0..resource.arguments_len]) |argument| {
             if (std.mem.eql(u8, argument.name, "eip")) return argument.value.reference;
         }

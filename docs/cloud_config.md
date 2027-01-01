@@ -16,7 +16,7 @@ setup = cloud_config(
 )
 ```
 
-The result is a string for `user_data` of `aws_instance` or `aws_launch_template`. It has the line `#cloud-config`, and
+The result is a string for `user_data` of `aws.instance` or `aws.launch_template`. It has the line `#cloud-config`, and
 then one line of JSON, which cloud-init reads because each JSON text is also YAML.
 
 [examples/web_servers.star](../examples/web_servers.star) sets up two web servers with one function.

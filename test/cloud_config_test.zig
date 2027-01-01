@@ -61,7 +61,7 @@ test "a dict without a type keeps each value" {
 }
 
 test "the text can go to an instance" {
-    try expect_success("aws_instance(name = \"b\", subnet = subnet, image_id = \"ami-0123456789abcdef0\", instance_type = \"m7a.large\", security_groups = [group], user_data = cloud_config(hostname = \"b\"))");
+    try expect_success("aws.instance(name = \"b\", subnet = subnet, image_id = \"ami-0123456789abcdef0\", instance_type = \"m7a.large\", security_groups = [group], user_data = cloud_config(hostname = \"b\"))");
 }
 
 test "a file can name the types" {

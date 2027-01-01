@@ -1,5 +1,5 @@
-//! `aws_s3_bucket`. A bucket is private: castor blocks public access, unless the file turns a part of the block off.
-//! `aws_s3_bucket_policy` can let others in.
+//! `aws.s3_bucket`. A bucket is private: castor blocks public access, unless the file turns a part of the block off.
+//! `aws.s3_bucket_policy` can let others in.
 const std = @import("std");
 const alondra = @import("alondra");
 const checks = @import("checks.zig");

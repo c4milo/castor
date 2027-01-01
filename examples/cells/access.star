@@ -7,14 +7,14 @@ def access(
     ingress: list[Ingress],
     policies: list[IamManagedPolicy],
 ) -> struct:
-    group = aws_security_group(
+    group = aws.security_group(
         name        = name,
         vpc         = vpc,
         description = "The instances of " + name,
         ingress     = ingress,
         egress      = [Egress(cidr_ip = "0.0.0.0/0")],
     )
-    role = aws_iam_role(
+    role = aws.iam_role(
         name               = name,
         account            = account,
         assume_role_policy = [Statement(
@@ -23,4 +23,4 @@ def access(
         )],
         managed_policies   = policies,
     )
-    return struct(group = group, profile = aws_iam_instance_profile(name = name, role = role))
+    return struct(group = group, profile = aws.iam_instance_profile(name = name, role = role))

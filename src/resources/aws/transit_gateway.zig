@@ -1,4 +1,4 @@
-//! Transit gateways: `aws_transit_gateway`, and `aws_transit_gateway_attachment` for each VPC that it connects.
+//! Transit gateways: `aws.transit_gateway`, and `aws.transit_gateway_attachment` for each VPC that it connects.
 const alondra = @import("alondra");
 const checks = @import("checks.zig");
 const data_source = @import("data_source.zig");

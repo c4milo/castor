@@ -1,80 +1,80 @@
-aws_vpc "payments"  # private_link.star:7
-    region               = aws_region "us-east-1" in aws_account "payments" (111122223333)
+aws.vpc "payments"  # private_link.star:7
+    region               = aws.region "us-east-1" in aws.account "payments" (111122223333)
     cidr_block           = "10.0.0.0/16"
     enable_dns_support   = True
     enable_dns_hostnames = False
 
-aws_subnet "payments-a"  # private_link.star:12
-    vpc                             = aws_vpc "payments"
+aws.subnet "payments-a"  # private_link.star:12
+    vpc                             = aws.vpc "payments"
     cidr_block                      = "10.0.0.0/24"
     availability_zone               = "us-east-1a"
     map_public_ip_on_launch         = False
     assign_ipv6_address_on_creation = False
 
-aws_security_group "payments-front"  # private_link.star:19
-    vpc         = aws_vpc "payments"
+aws.security_group "payments-front"  # private_link.star:19
+    vpc         = aws.vpc "payments"
     description = "Lets the servers of the shop reach the API"
     ingress     = [Ingress(from_port = 443, to_port = 443, cidr_ip = "10.0.0.0/16")]
     egress      = [Egress(from_port = 8443, to_port = 8443, cidr_ip = "10.0.0.0/16")]
 
-aws_load_balancer "payments"  # private_link.star:26
+aws.load_balancer "payments"  # private_link.star:26
     type            = "network"
     scheme          = "internal"
-    subnet_mappings = [SubnetMapping(subnet = aws_subnet "payments-a")]
-    security_groups = [aws_security_group "payments-front"]
+    subnet_mappings = [SubnetMapping(subnet = aws.subnet "payments-a")]
+    security_groups = [aws.security_group "payments-front"]
 
-aws_target_group "payments"  # private_link.star:33
-    vpc                   = aws_vpc "payments"
+aws.target_group "payments"  # private_link.star:33
+    vpc                   = aws.vpc "payments"
     protocol              = "TCP"
     port                  = 8443
     health_check_protocol = "TCP"
 
-aws_listener  # private_link.star:34
-    load_balancer = aws_load_balancer "payments"
+aws.listener  # private_link.star:34
+    load_balancer = aws.load_balancer "payments"
     port          = 443
     protocol      = "TCP"
-    target_group  = aws_target_group "payments"
+    target_group  = aws.target_group "payments"
 
-aws_vpc_endpoint_service "payments"  # private_link.star:37
-    network_load_balancers = [aws_load_balancer "payments"]
+aws.vpc_endpoint_service "payments"  # private_link.star:37
+    network_load_balancers = [aws.load_balancer "payments"]
     acceptance_required    = True
 
-aws_vpc_endpoint_service_permissions  # private_link.star:38
-    service            = aws_vpc_endpoint_service "payments"
+aws.vpc_endpoint_service_permissions  # private_link.star:38
+    service            = aws.vpc_endpoint_service "payments"
     allowed_principals = ["arn:aws:iam::444455556666:root"]
 
-aws_vpc "shop"  # private_link.star:44
-    region               = aws_region "us-east-1" in aws_account "shop" (444455556666)
+aws.vpc "shop"  # private_link.star:44
+    region               = aws.region "us-east-1" in aws.account "shop" (444455556666)
     cidr_block           = "10.0.0.0/16"
     enable_dns_support   = True
     enable_dns_hostnames = True
 
-aws_subnet "shop-a"  # private_link.star:50
-    vpc                             = aws_vpc "shop"
+aws.subnet "shop-a"  # private_link.star:50
+    vpc                             = aws.vpc "shop"
     cidr_block                      = "10.0.0.0/24"
     availability_zone               = "us-east-1a"
     map_public_ip_on_launch         = False
     assign_ipv6_address_on_creation = False
 
-aws_security_group "shop-endpoints"  # private_link.star:56
-    vpc         = aws_vpc "shop"
+aws.security_group "shop-endpoints"  # private_link.star:56
+    vpc         = aws.vpc "shop"
     description = "Lets the shop use its endpoints"
     ingress     = [Ingress(from_port = 443, to_port = 443, cidr_ip = "10.0.0.0/16")]
     egress      = []
 
-aws_vpc_endpoint "payments"  # private_link.star:63
-    vpc               = aws_vpc "shop"
+aws.vpc_endpoint "payments"  # private_link.star:63
+    vpc               = aws.vpc "shop"
     vpc_endpoint_type = "Interface"
-    service           = aws_vpc_endpoint_service "payments"
-    subnets           = [aws_subnet "shop-a"]
-    security_groups   = [aws_security_group "shop-endpoints"]
+    service           = aws.vpc_endpoint_service "payments"
+    subnets           = [aws.subnet "shop-a"]
+    security_groups   = [aws.security_group "shop-endpoints"]
 
-aws_vpc_endpoint "secrets"  # private_link.star:74
-    vpc                 = aws_vpc "shop"
+aws.vpc_endpoint "secrets"  # private_link.star:74
+    vpc                 = aws.vpc "shop"
     vpc_endpoint_type   = "Interface"
     service_name        = "com.amazonaws.us-east-1.secretsmanager"
-    subnets             = [aws_subnet "shop-a"]
-    security_groups     = [aws_security_group "shop-endpoints"]
+    subnets             = [aws.subnet "shop-a"]
+    security_groups     = [aws.security_group "shop-endpoints"]
     private_dns_enabled = True
 
 13 resources

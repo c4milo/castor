@@ -10,11 +10,11 @@ pub const alondra = @import("alondra");
 /// `castor adopt`: writes the code for resources that exist.
 pub const adopt = @import("adopt/adopt.zig");
 pub const adoption_reader = @import("resources/aws/adoption_reader.zig");
-/// The name of an AMI at AWS, which `aws_image` gives.
+/// The name of an AMI at AWS, which `aws.image` gives.
 pub const AmiName = @import("resources/aws/ec2_image.zig").AmiName;
 /// An account that the files name.
 pub const AwsAccount = @import("resources/aws/location.zig").Account;
-/// The resources of AWS. Each field has the name of the function that declares it.
+/// The resources of AWS. Each field has the name of its function in the module `aws`.
 pub const AwsResource = @import("resources/aws/aws.zig").Resource;
 pub const comparison = @import("resources/aws/comparison.zig");
 pub const Comparison = comparison.Comparison;
@@ -60,7 +60,7 @@ pub const DataSourceReader = @import("resources/aws/data_source_reader.zig").Dat
 /// Writes what is wrong with the data sources, for a person to read.
 pub const LookupReport = @import("lookup_report.zig").LookupReport;
 
-/// The type of the resources that a function declares, such as `ResourceType("aws_subnet")`.
+/// The type of the resources that a function declares, such as `ResourceType("aws.subnet")`.
 pub fn ResourceType(comptime function: []const u8) type {
     return @FieldType(@import("resources/resource.zig").Resource, function);
 }

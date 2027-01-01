@@ -13,9 +13,9 @@ const Test = support.Test;
 const testing = std.testing;
 
 const preamble =
-    \\production = aws_account(name = "production", id = "111122223333")
-    \\region = aws_region(account = production, name = "us-east-1")
-    \\ireland = aws_region(account = production, name = "eu-west-1")
+    \\production = aws.account(name = "production", id = "111122223333")
+    \\region = aws.region(account = production, name = "us-east-1")
+    \\ireland = aws.region(account = production, name = "eu-west-1")
     \\
 ;
 
@@ -97,7 +97,7 @@ test "a data source has the values of AWS in the second run" {
     var lookup: Lookup = try .start(preamble ++
         \\shared = aws.data.vpc(region = region, tags = {"team": "network"})
         \\subnet = aws.data.subnet(region = region, tags = {"castor:name": "web-a"})
-        \\aws_subnet(name = "b", vpc = shared, cidr_block = "10.0.1.0/24", availability_zone = "us-east-1a")
+        \\aws.subnet(name = "b", vpc = shared, cidr_block = "10.0.1.0/24", availability_zone = "us-east-1a")
     );
     defer lookup.end();
     const session = lookup.shared.client.virginia;
@@ -118,25 +118,25 @@ test "a data source has the values of AWS in the second run" {
     try testing.expectEqualStrings(subnet_id, sources[1].known.subnet.name);
     try testing.expectEqualStrings("us-east-1a", sources[1].known.subnet.availability_zone.?);
     // The VPC of the subnet is the first data source, so a check finds one VPC and not two.
-    try testing.expectEqual(resources.entries.items[0].resource.aws_subnet.vpc, sources[1].known.subnet.vpc);
+    try testing.expectEqual(resources.entries.items[0].resource.@"aws.subnet".vpc, sources[1].known.subnet.vpc);
 }
 
 test "the second run finds a mistake that needs the read" {
     var lookup: Lookup = try .start(preamble ++
         \\shared = aws.data.vpc(region = region, tags = {"team": "network"})
-        \\aws_subnet(name = "b", vpc = shared, cidr_block = "10.9.1.0/24", availability_zone = "us-east-1a")
+        \\aws.subnet(name = "b", vpc = shared, cidr_block = "10.9.1.0/24", availability_zone = "us-east-1a")
     );
     defer lookup.end();
     _ = try make_vpc(lookup.shared.client.virginia, "10.0.0.0/16", &network_tag);
     try testing.expectError(error.Failed, lookup.read_and_run());
-    try testing.expectEqualStrings("aws_subnet: for parameter cidr_block: 10.9.1.0/24 is outside 10.0.0.0/16, the block of the VPC vpc-00000000000000001", lookup.shared.configuration.evaluator.failure.message());
+    try testing.expectEqualStrings("aws.subnet: for parameter cidr_block: 10.9.1.0/24 is outside 10.0.0.0/16, the block of the VPC vpc-00000000000000001", lookup.shared.configuration.evaluator.failure.message());
 }
 
 test "a security group in another VPC than the subnet" {
     var lookup: Lookup = try .start(preamble ++
         \\near = aws.data.subnet(region = region, tags = {"castor:name": "web-a"})
         \\far = aws.data.security_group(region = region, tags = {"castor:name": "far"})
-        \\aws_instance(name = "b", subnet = near, image_id = "ami-0123456789abcdef0", instance_type = "m7a.large", security_groups = [far])
+        \\aws.instance(name = "b", subnet = near, image_id = "ami-0123456789abcdef0", instance_type = "m7a.large", security_groups = [far])
     );
     defer lookup.end();
     const session = lookup.shared.client.virginia;
@@ -159,7 +159,7 @@ test "a file takes the same path in both runs" {
         \\        aws.data.vpc(region = ireland, tags = {"team": "other"})
         \\look()
         \\near = aws.data.subnet(region = region, tags = {"castor:name": "web-a"}, vpc = b)
-        \\aws_subnet(name = "b", vpc = a, cidr_block = "10.0.0.0/20", availability_zone = "us-east-1a")
+        \\aws.subnet(name = "b", vpc = a, cidr_block = "10.0.0.0/20", availability_zone = "us-east-1a")
     );
     defer lookup.end();
     const session = lookup.shared.client.virginia;
@@ -167,15 +167,15 @@ test "a file takes the same path in both runs" {
     _ = try support.make_subnet(session, try make_vpc(session, "10.0.0.0/16", &tags));
     try lookup.read();
     // `a` and `b` are one VPC for the checks.
-    try lookup.expect_mistake("aws_subnet: for parameter cidr_block: 10.0.0.0/20 overlaps 10.0.0.0/24, the block of the subnet subnet-00000000000000002");
+    try lookup.expect_mistake("aws.subnet: for parameter cidr_block: 10.0.0.0/20 overlaps 10.0.0.0/24, the block of the subnet subnet-00000000000000002");
 }
 
 test "a subnet of a declared VPC" {
     var lookup: Lookup = try .start(preamble ++
-        \\web = aws_vpc(name = "web", region = region, cidr_block = "10.0.0.0/16")
+        \\web = aws.vpc(name = "web", region = region, cidr_block = "10.0.0.0/16")
         \\near = aws.data.subnet(region = region, tags = {"tier": "private"})
-        \\group = aws_security_group(name = "web", vpc = web, description = "web", ingress = [], egress = [])
-        \\aws_instance(name = "b", subnet = near, image_id = "ami-0123456789abcdef0", instance_type = "m7a.large", security_groups = [group])
+        \\group = aws.security_group(name = "web", vpc = web, description = "web", ingress = [], egress = [])
+        \\aws.instance(name = "b", subnet = near, image_id = "ami-0123456789abcdef0", instance_type = "m7a.large", security_groups = [group])
     );
     defer lookup.end();
     const session = lookup.shared.client.virginia;
@@ -192,9 +192,9 @@ test "a subnet of a declared VPC" {
 test "a data source finds its VPC in a later call" {
     var lookup: Lookup = try .start(preamble ++
         \\near = aws.data.subnet(region = region, tags = {"tier": "public"})
-        \\web = aws_vpc(name = "web", region = region, cidr_block = "10.0.0.0/16")
-        \\aws_vpc_gateway_attachment(vpc = web, internet_gateway = aws_internet_gateway(name = "web", region = region))
-        \\aws_nat_gateway(name = "web", subnet = near, eip = aws_eip(name = "web", region = region))
+        \\web = aws.vpc(name = "web", region = region, cidr_block = "10.0.0.0/16")
+        \\aws.vpc_gateway_attachment(vpc = web, internet_gateway = aws.internet_gateway(name = "web", region = region))
+        \\aws.nat_gateway(name = "web", subnet = near, eip = aws.eip(name = "web", region = region))
     );
     defer lookup.end();
     const session = lookup.shared.client.virginia;
@@ -211,19 +211,19 @@ test "a data source finds its VPC in a later call" {
 test "only the owner of a shared VPC can add a subnet" {
     var lookup: Lookup = try .start(preamble ++
         \\shared = aws.data.vpc(region = region, tags = {"team": "network"})
-        \\aws_security_group(name = "web", vpc = shared, description = "web", ingress = [], egress = [])
-        \\aws_subnet(name = "b", vpc = shared, cidr_block = "10.0.1.0/24", availability_zone = "us-east-1a")
+        \\aws.security_group(name = "web", vpc = shared, description = "web", ingress = [], egress = [])
+        \\aws.subnet(name = "b", vpc = shared, cidr_block = "10.0.1.0/24", availability_zone = "us-east-1a")
     );
     defer lookup.end();
     _ = try make_vpc(lookup.shared.client.virginia, "10.0.0.0/16", &network_tag);
     try lookup.read();
     lookup.reader.answers.items[0].owner_id = "444455556666";
-    try lookup.expect_mistake("aws_subnet: for parameter vpc: the account 444455556666 shares the VPC vpc-00000000000000001 with 111122223333, and only its owner can add this resource");
+    try lookup.expect_mistake("aws.subnet: for parameter vpc: the account 444455556666 shares the VPC vpc-00000000000000001 with 111122223333, and only its owner can add this resource");
 }
 
 const blocks_source = preamble ++
     \\shared = aws.data.vpc(region = region, tags = {"team": "network"})
-    \\aws_subnet(name = "b", vpc = shared, cidr_block = "10.8.1.0/24", availability_zone = "us-east-1a", ipv6_cidr_block_index = 1)
+    \\aws.subnet(name = "b", vpc = shared, cidr_block = "10.8.1.0/24", availability_zone = "us-east-1a", ipv6_cidr_block_index = 1)
 ;
 const second_block = "<item><associationId>vpc-cidr-assoc-2</associationId><cidrBlock>10.8.0.0/16</cidrBlock><cidrBlockState><state>associated</state></cidrBlockState></item>";
 
@@ -254,17 +254,17 @@ test "a subnet in the second IPv4 block and in the IPv6 block of a VPC" {
 test "an index needs exactly one IPv6 block with 256 subnets" {
     var none = try start_blocks("");
     defer none.end();
-    try none.expect_mistake("aws_subnet: for parameter ipv6_cidr_block_index: the VPC vpc-00000000000000001 has no IPv6 block");
+    try none.expect_mistake("aws.subnet: for parameter ipv6_cidr_block_index: the VPC vpc-00000000000000001 has no IPv6 block");
     var small = try start_blocks(ipv6_item("2001:db8:1234:1a00::/60"));
     defer small.end();
-    try small.expect_mistake("aws_subnet: for parameter ipv6_cidr_block_index: castor needs exactly one IPv6 block of the size /56 in the VPC vpc-00000000000000001");
+    try small.expect_mistake("aws.subnet: for parameter ipv6_cidr_block_index: castor needs exactly one IPv6 block of the size /56 in the VPC vpc-00000000000000001");
 }
 
 const zone_source = preamble ++
     \\shared = aws.data.vpc(region = region, tags = {"team": "network"})
     \\same = aws.data.vpc(region = region, tags = {"stage": "live"})
-    \\aws_route53_hosted_zone(name = "a.internal", account = production, vpcs = [shared])
-    \\aws_route53_hosted_zone(name = "b.internal", account = production, vpcs = [same])
+    \\aws.route53_hosted_zone(name = "a.internal", account = production, vpcs = [shared])
+    \\aws.route53_hosted_zone(name = "b.internal", account = production, vpcs = [same])
 ;
 
 fn start_zones(has_hostnames: bool) !Lookup {
@@ -285,7 +285,7 @@ test "a private zone needs the attributes for DNS of its VPC" {
     var wrong = try start_zones(false);
     defer wrong.end();
     try wrong.read();
-    try wrong.expect_mistake("aws_route53_hosted_zone: for parameter vpcs[0]: the VPC vpc-00000000000000001 needs enable_dns_support = True and enable_dns_hostnames = True for a private zone");
+    try wrong.expect_mistake("aws.route53_hosted_zone: for parameter vpcs[0]: the VPC vpc-00000000000000001 needs enable_dns_support = True and enable_dns_hostnames = True for a private zone");
 }
 
 test "a missing permission for the attributes for DNS" {
@@ -340,7 +340,7 @@ test "a subnet in another VPC than the file says" {
 test "castor compares a resource in a VPC that it only reads" {
     var lookup: Lookup = try .start(preamble ++
         \\shared = aws.data.vpc(region = region, tags = {"team": "network"})
-        \\aws_subnet(name = "web-a", vpc = shared, cidr_block = "10.0.0.0/24", availability_zone = "us-east-1a")
+        \\aws.subnet(name = "web-a", vpc = shared, cidr_block = "10.0.0.0/24", availability_zone = "us-east-1a")
     );
     defer lookup.end();
     const session = lookup.shared.client.virginia;
@@ -380,13 +380,13 @@ test "each problem has the place of its value" {
 
 test "a file cannot both declare a resource and only read it" {
     var lookup: Lookup = try .start(preamble ++
-        \\aws_vpc(name = "web", region = region, cidr_block = "10.0.0.0/16")
+        \\aws.vpc(name = "web", region = region, cidr_block = "10.0.0.0/16")
         \\aws.data.vpc(region = region, tags = {"team": "web"})
     );
     defer lookup.end();
     _ = try support.make_vpc(lookup.shared.client.virginia, "10.0.0.0/16");
     try lookup.expect_problems(
-        \\5:38 declared: aws.data.vpc: for parameter tags: the VPC vpc-00000000000000001 is aws_vpc "web", which the files declare
+        \\5:38 declared: aws.data.vpc: for parameter tags: the VPC vpc-00000000000000001 is aws.vpc "web", which the files declare
         \\    Use the result of that call, and remove this data source
         \\
     );

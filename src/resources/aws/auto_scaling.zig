@@ -1,4 +1,4 @@
-//! Instances that AWS starts and replaces by itself: `aws_launch_template` and `aws_auto_scaling_group`.
+//! Instances that AWS starts and replaces by itself: `aws.launch_template` and `aws.auto_scaling_group`.
 const std = @import("std");
 const alondra = @import("alondra");
 const checks = @import("checks.zig");

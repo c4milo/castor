@@ -24,15 +24,15 @@ const ec2_index = 8;
 const s3_index = 9;
 
 const source = support.vpc_source ++
-    \\subnet = aws_subnet(name = "web-a", vpc = web, cidr_block = "10.0.0.0/24", availability_zone = "us-east-1a")
-    \\group = aws_security_group(name = "server", vpc = web, description = "Test", ingress = [], egress = [Egress(cidr_ip = "0.0.0.0/0")])
-    \\private = aws_route_table(name = "private", vpc = web)
-    \\balancer = aws_load_balancer(name = "api", type = "network", scheme = "internal", subnet_mappings = [SubnetMapping(subnet = subnet)], security_groups = [group])
-    \\service = aws_vpc_endpoint_service(name = "api", network_load_balancers = [balancer])
-    \\aws_vpc_endpoint_service_permissions(service = service, allowed_principals = ["arn:aws:iam::444455556666:root", "arn:aws:iam::111122223333:root"])
-    \\aws_vpc_endpoint(name = "api", vpc = web, vpc_endpoint_type = "Interface", service = service, subnets = [subnet], security_groups = [group])
-    \\aws_vpc_endpoint(name = "ec2", vpc = web, vpc_endpoint_type = "Interface", service_name = "com.amazonaws.us-east-1.ec2", subnets = [subnet], security_groups = [group])
-    \\aws_vpc_endpoint(name = "s3", vpc = web, service_name = "com.amazonaws.us-east-1.s3", route_tables = [private])
+    \\subnet = aws.subnet(name = "web-a", vpc = web, cidr_block = "10.0.0.0/24", availability_zone = "us-east-1a")
+    \\group = aws.security_group(name = "server", vpc = web, description = "Test", ingress = [], egress = [Egress(cidr_ip = "0.0.0.0/0")])
+    \\private = aws.route_table(name = "private", vpc = web)
+    \\balancer = aws.load_balancer(name = "api", type = "network", scheme = "internal", subnet_mappings = [SubnetMapping(subnet = subnet)], security_groups = [group])
+    \\service = aws.vpc_endpoint_service(name = "api", network_load_balancers = [balancer])
+    \\aws.vpc_endpoint_service_permissions(service = service, allowed_principals = ["arn:aws:iam::444455556666:root", "arn:aws:iam::111122223333:root"])
+    \\aws.vpc_endpoint(name = "api", vpc = web, vpc_endpoint_type = "Interface", service = service, subnets = [subnet], security_groups = [group])
+    \\aws.vpc_endpoint(name = "ec2", vpc = web, vpc_endpoint_type = "Interface", service_name = "com.amazonaws.us-east-1.ec2", subnets = [subnet], security_groups = [group])
+    \\aws.vpc_endpoint(name = "s3", vpc = web, service_name = "com.amazonaws.us-east-1.s3", route_tables = [private])
     \\
 ;
 
@@ -236,8 +236,8 @@ test "an endpoint of another type" {
 
 test "an endpoint for a Gateway Load Balancer cannot change its subnet" {
     const self = try Test.start(support.vpc_source ++
-        \\subnet = aws_subnet(name = "web-a", vpc = web, cidr_block = "10.0.0.0/24", availability_zone = "us-east-1a")
-        \\aws_vpc_endpoint(name = "inspection", vpc = web, vpc_endpoint_type = "GatewayLoadBalancer", service_name = "com.amazonaws.vpce.us-east-1.vpce-svc-0123456789abcdef0", subnets = [subnet])
+        \\subnet = aws.subnet(name = "web-a", vpc = web, cidr_block = "10.0.0.0/24", availability_zone = "us-east-1a")
+        \\aws.vpc_endpoint(name = "inspection", vpc = web, vpc_endpoint_type = "GatewayLoadBalancer", service_name = "com.amazonaws.vpce.us-east-1.vpce-svc-0123456789abcdef0", subnets = [subnet])
     );
     defer self.end();
     const session = self.client.virginia;
