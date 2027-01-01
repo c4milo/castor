@@ -1,0 +1,10 @@
+# The agent starts also when the data disks fail, so that it can report this.
+[Unit]
+Description=Start the containers of this host
+Wants=containerd.service network-online.target
+After=containerd.service network-online.target
+
+[Service]
+ExecStart=/usr/bin/agent
+Restart=always
+RestartSec=2

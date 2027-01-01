@@ -409,6 +409,8 @@ in git. [Keep a value out of the output](docs/functions.md#keep-a-value-out-of-t
 [examples/ami.star](examples/ami.star) declares an instance that starts from an AMI with one program and a kernel that castor
 compiles. [examples/container_registry.star](examples/container_registry.star) declares a container image in a repository of
 Amazon ECR in each of two regions.
+[A host for containers](docs/container_host.md) explains [examples/container_host.star](examples/container_host.star): a small
+system with systemd and a container runtime, which joins its data disks with RAID.
 
 ## Compute the blocks of subnets
 

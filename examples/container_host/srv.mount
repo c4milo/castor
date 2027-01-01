@@ -1,0 +1,11 @@
+[Unit]
+Description=The data of the containers
+Requires=prepare-disks.service
+After=prepare-disks.service
+
+[Mount]
+# prepare-disks makes this link. For a path in /dev, systemd would stop after 90 seconds, also when prepare-disks still works.
+What=/run/data-disk
+Where=/srv
+Type=xfs
+Options=noatime

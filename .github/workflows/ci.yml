@@ -112,6 +112,42 @@ jobs:
       - name: Install a system and start it
         run: XDG_CACHE_HOME=$RUNNER_TEMP test/boot_test.sh zig-out/bin/castor "$RUNNER_TEMP/boot"
 
+  host:
+    name: Start a container host (${{ matrix.platform.name }})
+    needs: kernel
+    # As the job above, this one fails at the cache when its kernel is not there.
+    if: ${{ !cancelled() }}
+    strategy:
+      fail-fast: false
+      matrix:
+        platform:
+          - { name: Linux x86-64, runner: ubuntu-26.04, architecture: amd64, packages: qemu-system-x86 ovmf }
+          - { name: Linux arm64, runner: ubuntu-26.04-arm, architecture: arm64, packages: qemu-system-arm qemu-efi-aarch64 }
+    runs-on: ${{ matrix.platform.runner }}
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}/zig/*.tar.xz
+          key: ${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('tools/install_zig.sh') }}
+      - name: Install Zig
+        run: tools/install_zig.sh "$RUNNER_TEMP/zig" >> "$GITHUB_PATH"
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}/castor/kernels
+          key: kernel-${{ matrix.platform.architecture }}-on-${{ matrix.platform.runner }}-${{ hashFiles('src/linux_kernel/**', 'src/io/kernel_cache.zig') }}
+          fail-on-cache-miss: true
+      - name: Install the virtual machine
+        run: sudo apt-get update && sudo apt-get install --yes --no-install-recommends busybox-static xfsprogs ${{ matrix.platform.packages }}
+      - name: Make the root file systems, with containerd and without a runtime
+        run: |
+          docker build --output "type=tar,dest=$RUNNER_TEMP/root.tar" examples/container_host
+          docker build --build-arg RUNTIME_PACKAGES= --output "type=tar,dest=$RUNNER_TEMP/other_root.tar" examples/container_host
+      - run: zig build --release=safe
+      - name: Start the hosts
+        run: XDG_CACHE_HOME=$RUNNER_TEMP test/host_test.sh zig-out/bin/castor ${{ matrix.platform.architecture }} "$RUNNER_TEMP/root.tar" "$RUNNER_TEMP/other_root.tar" /bin/busybox
+
   commits:
     name: Commit messages
     # Dependabot writes longer lines than the rules allow.
