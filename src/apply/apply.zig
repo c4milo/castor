@@ -158,7 +158,9 @@ pub const Apply = struct {
 
     fn can_go_on(apply: *const Apply, index: usize) bool {
         if (!apply.is_stopping) return true;
-        return apply.work_list.works[index].is_created and !creation.is_slow(apply.resources.entries.items[index].resource);
+        const work = apply.work_of(index);
+        // At the last step, AWS has finished a slow resource too.
+        return work.is_created and (work.step == .set_attributes or !creation.is_slow(apply.resources.entries.items[index].resource));
     }
 
     fn do_step(apply: *Apply, index: u32, now_ms: u64) void {

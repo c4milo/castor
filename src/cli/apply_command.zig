@@ -60,13 +60,15 @@ fn refuse_other_providers(inputs: aws_commands.Inputs) !bool {
     return false;
 }
 
-/// Set by the first Ctrl-C, or when the terminal closes. The second Ctrl-C ends castor at once.
+/// Set by the first Ctrl-C, or when the terminal closes. The next Ctrl-C ends castor at once.
 var is_interrupted: std.atomic.Value(bool) = .init(false);
 /// What the handler writes at once, because castor can wait for the answer of AWS for some time before it stops.
 var interrupt_text: []const u8 = "";
 
 fn interrupt(_: std.posix.SIG) callconv(.c) void {
     is_interrupted.store(true, .monotonic);
+    // After each signal, the next Ctrl-C ends castor.
+    std.posix.sigaction(.INT, &.{ .handler = .{ .handler = std.posix.SIG.DFL }, .mask = std.posix.sigemptyset(), .flags = 0 }, null);
     _ = std.posix.system.write(std.posix.STDERR_FILENO, interrupt_text.ptr, interrupt_text.len);
 }
 
@@ -75,11 +77,12 @@ fn handle_signals() void {
     for ([_]std.posix.SIG{ .INT, .TERM }) |signal| {
         std.posix.sigaction(signal, &.{ .handler = .{ .handler = interrupt }, .mask = mask, .flags = std.posix.SA.RESETHAND }, null);
     }
-    // The shell and the system can both send it when a terminal closes, so the second one must not end castor.
-    var old: std.posix.Sigaction = undefined;
-    std.posix.sigaction(.HUP, &.{ .handler = .{ .handler = interrupt }, .mask = mask, .flags = 0 }, &old);
     // `nohup` ignores it, so that castor goes on without the terminal.
-    if (old.handler.handler == std.posix.SIG.IGN) std.posix.sigaction(.HUP, &old, null);
+    var old: std.posix.Sigaction = undefined;
+    std.posix.sigaction(.HUP, null, &old);
+    if (old.handler.handler == std.posix.SIG.IGN) return;
+    // The shell and the system can both send it when a terminal closes, so the second one must not end castor.
+    std.posix.sigaction(.HUP, &.{ .handler = .{ .handler = interrupt }, .mask = mask, .flags = 0 }, null);
 }
 
 /// Runs the creates, and shows them on the standard error. A failure to show them does not stop the creates, because the result on the

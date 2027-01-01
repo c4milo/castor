@@ -39,6 +39,9 @@ class Proxy(http.server.BaseHTTPRequestHandler):
     lost_action = None
     is_gateway_slow = False
     gateway_asked = threading.Event()
+    # Without it, castor waits for the state of a gateway that is still pending.
+    may_answer = threading.Event()
+    may_answer.set()
 
     def log_message(self, *_):
         pass
@@ -60,6 +63,7 @@ class Proxy(http.server.BaseHTTPRequestHandler):
             answer = answer.replace(b"<state>available</state>", b"<state>pending</state>")
             if b"pending" in answer:
                 Proxy.gateway_asked.set()
+                Proxy.may_answer.wait(60)
         self.send_response(status)
         self.send_header("content-type", "text/xml")
         self.send_header("content-length", str(len(answer)))
@@ -184,12 +188,17 @@ def close_terminal(castor, ec2):
     castor.write("ap-south-1")
     Proxy.gateway_asked.clear()
     Proxy.is_gateway_slow = True
+    # castor must still run when the second signal comes.
+    Proxy.may_answer.clear()
     process = castor.start()
     assert Proxy.gateway_asked.wait(60)
     process.send_signal(signal.SIGHUP)
     # Two signals that wait at the same time become one.
-    time.sleep(0.1)
+    time.sleep(0.5)
     process.send_signal(signal.SIGHUP)
+    time.sleep(0.5)
+    assert process.poll() is None, "the second SIGHUP ended castor"
+    Proxy.may_answer.set()
     castor.finish(process, 1, "castor: stopping", "AWS still makes it. The next castor apply waits for it")
     Proxy.gateway_asked.clear()
     process = castor.start(before=["nohup"])

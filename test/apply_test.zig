@@ -274,6 +274,16 @@ test "castor refuses what it cannot create or change, before the first request" 
     }
 }
 
+test "castor says that a NAT gateway is there when the stop comes after the answer of AWS" {
+    const run = try Run.start(network_source);
+    defer run.end();
+    while (run.apply.work_of(nat).step != .set_attributes) run.now_ms = @max(run.now_ms, run.apply.poll(run.now_ms).?);
+    try testing.expectEqual(.running, run.apply.items[nat].status);
+    run.apply.stop();
+    try run.finish();
+    try testing.expectEqual(.created, run.apply.items[nat].status);
+}
+
 test "the next run waits for a NAT gateway that AWS still makes" {
     const run = try Run.start(network_source);
     defer run.end();
