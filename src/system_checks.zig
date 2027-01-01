@@ -64,6 +64,7 @@ pub fn check_system(scope: Scope, reader: FileReader, image: *const Image, path:
 
 /// Refuses an image with a file where the system needs one of its own.
 fn check_files(scope: Scope, image: *const Image, parameter: []const u8) Error!void {
+    if (image.reserved_name) |name| return scope.refuse(parameter, "the rootfs of the OCI image {s} has /{s}, but castor needs this path for the start of the system", .{ image.declaration.name, name });
     for (image.declaration.files.entries) |file| {
         const name = boot.initramfs.reserved_name(file.key) orelse continue;
         return scope.refuse(parameter, "the OCI image {s} has the file {s}, but castor needs the path /{s} for the start of the system", .{ image.declaration.name, file.key, name });

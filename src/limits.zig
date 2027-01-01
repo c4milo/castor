@@ -56,6 +56,10 @@ pub const image_name_bytes_max: usize = 128;
 pub const image_path_characters_max: usize = 1024;
 /// The longest name of a file or a folder on Linux.
 pub const image_file_name_bytes_max: usize = 255;
+/// The files, folders and links of one `rootfs`. Debian with systemd has about 10,000.
+pub const rootfs_entries_max: usize = 100_000;
+/// The paths and the links of one `rootfs` together.
+pub const rootfs_path_bytes_max: usize = 16 << 20;
 /// The memory for the configuration, the manifest, the index and Docker's manifest.json of one image.
 pub const image_documents_bytes: usize = 64 << 10;
 /// For each kernel of an ISO image or a disk image. castor keeps it in memory.

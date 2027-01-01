@@ -10,7 +10,10 @@ const right_files = "{'/bin/web': 'build/web', '/bin/web-old': 'data', '/data': 
 const right = call("web", right_files, "amd64", "['/bin/web', 'serve']");
 
 /// This computer has a program for amd64 at `build/web`, a text that can run at `notes`, and a file that cannot at `data`.
-fn read_program(_: ?*anyopaque, path: []const u8) castor.FileReader.Program {
+fn read_program(_: ?*anyopaque, content: castor.ImageContent, program: []const u8) castor.FileReader.Program {
+    const path = for (content.files.entries) |file| {
+        if (std.mem.eql(u8, file.key, program)) break file.value;
+    } else return .missing;
     if (std.mem.eql(u8, path, "none")) return missing;
     if (std.mem.eql(u8, path, "build/web")) return .{ .file = .{ .path = path, .header = &web_header } };
     if (std.mem.eql(u8, path, "notes")) return .{ .file = .{ .path = path, .header = "some text" } };
@@ -18,11 +21,16 @@ fn read_program(_: ?*anyopaque, path: []const u8) castor.FileReader.Program {
     return .{ .refused = .{ .path = path, .reason = "it is not executable" } };
 }
 
-fn hash_layer(_: ?*anyopaque, files: castor.ImageFiles) castor.FileReader.Layer {
-    for (files.entries) |file| {
+fn hash_layer(_: ?*anyopaque, content: castor.ImageContent) castor.FileReader.ImageLayer {
+    if (content.rootfs) |rootfs| {
+        // With `base.tar`, the host refuses a file of the list whose path ends the same.
+        const path = if (std.mem.eql(u8, rootfs, "base.tar")) "app/old/base.tar" else "app/root.tar";
+        return .{ .refused = .{ .path = path, .reason = "it is not a tar file" } };
+    }
+    for (content.files.entries) |file| {
         if (std.mem.eql(u8, file.value, "none")) return .{ .refused = missing.refused };
     }
-    return .{ .descriptor = .of(test_crypto(), "the layer") };
+    return .{ .layer = .{ .descriptor = .of(test_crypto(), "the layer") } };
 }
 
 /// Only `iso_image` uses it.
@@ -97,6 +105,9 @@ test "the mistakes in an image" {
         .{ call("web", right_files, "amd64", "['/start']"), "oci_image: for parameter entrypoint: start is a script. Name its interpreter first, such as [\"/bin/sh\", \"/start\"]" },
         .{ call("web", right_files, "arm64", "['/bin/web']"), "oci_image: for parameter entrypoint: build/web is not a program for arm64, the architecture of the image" },
         .{ call("web", right_files, "amd64", "['/bin/web'] + ['x' * 1000] * 100"), "oci_image: for parameter entrypoint: the arguments are too long" },
+        .{ "oci_image(name = 'web', rootfs = '', architecture = 'amd64', entrypoint = ['/bin/web'])", "oci_image: for parameter rootfs: the text is empty" },
+        .{ "oci_image(name = 'web', rootfs = 'root.tar', files = " ++ right_files ++ ", architecture = 'amd64', entrypoint = ['/bin/web'])", "oci_image: for parameter rootfs: app/root.tar: it is not a tar file" },
+        .{ "oci_image(name = 'web', rootfs = 'base.tar', files = {'/bin/web': 'build/web', '/data': 'old/base.tar'}, architecture = 'amd64', entrypoint = ['/bin/web'])", "oci_image: for parameter files: app/old/base.tar: it is not a tar file" },
         .{ right ++ "\n" ++ right, "oci_image: a.star:1:10 already declares one with the same name" },
         .{ "[oci_image(name = 'web' + str(i), files = " ++ right_files ++ ", architecture = 'amd64', entrypoint = ['/bin/web']) for i in range(65)]", "oci_image: the files declare more than 64 images" },
     }) |case| try expect_failure(case[0], true, case[1]);

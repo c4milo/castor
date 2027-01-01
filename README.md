@@ -262,6 +262,7 @@ in git. [Keep a value out of the output](docs/functions.md#keep-a-value-out-of-t
 [examples/shared_network.star](examples/shared_network.star) puts servers into a VPC that another team owns.
 [examples/bucket.star](examples/bucket.star) declares a bucket with encryption, lifecycle rules and a copy in another region.
 [OCI images](docs/images.md) explains `oci_image`, and how to run an image with Podman or Docker.
+[examples/host_system.star](examples/host_system.star) makes one from a root file system with systemd, and an ISO image.
 [ISO images](docs/iso_images.md) explains `iso_image`, and how to install an image on a computer with it.
 [examples/install_images.star](examples/install_images.star) makes one for each machine of a rack, for amd64 and arm64.
 [Disk images and AMIs](docs/disk_images.md) explains `disk_image` and `aws_image`, and [examples/ami.star](examples/ami.star)
