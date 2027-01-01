@@ -665,6 +665,7 @@ pub const Subnet = struct {
     vpc_id: ?[]const u8 = null,
     cidr_block: ?[]const u8 = null,
     availability_zone: ?[]const u8 = null,
+    default_for_az: ?bool = null,
     map_public_ip_on_launch: ?bool = null,
 
     pub const xml_name_style = .camel_case;

@@ -153,7 +153,7 @@
         .{ .name = "SecurityGroupRule", .members = .{ "SecurityGroupRuleId", "GroupId", "IsEgress", "IpProtocol", "FromPort", "ToPort", "CidrIpv4", "CidrIpv6", "PrefixListId", "ReferencedGroupInfo", "Description", "Tags" }, .required = .{ "SecurityGroupRuleId", "GroupId", "IsEgress", "IpProtocol" } },
         .{ .name = "SecurityGroupIdentifier", .members = .{"GroupId"} },
         .{ .name = "ServiceConfiguration", .members = .{ "ServiceId", "ServiceState", "ServiceName", "AcceptanceRequired", "NetworkLoadBalancerArns", "Tags" }, .required = .{ "ServiceId", "ServiceState" } },
-        .{ .name = "Subnet", .members = .{ "SubnetId", "OwnerId", "State", "VpcId", "CidrBlock", "AvailabilityZone", "MapPublicIpOnLaunch", "Ipv6CidrBlockAssociationSet", "AssignIpv6AddressOnCreation", "Tags" }, .required = .{ "SubnetId", "State" } },
+        .{ .name = "Subnet", .members = .{ "SubnetId", "OwnerId", "DefaultForAz", "State", "VpcId", "CidrBlock", "AvailabilityZone", "MapPublicIpOnLaunch", "Ipv6CidrBlockAssociationSet", "AssignIpv6AddressOnCreation", "Tags" }, .required = .{ "SubnetId", "State" } },
         .{ .name = "SubnetCidrBlockState", .members = .{"State"} },
         .{ .name = "SubnetIpv6CidrBlockAssociation", .members = .{ "AssociationId", "Ipv6CidrBlock", "Ipv6CidrBlockState" }, .required = .{"AssociationId"} },
         .{ .name = "NetworkInterface", .members = .{ "NetworkInterfaceId", "Status", "SubnetId", "Description", "Groups", "PrivateIpAddress", "SourceDestCheck", "Attachment", "TagSet" }, .required = .{ "NetworkInterfaceId", "Status" } },

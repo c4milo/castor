@@ -28,7 +28,7 @@ castor checks less in two cases:
 
 In these tables, a `?` marks an optional argument. A `*` marks a resource that also takes `tags`, a dict of strings.
 A resource can have 48 tags. A file cannot set a key that starts with `aws:` or `castor:`. castor does not set the tag
-`Name`, which the console of AWS shows as the name of a resource. Give it in `tags`, as each other tag.
+`Name`, which the console of AWS shows as the name of a resource. To set it, give it in `tags` like any other tag.
 
 An argument that names another resource takes the result of its function, and not an ID. For a resource that the files do
 not declare, use a [data source](#data-sources).
@@ -334,14 +334,15 @@ For security groups, RDS, and the roles, managed policies and instance profiles 
 
 ## Adopt a resource that exists
 
-`adopt` says which resource of AWS a declared one is:
+[`castor adopt`](adopt.md) prints the code for resources that exist, with these calls. You can also write them
+yourself. `adopt` says which resource of AWS a declared one is:
 
 ```python
 web = aws_vpc(name = "web", region = virginia, cidr_block = "10.0.0.0/16")
 adopt(resource = web, id = "vpc-0a1b2c3d4e5f60718")
 ```
 
-`castor compare` then finds the VPC by this ID, and reports that the tag `castor:name` is missing. When the resource has the
+`castor apply --dry-run` then finds the VPC by this ID, and reports that the tag `castor:name` is missing. When the resource has the
 tag, the call does nothing, and you can delete it.
 
 `resource` is one of these: `aws_vpc`, `aws_subnet`, `aws_internet_gateway`, `aws_egress_only_internet_gateway`, `aws_eip`,

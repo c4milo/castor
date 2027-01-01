@@ -125,7 +125,7 @@ test "changed tags" {
     const vpc_id = try make_vpc(session, "10.0.0.0/16");
     try session.call(ec2.CreateTags{ .resources = &.{vpc_id}, .tags = &.{ .{ .key = "Name", .value = "by hand" }, .{ .key = "team", .value = "api" } } });
     try self.compare();
-    // castor treats `Name` as each other tag.
+    // castor treats `Name` like any other tag.
     try testing.expectEqual(1, self.differences(0).len);
     const tags = self.differences(0)[0].actual.tags.entries;
     try testing.expectEqual(3, tags.len);
@@ -292,6 +292,9 @@ test "the second page" {
 }
 
 test {
+    _ = @import("adopt_lookup_test.zig");
+    _ = @import("adopt_refusal_test.zig");
+    _ = @import("adopt_test.zig");
     _ = @import("adoption_test.zig");
     _ = @import("connection_comparison_test.zig");
     _ = @import("ec2_image_comparison_test.zig");

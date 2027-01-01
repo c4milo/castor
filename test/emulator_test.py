@@ -2,7 +2,7 @@
 # requires-python = ">=3.10"
 # dependencies = ["moto[server,ec2,elbv2,iam,sts]==5.2.7"]
 # ///
-"""Runs `castor apply --dry-run` with moto, an emulator of AWS that checks the signature of each request.
+"""Runs `castor apply --dry-run` and `castor adopt` with moto, an emulator of AWS that checks the signature of each request.
 
 Usage: uv run test/emulator_test.py zig-out/bin/castor
 
@@ -484,6 +484,26 @@ class Castor:
         if result.returncode != status or missing:
             raise SystemExit(f"expected status {status} and {texts}, got status {result.returncode}; not there: {missing}")
 
+    def adopt(self, *arguments):
+        """Runs castor adopt with --json, and returns the object of each line, and the code or None."""
+        environment = {
+            "PATH": os.environ["PATH"],
+            "AWS_ENDPOINT_URL": self.url,
+            "AWS_SHARED_CREDENTIALS_FILE": str(self.folder / "credentials"),
+        }
+        command = [self.program, "adopt", "--json", *arguments]
+        result = subprocess.run(command, env=environment, capture_output=True, text=True, timeout=300)
+        print(result.stdout + result.stderr)
+        lines = [json.loads(line) for line in result.stdout.splitlines()]
+        code = next((line["text"] for line in lines if line["type"] == "code"), None)
+        if (result.returncode == 0) != (code is not None):
+            raise SystemExit(f"castor adopt ended with status {result.returncode}")
+        # Without --json, the standard output has only the code.
+        command.remove("--json")
+        as_text = subprocess.run(command, env=environment, capture_output=True, text=True, timeout=300)
+        assert as_text.stdout == (code or ""), as_text
+        return lines, code
+
     def compare_as_json(self):
         """Compares with --json, and returns the object of each line."""
         environment = {
@@ -542,6 +562,7 @@ def run(program, folder):
         compare_controls(castor, emulator.client("ec2", credentials, "ap-southeast-2"))
         compare_vpn(castor, emulator.client("ec2", credentials, "us-east-2"))
         compare_images(castor, emulator.client("ec2", credentials, "eu-central-1"))
+        adopt_network(castor, emulator.client("ec2", credentials, "ca-central-1"))
     finally:
         emulator.server.stop()
 
@@ -679,6 +700,63 @@ def compare_controls(castor, ec2):
         'aws_flow_log "web"',
         "1 to create, 2 to change, 0 to replace, 6 the same, 1 not compared, 0 not declared",
     )
+
+
+def make_unmanaged_network(ec2):
+    """Makes a network of each type that castor adopts, without the tag of castor."""
+    vpc = ec2.create_vpc(CidrBlock="10.0.0.0/16", TagSpecifications=[named("vpc", "web")])["Vpc"]["VpcId"]
+    ec2.associate_vpc_cidr_block(VpcId=vpc, CidrBlock="10.8.0.0/16")
+    subnets = [
+        ec2.create_subnet(
+            VpcId=vpc, CidrBlock=block, AvailabilityZone="ca-central-1a", TagSpecifications=[named("subnet", name)]
+        )["Subnet"]["SubnetId"]
+        for name, block in (("public", "10.0.0.0/24"), ("private", "10.8.0.0/24"))
+    ]
+    ec2.modify_subnet_attribute(SubnetId=subnets[0], MapPublicIpOnLaunch={"Value": True})
+    gateway = ec2.create_internet_gateway(TagSpecifications=[named("internet-gateway", "web")])["InternetGateway"]["InternetGatewayId"]
+    ec2.attach_internet_gateway(VpcId=vpc, InternetGatewayId=gateway)
+    outbound = ec2.create_egress_only_internet_gateway(VpcId=vpc)["EgressOnlyInternetGateway"]["EgressOnlyInternetGatewayId"]
+    address = ec2.allocate_address(Domain="vpc", TagSpecifications=[named("elastic-ip", "nat")])["AllocationId"]
+    nat = ec2.create_nat_gateway(SubnetId=subnets[0], AllocationId=address, TagSpecifications=[named("natgateway", "web")])["NatGateway"]["NatGatewayId"]
+    for name, subnet, target in (("public", subnets[0], {"GatewayId": gateway}), ("private", subnets[1], {"NatGatewayId": nat})):
+        table = ec2.create_route_table(VpcId=vpc, TagSpecifications=[named("route-table", name)])["RouteTable"]["RouteTableId"]
+        ec2.create_route(RouteTableId=table, DestinationCidrBlock="0.0.0.0/0", **target)
+        ec2.associate_route_table(RouteTableId=table, SubnetId=subnet)
+    ec2.create_route(RouteTableId=table, DestinationIpv6CidrBlock="::/0", EgressOnlyInternetGatewayId=outbound)
+    web = ec2.create_security_group(GroupName="web", Description="Web servers", VpcId=vpc)["GroupId"]
+    database = ec2.create_security_group(GroupName="database", Description="Database", VpcId=vpc)["GroupId"]
+    ec2.authorize_security_group_ingress(GroupId=web, IpPermissions=[
+        {"IpProtocol": "tcp", "FromPort": 443, "ToPort": 443, "IpRanges": [{"CidrIp": "0.0.0.0/0", "Description": "HTTPS"}]},
+    ])
+    ec2.authorize_security_group_ingress(GroupId=database, IpPermissions=[
+        {"IpProtocol": "tcp", "FromPort": 5432, "ToPort": 5432, "UserIdGroupPairs": [{"GroupId": web}]},
+    ])
+    return vpc
+
+
+def adopt_network(castor, ec2):
+    """Adopts a network, and compares the file with it: only the tag of castor is missing."""
+    vpc = make_unmanaged_network(ec2)
+    lines, source = castor.adopt("--region", "ca-central-1", "--account-name", "production")
+    print(source)
+    left_out = {line["reason"] for line in lines if line["type"] == "left_out"}
+    assert left_out == {"default_vpc", "main_route_table", "default_security_group"}, lines
+    (castor.folder / "web.star").write_text(source)
+    differences = [difference["field"] for line in castor.compare_as_json() for difference in line.get("differences", [])]
+    assert differences and set(differences) == {"castor:name"}, differences
+
+    # A VPC alone, and a second run that finds the same.
+    lines, again = castor.adopt("--vpc", vpc, "--region", "ca-central-1", "--account-name", "production")
+    assert again == source, again
+
+    # One subnet, which looks up its VPC.
+    subnet = ec2.describe_subnets(Filters=[{"Name": "vpc-id", "Values": [vpc]}])["Subnets"][0]["SubnetId"]
+    lines, code = castor.adopt("--id", subnet, "--region", "ca-central-1")
+    assert [line["id"] for line in lines if line["type"] == "adopted"] == [subnet], lines
+    assert [line["id"] for line in lines if line["type"] == "looked_up"] == [vpc], lines
+    (castor.folder / "web.star").write_text(code)
+    differences = [difference["field"] for line in castor.compare_as_json() for difference in line.get("differences", [])]
+    assert differences == ["castor:name"], differences
 
 
 if __name__ == "__main__":

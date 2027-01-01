@@ -13,7 +13,6 @@ const Configuration = @import("configuration.zig").Configuration;
 const Difference = comparison_module.Difference;
 const Error = uikit.Error;
 const Printer = show.Printer;
-const RefusedAdoption = @import("resources/aws/adoption_comparison.zig").RefusedAdoption;
 const SecurityGroupRule = comparison_module.SecurityGroupRule;
 const State = comparison_module.State;
 const VisibleText = uikit.VisibleText;
@@ -95,7 +94,7 @@ fn count_waiting(printer: Printer, dependencies: []const u32, states: []const St
 }
 
 /// Writes why castor cannot adopt a resource, after `error.AdoptionRefused`.
-pub fn show_refused_adoption(configuration: *const Configuration, refused: RefusedAdoption, writer: *Writer) Error!void {
+pub fn show_refused_adoption(configuration: *const Configuration, refused: Comparison.RefusedAdoption, writer: *Writer) Error!void {
     const resources = &configuration.resources;
     const adoption = resources.adoptions.items[refused.index];
     const position = adoption.trace.call(0).position;

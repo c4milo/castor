@@ -33,9 +33,9 @@ pub fn write_network(writer: *Writer, resource: *const Resource, vpc: ?*const Re
             try writer.print("<instanceTenancy>default</instanceTenancy><isDefault>{}</isDefault>{s}", .{ resource.is_default, resource.xml.slice() });
         },
         .subnet => {
-            try writer.print("<subnetId>{s}</subnetId><ownerId>{s}</ownerId><state>available</state><vpcId>{s}</vpcId><cidrBlock>{s}</cidrBlock>", .{ id, resource.owner_id, vpc.?.id.slice(), resource.cidr_block.slice() });
+            try writer.print("<subnetId>{s}</subnetId><ownerId>{s}</ownerId><state>{s}</state><vpcId>{s}</vpcId><cidrBlock>{s}</cidrBlock>", .{ id, resource.owner_id, resource.state.?, vpc.?.id.slice(), resource.cidr_block.slice() });
             try writer.print("<ipv6CidrBlockAssociationSet>{s}</ipv6CidrBlockAssociationSet><assignIpv6AddressOnCreation>{}</assignIpv6AddressOnCreation><availabilityZone>{s}</availabilityZone><availableIpAddressCount>251</availableIpAddressCount>", .{ resource.ipv6_associations.slice(), resource.assign_ipv6_address_on_creation, resource.availability_zone.slice() });
-            try writer.print("<defaultForAz>false</defaultForAz><mapPublicIpOnLaunch>{}</mapPublicIpOnLaunch>{s}", .{ resource.map_public_ip_on_launch, resource.xml.slice() });
+            try writer.print("<defaultForAz>{}</defaultForAz><mapPublicIpOnLaunch>{}</mapPublicIpOnLaunch>{s}", .{ resource.is_default, resource.map_public_ip_on_launch, resource.xml.slice() });
         },
         .@"internet-gateway" => {
             try writer.print("<internetGatewayId>{s}</internetGatewayId><ownerId>111122223333</ownerId>", .{id});

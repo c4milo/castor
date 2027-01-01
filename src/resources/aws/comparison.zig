@@ -156,7 +156,7 @@ pub const Comparison = struct {
     /// The resource whose name AWS has twice, after `error.SameNameTwice`.
     same_name: ?SameName = null,
     /// The adoption that castor cannot do, after `error.AdoptionRefused`.
-    refused_adoption: ?adoption_comparison.RefusedAdoption = null,
+    refused_adoption: ?RefusedAdoption = null,
     /// The memory of the results. `init` gives each list its full capacity, so that no list moves.
     differences: std.ArrayList(Difference),
     tags: std.ArrayList(Tags.Entry),
@@ -175,6 +175,8 @@ pub const Comparison = struct {
         for (comparison.states.items) |state| counts.getPtr(state.outcome()).* += 1;
         return counts;
     }
+
+    pub const RefusedAdoption = adoption_comparison.RefusedAdoption;
 
     pub const SameName = struct {
         /// The position of the resource in the `ResourceList`.
@@ -230,6 +232,13 @@ pub const Comparison = struct {
         };
     }
 
+    /// Forgets the results, so that `run` can start again.
+    pub fn clear(comparison: *Comparison) void {
+        inline for (.{ "states", "undeclared", "differences", "tags", "ids", "security_group_rules", "prefix_list_entries", "texts" }) |list| @field(comparison, list).clearRetainingCapacity();
+        comparison.same_name = null;
+        comparison.refused_adoption = null;
+    }
+
     pub fn deinit(comparison: *Comparison, gpa: Allocator) void {
         comparison.states.deinit(gpa);
         comparison.undeclared.deinit(gpa);
@@ -250,7 +259,7 @@ pub const Comparison = struct {
         comparison.states.appendNTimesAssumeCapacity(.not_compared, resources.entries.items.len);
     }
 
-    /// Asks AWS for the resources, and fills `states` and `undeclared`. Call it once.
+    /// Asks AWS for the resources, and fills `states` and `undeclared`. Call `clear` before the next run.
     ///
     /// `client` sends the requests. It is a pointer to a type with this method, which returns the output of the operation
     /// and keeps the output's texts and lists in `answer` alone:
@@ -319,6 +328,8 @@ fn Reader(comptime Client: type) type {
         /// - `Describe`: the request that lists the resources, such as `ec2.DescribeVpcs`. It takes filters.
         /// - `request`, if the request needs more than the filter.
         /// - `has_tag_filter = false`, if no filter of the request takes a tag. castor then skips each resource without its tag.
+        /// - `ignores_tag_filter = true`, if AWS has such a filter, but moto ignores it. castor sends it, and also skips each
+        ///   resource without its tag.
         /// - `list` and `id`: the names of the field of the output with the resources, and of their field with the ID.
         /// - `groups`, if the output has the resources in groups: the name of the field with the groups. Each group has `list`.
         /// - `tags`, if the name of the field with the tags is another one than `tags`.
@@ -414,7 +425,7 @@ fn compare_region(reader: anytype, comptime Kind: type, region: Handle(Region)) 
 fn compare_one(reader: anytype, comptime Kind: type, region: Handle(Region), actual: anytype) !void {
     const comparison = reader.comparison;
     if (is_gone(Kind, actual)) return;
-    const name = resource_reader.find_tag(resource_reader.tags_of(Kind, actual), checks.castor_name_tag) orelse return if (@hasDecl(Kind, "has_tag_filter")) {} else error.IncompleteAnswer;
+    const name = resource_reader.find_tag(resource_reader.tags_of(Kind, actual), checks.castor_name_tag) orelse return if (@hasDecl(Kind, "has_tag_filter") or @hasDecl(Kind, "ignores_tag_filter")) {} else error.IncompleteAnswer;
     const index = find_declared(reader, Kind.Declared, region, name) orelse {
         const function = comptime resource_list.function_of(Kind.Declared);
         const id = try comparison.copy(@field(actual, Kind.id));

@@ -55,6 +55,13 @@ expect_usage 'castor: Unexpected argument: more' apply --dry-run app/image.star 
 expect_usage 'castor: build needs a folder to write the images into' build app/image.star
 expect_usage 'castor: Unexpected argument: more' build app/image.star out more
 
+expect 0 "$usage" adopt --help
+expect_usage 'castor: Unknown option: --all' adopt --all
+expect_usage 'castor: --region needs a value' adopt --region
+expect_usage 'castor: Give only one of --vpc, --id and --tag' adopt --vpc vpc-0123456789abcdef0 --tag team=web
+expect_usage 'castor: adopt needs a filter. Give --region, --vpc, --id or --tag' adopt
+expect_usage 'castor: Unexpected argument: web.star' adopt --region us-east-1 web.star
+
 expect 1 'castor: app/empty.star declares no image. Declare one with oci_image' build app/empty.star out
 expect 0 '0 resources' show app/empty.star
 

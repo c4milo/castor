@@ -22,7 +22,7 @@ const text_module = dique.text;
 pub const tag_name_rule: dique.Rule = .{ .text = .{ .characters_max = limits.tag_value_characters_max } };
 
 /// The tag by which castor finds a resource again. It holds the name of the resource in the files. castor never sets `Name`,
-/// the tag that the console of AWS shows as the name. A file can give it, as each other tag.
+/// the tag that the console of AWS shows as the name. A file can give it like any other tag.
 pub const castor_name_tag = "castor:name";
 
 /// The starts of the keys that a file cannot give a tag. AWS keeps the first for itself, and castor the second.

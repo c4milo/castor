@@ -21,6 +21,7 @@ pub fn compare(reader: anytype) !void {
 pub const NatGateway = struct {
     pub const Declared = route.NatGateway;
     pub const Describe = ec2.DescribeNatGateways;
+    pub const ignores_tag_filter = true;
     pub const list = "nat_gateways";
     pub const id = "nat_gateway_id";
     pub const id_filter = "nat-gateway-id";
@@ -35,7 +36,7 @@ pub const NatGateway = struct {
 };
 
 /// The allocation ID of the address that AWS gave the gateway first. A person can add more, but not change this one.
-fn find_primary_address(addresses: anytype) ?[]const u8 {
+pub fn find_primary_address(addresses: anytype) ?[]const u8 {
     for (addresses) |address| {
         if (address.is_primary orelse true) return address.allocation_id;
     }

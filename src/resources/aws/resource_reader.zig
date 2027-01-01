@@ -32,6 +32,8 @@ pub const Selector = union(enum) {
 /// - `actual`: the resource, an element of the output. It is valid only during the call.
 /// - `position`: its position in the list of the page. The raw answer of the client is still that page during the call.
 ///
+/// When the context has the method `end_page`, this calls it after the last match of each page.
+///
 /// A resource that several selectors match is given for each of them. `Kind` is one of the types that `compare_tagged` of
 /// comparison.zig takes. These declarations of it are only for this function:
 ///
@@ -145,17 +147,8 @@ fn Page(comptime Kind: type, comptime Context: type) type {
         has_only_ids: bool = false,
 
         pub fn take(page: @This(), output: Kind.Describe.Output) !void {
-            if (!@hasDecl(Kind, "groups")) return page.take_list(@field(output, Kind.list), 0);
-            var position: usize = 0;
-            for (@field(output, Kind.groups)) |group| {
-                const list = @field(group, Kind.list);
-                try page.take_list(list, position);
-                position += list.len;
-            }
-        }
-
-        fn take_list(page: @This(), list: anytype, start: usize) !void {
-            for (list, start..) |actual, position| try give_matches(Kind, page, actual, position);
+            for (@field(output, Kind.list), 0..) |actual, position| try give_matches(Kind, page, actual, position);
+            if (std.meta.hasMethod(Context, "end_page")) try page.context.end_page();
         }
     };
 }

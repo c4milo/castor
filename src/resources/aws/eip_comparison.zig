@@ -80,6 +80,6 @@ fn is_declared_interface(reader: anytype, interface_id: []const u8) bool {
 }
 
 /// For an address that nothing has, some answers have an empty ID.
-fn text_or_null(text: ?[]const u8) ?[]const u8 {
+pub fn text_or_null(text: ?[]const u8) ?[]const u8 {
     return if (std.mem.eql(u8, text orelse "", "")) null else text;
 }

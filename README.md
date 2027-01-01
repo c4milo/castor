@@ -21,8 +21,8 @@ These are the main differences from Terraform:
 > declare, and builds [container images](docs/images.md) in the OCI format, without Docker. From them, it makes
 > [ISO images](docs/iso_images.md) that install them on a computer, and [disk images](docs/disk_images.md) that a virtual
 > machine starts from. With `castor apply --dry-run`, it also prints what it would create, change or replace in an emulator
-> of AWS on your computer, and in which order. It does not call AWS or CoreWeave yet, so it cannot create or change a
-> resource.
+> of AWS on your computer, and in which order. `castor adopt` prints the code for networks that the emulator has. castor
+> does not call AWS or CoreWeave yet, so it cannot create or change a resource.
 
 This 43-second video shows the [JSON](docs/json.md) that castor prints for files with mistakes and for a correct file.
 Since the video, an error has more members, such as `headline` and `help`:
@@ -80,6 +80,7 @@ The program is `zig-out/bin/castor`. The other examples call it `castor`, as if 
 | `castor show [--json] [--arguments <values.json>] <file>` | Checks the file, and prints each image, each data source and each resource in it. It reads nothing from AWS |
 | `castor build [--arguments <values.json>] [--secure-boot-key <key file>] <file> <folder>` | Checks the file, and writes each image that it declares into the folder. An ISO image, and a disk image with a certificate, need the private key of the certificate |
 | `castor apply --dry-run [--json] [--arguments <values.json>] <file>` | Checks the file, and prints what castor would create, change or replace in an emulator of AWS, and in which order |
+| `castor adopt [--json] <filter>...` | Prints the code that declares the network resources that the filter finds in an emulator of AWS. [Adopt resources that exist](docs/adopt.md) has the filters |
 | `castor fmt <path>...` | Formats each file, and each `.star` file in a folder |
 | `castor help` | Prints the commands |
 
@@ -163,6 +164,7 @@ In an empty emulator, castor prints `create` for each resource. castor uses thes
 | `AWS_ENDPOINT_URL` | The URL of the emulator |
 | `AWS_SHARED_CREDENTIALS_FILE` | A file with temporary credentials for the emulator. castor does not read `~/.aws/credentials` by default |
 | `AWS_PROFILE` | The profile in that file. Without it, castor uses `default` |
+| `AWS_REGION` | Only for `castor adopt`: the region that castor asks for the regions of the account. Without it, castor asks `us-east-1` |
 
 castor finds a resource by its tag `castor:name`, which has the `name` from the file. castor cannot create resources yet,
 so make them in the emulator with another tool, such as the AWS CLI, and give them this tag. castor cannot find a resource
@@ -211,10 +213,37 @@ change the exit status.
 When a file has [data sources](docs/aws.md#data-sources), castor reads them first. It then runs the file again with their
 values, and does the checks that need them. It prints each data source with its ID before the differences.
 
+### Write code for resources that exist
+
+`castor adopt` takes a filter, and prints the code that declares what it finds. This is the code for one subnet, which
+looks up its VPC:
+
+```console
+$ castor adopt --id subnet-0a1b2c3d4e5f60718
+account = aws_account(name = "123456789012", id = "123456789012")
+us_east_1 = aws_region(account = account, name = "us-east-1")
+
+vpc_0fedcba9876543210 = aws.data.vpc(region = us_east_1, id = "vpc-0fedcba9876543210")
+
+web_a_subnet = aws_subnet(
+    name              = "web-a",
+    vpc               = vpc_0fedcba9876543210,
+    cidr_block        = "10.0.0.0/24",
+    availability_zone = "us-east-1a",
+    tags              = {"Name": "web-a"},
+)
+...
+```
+
+The other filters are `--vpc`, `--region` and `--tag`. To save the code, add `> web.star`: what castor leaves out goes to
+the standard error. The command only reads from the account. Like `castor apply --dry-run`, it works only with an
+emulator, and needs the variables of the table above. [Adopt resources that exist](docs/adopt.md) has the details, and
+[examples/adopted_network.star](examples/adopted_network.star) is the code for a whole VPC.
+
 ### Read the output with a program
 
-With `--json`, `castor show` and `castor apply --dry-run` print one JSON object on each line, for a script or an AI
-agent to read. Each resource has its place in the files, its account and region or its zone, and its arguments. For
+With `--json`, `castor show`, `castor apply --dry-run` and `castor adopt` print one JSON object on each line, for a script
+or an AI agent to read. Each resource of the first two has its place in the files, its account and region or its zone, and its arguments. For
 `apply`, it also has the action, the resources that it waits for, and the differences. This prints the ingress rules of
 the example:
 
