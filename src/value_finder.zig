@@ -78,27 +78,56 @@ const Strings = struct {
     }
 };
 
+/// The call whose parenthesis opens at `start`, from the parenthesis to the one that closes it.
+pub fn call_at(source: []const u8, start: u32) Range {
+    var tokens: Tokens = .{ .source = source, .position = start };
+    var depth: usize = 0;
+    while (tokens.next()) |token| {
+        if (token.kind == .open) depth += 1;
+        if (token.kind == .close) depth -|= 1;
+        if (depth == 0) break;
+    }
+    return .{ .start = start, .end = @intCast(tokens.position) };
+}
+
 /// The text of the argument `name` of a call, when the file writes it out.
 pub fn find_name(source: []const u8, call: Range) ?[]const u8 {
+    const value = find_argument(source, call, "name") orelse return null;
+    var tokens: Tokens = .{ .source = source, .position = value.start };
+    const first = tokens.next().?;
+    return if (first.kind == .string and first.end == value.end) first.string_content(source) else null;
+}
+
+/// The value that a call writes for an argument. Null when the argument has no name there, as with `**`.
+pub fn find_argument(source: []const u8, call: Range, name: []const u8) ?Range {
     var tokens: Tokens = .{ .source = source[0..call.end], .position = call.start };
     var depth: usize = 0;
     while (tokens.next()) |token| {
         if (token.kind == .open) depth += 1;
         if (token.kind == .close) depth -|= 1;
-        if (depth != 1 or !token.is_name(source, "name")) continue;
+        if (depth != 1 or !token.is_name(source, name)) continue;
         // The next token can be a bracket, which the loop must count.
         var after = tokens;
         const equals = after.next() orelse return null;
-        if (equals.kind == .equals) return first_text(source, after);
+        if (equals.kind == .equals) return value_after(after);
     }
     return null;
 }
 
-/// The text of the value that starts at the next token, when it is one string.
-fn first_text(source: []const u8, tokens: Tokens) ?[]const u8 {
-    var strings: Strings = .{ .tokens = tokens };
-    const value = strings.next_token() orelse return null;
-    return if (value.kind == .string and Strings.is_edge(strings.peek())) value.string_content(source) else null;
+/// The value from the next token to the comma or the bracket after it.
+fn value_after(equals: Tokens) ?Range {
+    var tokens = equals;
+    var value: ?Range = null;
+    var depth: usize = 0;
+    while (tokens.next()) |token| {
+        if (depth == 0 and (token.kind == .comma or token.kind == .close)) break;
+        if (token.kind == .newline or token.kind == .comment) continue;
+        if (token.kind == .open) depth += 1;
+        if (token.kind == .close) depth -= 1;
+        const start = if (value) |known| known.start else range_of(token).start;
+        value = .{ .start = start, .end = range_of(token).end };
+    }
+    return value;
 }
 
 /// The name of the file in the last `load` before the offset. alondra gives the place of a name that the file loads.
@@ -211,5 +240,20 @@ test "the name of a resource" {
         const source, const expected = case;
         const name = find_name(source, whole(source));
         if (expected) |text| try std.testing.expectEqualStrings(text, name.?) else try std.testing.expectEqual(null, name);
+    }
+}
+
+test "the value of an argument" {
+    for ([_]struct { []const u8, ?[]const u8 }{
+        .{ "f(id = \"a\", b = 1)", "\"a\"" },
+        .{ "f(b = G(id = 1), id = {\"c\": [1, 2]} | d)", "{\"c\": [1, 2]} | d" },
+        .{ "f(id[0], id =\n  # c\n  e + 1 # f\n)", "e + 1" },
+        .{ "f(id = ", null },
+        .{ "f(**{\"id\": 1})", null },
+        .{ "f(a) + g(id = 1)", null },
+    }) |case| {
+        const source, const expected = case;
+        const value = find_argument(source, call_at(source, 1), "id");
+        if (expected) |text| try std.testing.expectEqualStrings(text, value.?.text(source)) else try std.testing.expectEqual(null, value);
     }
 }

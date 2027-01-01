@@ -643,6 +643,7 @@ pub const RouteTable = struct {
 };
 
 pub const Subnet = struct {
+    owner_id: ?[]const u8 = null,
     assign_ipv6_address_on_creation: ?bool = null,
     ipv6_cidr_block_association_set: []const SubnetIpv6CidrBlockAssociation = &.{},
     tags: []const Tag = &.{},
@@ -668,6 +669,7 @@ pub const Tag = struct {
 };
 
 pub const Vpc = struct {
+    owner_id: ?[]const u8 = null,
     ipv6_cidr_block_association_set: []const VpcIpv6CidrBlockAssociation = &.{},
     cidr_block_association_set: []const VpcCidrBlockAssociation = &.{},
     tags: []const Tag = &.{},
@@ -865,6 +867,7 @@ pub const SecurityGroup = struct {
     group_id: []const u8,
     tags: []const Tag = &.{},
     vpc_id: ?[]const u8 = null,
+    owner_id: ?[]const u8 = null,
     group_name: ?[]const u8 = null,
     description: ?[]const u8 = null,
 

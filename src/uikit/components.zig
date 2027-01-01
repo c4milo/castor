@@ -71,7 +71,7 @@ pub const Summary = struct {
     pub fn write(summary: Summary, canvas: Canvas) Error!void {
         if (canvas.has_colors() and summary.has_things()) try canvas.write(.success, "✓ ");
         for (summary.counts, 0..) |count, index| {
-            if (index > 0) try canvas.write(.plain, " and ");
+            if (index > 0) try canvas.write(.plain, if (index + 1 == summary.counts.len) " and " else ", ");
             try count.write(canvas);
         }
         try canvas.end_line();

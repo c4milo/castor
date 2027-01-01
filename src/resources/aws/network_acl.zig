@@ -2,6 +2,7 @@
 //! traffic of whole subnets, and a security group that of network interfaces.
 const alondra = @import("alondra");
 const checks = @import("checks.zig");
+const data_source = @import("data_source.zig");
 const dique = @import("dique");
 const limits = @import("../../limits.zig");
 const network = @import("network.zig");
@@ -28,6 +29,8 @@ pub const NetworkAcl = struct {
 
     pub const key: Key = .{ .fields = &.{"name"} };
     pub const parent = "vpc";
+    /// In a shared VPC, AWS lets only the owner make it.
+    pub const owner_parameters = .{"vpc"};
 };
 
 pub const RuleAction = enum { allow, deny };
@@ -97,6 +100,7 @@ pub const SubnetNetworkAclAssociation = struct {
     pub const parent = "subnet";
 
     pub fn check(association: SubnetNetworkAclAssociation, scope: Scope) Error!void {
+        try data_source.refuse_change(scope, "subnet", association.subnet);
         try checks.check_same_vpc(scope, association, "network_acl", association.network_acl);
     }
 };

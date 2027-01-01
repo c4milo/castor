@@ -3,6 +3,7 @@
 const std = @import("std");
 const alondra = @import("alondra");
 const checks = @import("checks.zig");
+const data_source = @import("data_source.zig");
 const database_storage = @import("database_storage.zig");
 const database_window = @import("database_window.zig");
 const dique = @import("dique");
@@ -60,19 +61,13 @@ pub const DbSubnetGroup = struct {
         try check_first_letter(scope, "name", group.name);
         if (std.ascii.eqlIgnoreCase(group.name, "default")) return scope.refuse("name", "AWS keeps the name default", .{});
         try checks.check_list_in_vpc(scope, group, "subnets", group.subnets);
-        const zone = scope.resources.get(group.subnets[0]).availability_zone;
+        const zone = try data_source.value_of(scope, "subnets", group.subnets[0], "availability_zone") orelse return;
         for (group.subnets[1..]) |subnet| {
-            if (!std.mem.eql(u8, scope.resources.get(subnet).availability_zone, zone)) return;
+            const other = try data_source.value_of(scope, "subnets", subnet, "availability_zone") orelse return;
+            if (!std.mem.eql(u8, other, zone)) return;
         }
         scope.mistake.headline.print("The subnets are all in {s}, and AWS needs two availability zones", .{zone});
         return scope.refuse("subnets", "all of them are in {s}, and AWS needs two availability zones", .{zone});
-    }
-
-    fn has_zone(group: DbSubnetGroup, scope: Scope, zone: []const u8) bool {
-        for (group.subnets) |subnet| {
-            if (std.mem.eql(u8, scope.resources.get(subnet).availability_zone, zone)) return true;
-        }
-        return false;
     }
 };
 
@@ -196,15 +191,15 @@ pub const DbInstance = struct {
         const zone = instance.availability_zone orelse return;
         if (instance.multi_az) return scope.refuse("availability_zone", "AWS chooses the zones when multi_az is True", .{});
         const group = scope.resources.get(instance.db_subnet_group);
-        if (!group.has_zone(scope, zone)) return scope.refuse("availability_zone", "the subnet group {s} has no subnet in \"{s}\"", .{ group.name, zone });
+        if (!try network.has_subnet_in_zone(scope, "availability_zone", group.subnets, zone)) return scope.refuse("availability_zone", "the subnet group {s} has no subnet in \"{s}\"", .{ group.name, zone });
     }
 
     /// AWS refuses a public database in a VPC without an internet gateway or without DNS.
     fn check_public(instance: DbInstance, scope: Scope) Error!void {
         try network.check_internet(scope, "publicly_accessible", instance);
-        const vpc = scope.resources.get(network.vpc_of(scope.resources, instance));
-        if (vpc.enable_dns_support and vpc.enable_dns_hostnames) return;
-        return scope.refuse("publicly_accessible", "the VPC {s} needs enable_dns_support and enable_dns_hostnames = True", .{vpc.name});
+        const vpc = network.vpc_of(scope.resources, instance);
+        if (try network.has_dns(scope, "publicly_accessible", vpc)) return;
+        return scope.refuse("publicly_accessible", "the VPC {s} needs enable_dns_support and enable_dns_hostnames = True", .{scope.resources.get(vpc).name});
     }
 
     fn check_parameter_group(instance: DbInstance, scope: Scope) Error!void {

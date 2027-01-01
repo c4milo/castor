@@ -2,6 +2,7 @@
 const std = @import("std");
 const checks = @import("checks.zig");
 const comparison_module = @import("comparison.zig");
+const find_tag = @import("resource_reader.zig").find_tag;
 const scope = @import("../scope.zig");
 
 const Change = comparison_module.Change;
@@ -101,14 +102,6 @@ fn has_same_tags(declared: Tags, actual: anytype) bool {
         if (!std.mem.eql(u8, value, tag.value)) return false;
     }
     return true;
-}
-
-/// The value of a tag, or null when no tag has the key.
-pub fn find_tag(tags: anytype, key: []const u8) ?[]const u8 {
-    for (tags) |tag| {
-        if (std.mem.eql(u8, tag.key orelse continue, key)) return tag.value orelse "";
-    }
-    return null;
 }
 
 /// Whether AWS has the declared resources and no others. Neither side has one twice.

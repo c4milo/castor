@@ -12,7 +12,7 @@
         },
         // Writes and signs the requests to AWS, for the library `aws` and its tests.
         .colibri = .{
-            .url = "git+https://github.com/c4milo/colibri#7a53579423d10ea35cc4705aa4b47ab51c727af8",
+            .url = "git+https://github.com/c4milo/colibri#34cd7d935409cc6f25ba9287c50672b522619ad7",
             .hash = "colibri-0.30.0-Wo-AvpYy4wR0hYKlubhiahw4WvKRtVZ8qfwo9BJ-fKSI",
         },
         // The commit that alondra and colibri pin too, because one program can link only one stdx.

@@ -70,6 +70,24 @@ test "the answer to a refused request" {
     try testing.expectEqualStrings("59dbff89-35bd-4eac-99ed-be587EXAMPLE", answer.service_error.request_id);
 }
 
+test "a filter by ID" {
+    const session = try Session.start("us-east-1");
+    defer session.end();
+    for ([_][]const u8{ "10.0.0.0/16", "10.1.0.0/16" }) |block| _ = try session.send(ec2.CreateVpc{ .cidr_block = block });
+
+    // An unknown ID in a filter is no error. In `vpc_ids`, it is one.
+    const vpcs = (try session.call(ec2.DescribeVpcs{ .filters = &.{.{ .name = "vpc-id", .values = &.{ "vpc-0123456789abcdef0", vpc_id } }} })).vpcs;
+    try testing.expectEqual(1, vpcs.len);
+    try testing.expectEqualStrings(vpc_id, vpcs[0].vpc_id);
+    const gateway = (try session.call(ec2.CreateInternetGateway{})).internet_gateway.internet_gateway_id;
+    try session.expect(200, "<internetGatewayId>", ec2.DescribeInternetGateways{ .filters = &.{.{ .name = "internet-gateway-id", .values = &.{gateway} }} });
+    try session.expect(200, "<internetGatewaySet></internetGatewaySet>", ec2.DescribeInternetGateways{ .filters = &.{.{ .name = "internet-gateway-id", .values = &.{vpc_id} }} });
+
+    // The API reference lists no such filters.
+    try session.expect(400, "InvalidParameterValue", ec2.DescribeAddresses{ .filters = &.{.{ .name = "vpc-id", .values = &.{vpc_id} }} });
+    try session.expect(400, "InvalidParameterValue", ec2.DescribeEgressOnlyInternetGateways{ .filters = &.{.{ .name = "vpc-id", .values = &.{vpc_id} }} });
+}
+
 test "a long value of a tag" {
     const session = try Session.start("us-east-1");
     defer session.end();

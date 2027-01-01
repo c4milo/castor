@@ -63,6 +63,19 @@ pub const FailureReport = struct {
         return mistakes;
     }
 
+    /// One mistake that castor found after the run, in the call at `position`. `parts` has the function, the reason and, for one
+    /// argument, its name. `hidden` is the result of `hide_in_sources`.
+    pub fn explain_at(report: FailureReport, arena: Allocator, hidden: []const []const u8, position: alondra.Position, parts: alondra.MessageParts) Allocator.Error!Found {
+        const files: Files = .{ .sources = report.sources, .hidden = hidden };
+        const function = parts.function.?;
+        const text = if (parts.parameter) |parameter|
+            try std.fmt.allocPrint(arena, "{s}: for parameter {s}: {s}", .{ function, parameter, parts.problem })
+        else
+            try std.fmt.allocPrint(arena, "{s}: {s}", .{ function, parts.problem });
+        const parenthesis: u32 = if (files.index_of(position)) |index| @intCast(offset_of(files.sources[index], position)) else 0;
+        return report.explain(arena, files, .{ .message = text, .parts = parts, .position = position, .range = .{ .start = parenthesis, .end = parenthesis + 1 }, .call = null });
+    }
+
     /// The report without what a check kept, because that can have a part of the message too.
     fn without_mistake(report: FailureReport) FailureReport {
         var other = report;
@@ -80,8 +93,8 @@ pub const FailureReport = struct {
 
         const source = files.sources[index];
         const hidden = files.hidden[index];
-        const call = if (parts.function != null) wrong.call else null;
-        const marked = report.find_marked(source, wrong.range, call);
+        const call = wrong.find_call(source, parts.function);
+        const marked = report.find_marked(source, wrong.range, call, parts.parameter);
         const at: alondra.Position = .find(position.file, hidden, marked.start);
         shown.place = .{ .file = at.file, .line = at.line, .column = at.column };
         // An empty line says nothing alone.
@@ -94,18 +107,39 @@ pub const FailureReport = struct {
     }
 
     /// The part of the file that the carets mark. `range` is what alondra says is wrong.
-    fn find_marked(report: FailureReport, source: []const u8, range: Range, call: ?Range) Range {
+    fn find_marked(report: FailureReport, source: []const u8, range: Range, call: ?Range, parameter: ?[]const u8) Range {
         if (report.refused_load != null or std.mem.startsWith(u8, report.failure.message(), message_parts.load_failure)) {
             if (value_finder.find_loaded_file(source, range.start)) |found| return found;
         }
-        if (report.mistake) |mistake| if (mistake.value) |value| {
-            if (value_finder.find_text(source, range, value)) |found| return found;
-        };
-        // A mistake of a whole call is at its parenthesis, and the name before it is easier to see.
-        const is_call = report.failure.kind != .syntax and call == null and std.mem.eql(u8, range.text(source), "(");
-        return if (is_call) value_finder.name_before(source, range.start) else value_finder.mark(source, call, range);
+        // Without the range of a wrong value, alondra gives the parenthesis of the call.
+        if (report.failure.kind != .syntax and std.mem.eql(u8, range.text(source), "(")) return report.find_in_call(source, range.start, parameter);
+        return report.find_kept_text(source, range) orelse value_finder.mark(source, call, range);
+    }
+
+    /// The argument with the wrong value, in the call at the parenthesis. alondra does not look for it when the file calls the
+    /// function with another name.
+    fn find_in_call(report: FailureReport, source: []const u8, parenthesis: u32, parameter: ?[]const u8) Range {
+        // The name of the function is easier to see than its parenthesis.
+        const name = value_finder.name_before(source, parenthesis);
+        const path = parameter orelse return name;
+        const call = value_finder.call_at(source, parenthesis);
+        const name_len = std.mem.findAny(u8, path, ".[") orelse path.len;
+        const value = value_finder.find_argument(source, call, path[0..name_len]) orelse return name;
+        // In a path such as `ingress[0].cidr_ip`, another part of the argument can have the same text.
+        const text = if (name_len == path.len) report.find_kept_text(source, value) else null;
+        return text orelse value_finder.mark(source, call, value);
+    }
+
+    /// The text that the check of castor refused, when it is in the range once.
+    fn find_kept_text(report: FailureReport, source: []const u8, range: Range) ?Range {
+        const mistake = report.mistake orelse return null;
+        return value_finder.find_text(source, range, mistake.value orelse return null);
     }
 };
+
+fn offset_of(source: []const u8, position: alondra.Position) usize {
+    return hidden_strings.offset_in(source, position.source_line).? + position.column - 1;
+}
 
 /// What alondra says about one mistake.
 const Wrong = struct {
@@ -118,6 +152,16 @@ const Wrong = struct {
     /// `found` is an `alondra.Failure` or an `alondra.TypeError`.
     fn of(found: anytype, message: []const u8) Wrong {
         return .{ .message = message, .parts = found.parts(), .position = found.position, .range = found.range, .call = found.call };
+    }
+
+    /// The call of the function. A file can keep `aws.data` in a variable, so the last part of the name is enough.
+    fn find_call(wrong: Wrong, source: []const u8, function: ?[]const u8) ?Range {
+        const whole_name = function orelse return null;
+        if (wrong.call) |known| return known;
+        if (!std.mem.eql(u8, wrong.range.text(source), "(")) return null;
+        const name = whole_name[if (std.mem.findScalarLast(u8, whole_name, '.')) |dot| dot + 1 else 0..];
+        const written = value_finder.name_before(source, wrong.range.start).text(source);
+        return if (std.mem.eql(u8, written, name)) value_finder.call_at(source, wrong.range.start) else null;
     }
 
     /// The same mistake, without the message and its parts.
@@ -162,7 +206,7 @@ const Files = struct {
 
     fn is_in_masked_call(files: Files, position: alondra.Position) bool {
         const source = files.sources[files.index_of(position) orelse return false];
-        return masked_calls.is_in_call(source, hidden_strings.offset_in(source, position.source_line).? + position.column - 1);
+        return masked_calls.is_in_call(source, offset_of(source, position));
     }
 };
 

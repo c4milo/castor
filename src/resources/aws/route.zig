@@ -1,6 +1,7 @@
 //! The ways out of a network: `aws_nat_gateway`, `aws_route_table`, `aws_route` and
 //! `aws_subnet_route_table_association`.
 const checks = @import("checks.zig");
+const data_source = @import("data_source.zig");
 const cidr = @import("../../builtin/cidr.zig");
 const std = @import("std");
 const alondra = @import("alondra");
@@ -44,6 +45,8 @@ pub const NatGateway = struct {
 
     pub const key: Key = .{ .fields = &.{"name"} };
     pub const parent = "subnet";
+    /// In a shared VPC, AWS lets only the owner make it.
+    pub const owner_parameters = .{"subnet"};
 
     pub fn check(gateway: NatGateway, scope: Scope) Error!void {
         try network.check_internet(scope, "subnet", gateway);
@@ -65,6 +68,8 @@ pub const RouteTable = struct {
 
     pub const key: Key = .{ .fields = &.{"name"} };
     pub const parent = "vpc";
+    /// In a shared VPC, AWS lets only the owner make it.
+    pub const owner_parameters = .{"vpc"};
 };
 
 /// The destinations of a route.
@@ -140,6 +145,8 @@ pub const Route = struct {
         while (blocks.next()) |block| {
             if (network.parse_checked(block).contains(destination)) return route.check_subnet_destination(scope, text, block);
         }
+        const vpc = network.vpc_of(scope.resources, route);
+        try data_source.wait_for_blocks(scope, "destination_cidr_block", vpc);
     }
 
     fn check_ipv6_destination(route: Route, scope: Scope, text: []const u8) Error!void {
@@ -177,22 +184,32 @@ pub const Route = struct {
         }
         if (route.vpc_peering_connection) |handle| {
             const connection = scope.resources.get(handle);
-            if (!connection.has_vpc(table.vpc)) return scope.refuse("vpc_peering_connection", "{s} does not connect the VPC of the route table {s}", .{ connection.name, table.name });
+            const has_vpc = connection.has_vpc(scope, table.vpc) orelse return wait_for_connection(scope, connection, table);
+            if (!has_vpc) return scope.refuse("vpc_peering_connection", "{s} does not connect the VPC of the route table {s}", .{ connection.name, table.name });
         }
         if (route.transit_gateway) |handle| {
-            if (transit_gateway.TransitGatewayAttachment.find(scope, handle, table.vpc) == null) return scope.refuse("transit_gateway", "the route needs an earlier call of aws_transit_gateway_attachment for this gateway and the VPC {s}", .{scope.resources.get(table.vpc).name});
+            try data_source.need_in_vpc(scope, table.vpc, "transit_gateway_attachment", transit_gateway.TransitGatewayAttachment.find(scope, handle, table.vpc), "transit_gateway", "the route needs an earlier call of aws_transit_gateway_attachment for this gateway and the VPC {s}", .{scope.resources.get(table.vpc).name});
         }
     }
 
+    fn wait_for_connection(scope: Scope, connection: vpc_peering_connection.VpcPeeringConnection, table: RouteTable) Error!void {
+        const is_other_vpc = data_source.is_same_vpc(scope.resources, table.vpc, connection.vpc) != null;
+        return data_source.wait_for_vpc(scope, "vpc_peering_connection", table.vpc, if (is_other_vpc) connection.peer_vpc else connection.vpc);
+    }
+
     fn check_attached(scope: Scope, table: RouteTable, comptime field: []const u8, gateway: anytype) Error!void {
-        const attached = network.VpcGatewayAttachment.attached_vpc(scope, field, gateway) orelse return scope.refuse(field, "the route needs an earlier call of aws_vpc_gateway_attachment for this gateway", .{});
-        if (attached.index != table.vpc.index) return scope.refuse(field, "it is attached to another VPC than that of the route table {s}", .{table.name});
+        const attachment = try scope.need(network.VpcGatewayAttachment.find(scope, field, gateway), field, "the route needs an earlier call of aws_vpc_gateway_attachment for this gateway", .{});
+        const attached = scope.resources.get(attachment).vpc;
+        const is_same = data_source.is_same_vpc(scope.resources, table.vpc, attached) orelse return data_source.wait_for_vpc(scope, field, table.vpc, attached);
+        if (!is_same) return scope.refuse(field, "it is attached to another VPC than that of the route table {s}", .{table.name});
     }
 
     fn check_network_interface(route: Route, scope: Scope, handle: Handle(network_interface.NetworkInterface)) Error!void {
         try checks.check_same_vpc(scope, route, "network_interface", handle);
         const interface = scope.resources.get(handle);
         if (interface.source_dest_check) return scope.refuse("network_interface", "{s} needs source_dest_check = False, because AWS drops the traffic of others without it", .{interface.name});
+        // Without an instance behind it, AWS drops the traffic of the route.
+        scope.depend_on_all(network_interface.NetworkInterfaceAttachment, "network_interface", handle);
     }
 
     fn check_vpc_endpoint(route: Route, scope: Scope, handle: Handle(vpc_endpoint.VpcEndpoint)) Error!void {
@@ -207,18 +224,20 @@ pub const Route = struct {
     fn check_subnet_destination(route: Route, scope: Scope, destination: []const u8, vpc_block: []const u8) Error!void {
         if (std.mem.eql(u8, destination, vpc_block)) return scope.refuse("destination_cidr_block", "{s} is the block of the VPC, and each route table has a route for it already", .{vpc_block});
         const has_inner_target = route.nat_gateway != null or route.network_interface != null or route.vpc_endpoint != null;
-        if (has_inner_target and has_subnet(scope, network.vpc_of(scope.resources, route), destination)) return;
-        return scope.refuse("destination_cidr_block", "{s} is inside {s}, the block of the VPC. The route needs a nat_gateway, a network_interface or a vpc_endpoint, and an earlier call of aws_subnet with exactly this block", .{ destination, vpc_block });
+        const vpc = network.vpc_of(scope.resources, route);
+        const message = "{s} is inside {s}, the block of the VPC. The route needs a nat_gateway, a network_interface or a vpc_endpoint, and an earlier call of aws_subnet with exactly this block";
+        if (!has_inner_target) return scope.refuse("destination_cidr_block", message, .{ destination, vpc_block });
+        try data_source.need_in_vpc(scope, vpc, "subnet", find_subnet(scope, vpc, destination), "destination_cidr_block", message, .{ destination, vpc_block });
     }
 };
 
-/// Whether an earlier call makes a subnet of the VPC with exactly this block.
-fn has_subnet(scope: Scope, vpc: Handle(network.Vpc), cidr_block: []const u8) bool {
+/// The subnet of the VPC with exactly this block, or null when no earlier call makes it.
+fn find_subnet(scope: Scope, vpc: Handle(network.Vpc), cidr_block: []const u8) ?Handle(network.Subnet) {
     var subnets = scope.resources.all(network.Subnet);
     while (subnets.next()) |subnet| {
-        if (subnet.vpc.index == vpc.index and std.mem.eql(u8, subnet.cidr_block, cidr_block)) return true;
+        if (subnet.vpc.index == vpc.index and std.mem.eql(u8, subnet.cidr_block, cidr_block)) return subnets.handle();
     }
-    return false;
+    return null;
 }
 
 /// AWS::EC2::SubnetRouteTableAssociation
@@ -230,6 +249,7 @@ pub const SubnetRouteTableAssociation = struct {
     pub const parent = "subnet";
 
     pub fn check(association: SubnetRouteTableAssociation, scope: Scope) Error!void {
+        try data_source.refuse_change(scope, "subnet", association.subnet);
         try checks.check_same_vpc(scope, association, "route_table", association.route_table);
     }
 };

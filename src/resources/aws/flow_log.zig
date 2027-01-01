@@ -8,6 +8,7 @@ const location = @import("location.zig");
 const network = @import("network.zig");
 const network_interface = @import("network_interface.zig");
 const s3_bucket = @import("s3_bucket.zig");
+const s3_bucket_policy = @import("s3_bucket_policy.zig");
 const scope_module = @import("../scope.zig");
 const transit_gateway = @import("transit_gateway.zig");
 
@@ -51,6 +52,8 @@ pub const FlowLog = struct {
     };
 
     pub const key: Key = .{ .fields = &.{"name"} };
+    /// In a shared VPC, AWS lets only the owner make one for these. Each account can have one for its own network interface.
+    pub const owner_parameters = .{ "vpc", "subnet" };
     /// The fields that say whose traffic it is.
     pub const parents = .{ "vpc", "subnet", "network_interface", "transit_gateway", "transit_gateway_attachment" };
 
@@ -64,6 +67,8 @@ pub const FlowLog = struct {
         if (scope_module.count_given(log, parents) != 1) return scope.fail("the flow log needs exactly one of vpc, subnet, network_interface, transit_gateway and transit_gateway_attachment", .{});
         try log.check_traffic(scope);
         try log.check_destination(scope);
+        // AWS refuses the flow log when the bucket is in another account and has no policy for it yet.
+        if (log.log_destination) |bucket| scope.depend_on_all(s3_bucket_policy.S3BucketPolicy, "bucket", bucket);
     }
 
     fn check_traffic(log: FlowLog, scope: Scope) Error!void {

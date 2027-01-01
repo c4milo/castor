@@ -8,6 +8,7 @@ const iam = @import("iam.zig");
 const ipv4_block = @import("../ipv4_block.zig");
 const limits = @import("../../limits.zig");
 const location = @import("location.zig");
+const s3_bucket_policy = @import("s3_bucket_policy.zig");
 const s3_cors = @import("s3_cors.zig");
 const s3_encryption = @import("s3_encryption.zig");
 const s3_lifecycle = @import("s3_lifecycle.zig");
@@ -54,6 +55,8 @@ pub const LoggingConfiguration = struct {
         try checks.check_same_location(scope, bucket, parameter, logging.destination_bucket);
         const other = scope.resources.get(logging.destination_bucket);
         if (other.object_lock_configuration != null) return scope.refuse(parameter, "{s} has object_lock_configuration, and S3 writes no logs to such a bucket", .{other.name});
+        // The policy lets S3 write the logs.
+        scope.depend_on_all(s3_bucket_policy.S3BucketPolicy, "bucket", logging.destination_bucket);
         const encryption = other.bucket_encryption orelse return;
         if (encryption.sse_algorithm != .AES256) return scope.refuse(parameter, "{s} has the encryption {t}, and a bucket for logs needs AES256", .{ other.name, encryption.sse_algorithm });
     }

@@ -20,11 +20,13 @@ pub fn compare(reader: anytype) !void {
     }
 }
 
-const SecurityGroup = struct {
+pub const SecurityGroup = struct {
     pub const Declared = security_group.SecurityGroup;
     pub const Describe = ec2.DescribeSecurityGroups;
     pub const list = "security_groups";
     pub const id = "group_id";
+    pub const id_filter = "group-id";
+    pub const vpc_filter = "vpc-id";
 
     pub fn compare(reader: anytype, differences: Differences, declared: security_group.SecurityGroup, actual: anytype) !void {
         try differences.check_text("name", declared.name, actual.group_name, .replacement);

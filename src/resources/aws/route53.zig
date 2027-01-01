@@ -37,6 +37,9 @@ pub const Route53HostedZone = struct {
     /// What castor writes after the name of a zone in a reference to it.
     pub const reference_list = "vpcs";
 
+    /// Route 53 needs an authorization for the VPC of another account, which castor does not have.
+    pub const owner_parameters = .{"vpcs"};
+
     pub fn check(zone: Route53HostedZone, scope: Scope) Error!void {
         try check_domain_name(scope, zone.name, zone.name);
         // A private zone can have one label, such as `tutorial`.
@@ -50,7 +53,7 @@ pub const Route53HostedZone = struct {
         const vpc = scope.resources.get(handle);
         if (location.of(scope.resources, vpc).account.index != zone.account.index) return scope.fail("the VPC {s} is in another account. AWS needs an authorization for it, which castor does not have", .{vpc.name});
         // Without both, the resources of the VPC get no answer from the zone.
-        if (!vpc.enable_dns_support or !vpc.enable_dns_hostnames) return scope.fail("the VPC {s} needs enable_dns_support = True and enable_dns_hostnames = True for a private zone", .{vpc.name});
+        if (!try network.has_dns(scope, null, handle)) return scope.fail("the VPC {s} needs enable_dns_support = True and enable_dns_hostnames = True for a private zone", .{vpc.name});
         var zones = scope.resources.all(Route53HostedZone);
         while (zones.next()) |other| {
             if (!std.mem.eql(u8, other.name, zone.name)) continue;

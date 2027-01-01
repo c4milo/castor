@@ -1,6 +1,7 @@
 //! Transit gateways: `aws_transit_gateway`, and `aws_transit_gateway_attachment` for each VPC that it connects.
 const alondra = @import("alondra");
 const checks = @import("checks.zig");
+const data_source = @import("data_source.zig");
 const dique = @import("dique");
 const limits = @import("../../limits.zig");
 const location = @import("location.zig");
@@ -71,6 +72,8 @@ pub const TransitGatewayAttachment = struct {
 
     pub const key: Key = .{ .fields = &.{"name"} };
     pub const parent = "vpc";
+    /// In a shared VPC, AWS lets only the owner make it.
+    pub const owner_parameters = .{"vpc"};
 
     pub fn check(attachment: TransitGatewayAttachment, scope: Scope) Error!void {
         try checks.check_same_location(scope, attachment, "transit_gateway", attachment.transit_gateway);
@@ -78,16 +81,18 @@ pub const TransitGatewayAttachment = struct {
         try network.check_one_subnet_per_zone(scope, "subnets", attachment.subnets);
         for (attachment.subnets, 0..) |handle, index| {
             const subnet = scope.resources.get(handle);
-            if (!network.is_in_availability_zone(scope, subnet)) return scope.at(.{ .list = "subnets", .index = index }).fail("the subnet {s} is in {s}, and a transit gateway takes no subnet of a local zone or a Wavelength zone", .{ subnet.name, subnet.availability_zone });
+            const element = scope.at(.{ .list = "subnets", .index = index });
+            const zone = try data_source.value_of(element, null, handle, "availability_zone") orelse continue;
+            if (!network.is_in_availability_zone(scope, subnet, zone)) return element.fail("the subnet {s} is in {s}, and a transit gateway takes no subnet of a local zone or a Wavelength zone", .{ subnet.name, zone });
         }
-        if (find(scope, attachment.transit_gateway, attachment.vpc)) |other| return scope.refuse("vpc", "{s} attaches the VPC to this gateway already", .{other.name});
+        if (find(scope, attachment.transit_gateway, attachment.vpc)) |other| return scope.refuse("vpc", "{s} attaches the VPC to this gateway already", .{scope.resources.get(other).name});
     }
 
     /// The attachment of a VPC to a gateway, or null when no earlier call makes it.
-    pub fn find(scope: Scope, gateway: Handle(TransitGateway), vpc: Handle(network.Vpc)) ?TransitGatewayAttachment {
+    pub fn find(scope: Scope, gateway: Handle(TransitGateway), vpc: Handle(network.Vpc)) ?Handle(TransitGatewayAttachment) {
         var attachments = scope.resources.all(TransitGatewayAttachment);
         while (attachments.next()) |attachment| {
-            if (attachment.transit_gateway.index == gateway.index and attachment.vpc.index == vpc.index) return attachment;
+            if (attachment.transit_gateway.index == gateway.index and attachment.vpc.index == vpc.index) return attachments.handle();
         }
         return null;
     }

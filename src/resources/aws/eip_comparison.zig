@@ -13,11 +13,12 @@ pub fn compare(reader: anytype) !void {
     try reader.compare_tagged(Eip);
 }
 
-const Eip = struct {
+pub const Eip = struct {
     pub const Declared = ec2_instance.Eip;
     pub const Describe = aws.ec2.DescribeAddresses;
     pub const list = "addresses";
     pub const id = "allocation_id";
+    pub const id_filter = "allocation-id";
 
     /// Compares only what has the address. When a NAT gateway, a load balancer or a network interface that no file declares has
     /// it, that is no difference here.

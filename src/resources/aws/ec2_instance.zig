@@ -14,6 +14,7 @@ const network_interface = @import("network_interface.zig");
 const route = @import("route.zig");
 const scope_module = @import("../scope.zig");
 const security_group = @import("security_group.zig");
+const subnet_dependencies = @import("subnet_dependencies.zig");
 const user_data_module = @import("../../builtin/user_data.zig");
 
 const Error = alondra.Error;
@@ -61,6 +62,7 @@ pub const Instance = struct {
         try check_instance_profile(scope, instance);
         try check_user_data(scope, instance.user_data);
         try checks.check_list_in_vpc(scope, instance, "security_groups", instance.security_groups);
+        subnet_dependencies.depend_on_network(scope, &.{instance.subnet});
     }
 };
 
