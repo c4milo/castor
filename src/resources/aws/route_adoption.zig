@@ -78,13 +78,13 @@ pub const RouteTable = struct {
         for (actual.associations) |association| {
             const subnet_id = association.subnet_id orelse continue;
             if (!comparison.is_in_use(association.association_state)) continue;
-            const part = try reader.add_part("aws_subnet_route_table_association", association.route_table_association_id);
+            const part = try reader.add_part("aws.subnet_route_table_association", association.route_table_association_id);
             part.add("subnet", .{ .reference = try reader.keep(subnet_id) });
             part.add("route_table", .{ .reference = resource.id });
         }
     }
 
-    /// The parameters of `aws_route` for the destinations in an answer, which have the same names there.
+    /// The parameters of `aws.route` for the destinations in an answer, which have the same names there.
     const destinations = .{ "destination_cidr_block", "destination_ipv6_cidr_block", "destination_prefix_list_id" };
 
     fn add_route(reader: anytype, table: *const Resource, actual: anytype) !void {
@@ -97,7 +97,7 @@ pub const RouteTable = struct {
         const parameter, const destination = inline for (destinations) |name| {
             if (@field(actual, name)) |text| break .{ name, text };
         } else return error.IncompleteAnswer;
-        const part = try reader.add_part("aws_route", try reader.draft.print("{s} {s}", .{ table.id, destination }));
+        const part = try reader.add_part("aws.route", try reader.draft.print("{s} {s}", .{ table.id, destination }));
         part.add("route_table", .{ .reference = table.id });
         part.add(parameter, .{ .text = try reader.keep(destination) });
         if (std.mem.eql(u8, origin, "Advertisement")) part.leave_out(.other_owner, "a route server of the VPC");

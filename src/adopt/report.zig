@@ -126,7 +126,7 @@ pub const AdoptionReport = struct {
         if (report.search == .ids) return;
         if (report.search == .vpcs) {
             var line: Line = try .start(writer, "not_searched");
-            try line.member("function", @as([]const u8, "aws_eip"));
+            try line.member("function", @as([]const u8, "aws.eip"));
             try line.member("message", @as([]const u8, "castor searched only the addresses of the NAT gateways, because " ++ address_reason));
             try line.end();
         }
@@ -262,7 +262,7 @@ fn write_not_searched(writer: *Writer) Error!void {
     try writer.writeAll("\n\n");
 }
 
-/// Writes a resource such as `aws_vpc "web" vpc-0a1b2c3d in us-east-1`.
+/// Writes a resource such as `aws.vpc "web" vpc-0a1b2c3d in us-east-1`.
 fn write_title(draft: *const Draft, resource: *const Resource, writer: *Writer) Error!void {
     const has_id_as_name = std.mem.eql(u8, resource.name orelse "", resource.id);
     const title: uikit.Title = .{ .kind = resource.function, .name = if (has_id_as_name) null else resource.name };

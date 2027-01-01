@@ -142,7 +142,7 @@ pub const Change = enum {
 /// A resource with the tag `castor:name` that the files do not declare. A file declared it before, or another
 /// configuration declares it.
 pub const Undeclared = struct {
-    /// The function of its type, such as `aws_vpc`.
+    /// The function of its type, such as `aws.vpc`.
     function: []const u8,
     region: Handle(Region),
     id: []const u8,

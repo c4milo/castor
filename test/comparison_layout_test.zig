@@ -35,8 +35,8 @@ fn expect_parts(self: *Test, options: castor.ComparisonOptions, parts: []const [
 
 test "colors add a rule, a side line and a bar, and keep the words" {
     const self = try Test.start(support.vpc_source ++
-        \\aws_subnet(name = "web-a", vpc = web, cidr_block = "10.0.0.0/24", availability_zone = "us-east-1a", map_public_ip_on_launch = True)
-        \\aws_eip(name = "web", region = region)
+        \\aws.subnet(name = "web-a", vpc = web, cidr_block = "10.0.0.0/24", availability_zone = "us-east-1a", map_public_ip_on_launch = True)
+        \\aws.eip(name = "web", region = region)
     );
     defer self.end();
     _ = try support.make_subnet(self.client.virginia, try support.make_vpc(self.client.virginia, "10.0.0.0/16"));
@@ -45,7 +45,7 @@ test "colors add a rule, a side line and a bar, and keep the words" {
         "\x1b[36mus-east-1\x1b[0m",
         "─\x1b[0m\n",
         "\x1b[33m~\x1b[0m",
-        "\x1b[35maws_subnet\x1b[0m",
+        "\x1b[35maws.subnet\x1b[0m",
         "\x1b[33m│\x1b[0m",
         "\x1b[31mFalse\x1b[0m",
         "\x1b[32mTrue\x1b[0m",
@@ -58,8 +58,8 @@ test "colors add a rule, a side line and a bar, and keep the words" {
 
 test "a narrow terminal puts a long change and the counts on more lines" {
     const self = try Test.start(support.vpc_source ++
-        \\aws_subnet(name = "web-a", vpc = web, cidr_block = "10.0.0.0/24", availability_zone = "us-east-1a", map_public_ip_on_launch = True)
-        \\aws_eip(name = "web", region = region)
+        \\aws.subnet(name = "web-a", vpc = web, cidr_block = "10.0.0.0/24", availability_zone = "us-east-1a", map_public_ip_on_launch = True)
+        \\aws.eip(name = "web", region = region)
     );
     defer self.end();
     _ = try support.make_subnet(self.client.virginia, try support.make_vpc(self.client.virginia, "10.0.0.0/16"));
@@ -85,20 +85,20 @@ test "a check mark says that all the resources are the same" {
 
 test "each resource has its file and line" {
     const self = try Test.start(support.vpc_source ++
-        \\table = aws_route_table(name = "public", vpc = web)
-        \\gateway = aws_internet_gateway(name = "web", region = region)
-        \\aws_vpc_gateway_attachment(vpc = web, internet_gateway = gateway)
-        \\aws_route(route_table = table, destination_cidr_block = "0.0.0.0/0", internet_gateway = gateway)
+        \\table = aws.route_table(name = "public", vpc = web)
+        \\gateway = aws.internet_gateway(name = "web", region = region)
+        \\aws.vpc_gateway_attachment(vpc = web, internet_gateway = gateway)
+        \\aws.route(route_table = table, destination_cidr_block = "0.0.0.0/0", internet_gateway = gateway)
     );
     defer self.end();
     _ = try support.make_vpc(self.client.virginia, "10.0.0.0/16");
     try expect_output(self,
         \\AWS › production 111122223333 › us-east-1
         \\
-        \\ + aws_route_table public  a.star:4
-        \\ + aws_internet_gateway web  a.star:5
-        \\ + aws_vpc_gateway_attachment web, web  a.star:6
-        \\ + aws_route public, 0.0.0.0/0  a.star:7
+        \\ + aws.route_table public  a.star:4
+        \\ + aws.internet_gateway web  a.star:5
+        \\ + aws.vpc_gateway_attachment web, web  a.star:6
+        \\ + aws.route public, 0.0.0.0/0  a.star:7
         \\
         \\= 1 the same, + 4 new
         \\
@@ -107,11 +107,11 @@ test "each resource has its file and line" {
 
 test "each account and region has a block" {
     const self = try Test.start(
-        \\production = aws_account(name = "production", id = "111122223333")
-        \\staging = aws_account(name = "staging", id = "444455556666")
+        \\production = aws.account(name = "production", id = "111122223333")
+        \\staging = aws.account(name = "staging", id = "444455556666")
         \\coreweave_object_storage_bucket(name = "files", zone = "US-EAST-04A")
-        \\[aws_s3_bucket(name = stage + "-" + name, region = aws_region(account = account, name = name)) for stage, account in [("staging", staging), ("production", production)] for name in ["us-west-2", "us-east-1"]]
-        \\aws_iam_oidc_provider(name = "github", account = production, url = "https://token.actions.githubusercontent.com")
+        \\[aws.s3_bucket(name = stage + "-" + name, region = aws.region(account = account, name = name)) for stage, account in [("staging", staging), ("production", production)] for name in ["us-west-2", "us-east-1"]]
+        \\aws.iam_oidc_provider(name = "github", account = production, url = "https://token.actions.githubusercontent.com")
     );
     defer self.end();
     var client: TwoAccounts = .{ .session = self.client.virginia };
@@ -120,23 +120,23 @@ test "each account and region has a block" {
     try expect_shown(self,
         \\AWS › production 111122223333
         \\
-        \\ · aws_iam_oidc_provider github  a.star:5
+        \\ · aws.iam_oidc_provider github  a.star:5
         \\
         \\AWS › production 111122223333 › us-west-2
         \\
-        \\ · aws_s3_bucket production-us-west-2  a.star:4
+        \\ · aws.s3_bucket production-us-west-2  a.star:4
         \\
         \\AWS › production 111122223333 › us-east-1
         \\
-        \\ · aws_s3_bucket production-us-east-1  a.star:4
+        \\ · aws.s3_bucket production-us-east-1  a.star:4
         \\
         \\AWS › staging 444455556666 › us-west-2
         \\
-        \\ · aws_s3_bucket staging-us-west-2  a.star:4
+        \\ · aws.s3_bucket staging-us-west-2  a.star:4
         \\
         \\AWS › staging 444455556666 › us-east-1
         \\
-        \\ · aws_s3_bucket staging-us-east-1  a.star:4
+        \\ · aws.s3_bucket staging-us-east-1  a.star:4
         \\
         \\CoreWeave
         \\

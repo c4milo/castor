@@ -17,11 +17,11 @@ const image_index = 3;
 const instance_index = 4;
 
 const source = support.vpc_source ++
-    \\subnet = aws_subnet(name = "web-a", vpc = web, cidr_block = "10.0.0.0/24", availability_zone = "us-east-1a")
-    \\group = aws_security_group(name = "web", vpc = web, description = "Test", ingress = [], egress = [])
+    \\subnet = aws.subnet(name = "web-a", vpc = web, cidr_block = "10.0.0.0/24", availability_zone = "us-east-1a")
+    \\group = aws.security_group(name = "web", vpc = web, description = "Test", ingress = [], egress = [])
     \\files = oci_image(name = "web", files = {"/bin/web": "web"}, architecture = "arm64", entrypoint = ["/bin/web"])
-    \\image = aws_image(name = "web", region = region, disk_image = disk_image(name = "web", image = files, kernel = "kernel"))
-    \\aws_instance(name = "server", subnet = subnet, image = image, instance_type = "m7g.large", security_groups = [group])
+    \\image = aws.image(name = "web", region = region, disk_image = disk_image(name = "web", image = files, kernel = "kernel"))
+    \\aws.instance(name = "server", subnet = subnet, image = image, instance_type = "m7g.large", security_groups = [group])
     \\
 ;
 
@@ -32,7 +32,7 @@ fn start(reader: *Reader) !*Test {
 /// The name that castor expects at AWS.
 fn ami_name(self: *const Test) castor.AmiName {
     const resources = &self.configuration.resources;
-    return resources.entries.items[image_index].resource.aws_image.ami_name(resources);
+    return resources.entries.items[image_index].resource.@"aws.image".ami_name(resources);
 }
 
 fn make_image(session: *fake.Session, name: []const u8, state: []const u8) ![]const u8 {

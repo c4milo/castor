@@ -11,58 +11,58 @@ disk_image "web"  # ami.star:35
     kernel  = "build/vmlinuz-arm64"
     cmdline = "console=ttyS0 panic=10 ip=dhcp"
 
-aws_vpc "web"  # ami.star:6
-    region               = aws_region "us-east-1" in aws_account "production" (222222222222)
+aws.vpc "web"  # ami.star:6
+    region               = aws.region "us-east-1" in aws.account "production" (222222222222)
     cidr_block           = "10.0.0.0/16"
     enable_dns_support   = True
     enable_dns_hostnames = False
 
-aws_subnet "web-a"  # ami.star:7
-    vpc                             = aws_vpc "web"
+aws.subnet "web-a"  # ami.star:7
+    vpc                             = aws.vpc "web"
     cidr_block                      = "10.0.0.0/24"
     availability_zone               = "us-east-1a"
     map_public_ip_on_launch         = False
     assign_ipv6_address_on_creation = False
 
-aws_internet_gateway "web"  # ami.star:13
-    region = aws_region "us-east-1" in aws_account "production" (222222222222)
+aws.internet_gateway "web"  # ami.star:13
+    region = aws.region "us-east-1" in aws.account "production" (222222222222)
 
-aws_vpc_gateway_attachment  # ami.star:14
-    vpc              = aws_vpc "web"
-    internet_gateway = aws_internet_gateway "web"
+aws.vpc_gateway_attachment  # ami.star:14
+    vpc              = aws.vpc "web"
+    internet_gateway = aws.internet_gateway "web"
 
-aws_route_table "web"  # ami.star:15
-    vpc = aws_vpc "web"
+aws.route_table "web"  # ami.star:15
+    vpc = aws.vpc "web"
 
-aws_route  # ami.star:16
-    route_table            = aws_route_table "web"
+aws.route  # ami.star:16
+    route_table            = aws.route_table "web"
     destination_cidr_block = "0.0.0.0/0"
-    internet_gateway       = aws_internet_gateway "web"
+    internet_gateway       = aws.internet_gateway "web"
 
-aws_subnet_route_table_association  # ami.star:17
-    subnet      = aws_subnet "web-a"
-    route_table = aws_route_table "web"
+aws.subnet_route_table_association  # ami.star:17
+    subnet      = aws.subnet "web-a"
+    route_table = aws.route_table "web"
 
-aws_security_group "web"  # ami.star:19
-    vpc         = aws_vpc "web"
+aws.security_group "web"  # ami.star:19
+    vpc         = aws.vpc "web"
     description = "Lets anybody open the website"
     ingress     = [Ingress(from_port = 80, to_port = 80, cidr_ip = "0.0.0.0/0")]
     egress      = [Egress(cidr_ip = "0.0.0.0/0")]
 
-aws_image "web"  # ami.star:41
-    region     = aws_region "us-east-1" in aws_account "production" (222222222222)
+aws.image "web"  # ami.star:41
+    region     = aws.region "us-east-1" in aws.account "production" (222222222222)
     disk_image = disk_image "web"
     ami_name   = "web-e8097be9c71553821fd59141f925a21e4f28ae4e88ba28ff50bb48ab17202795"
 
-aws_instance "web-1"  # ami.star:43
-    subnet                  = aws_subnet "web-a"
-    image                   = aws_image "web"
+aws.instance "web-1"  # ami.star:43
+    subnet                  = aws.subnet "web-a"
+    image                   = aws.image "web"
     instance_type           = "m7g.medium"
-    security_groups         = [aws_security_group "web"]
+    security_groups         = [aws.security_group "web"]
     disable_api_termination = False
 
-aws_eip "web-1"  # ami.star:50
-    region   = aws_region "us-east-1" in aws_account "production" (222222222222)
-    instance = aws_instance "web-1"
+aws.eip "web-1"  # ami.star:50
+    region   = aws.region "us-east-1" in aws.account "production" (222222222222)
+    instance = aws.instance "web-1"
 
 11 resources and 2 images

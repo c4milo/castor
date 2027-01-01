@@ -1,5 +1,5 @@
-//! The ways out of a network: `aws_nat_gateway`, `aws_route_table`, `aws_route` and
-//! `aws_subnet_route_table_association`.
+//! The ways out of a network: `aws.nat_gateway`, `aws.route_table`, `aws.route` and
+//! `aws.subnet_route_table_association`.
 const checks = @import("checks.zig");
 const data_source = @import("data_source.zig");
 const cidr = @import("../../builtin/cidr.zig");
@@ -190,7 +190,7 @@ pub const Route = struct {
             if (!has_vpc) return scope.refuse("vpc_peering_connection", "{s} does not connect the VPC of the route table {s}", .{ connection.name, table.name });
         }
         if (route.transit_gateway) |handle| {
-            try data_source.need_in_vpc(scope, table.vpc, "transit_gateway_attachment", transit_gateway.TransitGatewayAttachment.find(scope, handle, table.vpc), "transit_gateway", "the route needs an earlier call of aws_transit_gateway_attachment for this gateway and the VPC {s}", .{scope.resources.get(table.vpc).name});
+            try data_source.need_in_vpc(scope, table.vpc, "transit_gateway_attachment", transit_gateway.TransitGatewayAttachment.find(scope, handle, table.vpc), "transit_gateway", "the route needs an earlier call of aws.transit_gateway_attachment for this gateway and the VPC {s}", .{scope.resources.get(table.vpc).name});
         }
     }
 
@@ -200,7 +200,7 @@ pub const Route = struct {
     }
 
     fn check_attached(scope: Scope, table: RouteTable, comptime field: []const u8, gateway: anytype) Error!void {
-        const attachment = try scope.need(network.VpcGatewayAttachment.find(scope, field, gateway), field, "the route needs an earlier call of aws_vpc_gateway_attachment for this gateway", .{});
+        const attachment = try scope.need(network.VpcGatewayAttachment.find(scope, field, gateway), field, "the route needs an earlier call of aws.vpc_gateway_attachment for this gateway", .{});
         const attached = scope.resources.get(attachment).vpc;
         const is_same = data_source.is_same_vpc(scope.resources, table.vpc, attached) orelse return data_source.wait_for_vpc(scope, field, table.vpc, attached);
         if (!is_same) return scope.refuse(field, "it is attached to another VPC than that of the route table {s}", .{table.name});
@@ -227,7 +227,7 @@ pub const Route = struct {
         if (std.mem.eql(u8, destination, vpc_block)) return scope.refuse("destination_cidr_block", "{s} is the block of the VPC, and each route table has a route for it already", .{vpc_block});
         const has_inner_target = route.nat_gateway != null or route.network_interface != null or route.vpc_endpoint != null;
         const vpc = network.vpc_of(scope.resources, route);
-        const message = "{s} is inside {s}, the block of the VPC. The route needs a nat_gateway, a network_interface or a vpc_endpoint, and an earlier call of aws_subnet with exactly this block";
+        const message = "{s} is inside {s}, the block of the VPC. The route needs a nat_gateway, a network_interface or a vpc_endpoint, and an earlier call of aws.subnet with exactly this block";
         if (!has_inner_target) return scope.refuse("destination_cidr_block", message, .{ destination, vpc_block });
         try data_source.need_in_vpc(scope, vpc, "subnet", find_subnet(scope, vpc, destination), "destination_cidr_block", message, .{ destination, vpc_block });
     }

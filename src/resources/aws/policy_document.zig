@@ -129,7 +129,7 @@ const Counter = struct {
 };
 
 test "the text of a policy, and its count" {
-    var resources: ResourceList = try .init(std.testing.allocator, undefined); // it declares no aws_image
+    var resources: ResourceList = try .init(std.testing.allocator, undefined); // it declares no aws.image
     defer resources.deinit(std.testing.allocator);
     resources.providers.aws.accounts.appendAssumeCapacity(.{ .name = "a", .id = "111122223333" });
     const statements = [_]Statement{

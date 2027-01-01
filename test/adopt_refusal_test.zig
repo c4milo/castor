@@ -230,7 +230,7 @@ test "many resources with one reason take one line" {
     try self.adopt_in_account();
     try expect_report(self,
         \\Left out, because they have the tag castor:name, so castor manages them already:
-        \\    2 aws_vpc in us-east-1
+        \\    2 aws.vpc in us-east-1
         \\
         \\To list each resource, run the same command with --json
         \\

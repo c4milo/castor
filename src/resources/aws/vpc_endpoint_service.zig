@@ -1,4 +1,4 @@
-//! The provider's side of AWS PrivateLink: `aws_vpc_endpoint_service`, and `aws_vpc_endpoint_service_permissions`.
+//! The provider's side of AWS PrivateLink: `aws.vpc_endpoint_service`, and `aws.vpc_endpoint_service_permissions`.
 const std = @import("std");
 const alondra = @import("alondra");
 const aws_region = @import("aws").region;

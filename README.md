@@ -25,18 +25,18 @@ These are the main differences from Terraform:
 > CoreWeave yet, so it cannot create or change a resource.
 
 This 43-second video shows the [JSON](docs/json.md) that castor prints for files with mistakes and for a correct file.
-Since the video, an error has more members, such as `headline` and `help`:
+Since the video, an error has more members, such as `headline` and `help`, and the function `aws_vpc` is now `aws.vpc`:
 
 https://github.com/user-attachments/assets/ee492700-14b9-48a3-a162-0f8b2c9f4dc1
 
 This file, `web.star`, has a mistake. The subnet is outside its VPC:
 
 ```python
-production = aws_account(name = "production", id = "222222222222")
-virginia = aws_region(account = production, name = "us-east-1")
+production = aws.account(name = "production", id = "222222222222")
+virginia = aws.region(account = production, name = "us-east-1")
 
-vpc = aws_vpc(name = "web", region = virginia, cidr_block = "10.0.0.0/16")
-subnet = aws_subnet(
+vpc = aws.vpc(name = "web", region = virginia, cidr_block = "10.0.0.0/16")
+subnet = aws.subnet(
     name              = "web-a",
     vpc               = vpc,
     cidr_block        = "10.1.0.0/24",
@@ -49,9 +49,9 @@ subnet = aws_subnet(
 ```text
   ✗ 10.1.0.0/24 is outside 10.0.0.0/16, the block of the VPC web
 
-    web.star:8:25  aws_subnet "web-a"
+    web.star:8:25  aws.subnet "web-a"
 
-    5 │ subnet = aws_subnet(
+    5 │ subnet = aws.subnet(
     6 │     name              = "web-a",
     7 │     vpc               = vpc,
     8 │     cidr_block        = "10.1.0.0/24",
@@ -89,8 +89,8 @@ The program is `zig-out/bin/castor`. The other examples call it `castor`, as if 
 leaves out:
 
 ```text
-aws_subnet "web-a"  # instance.star:7
-    vpc                             = aws_vpc "web"
+aws.subnet "web-a"  # instance.star:7
+    vpc                             = aws.vpc "web"
     cidr_block                      = "10.0.0.0/24"
     availability_zone               = "us-east-1a"
     map_public_ip_on_launch         = False
@@ -114,7 +114,7 @@ itself, so commit your changes before you run it. When a call has a line
 for each argument, the values start in one column:
 
 ```python
-subnet = aws_subnet(
+subnet = aws.subnet(
     name              = "web-a",
     vpc               = vpc,
     cidr_block        = "10.0.0.0/24",
@@ -198,17 +198,17 @@ its checks:
 ```text
 AWS › production 222222222222 › us-east-1
 
- ~ aws_subnet web-a  subnet-0a1b2c3d4e5f60718  instance.star:7
+ ~ aws.subnet web-a  subnet-0a1b2c3d4e5f60718  instance.star:7
      map_public_ip_on_launch  True → False
 
- ~ aws_security_group web  sg-0a1b2c3d4e5f60718  instance.star:21
+ ~ aws.security_group web  sg-0a1b2c3d4e5f60718  instance.star:21
      ingress  - tcp 443 10.0.0.0/8 "HTTPS from the offices"
               + tcp 443 0.0.0.0/0
 
- + aws_vpc_gateway_attachment web, web  instance.star:16
- + aws_route web, 0.0.0.0/0  instance.star:18
- + aws_eip web-1  instance.star:35
- ? aws_vpc old  vpc-0a1b2c3d4e5f60718
+ + aws.vpc_gateway_attachment web, web  instance.star:16
+ + aws.route web, 0.0.0.0/0  instance.star:18
+ + aws.eip web-1  instance.star:35
+ ? aws.vpc old  vpc-0a1b2c3d4e5f60718
 
 = 5 the same, ~ 2 to change, + 3 new, ? 1 not declared
 ```
@@ -233,7 +233,7 @@ With `--json`, castor also prints the [order of the calls](docs/aws.md#order-of-
 waits for.
 
 castor compares the functions of the rows "Networks" and "Instances and volumes" [below](#what-a-file-can-declare), except
-`aws_launch_template` and `aws_auto_scaling_group`. It does not compare the resources of CoreWeave yet, and needs no
+`aws.launch_template` and `aws.auto_scaling_group`. It does not compare the resources of CoreWeave yet, and needs no
 emulator for a file that has only those. A difference does not change the exit status.
 
 When a file has [data sources](docs/aws.md#data-sources), castor reads them first. It then runs the file again with their
@@ -313,12 +313,12 @@ looks up its VPC:
 
 ```console
 $ castor adopt --id subnet-0a1b2c3d4e5f60718
-account = aws_account(name = "123456789012", id = "123456789012")
-us_east_1 = aws_region(account = account, name = "us-east-1")
+account = aws.account(name = "123456789012", id = "123456789012")
+us_east_1 = aws.region(account = account, name = "us-east-1")
 
 vpc_0fedcba9876543210 = aws.data.vpc(region = us_east_1, id = "vpc-0fedcba9876543210")
 
-web_a_subnet = aws_subnet(
+web_a_subnet = aws.subnet(
     name              = "web-a",
     vpc               = vpc_0fedcba9876543210,
     cidr_block        = "10.0.0.0/24",
@@ -343,14 +343,14 @@ differences. This prints the ingress rules of the example:
 
 ```console
 $ castor show --json examples/instance.star |
-    jq -c 'select(.function == "aws_security_group") | {name, line, ingress: .arguments.ingress}'
+    jq -c 'select(.function == "aws.security_group") | {name, line, ingress: .arguments.ingress}'
 {"name":"web","line":21,"ingress":[{"from_port":443,"to_port":443,"cidr_ip":"0.0.0.0/0","self":false}]}
 ```
 
 A mistake is a line too, with its place:
 
 ```json
-{"type":"error","kind":"type","message":"aws_subnet: for parameter vpc: got InternetGateway, want Vpc","file":"web.star","line":7,"column":25,"headline":"vpc has the wrong type","function":"aws_subnet","parameter":"vpc","note":"got InternetGateway, want Vpc"}
+{"type":"error","kind":"type","message":"aws.subnet: for parameter vpc: got InternetGateway, want Vpc","file":"web.star","line":7,"column":25,"headline":"vpc has the wrong type","function":"aws.subnet","parameter":"vpc","note":"got InternetGateway, want Vpc"}
 ```
 
 The last line of a complete output is always a summary. [JSON output](docs/json.md) lists the lines and their members.
@@ -359,13 +359,13 @@ The last line of a complete output is always a summary. [JSON output](docs/json.
 
 | Area | Functions |
 | --- | --- |
-| Location | `aws_account`, `aws_region` |
+| Location | `aws.account`, `aws.region` |
 | [Data sources](docs/aws.md#data-sources): resources that castor only reads | `aws.data.vpc`, `aws.data.subnet`, `aws.data.security_group` |
-| Networks | `aws_vpc`, `aws_vpc_cidr_block`, `aws_subnet`, `aws_internet_gateway`, `aws_egress_only_internet_gateway`, `aws_vpc_gateway_attachment`, `aws_nat_gateway`, `aws_route_table`, `aws_route`, `aws_subnet_route_table_association`, `aws_vpc_peering_connection`, `aws_transit_gateway`, `aws_transit_gateway_attachment`, `aws_transit_gateway_route_table`, `aws_transit_gateway_route_table_association`, `aws_transit_gateway_route_table_propagation`, `aws_transit_gateway_route`, `aws_customer_gateway`, `aws_vpn_gateway`, `aws_vpn_connection`, `aws_vpn_connection_route`, `aws_vpc_endpoint`, `aws_vpc_endpoint_service`, `aws_vpc_endpoint_service_permissions`, `aws_security_group`, `aws_prefix_list`, `aws_network_acl`, `aws_network_acl_entry`, `aws_subnet_network_acl_association`, `aws_dhcp_options`, `aws_vpc_dhcp_options_association`, `aws_flow_log` |
-| Instances and volumes | `aws_image`, `aws_instance`, `aws_eip`, `aws_eip_association`, `aws_network_interface`, `aws_network_interface_attachment`, `aws_volume`, `aws_volume_attachment`, `aws_launch_template`, `aws_auto_scaling_group` |
-| Load balancers and DNS | `aws_load_balancer`, `aws_target_group`, `aws_listener`, `aws_listener_rule`, `aws_route53_hosted_zone`, `aws_route53_record_set` |
-| Databases | `aws_db_instance`, `aws_db_subnet_group`, `aws_db_parameter_group` |
-| Storage and access | `aws_s3_bucket`, `aws_s3_bucket_policy`, `aws_secrets_manager_secret`, `aws_iam_role`, `aws_iam_managed_policy`, `aws_iam_instance_profile`, `aws_iam_oidc_provider`, `aws_iam_saml_provider` |
+| Networks | `aws.vpc`, `aws.vpc_cidr_block`, `aws.subnet`, `aws.internet_gateway`, `aws.egress_only_internet_gateway`, `aws.vpc_gateway_attachment`, `aws.nat_gateway`, `aws.route_table`, `aws.route`, `aws.subnet_route_table_association`, `aws.vpc_peering_connection`, `aws.transit_gateway`, `aws.transit_gateway_attachment`, `aws.transit_gateway_route_table`, `aws.transit_gateway_route_table_association`, `aws.transit_gateway_route_table_propagation`, `aws.transit_gateway_route`, `aws.customer_gateway`, `aws.vpn_gateway`, `aws.vpn_connection`, `aws.vpn_connection_route`, `aws.vpc_endpoint`, `aws.vpc_endpoint_service`, `aws.vpc_endpoint_service_permissions`, `aws.security_group`, `aws.prefix_list`, `aws.network_acl`, `aws.network_acl_entry`, `aws.subnet_network_acl_association`, `aws.dhcp_options`, `aws.vpc_dhcp_options_association`, `aws.flow_log` |
+| Instances and volumes | `aws.image`, `aws.instance`, `aws.eip`, `aws.eip_association`, `aws.network_interface`, `aws.network_interface_attachment`, `aws.volume`, `aws.volume_attachment`, `aws.launch_template`, `aws.auto_scaling_group` |
+| Load balancers and DNS | `aws.load_balancer`, `aws.target_group`, `aws.listener`, `aws.listener_rule`, `aws.route53_hosted_zone`, `aws.route53_record_set` |
+| Databases | `aws.db_instance`, `aws.db_subnet_group`, `aws.db_parameter_group` |
+| Storage and access | `aws.s3_bucket`, `aws.s3_bucket_policy`, `aws.secrets_manager_secret`, `aws.iam_role`, `aws.iam_managed_policy`, `aws.iam_instance_profile`, `aws.iam_oidc_provider`, `aws.iam_saml_provider` |
 | CoreWeave networks and clusters | `coreweave_networking_vpc`, `coreweave_cks_cluster` |
 | CoreWeave object storage | `coreweave_object_storage_bucket`, `coreweave_object_storage_bucket_versioning`, `coreweave_object_storage_bucket_lifecycle_configuration`, `coreweave_object_storage_bucket_policy`, `coreweave_object_storage_bucket_settings`, `coreweave_object_storage_bucket_inventory`, `coreweave_object_storage_access_key`, `coreweave_object_storage_organization_access_policy` |
 | CoreWeave access and registry | `coreweave_iam_service_account`, `coreweave_iam_access_policy`, `coreweave_workload_federation_oidc_config`, `coreweave_iam_service_account_oidc_trust_config`, `coreweave_container_registry_namespace`, `coreweave_container_registry_access_configuration`, `coreweave_container_registry_lifecycle_policy` |
@@ -381,7 +381,7 @@ For the `user_data` of an instance and the values of `engine_env`, a file can wr
 `(masked)`, for example in the log of a CI job. This hides the text only from castor's output: it is still in the file and
 in git. [Keep a value out of the output](docs/functions.md#keep-a-value-out-of-the-output) has the details.
 
-[AWS resources](docs/aws.md) has the arguments, the defaults and the rules of each `aws_` function, and
+[AWS resources](docs/aws.md) has the arguments, the defaults and the rules of each function in the module `aws`, and
 [CoreWeave resources](docs/coreweave.md) has those of each `coreweave_` function.
 [examples/shared_network.star](examples/shared_network.star) puts servers into a VPC that another team owns.
 [examples/bucket.star](examples/bucket.star) declares a bucket with encryption, lifecycle rules and a copy in another region.
@@ -390,7 +390,7 @@ in git. [Keep a value out of the output](docs/functions.md#keep-a-value-out-of-t
 [ISO images](docs/iso_images.md) explains `iso_image`, and how to install an image on a computer with it.
 [examples/install_images.star](examples/install_images.star) makes one for each machine of a rack, for amd64 and arm64.
 [examples/compiled_kernel.star](examples/compiled_kernel.star) lets castor compile the kernel, with WireGuard in it.
-[Disk images and AMIs](docs/disk_images.md) explains `disk_image` and `aws_image`, and [examples/ami.star](examples/ami.star)
+[Disk images and AMIs](docs/disk_images.md) explains `disk_image` and `aws.image`, and [examples/ami.star](examples/ami.star)
 declares an instance that starts from an AMI with one program.
 
 ## Compute the blocks of subnets
@@ -425,7 +425,7 @@ def bucket(name: str) -> S3Bucket:
     match = regex.search(BUCKET_NAME, name)
     if match == None:
         fail("%s is not a team, a content and an environment" % name)
-    return aws_s3_bucket(
+    return aws.s3_bucket(
         name       = name,
         region     = virginia,
         versioning = "Enabled" if match.named["environment"] == "prod" else None,
@@ -462,7 +462,7 @@ declares 114 resources in two regions, with one call for each region:
 ```python
 load("cells/cell.star", "cell")
 
-production = aws_account(name = "production", id = "222222222222")
+production = aws.account(name = "production", id = "222222222222")
 
 cell(
     "us-east",
@@ -485,7 +485,7 @@ cell(
 - Every path in `load` starts at the folder of the file that you give to castor, also in a loaded file. No part of the
   path can be `.`, `..` or a symbolic link.
 - The parameters and the result of each `def` need a type, such as `vpc: Vpc` and `-> Subnet`. The type of a resource
-  has the name of its function without `aws_` or `coreweave_`: `aws_vpc_endpoint` returns a `VpcEndpoint`. `oci_image` returns an
+  has the name of its function without `aws.` or `coreweave_`: `aws.vpc_endpoint` returns a `VpcEndpoint`. `oci_image` returns an
   `OciImage`, `iso_image` an `IsoImage`, `linux_kernel` a `LinuxKernel`, and `disk_image` a `DiskImage`.
 - A `for` or an `if` statement must be inside a `def`. A list comprehension also works outside one.
 - `struct(...)` groups several values in one result, as in [examples/cells/network.star](examples/cells/network.star).

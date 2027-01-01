@@ -1,4 +1,4 @@
-//! Databases of RDS: `aws_db_subnet_group`, `aws_db_parameter_group` and `aws_db_instance`. No argument takes the password of
+//! Databases of RDS: `aws.db_subnet_group`, `aws.db_parameter_group` and `aws.db_instance`. No argument takes the password of
 //! the master user, because everyone who can read the file could read it too. RDS makes one and keeps it in Secrets Manager.
 const std = @import("std");
 const alondra = @import("alondra");

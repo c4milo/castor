@@ -323,8 +323,8 @@ fn write_reference(line: *Line, resources: *const ResourceList, handle: anytype)
     const Target = @TypeOf(target);
     try line.json.beginObject();
     try line.member("ref", switch (Target) {
-        aws.Account => "aws_account",
-        aws.Region => "aws_region",
+        aws.Account => "aws.account",
+        aws.Region => "aws.region",
         else => comptime resource_list.function_of(Target),
     });
     try line.member("name", show.name_of(target));

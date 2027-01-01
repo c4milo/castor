@@ -23,15 +23,15 @@ const list_route_index = 8;
 const other_list_route_index = 9;
 
 const source = support.vpc_source ++
-    \\aws_vpc_cidr_block(vpc = web, cidr_block = "10.8.0.0/16")
-    \\aws_vpc_cidr_block(vpc = web, amazon_provided_ipv6_cidr_block = True)
-    \\aws_subnet(name = "web-a", vpc = web, cidr_block = "10.0.0.0/24", availability_zone = "us-east-1a", ipv6_cidr_block_index = 10, assign_ipv6_address_on_creation = True)
-    \\outbound = aws_egress_only_internet_gateway(name = "web", vpc = web)
-    \\offices = aws_prefix_list(name = "offices", region = region, address_family = "IPv6", max_entries = 1, entries = [])
-    \\private = aws_route_table(name = "private", vpc = web)
-    \\aws_route(route_table = private, destination_ipv6_cidr_block = "2001:DB8:0::/32", egress_only_internet_gateway = outbound)
-    \\aws_route(route_table = private, destination_prefix_list = offices, egress_only_internet_gateway = outbound)
-    \\aws_route(route_table = private, destination_prefix_list_id = "pl-0123456789abcdef0", egress_only_internet_gateway = outbound)
+    \\aws.vpc_cidr_block(vpc = web, cidr_block = "10.8.0.0/16")
+    \\aws.vpc_cidr_block(vpc = web, amazon_provided_ipv6_cidr_block = True)
+    \\aws.subnet(name = "web-a", vpc = web, cidr_block = "10.0.0.0/24", availability_zone = "us-east-1a", ipv6_cidr_block_index = 10, assign_ipv6_address_on_creation = True)
+    \\outbound = aws.egress_only_internet_gateway(name = "web", vpc = web)
+    \\offices = aws.prefix_list(name = "offices", region = region, address_family = "IPv6", max_entries = 1, entries = [])
+    \\private = aws.route_table(name = "private", vpc = web)
+    \\aws.route(route_table = private, destination_ipv6_cidr_block = "2001:DB8:0::/32", egress_only_internet_gateway = outbound)
+    \\aws.route(route_table = private, destination_prefix_list = offices, egress_only_internet_gateway = outbound)
+    \\aws.route(route_table = private, destination_prefix_list_id = "pl-0123456789abcdef0", egress_only_internet_gateway = outbound)
     \\
 ;
 
@@ -178,7 +178,7 @@ test "a subnet with an IPv6 block of another size" {
 }
 
 test "a subnet whose IPv6 block no file declares" {
-    const self = try Test.start(support.vpc_source ++ "aws_subnet(name = \"web-a\", vpc = web, cidr_block = \"10.0.0.0/24\", availability_zone = \"us-east-1a\")");
+    const self = try Test.start(support.vpc_source ++ "aws.subnet(name = \"web-a\", vpc = web, cidr_block = \"10.0.0.0/24\", availability_zone = \"us-east-1a\")");
     defer self.end();
     const ids = try make_all(self.client.virginia, .{});
     self.client.virginia.service.find(ids.subnet).?.assign_ipv6_address_on_creation = false;

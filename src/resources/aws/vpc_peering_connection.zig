@@ -1,4 +1,4 @@
-//! VPC peering: `aws_vpc_peering_connection`, which joins two VPCs.
+//! VPC peering: `aws.vpc_peering_connection`, which joins two VPCs.
 const alondra = @import("alondra");
 const checks = @import("checks.zig");
 const data_source = @import("data_source.zig");

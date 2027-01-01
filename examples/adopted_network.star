@@ -2,26 +2,26 @@
 # variable from the name of the resource. A name is the tag Name, or the ID without this tag, as for the gateway for IPv6.
 # A security group keeps the name that it has at AWS.
 
-account = aws_account(name = "production", id = "222222222222")
-ca_central_1 = aws_region(account = account, name = "ca-central-1")
+account = aws.account(name = "production", id = "222222222222")
+ca_central_1 = aws.region(account = account, name = "ca-central-1")
 
-web_vpc = aws_vpc(
+web_vpc = aws.vpc(
     name       = "web",
     region     = ca_central_1,
     cidr_block = "10.0.0.0/16",
     tags       = {"Name": "web"},
 )
 
-aws_vpc_cidr_block(vpc = web_vpc, cidr_block = "10.8.0.0/16")
+aws.vpc_cidr_block(vpc = web_vpc, cidr_block = "10.8.0.0/16")
 
-private_subnet = aws_subnet(
+private_subnet = aws.subnet(
     name              = "private",
     vpc               = web_vpc,
     cidr_block        = "10.8.0.0/24",
     availability_zone = "ca-central-1a",
     tags              = {"Name": "private"},
 )
-public_subnet = aws_subnet(
+public_subnet = aws.subnet(
     name                    = "public",
     vpc                     = web_vpc,
     cidr_block              = "10.0.0.0/24",
@@ -30,51 +30,51 @@ public_subnet = aws_subnet(
     tags                    = {"Name": "public"},
 )
 
-web_internet_gateway = aws_internet_gateway(
+web_internet_gateway = aws.internet_gateway(
     name   = "web",
     region = ca_central_1,
     tags   = {"Name": "web"},
 )
 
-aws_vpc_gateway_attachment(vpc = web_vpc, internet_gateway = web_internet_gateway)
+aws.vpc_gateway_attachment(vpc = web_vpc, internet_gateway = web_internet_gateway)
 
-eigw_706c34724ac4c99a0 = aws_egress_only_internet_gateway(
+eigw_706c34724ac4c99a0 = aws.egress_only_internet_gateway(
     name = "eigw-706c34724ac4c99a0",
     vpc  = web_vpc,
 )
 
-nat_eip = aws_eip(name = "nat", region = ca_central_1, tags = {"Name": "nat"})
+nat_eip = aws.eip(name = "nat", region = ca_central_1, tags = {"Name": "nat"})
 
-web_nat_gateway = aws_nat_gateway(
+web_nat_gateway = aws.nat_gateway(
     name   = "web",
     subnet = public_subnet,
     eip    = nat_eip,
     tags   = {"Name": "web"},
 )
 
-private_route_table = aws_route_table(name = "private", vpc = web_vpc, tags = {"Name": "private"})
-public_route_table = aws_route_table(name = "public", vpc = web_vpc, tags = {"Name": "public"})
+private_route_table = aws.route_table(name = "private", vpc = web_vpc, tags = {"Name": "private"})
+public_route_table = aws.route_table(name = "public", vpc = web_vpc, tags = {"Name": "public"})
 
-aws_route(
+aws.route(
     route_table            = public_route_table,
     destination_cidr_block = "0.0.0.0/0",
     internet_gateway       = web_internet_gateway,
 )
-aws_route(
+aws.route(
     route_table            = private_route_table,
     destination_cidr_block = "0.0.0.0/0",
     nat_gateway            = web_nat_gateway,
 )
-aws_route(
+aws.route(
     route_table                  = private_route_table,
     destination_ipv6_cidr_block  = "::/0",
     egress_only_internet_gateway = eigw_706c34724ac4c99a0,
 )
 
-aws_subnet_route_table_association(subnet = public_subnet, route_table = public_route_table)
-aws_subnet_route_table_association(subnet = private_subnet, route_table = private_route_table)
+aws.subnet_route_table_association(subnet = public_subnet, route_table = public_route_table)
+aws.subnet_route_table_association(subnet = private_subnet, route_table = private_route_table)
 
-web_security_group = aws_security_group(
+web_security_group = aws.security_group(
     name        = "web",
     vpc         = web_vpc,
     description = "Web servers",
@@ -86,7 +86,7 @@ web_security_group = aws_security_group(
     )],
     egress      = [Egress(cidr_ip = "0.0.0.0/0")],
 )
-database_security_group = aws_security_group(
+database_security_group = aws.security_group(
     name        = "database",
     vpc         = web_vpc,
     description = "Database",

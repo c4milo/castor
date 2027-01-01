@@ -19,22 +19,22 @@ fn expect_output(source: []const u8, expected: []const u8) !void {
 
 test "the same DNS name can have two types" {
     try expect_output(
-        \\production = aws_account(name = "production", id = "222222222222")
-        \\zone = aws_route53_hosted_zone(name = "example.com", account = production)
-        \\aws_route53_record_set(hosted_zone = zone, name = "example.com", type = "A", ttl = 60, resource_records = ["192.0.2.1"])
-        \\aws_route53_record_set(hosted_zone = zone, name = "example.com", type = "TXT", ttl = 60, resource_records = ['"v=spf1 -all"'])
+        \\production = aws.account(name = "production", id = "222222222222")
+        \\zone = aws.route53_hosted_zone(name = "example.com", account = production)
+        \\aws.route53_record_set(hosted_zone = zone, name = "example.com", type = "A", ttl = 60, resource_records = ["192.0.2.1"])
+        \\aws.route53_record_set(hosted_zone = zone, name = "example.com", type = "TXT", ttl = 60, resource_records = ['"v=spf1 -all"'])
     ,
-        \\aws_route53_hosted_zone "example.com"  # a.star:2
-        \\    account = aws_account "production" (222222222222)
+        \\aws.route53_hosted_zone "example.com"  # a.star:2
+        \\    account = aws.account "production" (222222222222)
         \\
-        \\aws_route53_record_set "example.com"  # a.star:3
-        \\    hosted_zone      = aws_route53_hosted_zone "example.com"
+        \\aws.route53_record_set "example.com"  # a.star:3
+        \\    hosted_zone      = aws.route53_hosted_zone "example.com"
         \\    type             = "A"
         \\    ttl              = 60
         \\    resource_records = ["192.0.2.1"]
         \\
-        \\aws_route53_record_set "example.com"  # a.star:4
-        \\    hosted_zone      = aws_route53_hosted_zone "example.com"
+        \\aws.route53_record_set "example.com"  # a.star:4
+        \\    hosted_zone      = aws.route53_hosted_zone "example.com"
         \\    type             = "TXT"
         \\    ttl              = 60
         \\    resource_records = ["\"v=spf1 -all\""]
@@ -46,32 +46,32 @@ test "the same DNS name can have two types" {
 
 test "a resource shows the values that it has" {
     try expect_output(
-        \\production = aws_account(name = "production", id = "222222222222")
-        \\ireland = aws_region(account = production, name = "eu-west-1")
-        \\vpc = aws_vpc(name = "a \"b\"", region = ireland, cidr_block = "10.0.0.0/16", tags = {"team": "web"})
-        \\aws_security_group(name = "closed", vpc = vpc, description = "closed", ingress = [], egress = [Egress(self = True)])
-        \\role = aws_iam_role(
+        \\production = aws.account(name = "production", id = "222222222222")
+        \\ireland = aws.region(account = production, name = "eu-west-1")
+        \\vpc = aws.vpc(name = "a \"b\"", region = ireland, cidr_block = "10.0.0.0/16", tags = {"team": "web"})
+        \\aws.security_group(name = "closed", vpc = vpc, description = "closed", ingress = [], egress = [Egress(self = True)])
+        \\role = aws.iam_role(
         \\    name = "a",
         \\    account = production,
         \\    assume_role_policy = [Statement(actions = ["sts:AssumeRole"], principal_service = "ec2.amazonaws.com")],
         \\    policies = {"all": [Statement(actions = ["*"], resources = ["*"])]},
         \\)
     ,
-        \\aws_vpc "a \"b\""  # a.star:3
-        \\    region               = aws_region "eu-west-1" in aws_account "production" (222222222222)
+        \\aws.vpc "a \"b\""  # a.star:3
+        \\    region               = aws.region "eu-west-1" in aws.account "production" (222222222222)
         \\    cidr_block           = "10.0.0.0/16"
         \\    enable_dns_support   = True
         \\    enable_dns_hostnames = False
         \\    tags                 = {"team": "web"}
         \\
-        \\aws_security_group "closed"  # a.star:4
-        \\    vpc         = aws_vpc "a \"b\""
+        \\aws.security_group "closed"  # a.star:4
+        \\    vpc         = aws.vpc "a \"b\""
         \\    description = "closed"
         \\    ingress     = []
         \\    egress      = [Egress(self = True)]
         \\
-        \\aws_iam_role "a"  # a.star:5
-        \\    account            = aws_account "production" (222222222222)
+        \\aws.iam_role "a"  # a.star:5
+        \\    account            = aws.account "production" (222222222222)
         \\    assume_role_policy = [Statement(
         \\        effect            = "Allow",
         \\        actions           = ["sts:AssumeRole"],
@@ -86,23 +86,23 @@ test "a resource shows the values that it has" {
 
 test "a value takes more lines when its line has more than 100 columns" {
     try expect_output(
-        \\production = aws_account(name = "production", id = "222222222222")
-        \\zone = aws_route53_hosted_zone(name = "example.com", account = production)
+        \\production = aws.account(name = "production", id = "222222222222")
+        \\zone = aws.route53_hosted_zone(name = "example.com", account = production)
         \\addresses = ["192.0.2.100", "192.0.2.101", "192.0.2.102", "192.0.2.103"]
-        \\aws_route53_record_set(hosted_zone = zone, name = "a.example.com", type = "A", ttl = 60, resource_records = addresses + ["192.100.2.104"])
-        \\aws_route53_record_set(hosted_zone = zone, name = "b.example.com", type = "A", ttl = 60, resource_records = addresses + ["192.100.20.104"])
+        \\aws.route53_record_set(hosted_zone = zone, name = "a.example.com", type = "A", ttl = 60, resource_records = addresses + ["192.100.2.104"])
+        \\aws.route53_record_set(hosted_zone = zone, name = "b.example.com", type = "A", ttl = 60, resource_records = addresses + ["192.100.20.104"])
     ,
-        \\aws_route53_hosted_zone "example.com"  # a.star:2
-        \\    account = aws_account "production" (222222222222)
+        \\aws.route53_hosted_zone "example.com"  # a.star:2
+        \\    account = aws.account "production" (222222222222)
         \\
-        \\aws_route53_record_set "a.example.com"  # a.star:4
-        \\    hosted_zone      = aws_route53_hosted_zone "example.com"
+        \\aws.route53_record_set "a.example.com"  # a.star:4
+        \\    hosted_zone      = aws.route53_hosted_zone "example.com"
         \\    type             = "A"
         \\    ttl              = 60
         \\    resource_records = ["192.0.2.100", "192.0.2.101", "192.0.2.102", "192.0.2.103", "192.100.2.104"]
         \\
-        \\aws_route53_record_set "b.example.com"  # a.star:5
-        \\    hosted_zone      = aws_route53_hosted_zone "example.com"
+        \\aws.route53_record_set "b.example.com"  # a.star:5
+        \\    hosted_zone      = aws.route53_hosted_zone "example.com"
         \\    type             = "A"
         \\    ttl              = 60
         \\    resource_records = [
@@ -121,22 +121,22 @@ test "a value takes more lines when its line has more than 100 columns" {
 test "the comma after a part of a value counts" {
     // The line of `resources` has 100 columns with its comma in the first policy, and would have 101 in the second one.
     try expect_output(
-        \\production = aws_account(name = "production", id = "222222222222")
+        \\production = aws.account(name = "production", id = "222222222222")
         \\buckets = ["arn:aws:s3:::xxxxxxxxxxxxxxxxxxxxx", "arn:aws:s3:::yyyyyyyyyyyyyyyyyyyyyyyy"]
         \\longer = [buckets[0], buckets[1] + "y"]
-        \\aws_iam_managed_policy(name = "a", account = production, statements = [Statement(actions = ["s3:GetObject"], resources = buckets)])
-        \\aws_iam_managed_policy(name = "b", account = production, statements = [Statement(actions = ["s3:GetObject"], resources = longer)])
+        \\aws.iam_managed_policy(name = "a", account = production, statements = [Statement(actions = ["s3:GetObject"], resources = buckets)])
+        \\aws.iam_managed_policy(name = "b", account = production, statements = [Statement(actions = ["s3:GetObject"], resources = longer)])
     ,
-        \\aws_iam_managed_policy "a"  # a.star:4
-        \\    account    = aws_account "production" (222222222222)
+        \\aws.iam_managed_policy "a"  # a.star:4
+        \\    account    = aws.account "production" (222222222222)
         \\    statements = [Statement(
         \\        effect    = "Allow",
         \\        actions   = ["s3:GetObject"],
         \\        resources = ["arn:aws:s3:::xxxxxxxxxxxxxxxxxxxxx", "arn:aws:s3:::yyyyyyyyyyyyyyyyyyyyyyyy"],
         \\    )]
         \\
-        \\aws_iam_managed_policy "b"  # a.star:5
-        \\    account    = aws_account "production" (222222222222)
+        \\aws.iam_managed_policy "b"  # a.star:5
+        \\    account    = aws.account "production" (222222222222)
         \\    statements = [Statement(
         \\        effect    = "Allow",
         \\        actions   = ["s3:GetObject"],
@@ -153,15 +153,15 @@ test "the comma after a part of a value counts" {
 
 test "a list of one long string stays on one line" {
     try expect_output(
-        \\production = aws_account(name = "production", id = "222222222222")
-        \\zone = aws_route53_hosted_zone(name = "example.com", account = production)
-        \\aws_route53_record_set(hosted_zone = zone, name = "example.com", type = "TXT", ttl = 60, resource_records = ['"vvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvv"'])
+        \\production = aws.account(name = "production", id = "222222222222")
+        \\zone = aws.route53_hosted_zone(name = "example.com", account = production)
+        \\aws.route53_record_set(hosted_zone = zone, name = "example.com", type = "TXT", ttl = 60, resource_records = ['"vvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvv"'])
     ,
-        \\aws_route53_hosted_zone "example.com"  # a.star:2
-        \\    account = aws_account "production" (222222222222)
+        \\aws.route53_hosted_zone "example.com"  # a.star:2
+        \\    account = aws.account "production" (222222222222)
         \\
-        \\aws_route53_record_set "example.com"  # a.star:3
-        \\    hosted_zone      = aws_route53_hosted_zone "example.com"
+        \\aws.route53_record_set "example.com"  # a.star:3
+        \\    hosted_zone      = aws.route53_hosted_zone "example.com"
         \\    type             = "TXT"
         \\    ttl              = 60
         \\    resource_records = ["\"vvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvv\""]
@@ -176,36 +176,36 @@ test "a terminal gets the same words in the same columns, with colors, a vertica
     var configuration: castor.Configuration = undefined;
     try configuration.init(gpa, .{});
     defer configuration.deinit(gpa);
-    try configuration.run("a.star", "aws_route53_hosted_zone(name = 'example.com', account = aws_account(name = 'a', id = '222222222222'))");
+    try configuration.run("a.star", "aws.route53_hosted_zone(name = 'example.com', account = aws.account(name = 'a', id = '222222222222'))");
     var output: std.Io.Writer.Allocating = .init(gpa);
     defer output.deinit();
     try castor.show(&configuration, .{ .writer = &output.writer, .mode = .escape_codes });
-    try std.testing.expectEqualStrings("\x1b[1m\x1b[35maws_route53_hosted_zone\x1b[0m \x1b[1m\"example.com\"\x1b[0m  \x1b[2m# a.star:1\x1b[0m\n" ++
-        "\x1b[2m│\x1b[0m   account\x1b[2m = \x1b[0m\x1b[35maws_account\x1b[0m \"a\"\x1b[2m (222222222222)\x1b[0m\n" ++
+    try std.testing.expectEqualStrings("\x1b[1m\x1b[35maws.route53_hosted_zone\x1b[0m \x1b[1m\"example.com\"\x1b[0m  \x1b[2m# a.star:1\x1b[0m\n" ++
+        "\x1b[2m│\x1b[0m   account\x1b[2m = \x1b[0m\x1b[35maws.account\x1b[0m \"a\"\x1b[2m (222222222222)\x1b[0m\n" ++
         "\n\x1b[32m✓ \x1b[0m\x1b[1m1\x1b[0m resource\n", output.written());
 }
 
 test "a reference says its place when its name is not the only one" {
     try expect_output(
-        \\account = aws_account(name = "a\" (111111111111)", id = "222222222222")
-        \\regions = [aws_region(account = account, name = name) for name in ["eu-west-1", "us-east-1"]]
-        \\vpcs = [aws_vpc(name = "main", region = region, cidr_block = "10.0.0.0/16") for region in regions]
-        \\aws_route_table(name = "main", vpc = vpcs[1])
+        \\account = aws.account(name = "a\" (111111111111)", id = "222222222222")
+        \\regions = [aws.region(account = account, name = name) for name in ["eu-west-1", "us-east-1"]]
+        \\vpcs = [aws.vpc(name = "main", region = region, cidr_block = "10.0.0.0/16") for region in regions]
+        \\aws.route_table(name = "main", vpc = vpcs[1])
     ,
-        \\aws_vpc "main"  # a.star:3
-        \\    region               = aws_region "eu-west-1" in aws_account "a\" (111111111111)" (222222222222)
+        \\aws.vpc "main"  # a.star:3
+        \\    region               = aws.region "eu-west-1" in aws.account "a\" (111111111111)" (222222222222)
         \\    cidr_block           = "10.0.0.0/16"
         \\    enable_dns_support   = True
         \\    enable_dns_hostnames = False
         \\
-        \\aws_vpc "main"  # a.star:3
-        \\    region               = aws_region "us-east-1" in aws_account "a\" (111111111111)" (222222222222)
+        \\aws.vpc "main"  # a.star:3
+        \\    region               = aws.region "us-east-1" in aws.account "a\" (111111111111)" (222222222222)
         \\    cidr_block           = "10.0.0.0/16"
         \\    enable_dns_support   = True
         \\    enable_dns_hostnames = False
         \\
-        \\aws_route_table "main"  # a.star:4
-        \\    vpc = aws_vpc "main" in aws_region "us-east-1" in aws_account "a\" (111111111111)" (222222222222)
+        \\aws.route_table "main"  # a.star:4
+        \\    vpc = aws.vpc "main" in aws.region "us-east-1" in aws.account "a\" (111111111111)" (222222222222)
         \\
         \\3 resources
         \\
@@ -290,13 +290,13 @@ test "a resource of a whole organization has no zone, and its title can be an ID
 
 /// A listener and its rule. A listener has no name.
 const rule_source =
-    \\virginia = aws_region(account = aws_account(name = "production", id = "222222222222"), name = "us-east-1")
-    \\vpc = aws_vpc(name = "a", region = virginia, cidr_block = "10.0.0.0/16")
-    \\subnets = [aws_subnet(name = zone, vpc = vpc, cidr_block = block, availability_zone = zone) for zone, block in [("us-east-1a", "10.0.0.0/24"), ("us-east-1b", "10.0.1.0/24")]]
-    \\group = aws_security_group(name = "a", vpc = vpc, description = "a", ingress = [], egress = [])
-    \\web = aws_load_balancer(name = "web", type = "application", scheme = "internal", subnet_mappings = [SubnetMapping(subnet = subnet) for subnet in subnets], security_groups = [group])
-    \\listener = aws_listener(load_balancer = web, port = 80, protocol = "HTTP", fixed_response_config = FixedResponseConfig(status_code = "404"))
-    \\aws_listener_rule(listener = listener, priority = 1, conditions = [RuleCondition(field = "path-pattern", values = ["/old/*"])], redirect_config = RedirectConfig(status_code = "HTTP_301", path = "/new"))
+    \\virginia = aws.region(account = aws.account(name = "production", id = "222222222222"), name = "us-east-1")
+    \\vpc = aws.vpc(name = "a", region = virginia, cidr_block = "10.0.0.0/16")
+    \\subnets = [aws.subnet(name = zone, vpc = vpc, cidr_block = block, availability_zone = zone) for zone, block in [("us-east-1a", "10.0.0.0/24"), ("us-east-1b", "10.0.1.0/24")]]
+    \\group = aws.security_group(name = "a", vpc = vpc, description = "a", ingress = [], egress = [])
+    \\web = aws.load_balancer(name = "web", type = "application", scheme = "internal", subnet_mappings = [SubnetMapping(subnet = subnet) for subnet in subnets], security_groups = [group])
+    \\listener = aws.listener(load_balancer = web, port = 80, protocol = "HTTP", fixed_response_config = FixedResponseConfig(status_code = "404"))
+    \\aws.listener_rule(listener = listener, priority = 1, conditions = [RuleCondition(field = "path-pattern", values = ["/old/*"])], redirect_config = RedirectConfig(status_code = "HTTP_301", path = "/new"))
 ;
 
 test "a reference to a resource without a name has what identifies it" {
@@ -309,8 +309,8 @@ test "a reference to a resource without a name has what identifies it" {
     defer output.deinit();
     try castor.show(&configuration, .{ .writer = &output.writer, .mode = .no_color });
     try std.testing.expectStringEndsWith(output.written(),
-        \\aws_listener_rule  # a.star:7
-        \\    listener        = aws_listener(load_balancer = aws_load_balancer "web", port = 80)
+        \\aws.listener_rule  # a.star:7
+        \\    listener        = aws.listener(load_balancer = aws.load_balancer "web", port = 80)
         \\    priority        = 1
         \\    conditions      = [RuleCondition(field = "path-pattern", values = ["/old/*"])]
         \\    redirect_config = RedirectConfig(status_code = "HTTP_301", path = "/new")
@@ -321,7 +321,7 @@ test "a reference to a resource without a name has what identifies it" {
     output.clearRetainingCapacity();
     try (castor.JsonShow{ .writer = &output.writer, .folder_path = "" }).show_all(&configuration);
     try std.testing.expect(std.mem.find(u8, output.written(),
-        \\"arguments":{"listener":{"ref":"aws_listener","name":null,"account":"222222222222","region":"us-east-1","load_balancer":{"ref":"aws_load_balancer","name":"web","account":"222222222222","region":"us-east-1"},"port":80},"priority":1,
+        \\"arguments":{"listener":{"ref":"aws.listener","name":null,"account":"222222222222","region":"us-east-1","load_balancer":{"ref":"aws.load_balancer","name":"web","account":"222222222222","region":"us-east-1"},"port":80},"priority":1,
     ) != null);
 }
 
