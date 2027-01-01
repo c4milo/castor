@@ -39,6 +39,7 @@ test {
     _ = @import("ec2/ec2_instance_test.zig");
     _ = @import("ec2/ec2_connection_test.zig");
     _ = @import("ec2/ec2_test.zig");
+    _ = @import("ec2/request_rate.zig");
     _ = endpoint;
     _ = elastic_load_balancing_v2;
     _ = @import("elastic_load_balancing_v2/elastic_load_balancing_v2_test.zig");

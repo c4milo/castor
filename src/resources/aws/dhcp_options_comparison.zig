@@ -18,6 +18,7 @@ const DhcpOptions = struct {
     pub const Describe = ec2.DescribeDhcpOptions;
     pub const list = "dhcp_options";
     pub const id = "dhcp_options_id";
+    pub const id_prefix = .dopt;
 
     pub fn compare(_: anytype, differences: Differences, declared: Declared, actual: anytype) !void {
         const options = actual.dhcp_configurations;

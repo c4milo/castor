@@ -1,10 +1,12 @@
 //! Sends requests to an emulator of AWS on this computer, and reads the answers. castor does not send them to AWS yet.
 const std = @import("std");
 const aws = @import("aws");
+const aws_pacer = @import("aws_pacer.zig");
 const castor = @import("castor");
 const stdx = @import("stdx");
 const has_secret = @import("secret_filter.zig").has_secret;
 const LocalEndpoint = @import("aws_endpoint.zig").LocalEndpoint;
+const Pacer = aws_pacer.Pacer;
 const WipingAllocator = @import("wiping_allocator.zig").WipingAllocator;
 
 const Allocator = std.mem.Allocator;
@@ -15,6 +17,7 @@ const limits = castor.limits;
 /// It must not move after `init`.
 pub const Transport = struct {
     http: std.http.Client,
+    pacer: Pacer,
     /// The memory of `http`, whose buffers can have a session token.
     wiping: WipingAllocator,
     endpoint: LocalEndpoint,
@@ -29,18 +32,22 @@ pub const Transport = struct {
     pub fn init(transport: *Transport, gpa: Allocator, io: Io, endpoint: LocalEndpoint, crypto: stdx.crypto.Context) Allocator.Error!void {
         const request_body = try gpa.alloc(u8, limits.request_body_bytes);
         errdefer gpa.free(request_body);
+        const response_body = try gpa.alloc(u8, limits.response_body_bytes);
+        errdefer gpa.free(response_body);
         transport.* = .{
             .wiping = .{ .child = gpa },
             .http = .{ .allocator = transport.wiping.allocator(), .io = io },
             .endpoint = endpoint,
             .crypto = crypto,
             .request_body = request_body,
-            .response_body = try gpa.alloc(u8, limits.response_body_bytes),
+            .response_body = response_body,
+            .pacer = try .init(gpa, io),
         };
     }
 
     pub fn deinit(transport: *Transport, gpa: Allocator) void {
         transport.http.deinit();
+        transport.pacer.deinit(gpa);
         transport.wipe();
         gpa.free(transport.request_body);
         gpa.free(transport.response_body);
@@ -57,8 +64,13 @@ pub const Transport = struct {
         return Io.Clock.real.now(transport.http.io).toSeconds();
     }
 
-    /// Sends one signed request, and keeps the texts and the lists of its answer in `answer`.
-    pub fn send(transport: *Transport, credentials: *const Credentials, region: []const u8, operation: anytype, answer: []u8) !aws.Answer(@TypeOf(operation)) {
+    /// Sends a signed request, and keeps the texts and the lists of its answer in `answer`. It waits for the limits of AWS, and
+    /// signs each attempt again.
+    pub fn send(transport: *Transport, credentials: *const Credentials, place: aws_pacer.Place, operation: anytype, answer: []u8) anyerror!aws.Answer(@TypeOf(operation)) {
+        return transport.pacer.send(place, @TypeOf(operation), send_once, .{ transport, credentials, place.region.?, operation, answer });
+    }
+
+    fn send_once(transport: *Transport, credentials: *const Credentials, region: []const u8, operation: anytype, answer: []u8) !aws.Answer(@TypeOf(operation)) {
         const service = @TypeOf(operation).service;
         var host: aws.endpoint.HostBuffer = undefined;
         var request: aws.Request = undefined;
@@ -79,7 +91,11 @@ pub const Transport = struct {
     }
 
     /// Exchanges the token of an identity provider for the credentials of a role. No key signs this request.
-    pub fn send_web_identity(transport: *Transport, operation: aws.sts.AssumeRoleWithWebIdentity, answer: []u8) !aws.Answer(aws.sts.AssumeRoleWithWebIdentity) {
+    pub fn send_web_identity(transport: *Transport, operation: aws.sts.AssumeRoleWithWebIdentity, answer: []u8) anyerror!aws.Answer(aws.sts.AssumeRoleWithWebIdentity) {
+        return transport.pacer.send(.{}, aws.sts.AssumeRoleWithWebIdentity, send_web_identity_once, .{ transport, operation, answer });
+    }
+
+    fn send_web_identity_once(transport: *Transport, operation: aws.sts.AssumeRoleWithWebIdentity, answer: []u8) !aws.Answer(aws.sts.AssumeRoleWithWebIdentity) {
         const body = try aws.write_unsigned(transport.request_body, operation);
         const response = try transport.fetch(&.{.{ .name = "content-type", .value = aws.query_content_type }}, body);
         const read = try response.read(aws.sts.AssumeRoleWithWebIdentity, transport.crypto.features, answer);
@@ -96,6 +112,10 @@ pub const Transport = struct {
             .redirect_behavior = .unhandled,
         });
         defer sent.deinit();
+        // `deinit` keeps a connection for the next request after a failed write. The next attempt needs a new one.
+        errdefer if (sent.connection) |connection| {
+            connection.closing = true;
+        };
         // castor asks for no compression. Zig 0.16 panics on a compressed body that is not complete.
         sent.accept_encoding = @splat(false);
         sent.accept_encoding[@intFromEnum(std.http.ContentEncoding.identity)] = true;

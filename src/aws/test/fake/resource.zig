@@ -73,6 +73,7 @@ pub const ResourceType = enum {
             .@"elastic-ip" => "allocation-id",
             .natgateway => "nat-gateway-id",
             .@"dhcp-options" => "dhcp-options-id",
+            .@"vpn-gateway" => "vpn-gateway-id",
             else => null,
         };
     }

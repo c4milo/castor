@@ -201,6 +201,11 @@ pub const IdentityShow = struct {
         try show.write_fact(canvas, "url", failure.url);
         try show.write_fact(canvas, "role", failure.role);
         try show.write_fact(canvas, "identity", failure.identity);
+        if (failure.attempts) |attempts| {
+            var buffer: [128]u8 = undefined;
+            // The names of the operations of AWS are shorter.
+            try show.write_fact(canvas, "request", std.fmt.bufPrint(&buffer, "{s}, sent {d} times", .{ failure.operation.?, attempts }) catch failure.operation.?);
+        }
         try show.write_fact(canvas, "answer", failure.detail);
         try show.write_fact(canvas, "help", failure.help);
     }
@@ -372,4 +377,32 @@ test "a file without an account" {
     var show: IdentityShow = .{ .output = .{ .text = .plain(&writer) } };
     try show.end(0, 0);
     try std.testing.expectEqualStrings("castor checked nothing, because the files name no account of AWS\n", writer.buffered());
+}
+
+test "a request that failed each time" {
+    var buffer: [1024]u8 = undefined;
+    var writer: std.Io.Writer = .fixed(&buffer);
+    var show: IdentityShow = .{ .output = .{ .text = .plain(&writer) }, .has_only_failures = true };
+    try show.start_provider(.aws);
+    try show.start_account(.{ .name = "staging", .id = "333333333333", .region_columns = 0 });
+    try show.account_failure(.{
+        .reason = .throttled,
+        .provider = .aws,
+        .headline = "The account sent too many requests to AWS",
+        .detail = "RequestLimitExceeded: Request limit exceeded.",
+        .help = "Run castor again later",
+        .account = "333333333333",
+        .region = "us-east-1",
+        .operation = "DescribeInstanceAttribute",
+        .attempts = 5,
+    });
+    try std.testing.expectEqualStrings(
+        \\AWS
+        \\    staging 333333333333
+        \\        us-east-1  ✗ The account sent too many requests to AWS
+        \\            request   DescribeInstanceAttribute, sent 5 times
+        \\            answer    RequestLimitExceeded: Request limit exceeded.
+        \\            help      Run castor again later
+        \\
+    , writer.buffered());
 }

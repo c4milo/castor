@@ -25,8 +25,9 @@ web_a_subnet = aws.subnet(
 adopt(resource = web_a_subnet, id = "subnet-0a1b2c3d4e5f60718")
 ```
 
-The code goes to the standard output. The report, which says what castor left out and why, goes to the standard error. So
-`>` saves only the code. With `--json`, the standard output gets both, as [JSON output](json.md#adopted-resources) says.
+The code goes to the standard output. The report, which says what castor left out and why, goes to the standard error.
+A line also goes there when castor waits for a [request limit](aws.md#request-limits). So `>` saves only the code.
+With `--json`, the standard output gets both, as [JSON output](json.md#adopted-resources) says.
 
 ## Steps
 

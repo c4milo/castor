@@ -12,7 +12,13 @@ const testing = std.testing;
 
 const Account = castor.AwsAccount;
 
-const Answer = struct { status: std.http.Status = .ok, content_encoding: []const u8 = "identity", body: []const u8 };
+const Answer = struct {
+    status: std.http.Status = .ok,
+    content_encoding: []const u8 = "identity",
+    body: []const u8,
+    /// The server promises to keep the connection, and then closes it.
+    breaks_promise: bool = false,
+};
 
 /// What the client sent.
 const Seen = struct {
@@ -59,11 +65,11 @@ fn answer_all(io: Io, server: *Io.net.Server, answers: []const Answer, seen: []S
             authorization_len = header.value.len;
             @memcpy(authorization[0..authorization_len], header.value);
         }
-        var body: [4096]u8 = undefined;
+        var body: [32 << 10]u8 = undefined;
         const length = request.head.content_length.?;
         try (try request.readerExpectContinue(&.{})).readSliceAll(body[0..length]);
         one.record(authorization[0..authorization_len], body[0..length]);
-        try request.respond(answer.body, .{ .status = answer.status, .keep_alive = false, .extra_headers = &.{.{ .name = "content-encoding", .value = answer.content_encoding }} });
+        try request.respond(answer.body, .{ .status = answer.status, .keep_alive = answer.breaks_promise, .extra_headers = &.{.{ .name = "content-encoding", .value = answer.content_encoding }} });
     }
 }
 
@@ -460,4 +466,30 @@ test "an answer of another program is no identity" {
     defer fixture.deinit();
     try testing.expectError(error.ConnectionFailed, fixture.describe(no_role, "us-east-1"));
     try fixture.expect_failure(.other_answer, null);
+}
+
+test "a region that cannot answer gets each attempt, and the failure says so" {
+    const unavailable: Answer = .{ .status = .service_unavailable, .body = "<Response><Errors><Error><Code>Unavailable</Code><Message>try later</Message></Error></Errors><RequestID>r</RequestID></Response>" };
+    var fixture: Fixture = undefined;
+    try fixture.init(first, &(.{ role_identity, vpcs } ++ @as([5]Answer, @splat(unavailable))));
+    defer fixture.deinit();
+    try fixture.describe(no_role, "us-east-1");
+    try testing.expectError(error.ConnectionFailed, fixture.describe(no_role, "us-east-1"));
+    try fixture.expect_failure(.service_unavailable, "Unavailable: try later");
+    const failure = fixture.client.failure();
+    try testing.expectEqualStrings("DescribeVpcs", failure.operation.?);
+    try testing.expectEqual(5, failure.attempts.?);
+    // The identity counts too, and five attempts are one request.
+    try testing.expectEqual(3, fixture.client.usage().requests);
+}
+
+test "a request on a connection that the server closed goes out on a new one" {
+    var fixture: Fixture = undefined;
+    try fixture.init(first, &.{ .{ .body = role_identity.body, .breaks_promise = true }, vpcs });
+    defer fixture.deinit();
+    _ = try fixture.client.check(no_role, "us-east-1");
+    // Such a long request needs several writes, and the last one fails.
+    const ids: [200][]const u8 = @splat("vpc-0123456789abcdef0" ++ "0" ** 79);
+    _ = try fixture.client.call(no_role, "us-east-1", aws.ec2.DescribeVpcs{ .filters = &.{.{ .name = "vpc-id", .values = &ids }} }, &fixture.memory);
+    try fixture.expect_requests(&.{ "GetCallerIdentity ASIAFIRST us-east-1", "DescribeVpcs ASIAFIRST us-east-1" });
 }

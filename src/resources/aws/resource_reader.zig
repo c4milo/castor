@@ -57,11 +57,12 @@ pub fn read(source: anytype, comptime Kind: type, region: anytype, selectors: []
     }
 }
 
-/// Asks for each page of a list, and gives it to `context.take(output)`. Some lists of AWS have no pages.
+/// Asks for each page of a list, and gives it to `context.take(output)`. Some lists of AWS have no pages. A page has
+/// `limits.page_resources_max` elements when the operation does not say how many.
 pub fn each_page(source: anytype, region: anytype, operation: anytype, context: anytype) !void {
     if (!@hasField(@TypeOf(operation), "max_results")) return context.take(try source.call(region, operation, source.page_memory()));
     var request = operation;
-    request.max_results = limits.page_resources_max;
+    if (request.max_results == null) request.max_results = limits.page_resources_max;
     for (0..limits.answer_pages_max) |_| {
         const output = try source.call(region, request, source.page_memory());
         try context.take(output);

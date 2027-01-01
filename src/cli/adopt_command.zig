@@ -144,6 +144,7 @@ pub fn run(init: std.process.Init, arguments: *const Arguments, reporter: Report
     const first_region = if (arguments.regions.len > 0) arguments.regions.items[0] else region orelse default_region;
     const first = try aws_commands.connect(init, &client, first_region, crypto, &failures) orelse return aws_commands.stop(&failures, 0, 0);
     defer client.deinit(init.gpa);
+    client.show_waits(&stderr.interface);
     // A later answer takes the memory of the identity.
     const account_id = try init.gpa.dupe(u8, first.account);
     defer init.gpa.free(account_id);

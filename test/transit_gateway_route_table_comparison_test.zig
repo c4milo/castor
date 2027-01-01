@@ -88,13 +88,15 @@ fn change_member(session: *fake.Session, member: usize, comptime format: []const
 
 test "AWS has the declared route tables" {
     // The second time, each page has one item.
-    for ([_]usize{ 1000, 1 }) |page_max| {
+    for ([_]usize{ 1000, 1 }, [_]usize{ 1, 3 }) |page_max, pages| {
         const self = try Test.start(source);
         defer self.end();
         const session = self.client.virginia;
         const ids = try make_all(session);
         session.service.page_max = page_max;
         try self.compare();
+        // One list has both propagations of the table.
+        try testing.expectEqual(pages, self.count_requests("GetTransitGatewayRouteTablePropagations"));
         for (self.states()) |state| try testing.expectEqual(0, state.found.differences.len);
         try testing.expectEqual(0, self.comparison.undeclared.items.len);
         try testing.expectEqualStrings(ids.table, self.states()[table_index].found.id.?);

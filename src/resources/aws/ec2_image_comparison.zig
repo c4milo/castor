@@ -18,6 +18,7 @@ const Image = struct {
     pub const request: Describe = .{ .owners = &.{"self"}, .include_disabled = true };
     pub const list = "images";
     pub const id = "image_id";
+    pub const id_prefix = .ami;
     pub const failed_states: []const []const u8 = &.{ "invalid", "deregistered", "failed", "error" };
 
     /// The name of an AMI has the digest of what it holds, and nobody can change that.

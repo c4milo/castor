@@ -583,6 +583,7 @@ def run(program, folder):
         )
 
         lines = castor.read_json("apply")
+        assert lines[-1].pop("requests") > 0 and lines[-1].pop("seconds_min") == 0, lines
         assert lines[-1] == {"type": "summary", "create": 1, "change": 3, "replace": 0, "same": 8, "different": 3, "missing": 1, "not_compared": 0, "undeclared": 1, "data_sources": 0, "unchecked": 0}, lines
         subnet = next(line for line in lines if line.get("function") == "aws.subnet")
         assert subnet["id"] == ids["subnet"], subnet

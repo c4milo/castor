@@ -22,6 +22,7 @@ const Instance = struct {
     pub const groups = "reservations";
     pub const list = "instances";
     pub const id = "instance_id";
+    pub const id_prefix = .i;
 
     pub fn compare(reader: anytype, differences: Differences, declared: ec2_instance.Instance, actual: anytype) !void {
         try differences.check_id("subnet", reader.id_of(declared.subnet), actual.subnet_id, .replacement);
@@ -36,6 +37,17 @@ const Instance = struct {
         const termination = try describe_attribute(reader, declared, actual.instance_id, .disableApiTermination);
         const is_protected = (termination.disable_api_termination orelse return error.IncompleteAnswer).value;
         try differences.check_boolean("disable_api_termination", declared.disable_api_termination, is_protected, .in_place);
+    }
+
+    /// Keeps the network interface that AWS made with the instance, for the comparison of the elastic IPs.
+    pub fn compare_parts(reader: anytype, index: usize, actual: anytype) !void {
+        for (actual.network_interfaces) |interface| {
+            const attachment = interface.attachment orelse continue;
+            // An instance with several network cards can have a device 0 on each one.
+            if (attachment.device_index != 0 or (attachment.network_card_index orelse 0) != 0) continue;
+            const id_text = try reader.comparison.copy(interface.network_interface_id orelse return error.IncompleteAnswer);
+            return reader.comparison.first_interfaces.appendAssumeCapacity(.{ .instance = @intCast(index), .id = id_text });
+        }
     }
 
     fn describe_attribute(reader: anytype, declared: ec2_instance.Instance, instance_id: []const u8, attribute: anytype) !ec2.DescribeInstanceAttribute.Output {

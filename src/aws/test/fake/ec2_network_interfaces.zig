@@ -57,13 +57,6 @@ pub fn attach_network_interface(call: Call) Call.Result {
 }
 
 pub fn describe_network_interfaces(call: Call) Call.Result {
-    var buffer: Call.Buffer = undefined;
-    if (std.mem.eql(u8, call.form.get(&buffer, "NetworkInterfaceId.{d}", .{1}) orelse "", "eni-first")) {
-        // The network interface that AWS makes with an instance.
-        try call.writer.writeAll("<networkInterfaceSet><item><networkInterfaceId>eni-first</networkInterfaceId><status>in-use</status>");
-        try call.writer.writeAll("<attachment><attachmentId>eni-attach-first</attachmentId><deviceIndex>0</deviceIndex><status>attached</status></attachment></item></networkInterfaceSet>");
-        return null;
-    }
     return call.describe(.@"network-interface", "networkInterfaceSet", "NetworkInterfaceId.{d}");
 }
 

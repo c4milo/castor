@@ -29,6 +29,7 @@ const CustomerGateway = struct {
     pub const Describe = ec2.DescribeCustomerGateways;
     pub const list = "customer_gateways";
     pub const id = "customer_gateway_id";
+    pub const id_prefix = .cgw;
 
     pub fn compare(_: anytype, differences: Differences, declared: Declared, actual: anytype) !void {
         // AWS writes an IPv6 address in its own way.
@@ -45,6 +46,7 @@ const VpnGateway = struct {
     pub const Describe = ec2.DescribeVpnGateways;
     pub const list = "vpn_gateways";
     pub const id = "vpn_gateway_id";
+    pub const id_prefix = .vgw;
 
     pub fn compare(_: anytype, differences: Differences, declared: Declared, actual: anytype) !void {
         try differences.check_number("amazon_side_asn", declared.amazon_side_asn, actual.amazon_side_asn, .replacement);
@@ -56,6 +58,7 @@ const VpnConnection = struct {
     pub const Describe = ec2.DescribeVpnConnections;
     pub const list = "vpn_connections";
     pub const id = "vpn_connection_id";
+    pub const id_prefix = .vpn;
 
     pub fn compare(reader: anytype, differences: Differences, declared: Declared, actual: anytype) !void {
         const options: @typeInfo(@TypeOf(actual.options)).optional.child = actual.options orelse .{};

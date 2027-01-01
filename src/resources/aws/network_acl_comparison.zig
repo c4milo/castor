@@ -5,11 +5,15 @@ const cidr = @import("../../builtin/cidr.zig");
 const std = @import("std");
 const aws = @import("aws");
 const comparison = @import("comparison.zig");
+const grouped_reader = @import("grouped_reader.zig");
+const limits = @import("../../limits.zig");
 const network_acl = @import("network_acl.zig");
 const IpProtocol = @import("security_group.zig").IpProtocol;
 
 const Differences = comparison.Differences;
 const ec2 = aws.ec2;
+const Region = grouped_reader.Region;
+const State = comparison.State;
 
 /// `reader` is the `Reader` of comparison.zig.
 pub fn compare(reader: anytype) !void {
@@ -23,6 +27,7 @@ const NetworkAcl = struct {
     pub const Describe = ec2.DescribeNetworkAcls;
     pub const list = "network_acls";
     pub const id = "network_acl_id";
+    pub const id_prefix = .acl;
 
     pub fn compare(reader: anytype, differences: Differences, declared: Declared, actual: anytype) !void {
         try differences.check_id("vpc", reader.id_of(declared.vpc), actual.vpc_id, .replacement);
@@ -79,21 +84,39 @@ fn name_of_protocol(number: []const u8) []const u8 {
 
 /// Each subnet has exactly one association. Nobody made the one with the default ACL of the VPC.
 fn compare_associations(reader: anytype) !void {
-    reader.set_missing(network_acl.SubnetNetworkAclAssociation);
-    for (reader.resources.entries.items, reader.comparison.states.items) |resource, *state| {
-        const declared = resource.as(network_acl.SubnetNetworkAclAssociation) orelse continue;
-        const subnet_id = reader.id_of(declared.subnet) orelse continue;
-        const output = try reader.call(reader.region_of(declared), ec2.DescribeNetworkAcls{
-            .filters = &.{.{ .name = "association.subnet-id", .values = &.{subnet_id} }},
-        }, reader.comparison.page_answer);
-        for (output.network_acls) |acl| {
-            if (acl.is_default orelse false) continue;
-            const association_id = find_association(acl.associations, subnet_id) orelse continue;
-            const differences = reader.comparison.new_differences();
-            try differences.check_id("network_acl", reader.id_of(declared.network_acl), acl.network_acl_id, .in_place);
-            state.* = .{ .found = .{ .id = try reader.comparison.copy(association_id), .differences = differences.all() } };
+    const Declared = network_acl.SubnetNetworkAclAssociation;
+    const Group = struct {
+        reader: @TypeOf(reader),
+        region: Region = undefined,
+
+        pub fn id_of(group: @This(), declared: Declared, _: State) ?[]const u8 {
+            return group.reader.id_of(declared.subnet);
         }
-    }
+
+        pub fn read(group: @This(), region: Region, subnet_ids: []const []const u8) !void {
+            const page: @This() = .{ .reader = group.reader, .region = region };
+            try group.reader.each_page(region, ec2.DescribeNetworkAcls{ .filters = &.{.{ .name = "association.subnet-id", .values = subnet_ids }} }, page);
+        }
+
+        pub fn take(page: @This(), output: ec2.DescribeNetworkAcls.Output) !void {
+            for (output.network_acls) |actual| {
+                if (actual.is_default orelse false) continue;
+                for (page.reader.resources.entries.items, page.reader.comparison.states.items) |*entry, *state| {
+                    const declared = entry.as(Declared) orelse continue;
+                    if (page.reader.region_of(declared).index == page.region.index) try compare_association(page.reader, declared, actual, state);
+                }
+            }
+        }
+    };
+    reader.set_missing(Declared);
+    try grouped_reader.each_group(reader, Declared, limits.filter_values_max, Group{ .reader = reader });
+}
+
+fn compare_association(reader: anytype, declared: network_acl.SubnetNetworkAclAssociation, actual: anytype, state: *State) !void {
+    const association_id = find_association(actual.associations, reader.id_of(declared.subnet) orelse return) orelse return;
+    const differences = reader.comparison.new_differences();
+    try differences.check_id("network_acl", reader.id_of(declared.network_acl), actual.network_acl_id, .in_place);
+    state.* = .{ .found = .{ .id = try reader.comparison.copy(association_id), .differences = differences.all() } };
 }
 
 fn find_association(associations: anytype, subnet_id: []const u8) ?[]const u8 {
