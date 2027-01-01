@@ -1,0 +1,18 @@
+oci_image "host"  # host_system.star:4
+    rootfs       = "build/root.tar"
+    files        = {
+        "/etc/systemd/network/10-dhcp.network": "host/10-dhcp.network",
+        "/etc/chrony/sources.d/our.sources":    "host/our.sources",
+        "/etc/resolv.conf":                     "host/resolv.conf",
+    }
+    architecture = "amd64"
+    entrypoint   = ["/usr/lib/systemd/systemd"]
+    digest       = "sha256:9c84931243b5e5ef53f94d01f0bdfb7442d0c4aa723354d5a2eef0bb7ac85ea8"
+
+iso_image "host"  # host_system.star:15
+    images      = [oci_image "host"]
+    kernels     = {"amd64": "build/vmlinuz"}
+    cmdline     = "console=ttyS0 panic=10"
+    certificate = "secure_boot.pem"
+
+2 images

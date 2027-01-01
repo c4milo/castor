@@ -61,7 +61,7 @@ pub const Source = struct {
         var discarding: Io.Writer.Discarding = .init(&buffer);
         const initramfs = try source.write_initramfs(architecture, &discarding.writer);
         // A file that changes after this gives another initramfs when castor writes it.
-        const layer = try files.write(system.image.declaration.files, &discarding.writer);
+        const layer = try files.write(system.image.declaration.content(), &discarding.writer);
         if (!std.meta.eql(layer, system.image.layer)) return error.FilesChanged;
         const kernel = try files.read_file(arena, system.kernel, castor.limits.kernel_bytes_max);
         const digest = oci.Descriptor.of(files.crypto, kernel).digest;

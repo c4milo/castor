@@ -12,6 +12,7 @@ const json = stdx.encoding.json;
 const Sha256 = stdx.crypto.hash.Sha256;
 
 pub const executable = @import("executable.zig");
+pub const tar = @import("tar.zig");
 
 /// The names that Go gives the processors, which OCI uses.
 pub const Architecture = enum { amd64, arm64 };

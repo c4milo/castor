@@ -20,6 +20,7 @@ pub const FailureReport = @import("failure_report.zig").FailureReport;
 pub const has_pem_text = @import("secret_names.zig").has_pem_text;
 pub const Image = oci_image.Image;
 pub const ImageFiles = oci_image.ImageFiles;
+pub const ImageContent = oci_image.ImageContent;
 /// An ISO image that a file declares.
 pub const Iso = @import("iso_image.zig").Iso;
 /// A disk image that a file declares.

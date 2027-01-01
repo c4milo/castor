@@ -37,17 +37,17 @@ pub const Fixture = struct {
 
     fn hash(fixture: *Fixture, files: []const File) !oci.Descriptor {
         const reader = fixture.files.reader();
-        return switch (reader.hash_layer(reader.context, .{ .entries = files })) {
-            .descriptor => |descriptor| descriptor,
+        return switch (reader.hash_layer(reader.context, .{ .files = .{ .entries = files } })) {
+            .layer => |layer| layer.descriptor,
             .refused => error.TestUnexpectedRefusal,
         };
     }
 
-    fn expect_refusal(fixture: *Fixture, path: []const u8, expected: []const u8) !void {
+    fn expect_refusal(fixture: *Fixture, comptime path: []const u8, expected: []const u8) !void {
         const reader = fixture.files.reader();
         const refusals = [_]castor.FileReader.Refusal{
-            reader.hash_layer(reader.context, .{ .entries = &.{ program, .{ .key = "/data", .value = path } } }).refused,
-            reader.read_program(reader.context, path).refused,
+            reader.hash_layer(reader.context, .{ .files = .{ .entries = &.{ program, .{ .key = "/data", .value = path } } } }).refused,
+            reader.read_program(reader.context, program_at(path), "/run").refused,
         };
         for (refusals) |refusal| {
             try testing.expectEqualStrings(path, refusal.path);
@@ -57,6 +57,11 @@ pub const Fixture = struct {
 };
 
 const File = castor.ImageFiles.Entry;
+
+fn program_at(comptime path: []const u8) castor.ImageContent {
+    return .{ .files = .{ .entries = &.{.{ .key = "/run", .value = path }} } };
+}
+
 const program: File = .{ .key = "/bin/run", .value = "run" };
 
 test "the digest of a layer depends on paths, bytes and executable files alone" {
@@ -88,7 +93,7 @@ test "a layer has each folder once and before its files, with long paths too" {
     var layer: std.Io.Writer.Allocating = .init(testing.allocator);
     defer layer.deinit();
     const files = [_]File{ .{ .key = "/" ++ long, .value = "text" }, .{ .key = "/etc/a/b", .value = "text" }, .{ .key = "/etc/a-b", .value = "text" }, .{ .key = "/etc/a/c", .value = "text" }, .{ .key = "/e", .value = "run" } };
-    const descriptor = try fixture.files.write(.{ .entries = &files }, &layer.writer);
+    const descriptor = try fixture.files.write(.{ .files = .{ .entries = &files } }, &layer.writer);
     try testing.expectEqual(oci.Descriptor.of(fixture.files.crypto, layer.written()), descriptor);
 
     var input: std.Io.Reader = .fixed(layer.written());
@@ -146,10 +151,10 @@ test "castor reads the start of a program that can run" {
     try fixture.init();
     defer fixture.deinit();
     const reader = fixture.files.reader();
-    try testing.expectEqualStrings("#!/bin/sh\n", reader.read_program(reader.context, "run").file.header);
+    try testing.expectEqualStrings("#!/bin/sh\n", reader.read_program(reader.context, program_at("run"), "/run").file.header);
     try fixture.add("run", "#!/bin/sh\n", 0o644);
     fixture.sources.folder_path = "app";
-    const refusal = reader.read_program(reader.context, "run").refused;
+    const refusal = reader.read_program(reader.context, program_at("run"), "/run").refused;
     try testing.expectEqualStrings("app/run", refusal.path);
     try testing.expectEqualStrings("it is not executable. Run chmod +x on it", refusal.reason);
 }
@@ -167,7 +172,7 @@ test "the files that castor refuses" {
     defer huge.close(io);
     try huge.setLength(io, 8 << 30);
     const reader = fixture.files.reader();
-    const refusal = reader.hash_layer(reader.context, .{ .entries = &.{.{ .key = "/huge", .value = "huge" }} }).refused;
+    const refusal = reader.hash_layer(reader.context, .{ .files = .{ .entries = &.{.{ .key = "/huge", .value = "huge" }} } }).refused;
     try testing.expectEqualStrings("a file of an image must be smaller than 8 GiB", refusal.reason);
     try dir.symLink(io, "run", "link", .{});
     try fixture.expect_refusal("link", "a symbolic link is on the path");

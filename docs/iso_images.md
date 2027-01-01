@@ -21,7 +21,7 @@ to the firmware.
 You need:
 
 - The program to run, and the other files of its OCI image. They must not need a shared library that the image does not
-  have.
+  have. For a system with packages, such as systemd, use [a root file system](images.md#start-from-a-root-file-system).
 - A Linux kernel for the architecture of each image. [The kernel](#the-kernel) says which ones work, and how to copy one.
 - A private key and its certificate. Make them once, in the folder of your Starlark file, and use them for all your
   computers:

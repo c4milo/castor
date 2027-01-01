@@ -77,10 +77,13 @@ pub const Printer = struct {
         const declaration = image.declaration;
         const columns = "architecture".len;
         try write_heading(canvas, oci_image.function, declaration, &image.trace);
-        try canvas.start_line(1);
-        try (uikit.Key{ .name = "files", .columns = columns }).write(canvas);
-        try printer.write_dict_lines(declaration.files, 1);
-        try canvas.end_line();
+        if (declaration.rootfs) |rootfs| try printer.write_field("rootfs", columns, rootfs);
+        if (declaration.files.entries.len > 0) {
+            try canvas.start_line(1);
+            try (uikit.Key{ .name = "files", .columns = columns }).write(canvas);
+            try printer.write_dict_lines(declaration.files, 1);
+            try canvas.end_line();
+        }
         try printer.write_field("architecture", columns, declaration.architecture);
         try printer.write_field("entrypoint", columns, declaration.entrypoint);
         const digest: []const u8 = &image.digest.text();
