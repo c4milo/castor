@@ -19,17 +19,17 @@ test "a network becomes code" {
     _ = try make_network(self.client.sessions[0]);
     try self.adopt(.{ .account_id = "111122223333", .account_name = "production" });
     try testing.expectEqualStrings(
-        \\account = aws_account(name = "production", id = "111122223333")
-        \\us_east_1 = aws_region(account = account, name = "us-east-1")
+        \\account = aws.account(name = "production", id = "111122223333")
+        \\us_east_1 = aws.region(account = account, name = "us-east-1")
         \\
-        \\web_vpc = aws_vpc(
+        \\web_vpc = aws.vpc(
         \\    name       = "web",
         \\    region     = us_east_1,
         \\    cidr_block = "10.0.0.0/16",
         \\    tags       = {"Name": "web", "team": "web"},
         \\)
         \\
-        \\web_a_subnet = aws_subnet(
+        \\web_a_subnet = aws.subnet(
         \\    name              = "web-a",
         \\    vpc               = web_vpc,
         \\    cidr_block        = "10.0.0.0/24",
@@ -37,29 +37,29 @@ test "a network becomes code" {
         \\    tags              = {"Name": "web-a", "team": "web"},
         \\)
         \\
-        \\web_internet_gateway = aws_internet_gateway(
+        \\web_internet_gateway = aws.internet_gateway(
         \\    name   = "web",
         \\    region = us_east_1,
         \\    tags   = {"Name": "web", "team": "web"},
         \\)
         \\
-        \\aws_vpc_gateway_attachment(vpc = web_vpc, internet_gateway = web_internet_gateway)
+        \\aws.vpc_gateway_attachment(vpc = web_vpc, internet_gateway = web_internet_gateway)
         \\
-        \\public_route_table = aws_route_table(
+        \\public_route_table = aws.route_table(
         \\    name = "public",
         \\    vpc  = web_vpc,
         \\    tags = {"Name": "public", "team": "web"},
         \\)
         \\
-        \\aws_route(
+        \\aws.route(
         \\    route_table            = public_route_table,
         \\    destination_cidr_block = "0.0.0.0/0",
         \\    internet_gateway       = web_internet_gateway,
         \\)
         \\
-        \\aws_subnet_route_table_association(subnet = web_a_subnet, route_table = public_route_table)
+        \\aws.subnet_route_table_association(subnet = web_a_subnet, route_table = public_route_table)
         \\
-        \\web_security_group = aws_security_group(
+        \\web_security_group = aws.security_group(
         \\    name        = "web",
         \\    vpc         = web_vpc,
         \\    description = "Web servers",
@@ -107,7 +107,7 @@ test "a default VPC needs its ID" {
         session.service.find(vpc_id).?.is_default = true;
         const ids = [_][]const u8{vpc_id};
         try self.adopt(.{ .account_id = "111122223333", .find = .{ .vpc_ids = if (is_named) &ids else &.{} } });
-        if (is_named) try self.expect_source("aws_vpc(") else try self.expect_left_out(vpc_id, .default_vpc);
+        if (is_named) try self.expect_source("aws.vpc(") else try self.expect_left_out(vpc_id, .default_vpc);
     }
 }
 
@@ -148,8 +148,8 @@ test "two regions in one file" {
     _ = try support.make_gateway(ireland, &name_tags("other"));
     _ = try make_vpc(ireland, &name_tags("web"));
     try self.adopt_in_account();
-    try self.expect_source("eu_west_1 = aws_region(");
-    try self.expect_source("us_east_1 = aws_region(");
+    try self.expect_source("eu_west_1 = aws.region(");
+    try self.expect_source("us_east_1 = aws.region(");
     try testing.expectEqual(3, self.adopter.draft.order.items.len);
 }
 
@@ -181,7 +181,7 @@ test "castor takes the account of the credentials, also for a resource without a
     defer self.end();
     _ = try self.client.sessions[0].call(ec2.AllocateAddress{ .tag_specifications = &.{.{ .resource_type = .@"elastic-ip", .tags = &name_tags("web") }} });
     try self.adopt_in_account();
-    try self.expect_source("aws_account(name = \"111122223333\", id = \"111122223333\")");
+    try self.expect_source("aws.account(name = \"111122223333\", id = \"111122223333\")");
     try testing.expectEqualStrings("111122223333", self.client.account_id);
 }
 
@@ -284,17 +284,17 @@ test "the report as text and as JSON Lines" {
     try report.write(&writer);
     try testing.expectEqualStrings(
         \\In the code, from us-east-1:
-        \\      1 aws_vpc
-        \\      1 aws_subnet
-        \\      1 aws_internet_gateway
-        \\      1 aws_vpc_gateway_attachment
-        \\      1 aws_route_table
-        \\      1 aws_route
-        \\      1 aws_subnet_route_table_association
-        \\      1 aws_security_group
+        \\      1 aws.vpc
+        \\      1 aws.subnet
+        \\      1 aws.internet_gateway
+        \\      1 aws.vpc_gateway_attachment
+        \\      1 aws.route_table
+        \\      1 aws.route
+        \\      1 aws.subnet_route_table_association
+        \\      1 aws.security_group
         \\
         \\Left out, because they are a default VPC, or subnets that AWS made in one. To adopt them, give the ID of the VPC with --vpc:
-        \\    aws_vpc "default" vpc-00000000000000007 in us-east-1
+        \\    aws.vpc "default" vpc-00000000000000007 in us-east-1
         \\
         \\8 resources in the code, 1 left out, 0 settings without an argument
         \\Save the code in a file, such as web.star, and then run castor apply --dry-run web.star

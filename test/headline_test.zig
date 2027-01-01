@@ -4,10 +4,10 @@ const mistake_support = @import("mistake_support.zig");
 const expect_parts = mistake_support.expect_parts;
 
 fn role_with(comptime statement: []const u8) []const u8 {
-    return "aws_iam_role(name = 'web', account = production, assume_role_policy = [Statement(" ++ statement ++ ")])";
+    return "aws.iam_role(name = 'web', account = production, assume_role_policy = [Statement(" ++ statement ++ ")])";
 }
 
-const github = "github = aws_iam_oidc_provider(name = 'github', account = production, url = 'https://token.actions.githubusercontent.com')\n";
+const github = "github = aws.iam_oidc_provider(name = 'github', account = production, url = 'https://token.actions.githubusercontent.com')\n";
 
 /// A role that GitHub can assume under these conditions.
 fn github_with(comptime conditions: []const u8) []const u8 {
@@ -87,34 +87,34 @@ test "a trust policy with a wrong statement" {
 }
 
 test "a headline that names the parameter" {
-    const volume = "aws_volume(name = 'web', region = virginia, availability_zone = 'us-east-1a', size = 1, volume_type = 'gp2', ";
-    const rule = "aws_s3_bucket(name = 'files', region = virginia, versioning = 'Enabled', lifecycle_rules = [LifecycleRule(id = 'a', ";
+    const volume = "aws.volume(name = 'web', region = virginia, availability_zone = 'us-east-1a', size = 1, volume_type = 'gp2', ";
+    const rule = "aws.s3_bucket(name = 'files', region = virginia, versioning = 'Enabled', lifecycle_rules = [LifecycleRule(id = 'a', ";
     try expect_parts(volume ++ "throughput = 125)", .{ .headline = "Only the type gp3 takes throughput" });
     try expect_parts(volume ++ "iops = 3000)", .{ .headline = "The type gp2 takes no iops" });
     try expect_parts(rule ++ "expiration_in_days = 1, expired_object_delete_marker = True)])", .{ .headline = "S3 does not take expired_object_delete_marker together with expiration_in_days" });
     try expect_parts(rule ++ "tag_filters = {'a': 'b'}, expired_object_delete_marker = True)])", .{ .headline = "S3 does not take tag_filters together with expired_object_delete_marker" });
-    try expect_parts("aws_iam_role(name = 'web', account = production, assume_role_policy = [Statement(actions = ['sts:AssumeRole'], principal_service = 'ec2.amazonaws.com')], managed_policy_arns = ['arn:aws:iam::aws:policy/A'] * 2)", .{ .headline = "The list has this value twice" });
+    try expect_parts("aws.iam_role(name = 'web', account = production, assume_role_policy = [Statement(actions = ['sts:AssumeRole'], principal_service = 'ec2.amazonaws.com')], managed_policy_arns = ['arn:aws:iam::aws:policy/A'] * 2)", .{ .headline = "The list has this value twice" });
 }
 
 test "a headline has a subject" {
-    try expect_parts("aws_vpc_endpoint(name = 'x', vpc = vpc, vpc_endpoint_type = 'Interface', service_name = 'com.amazonaws.us-east-1.ec2', security_groups = [group], route_tables = [routes])", .{ .headline = "Only a gateway endpoint has route_tables" });
-    try expect_parts("b = aws_subnet(name = 'b', vpc = vpc, cidr_block = '10.0.1.0/24', availability_zone = 'us-east-1a')\naws_db_subnet_group(name = 'x', description = 'x', subnets = [subnet, b])", .{ .headline = "The subnets are all in us-east-1a, and AWS needs two availability zones" });
-    try expect_parts("aws_volume(name = 'x', region = virginia, availability_zone = 'us-east-1a', size = 0)", .{ .headline = "size 0 is not between 1 and 65536" });
-    try expect_parts("aws_network_interface(name = 'x', subnet = subnet, security_groups = [other_group])", .{ .headline = "security_groups[0] is in the VPC b, and not in a" });
-    try expect_parts("far = aws_vpc(name = 'a', region = ireland, cidr_block = '10.0.0.0/16')\naws_network_interface(name = 'x', subnet = subnet, security_groups = [aws_security_group(name = 'x', vpc = far, description = 'x', ingress = [], egress = [])])", .{ .headline = "security_groups[0] is in another VPC with the name a" });
-    try expect_parts("aws_network_interface(name = 'x', subnet = subnet, security_groups = [])", .{ .headline = "A network interface needs a security group" });
-    try expect_parts("[aws_network_interface_attachment(network_interface = aws_network_interface(name = n, subnet = subnet, security_groups = [group]), instance = instance, device_index = 1) for n in ['b', 'c']]", .{ .headline = "The instance a has the network interface b at device_index 1 already" });
-    const attach = "[aws_volume_attachment(volume = v, instance = instance, device = d) for v, d in [(volume, '/dev/sdf'), (aws_volume(name = 'c', region = virginia, availability_zone = 'us-east-1a', size = 1), '";
+    try expect_parts("aws.vpc_endpoint(name = 'x', vpc = vpc, vpc_endpoint_type = 'Interface', service_name = 'com.amazonaws.us-east-1.ec2', security_groups = [group], route_tables = [routes])", .{ .headline = "Only a gateway endpoint has route_tables" });
+    try expect_parts("b = aws.subnet(name = 'b', vpc = vpc, cidr_block = '10.0.1.0/24', availability_zone = 'us-east-1a')\naws.db_subnet_group(name = 'x', description = 'x', subnets = [subnet, b])", .{ .headline = "The subnets are all in us-east-1a, and AWS needs two availability zones" });
+    try expect_parts("aws.volume(name = 'x', region = virginia, availability_zone = 'us-east-1a', size = 0)", .{ .headline = "size 0 is not between 1 and 65536" });
+    try expect_parts("aws.network_interface(name = 'x', subnet = subnet, security_groups = [other_group])", .{ .headline = "security_groups[0] is in the VPC b, and not in a" });
+    try expect_parts("far = aws.vpc(name = 'a', region = ireland, cidr_block = '10.0.0.0/16')\naws.network_interface(name = 'x', subnet = subnet, security_groups = [aws.security_group(name = 'x', vpc = far, description = 'x', ingress = [], egress = [])])", .{ .headline = "security_groups[0] is in another VPC with the name a" });
+    try expect_parts("aws.network_interface(name = 'x', subnet = subnet, security_groups = [])", .{ .headline = "A network interface needs a security group" });
+    try expect_parts("[aws.network_interface_attachment(network_interface = aws.network_interface(name = n, subnet = subnet, security_groups = [group]), instance = instance, device_index = 1) for n in ['b', 'c']]", .{ .headline = "The instance a has the network interface b at device_index 1 already" });
+    const attach = "[aws.volume_attachment(volume = v, instance = instance, device = d) for v, d in [(volume, '/dev/sdf'), (aws.volume(name = 'c', region = virginia, availability_zone = 'us-east-1a', size = 1), '";
     try expect_parts(attach ++ "/dev/sdf')]]", .{ .headline = "The instance a has the volume a at /dev/sdf already" });
     try expect_parts(attach ++ "/dev/xvdf')]]", .{ .headline = "The instance a has the volume a at /dev/sdf already", .note = "this is the same device as /dev/sdf" });
-    try expect_parts("aws_vpc_gateway_attachment(vpc = vpc, internet_gateway = far_gateway)", .{ .headline = "internet_gateway is in another account or region" });
+    try expect_parts("aws.vpc_gateway_attachment(vpc = vpc, internet_gateway = far_gateway)", .{ .headline = "internet_gateway is in another account or region" });
 }
 
 test "the words of alondra" {
-    try expect_parts("aws_security_group(name = 'x', vpc = vpc, description = 'x', egress = [], ingress = ['tcp'])", .{ .headline = "An element has the wrong type", .note = "got str, want Ingress" });
+    try expect_parts("aws.security_group(name = 'x', vpc = vpc, description = 'x', egress = [], ingress = ['tcp'])", .{ .headline = "An element has the wrong type", .note = "got str, want Ingress" });
     try expect_parts("def f() -> str:\n    return 1", .{ .headline = "The result of f has the wrong type", .note = "got int, want str" });
     try expect_parts("x = 1 // 0", .{ .headline = "Floored division by zero" });
-    try expect_parts("aws_vpc(name = 'x', region = virginia, cidr_block = '10.0.0.0/16', tags = {'a': 1})", .{ .headline = "A value has the wrong type", .note = "got int, want str" });
+    try expect_parts("aws.vpc(name = 'x', region = virginia, cidr_block = '10.0.0.0/16', tags = {'a': 1})", .{ .headline = "A value has the wrong type", .note = "got int, want str" });
     try expect_parts("x = {'a': 'b'}['foo: got it']", .{ .headline = "Key \"foo: got it\" not in dict" });
     try expect_parts("load('b.star', '')", .{ .headline = "empty identifier" });
     // A name of the file keeps its case.
@@ -123,8 +123,8 @@ test "the words of alondra" {
 
 test "a fact beside the value is a note, and no help" {
     const role = comptime role_with("actions = ['sts:AssumeRole'], principal_service = 'ec2.amazonaws.com'");
-    try expect_parts(role ++ "\n" ++ role, .{ .headline = "The aws_iam_role at a.star:22:13 has the same name", .note = "AWS ignores case" });
-    try expect_parts("aws_s3_bucket(name = 'files', region = virginia, lifecycle_rules = [LifecycleRule(id = 'a', transitions = [Transition(storage_class = 'GLACIER_IR', transition_in_days = 4), Transition(storage_class = 'DEEP_ARCHIVE', transition_in_days = 93)])])", .{
+    try expect_parts(role ++ "\n" ++ role, .{ .headline = "The aws.iam_role at a.star:22:13 has the same name", .note = "AWS ignores case" });
+    try expect_parts("aws.s3_bucket(name = 'files', region = virginia, lifecycle_rules = [LifecycleRule(id = 'a', transitions = [Transition(storage_class = 'GLACIER_IR', transition_in_days = 4), Transition(storage_class = 'DEEP_ARCHIVE', transition_in_days = 93)])])", .{
         .headline = "transition_in_days 93 is too early",
         .note = "the rule moves the objects to GLACIER_IR after 4 days",
         .help = "Move them to DEEP_ARCHIVE after 94 days or more",
@@ -132,7 +132,7 @@ test "a fact beside the value is a note, and no help" {
 }
 
 test "a name with the end of a sentence in it" {
-    try expect_parts("a = aws_vpc(name = 'Acme Inc. Prod', region = virginia, cidr_block = '10.2.0.0/16')\naws_subnet(name = 'x', vpc = a, cidr_block = '10.1.0.0/24', availability_zone = 'us-east-1a')", .{ .headline = "10.1.0.0/24 is outside 10.2.0.0/16, the block of the VPC Acme Inc. Prod" });
+    try expect_parts("a = aws.vpc(name = 'Acme Inc. Prod', region = virginia, cidr_block = '10.2.0.0/16')\naws.subnet(name = 'x', vpc = a, cidr_block = '10.1.0.0/24', availability_zone = 'us-east-1a')", .{ .headline = "10.1.0.0/24 is outside 10.2.0.0/16, the block of the VPC Acme Inc. Prod" });
 }
 
 test "the second sentence of a rule is the help" {
@@ -143,14 +143,14 @@ test "the second sentence of a rule is the help" {
 }
 
 test "the help for user data" {
-    try expect_parts("aws_launch_template(name = 'web', region = virginia, image_id = 'ami-0123456789abcdef0', instance_type = 't3.micro', security_groups = [group], user_data = '# cloud-config')", .{
+    try expect_parts("aws.launch_template(name = 'web', region = virginia, image_id = 'ami-0123456789abcdef0', instance_type = 't3.micro', security_groups = [group], user_data = '# cloud-config')", .{
         .headline = "The first line has white space after the \"#\", so cloud-init ignores the whole text",
         .help = "Write \"#cloud-config\"",
     });
 }
 
 test "the name of an argument keeps its case" {
-    const entry = "aws_network_acl_entry(network_acl = aws_network_acl(name = 'a', vpc = vpc), rule_number = 1, protocol = '-1', rule_action = 'deny', cidr_block = '10.0.0.0/8', from_port = 5)";
+    const entry = "aws.network_acl_entry(network_acl = aws.network_acl(name = 'a', vpc = vpc), rule_number = 1, protocol = '-1', rule_action = 'deny', cidr_block = '10.0.0.0/8', from_port = 5)";
     try expect_parts(entry, .{ .headline = "protocol = \"-1\" takes no ports" });
 }
 
@@ -158,4 +158,10 @@ test "a key with a dot, and one that leaves no room for the reason" {
     try expect_parts("cloud_config(yum_repos = {'my.repo': {}})", .{ .headline = "my.repo needs one of these keys: baseurl, metalink, mirrorlist" });
     const key = "k" ** 1000;
     try expect_parts("cloud_config(yum_repos = {'" ++ key ++ "': {'baseurl': 'https://a', 'password': 'b'}})", .{ .headline = ("cloud_config: for parameter yum_repos." ++ key ++ ".password: it")[0..1024] });
+}
+
+test "a name of AWS without its module" {
+    inline for (.{ .{ "aws_vpc", "Write aws.vpc" }, .{ "aws_account", "Write aws.account" }, .{ "aws_route53_record_set", "Write aws.route53_record_set" }, .{ "aws_lambda_function", null } }) |case| {
+        try expect_parts(case[0] ++ "(name = 'a')", .{ .headline = "Undefined: " ++ case[0], .help = case[1] });
+    }
 }

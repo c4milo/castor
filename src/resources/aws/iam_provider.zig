@@ -1,4 +1,4 @@
-//! The identity providers that an account trusts: `aws_iam_oidc_provider` and `aws_iam_saml_provider`. A role names one in
+//! The identity providers that an account trusts: `aws.iam_oidc_provider` and `aws.iam_saml_provider`. A role names one in
 //! its trust policy, so that a program or a person outside AWS can assume the role without a long-lived key.
 const std = @import("std");
 const alondra = @import("alondra");

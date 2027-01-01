@@ -74,7 +74,7 @@ No command of castor prints a decrypted value.
 Give the file and the names to `encrypted_secret`:
 
 ```python
-aws_secrets_manager_secret(
+aws.secrets_manager_secret(
     name          = "shop/payment-key",
     region        = virginia,
     secret_string = encrypted_secret(file = "secrets.json", names = ["payment_provider", "api_key"]),
@@ -90,7 +90,7 @@ aws_secrets_manager_secret(
   service, also with `--dry-run`. No command sends another secret. Read a file from another person before you run one of them
   with your key.
 
-Two arguments take a `Secret`: `secret_string` of [`aws_secrets_manager_secret`](aws.md#storage-and-access), as in
+Two arguments take a `Secret`: `secret_string` of [`aws.secrets_manager_secret`](aws.md#storage-and-access), as in
 [examples/database.star](../examples/database.star), and `password` of [`redfish_service`](redfish.md#redfish_service), as
 in [examples/boot_hosts.star](../examples/boot_hosts.star).
 

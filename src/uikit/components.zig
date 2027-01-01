@@ -8,7 +8,7 @@ const VisibleText = visible_text.VisibleText;
 
 const Error = std.Io.Terminal.SetColorError;
 
-/// What a block is about, or what a value refers to: `aws_vpc "web"`.
+/// What a block is about, or what a value refers to: `aws.vpc "web"`.
 pub const Title = struct {
     kind: []const u8,
     /// Null when the kind has no names.

@@ -1,4 +1,4 @@
-//! `aws_image`: an AMI, which holds a disk image of the files.
+//! `aws.image`: an AMI, which holds a disk image of the files.
 const std = @import("std");
 const alondra = @import("alondra");
 const dique = @import("dique");

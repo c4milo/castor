@@ -38,6 +38,14 @@ pub const Provider = enum {
         };
     }
 
+    /// The start of the name of each function: the module that has it, if any.
+    fn function_prefix(comptime provider: Provider) []const u8 {
+        return switch (provider) {
+            .aws => "aws.",
+            .coreweave, .redfish => "",
+        };
+    }
+
     fn Resources(comptime provider: Provider) type {
         return switch (provider) {
             .aws => aws.Resource,
@@ -54,6 +62,20 @@ pub fn provider_of(comptime Type: type) Provider {
         if (has_type(provider.Resources(), Type)) return provider;
     }
     @compileError(@typeName(Type) ++ " is no resource");
+}
+
+/// The name `aws.vpc` for `aws_vpc`, which other tools use. Null when castor has no such function for a resource.
+pub fn name_in_module(name: []const u8) ?[]const u8 {
+    return find_in_module(std.mem.cutPrefix(u8, name, "aws_") orelse return null);
+}
+
+/// The full name `aws.vpc` for `vpc`, or null when the module `aws` has no such function for a resource.
+pub fn find_in_module(wanted: []const u8) ?[]const u8 {
+    const prefix = comptime Provider.aws.function_prefix();
+    return for ([_][]const u8{ prefix ++ "account", prefix ++ "region" } ++ comptime std.meta.fieldNames(Resource)) |known| {
+        const member = std.mem.cutPrefix(u8, known, prefix) orelse continue;
+        if (std.mem.eql(u8, member, wanted)) break known;
+    } else null;
 }
 
 pub fn is_resource(comptime Type: type) bool {
@@ -122,13 +144,13 @@ pub fn has_same_place(resources: *const ResourceList, a: anytype, b: @TypeOf(a))
     };
 }
 
-/// A union with the fields of the unions of all the providers.
+/// A union with the fields of the unions of all the providers. The name of each field is the full name of a function.
 fn Join(comptime providers: []const Provider) type {
     var names: []const []const u8 = &.{};
     var types: []const type = &.{};
     for (providers) |provider| {
         for (@typeInfo(provider.Resources()).@"union".fields) |field| {
-            names = names ++ .{field.name};
+            names = names ++ .{provider.function_prefix() ++ field.name};
             types = types ++ .{field.type};
         }
     }
@@ -137,13 +159,39 @@ fn Join(comptime providers: []const Provider) type {
 }
 
 /// Gives the files the functions and the types of the resources in the union `Resources`. The functions add to `resources`,
-/// which must not move. `check_tags` checks the argument `tags` of each resource that has one,
-/// when all the resources of the provider have the same rules for tags.
-pub fn define(evaluator: *Evaluator, resources: *ResourceList, comptime Resources: type, comptime check_tags: ?fn (Scope, Tags) Error!void) Error!void {
+/// which must not move. Each function has the name of its field.
+pub fn define(evaluator: *Evaluator, resources: *ResourceList, comptime Resources: type) Error!void {
+    try define_types(evaluator, Resources);
     inline for (@typeInfo(Resources).@"union".fields) |field| {
-        try evaluator.define_type(Handle(field.type));
-        try evaluator.define_function(field.name, resources, Declaration(field.name, field.type, check_tags).add);
+        try evaluator.define_function(field.name, resources, Declaration(field.name, field.type, null).add);
     }
+}
+
+/// Lets annotations name the types of the resources in the union `Resources`.
+pub fn define_types(evaluator: *Evaluator, comptime Resources: type) Error!void {
+    inline for (@typeInfo(Resources).@"union".fields) |field| try evaluator.define_type(Handle(field.type));
+}
+
+/// The type of the members of a module, for `alondra.create_module`: `members`, and a function for each resource of the
+/// provider. `check_tags` checks the argument `tags` of each resource that has one.
+pub fn WithDeclarations(comptime members: anytype, comptime provider: Provider, comptime check_tags: fn (Scope, Tags) Error!void) type {
+    @setEvalBranchQuota(10_000);
+    const Attributes = std.builtin.Type.StructField.Attributes;
+    var names: []const []const u8 = &.{};
+    var types: []const type = &.{};
+    var attributes: []const Attributes = &.{};
+    for (@typeInfo(@TypeOf(members)).@"struct".fields) |field| {
+        names = names ++ .{field.name};
+        types = types ++ .{field.type};
+        attributes = attributes ++ .{Attributes{ .@"comptime" = true, .default_value_ptr = field.default_value_ptr }};
+    }
+    for (@typeInfo(provider.Resources()).@"union".fields) |field| {
+        const add = Declaration(provider.function_prefix() ++ field.name, field.type, check_tags).add;
+        names = names ++ .{field.name};
+        types = types ++ .{@TypeOf(add)};
+        attributes = attributes ++ .{Attributes{ .@"comptime" = true, .default_value_ptr = &add }};
+    }
+    return @Struct(.auto, null, names, types[0..names.len], attributes[0..names.len]);
 }
 
 fn Declaration(comptime function: []const u8, comptime Type: type, comptime check_tags: ?fn (Scope, Tags) Error!void) type {

@@ -186,12 +186,12 @@ key_file=$folder/ben.key expect 1 'castor: cannot apply: cannot decrypt secrets.
 stop
 expect 1 'castor: cannot apply: the BMC bmc-1: nothing listens at its url. Check the url of the redfish_service, and that the BMC is on' apply rack.star
 cat > other.star <<'STAR'
-region = aws_region(account = aws_account(name = "production", id = "111122223333"), name = "us-east-1")
-aws_vpc(region = region, name = "web", cidr_block = "10.0.0.0/16")
+region = aws.region(account = aws.account(name = "production", id = "111122223333"), name = "us-east-1")
+aws.vpc(region = region, name = "web", cidr_block = "10.0.0.0/16")
 STAR
-expect 1 'castor: cannot apply: castor cannot change aws_vpc yet. Put the resources of Redfish into a file of their own, or give --dry-run to compare all of them' apply other.star
+expect 1 'castor: cannot apply: castor cannot change aws.vpc yet. Put the resources of Redfish into a file of their own, or give --dry-run to compare all of them' apply other.star
 cat > read.star <<'STAR'
-region = aws_region(account = aws_account(name = "production", id = "111122223333"), name = "us-east-1")
+region = aws.region(account = aws.account(name = "production", id = "111122223333"), name = "us-east-1")
 aws.data.vpc(region = region, tags = {"Name": "shared"})
 STAR
 # A dry run compares both providers, and shows what it read from AWS after the last request to the BMC.
@@ -202,15 +202,15 @@ printf '[default]\naws_access_key_id = ASIAEXAMPLE\naws_secret_access_key = exam
 aws=(AWS_ENDPOINT_URL="http://127.0.0.1:$(< ec2_port)" AWS_SHARED_CREDENTIALS_FILE="$folder/credentials")
 start On "$old"
 cat >> rack.star <<'STAR'
-region = aws_region(account = aws_account(name = "production", id = "111122223333"), name = "us-east-1")
+region = aws.region(account = aws.account(name = "production", id = "111122223333"), name = "us-east-1")
 shared = aws.data.vpc(region = region, tags = {"team": "network"})
-aws_subnet(name = "web-a", vpc = shared, cidr_block = "10.0.1.0/24", availability_zone = "us-east-1a")
+aws.subnet(name = "web-a", vpc = shared, cidr_block = "10.0.1.0/24", availability_zone = "us-east-1a")
 STAR
 expect 0 'AWS › production 111122223333 › us-east-1
 
  ← aws.data.vpc  vpc-0123456789abcdef0  {"team": "network"}  rack.star:6
 
- + aws_subnet web-a  rack.star:7
+ + aws.subnet web-a  rack.star:7
      not checked: cidr_block, because castor does not read the other subnets of aws.data.vpc "vpc-0123456789abcdef0"
 
 Redfish

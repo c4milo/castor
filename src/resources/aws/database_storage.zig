@@ -37,7 +37,7 @@ const iops_per_throughput: u32 = 4;
 /// The most GiB for each of the IOPS of io1 and io2.
 const gib_per_iops_max: u32 = 2;
 
-/// The arguments of an `aws_db_instance` about its storage.
+/// The arguments of an `aws.db_instance` about its storage.
 pub const Storage = struct {
     type: StorageType,
     size: u32,

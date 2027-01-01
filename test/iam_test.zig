@@ -10,21 +10,21 @@ const expect_success = mistake_support.expect_success;
 const github_url = "token.actions.githubusercontent.com";
 /// An OIDC and a SAML provider in the account `production`, and the same two in `test`.
 const providers =
-    \\github = aws_iam_oidc_provider(name = 'github', account = production, url = 'https://token.actions.githubusercontent.com', client_id_list = ['sts.amazonaws.com'])
-    \\okta = aws_iam_saml_provider(name = 'okta', account = production, saml_metadata_document = '<' * 1000)
-    \\far_github = aws_iam_oidc_provider(name = 'github', account = test, url = 'https://token.actions.githubusercontent.com')
-    \\far_okta = aws_iam_saml_provider(name = 'okta', account = test, saml_metadata_document = '<' * 1000)
+    \\github = aws.iam_oidc_provider(name = 'github', account = production, url = 'https://token.actions.githubusercontent.com', client_id_list = ['sts.amazonaws.com'])
+    \\okta = aws.iam_saml_provider(name = 'okta', account = production, saml_metadata_document = '<' * 1000)
+    \\far_github = aws.iam_oidc_provider(name = 'github', account = test, url = 'https://token.actions.githubusercontent.com')
+    \\far_okta = aws.iam_saml_provider(name = 'okta', account = test, saml_metadata_document = '<' * 1000)
     \\
 ;
 
 /// A managed policy with one statement, whose other arguments these are.
 fn policy_with(comptime arguments: []const u8) []const u8 {
-    return "aws_iam_managed_policy(name = 'x', account = production, statements = [Statement(" ++ arguments ++ ")])";
+    return "aws.iam_managed_policy(name = 'x', account = production, statements = [Statement(" ++ arguments ++ ")])";
 }
 
 /// A role whose trust policy has one statement with these arguments.
 fn trust_with(comptime arguments: []const u8) []const u8 {
-    return providers ++ "aws_iam_role(name = 'x', account = production, assume_role_policy = [Statement(" ++ arguments ++ ")])";
+    return providers ++ "aws.iam_role(name = 'x', account = production, assume_role_policy = [Statement(" ++ arguments ++ ")])";
 }
 
 /// A role that GitHub can assume under these conditions.
@@ -37,18 +37,18 @@ fn condition_of(comptime operator: []const u8, comptime value: []const u8) []con
 }
 
 fn role_with(comptime arguments: []const u8) []const u8 {
-    return "aws_iam_role(name = 'x', account = production, assume_role_policy = trust, " ++ arguments ++ ")";
+    return "aws.iam_role(name = 'x', account = production, assume_role_policy = trust, " ++ arguments ++ ")";
 }
 
 /// The policy of the bucket `files`, whose one statement has these arguments.
 fn bucket_policy_with(comptime arguments: []const u8) []const u8 {
-    return providers ++ "files = aws_s3_bucket(name = 'files', region = virginia)\naws_s3_bucket_policy(bucket = files, statements = [Statement(" ++ arguments ++ ")])";
+    return providers ++ "files = aws.s3_bucket(name = 'files', region = virginia)\naws.s3_bucket_policy(bucket = files, statements = [Statement(" ++ arguments ++ ")])";
 }
 
 const read = "actions = ['s3:GetObject'], resources = ['*']";
-const in_policy = "aws_iam_managed_policy: for parameter statements[0]";
-const in_trust = "aws_iam_role: for parameter assume_role_policy[0]";
-const in_bucket = "aws_s3_bucket_policy: for parameter statements[0]";
+const in_policy = "aws.iam_managed_policy: for parameter statements[0]";
+const in_trust = "aws.iam_role: for parameter assume_role_policy[0]";
+const in_bucket = "aws.s3_bucket_policy: for parameter statements[0]";
 
 test "statements" {
     try expect_failures(&.{
@@ -60,13 +60,13 @@ test "statements" {
         .{ policy_with(read ++ ", sid = 'read files'"), in_policy ++ ".sid: \"read files\" is not an ID of ASCII letters and digits, such as ReadFiles" },
         .{ policy_with(read ++ ", sid = ''"), in_policy ++ ".sid: \"\" is not an ID of ASCII letters and digits, such as ReadFiles" },
         .{ policy_with(read ++ ", principals = [Principal(aws = '*')]"), in_policy ++ ": the statement takes no principals" },
-        .{ "aws_iam_managed_policy(name = 'x', account = production, statements = [Statement(sid = 'A', " ++ read ++ ")] * 2)", "aws_iam_managed_policy: for parameter statements[1]: the policy has a statement with the sid A already" },
-        .{ role_with("policies = {'files': [Statement(sid = 'A', " ++ read ++ ")] * 2}"), "aws_iam_role: for parameter policies.files[1]: the policy has a statement with the sid A already" },
-        .{ "aws_iam_role(name = 'x', account = production, assume_role_policy = [Statement(sid = 'A', actions = ['sts:AssumeRole'], principal_service = 'ec2.amazonaws.com')] * 2)", "aws_iam_role: for parameter assume_role_policy[1]: the policy has a statement with the sid A already" },
+        .{ "aws.iam_managed_policy(name = 'x', account = production, statements = [Statement(sid = 'A', " ++ read ++ ")] * 2)", "aws.iam_managed_policy: for parameter statements[1]: the policy has a statement with the sid A already" },
+        .{ role_with("policies = {'files': [Statement(sid = 'A', " ++ read ++ ")] * 2}"), "aws.iam_role: for parameter policies.files[1]: the policy has a statement with the sid A already" },
+        .{ "aws.iam_role(name = 'x', account = production, assume_role_policy = [Statement(sid = 'A', actions = ['sts:AssumeRole'], principal_service = 'ec2.amazonaws.com')] * 2)", "aws.iam_role: for parameter assume_role_policy[1]: the policy has a statement with the sid A already" },
     });
     try expect_success(policy_with("sid = 'Rest1', effect = 'Deny', not_actions = ['s3:*'], not_resources = ['arn:aws:s3:::files']"));
     // For IAM, the sids `A` and `a` are different.
-    try expect_success("aws_iam_managed_policy(name = 'x', account = production, statements = [Statement(sid = sid, " ++ read ++ ") for sid in ['A', 'a']])");
+    try expect_success("aws.iam_managed_policy(name = 'x', account = production, statements = [Statement(sid = sid, " ++ read ++ ") for sid in ['A', 'a']])");
 }
 
 test "conditions" {
@@ -152,7 +152,7 @@ test "a trust policy for GitHub names an owner" {
         // The ARN of a provider that no file declares, and an action with a wildcard.
         .{ trust_with("actions = ['sts:AssumeRole*'], principals = [Principal(federated = 'arn:aws:iam::222222222222:oidc-provider/Token.actions.githubusercontent.com')]"), missing },
         // A slash at the end of the URL.
-        .{ "slash = aws_iam_oidc_provider(name = 'slash', account = production, url = 'https://token.actions.githubusercontent.com/')\naws_iam_role(name = 'x', account = production, assume_role_policy = [Statement(actions = ['sts:AssumeRoleWithWebIdentity'], principals = [Principal(oidc_provider = slash)])])", missing },
+        .{ "slash = aws.iam_oidc_provider(name = 'slash', account = production, url = 'https://token.actions.githubusercontent.com/')\naws.iam_role(name = 'x', account = production, assume_role_policy = [Statement(actions = ['sts:AssumeRoleWithWebIdentity'], principals = [Principal(oidc_provider = slash)])])", missing },
     });
     inline for (.{ "*", "?*", "", "repo:*", "repo:octo*", "repo:*/octo-repo:ref:refs/heads/main", "environment:production" }) |value| {
         const open = in_trust ++ ".conditions: with the value \"" ++ value ++ "\" of " ++ github_url ++ ":sub, any repository on GitHub could assume the role. Start with the complete name of the owner, as in repo:octo-org/octo-repo:*";
@@ -186,7 +186,7 @@ test "a trust policy for GitHub has no value that no token can have" {
 
 /// A role that GitLab can assume when `sub` is like this value.
 fn gitlab_with(comptime value: []const u8) []const u8 {
-    return "gitlab = aws_iam_oidc_provider(name = 'gitlab', account = production, url = 'https://gitlab.com')\naws_iam_role(name = 'x', account = production, assume_role_policy = [Statement(actions = ['sts:AssumeRoleWithWebIdentity'], principals = [Principal(oidc_provider = gitlab)], conditions = {'StringLike': {'gitlab.com:sub': ['" ++ value ++ "']}})])";
+    return "gitlab = aws.iam_oidc_provider(name = 'gitlab', account = production, url = 'https://gitlab.com')\naws.iam_role(name = 'x', account = production, assume_role_policy = [Statement(actions = ['sts:AssumeRoleWithWebIdentity'], principals = [Principal(oidc_provider = gitlab)], conditions = {'StringLike': {'gitlab.com:sub': ['" ++ value ++ "']}})])";
 }
 
 test "a trust policy for another shared provider limits its customers" {
@@ -199,7 +199,7 @@ test "a trust policy for another shared provider limits its customers" {
         .{ gitlab_with("project_path:*:ref_type:branch:ref:main"), in_trust ++ ".conditions: with the value \"project_path:*:ref_type:branch:ref:main\" of gitlab.com:sub, any customer of the provider could assume the role. Start with the complete name of the group, as in project_path:group/project:*" },
         .{ trust_with(google), in_trust ++ ": without a StringEquals or StringLike condition on accounts.google.com:aud, any user of the provider could assume the role. An operator with IfExists or ForAllValues does not count" },
         .{
-            "gitlab = aws_iam_oidc_provider(name = 'gitlab', account = production, url = 'https://gitlab.com')\naws_iam_role(name = 'x', account = production, assume_role_policy = [Statement(actions = ['sts:AssumeRoleWithWebIdentity'], principals = [Principal(oidc_provider = gitlab)])])",
+            "gitlab = aws.iam_oidc_provider(name = 'gitlab', account = production, url = 'https://gitlab.com')\naws.iam_role(name = 'x', account = production, assume_role_policy = [Statement(actions = ['sts:AssumeRoleWithWebIdentity'], principals = [Principal(oidc_provider = gitlab)])])",
             in_trust ++ ": without a StringEquals or StringLike condition on gitlab.com:sub, any customer of the provider could assume the role. An operator with IfExists or ForAllValues does not count",
         },
     });
@@ -207,40 +207,40 @@ test "a trust policy for another shared provider limits its customers" {
     try expect_success(trust_with(google ++ ", conditions = {'StringEquals': {'accounts.google.com:sub': ['116901472449769814821']}}"));
     try expect_success(gitlab_with("project_path:group/project:*"));
     // A provider with one customer needs no condition.
-    try expect_success("own = aws_iam_oidc_provider(name = 'own', account = production, url = 'https://oidc.example.com')\naws_iam_role(name = 'x', account = production, assume_role_policy = [Statement(actions = ['sts:AssumeRoleWithWebIdentity'], principals = [Principal(oidc_provider = own)])])");
+    try expect_success("own = aws.iam_oidc_provider(name = 'own', account = production, url = 'https://oidc.example.com')\naws.iam_role(name = 'x', account = production, assume_role_policy = [Statement(actions = ['sts:AssumeRoleWithWebIdentity'], principals = [Principal(oidc_provider = own)])])");
 }
 
 fn oidc_with(comptime arguments: []const u8) []const u8 {
-    return "aws_iam_oidc_provider(name = 'x', account = production, " ++ arguments ++ ")";
+    return "aws.iam_oidc_provider(name = 'x', account = production, " ++ arguments ++ ")";
 }
 
 fn saml_with(comptime document: []const u8) []const u8 {
-    return "aws_iam_saml_provider(name = 'x', account = production, saml_metadata_document = " ++ document ++ ")";
+    return "aws.iam_saml_provider(name = 'x', account = production, saml_metadata_document = " ++ document ++ ")";
 }
 
 test "identity providers" {
     const url = "url = 'https://a.example.com', ";
     const not_url = " is not an https URL without a port or a query, of 255 characters or fewer";
     try expect_failures(&.{
-        .{ oidc_with("url = 'http://a.example.com'"), "aws_iam_oidc_provider: for parameter url: \"http://a.example.com\"" ++ not_url },
-        .{ oidc_with("url = 'https://a.example.com:443'"), "aws_iam_oidc_provider: for parameter url: \"https://a.example.com:443\"" ++ not_url },
-        .{ oidc_with(url ++ "client_id_list = ['']"), "aws_iam_oidc_provider: for parameter client_id_list[0]: the text is empty" },
-        .{ oidc_with(url ++ "client_id_list = ['a' * 256]"), "aws_iam_oidc_provider: for parameter client_id_list[0]: the text has 256 characters, and the limit is 255" },
-        .{ oidc_with(url ++ "client_id_list = ['a'] * 2"), "aws_iam_oidc_provider: for parameter client_id_list[1]: the list has it already" },
-        .{ oidc_with(url ++ "client_id_list = ['%d' % i for i in range(101)]"), "aws_iam_oidc_provider: for parameter client_id_list: 101 elements are more than 100" },
-        .{ oidc_with(url ++ "thumbprint_list = ['a' * 39]"), "aws_iam_oidc_provider: for parameter thumbprint_list[0]: \"" ++ "a" ** 39 ++ "\" is not a SHA-1 hash of 40 hexadecimal digits" },
-        .{ oidc_with(url ++ "thumbprint_list = ['g' * 40]"), "aws_iam_oidc_provider: for parameter thumbprint_list[0]: \"" ++ "g" ** 40 ++ "\" is not a SHA-1 hash of 40 hexadecimal digits" },
-        .{ oidc_with(url ++ "thumbprint_list = ['a' * 40] * 2"), "aws_iam_oidc_provider: for parameter thumbprint_list[1]: the list has it already" },
-        .{ oidc_with(url ++ "thumbprint_list = ['%d' % i * 40 for i in range(6)]"), "aws_iam_oidc_provider: for parameter thumbprint_list: 6 elements are more than 5" },
-        .{ oidc_with(url ++ "tags = {'team': 'aws:x'}"), "aws_iam_oidc_provider: for parameter tags: the value of team starts with aws:, which AWS keeps for itself" },
-        .{ providers ++ comptime oidc_with("url = 'https://token.actions.githubusercontent.com'"), "aws_iam_oidc_provider: for parameter url: github has this URL already, and an account can have it only once" },
-        .{ providers ++ "aws_iam_oidc_provider(name = 'github', account = production, url = 'https://a.example.com')", "aws_iam_oidc_provider: a.star:22:31 already declares one with the same name" },
-        .{ "aws_iam_saml_provider(name = 'a b', account = production, saml_metadata_document = '<' * 1000)", "aws_iam_saml_provider: for parameter name: \"a b\" can have only ASCII letters, digits and these characters: ._-" },
-        .{ "aws_iam_saml_provider(name = 'a' * 129, account = production, saml_metadata_document = '<' * 1000)", "aws_iam_saml_provider: for parameter name: the text has 129 characters, and the limit is 128" },
-        .{ saml_with("'<' * 999"), "aws_iam_saml_provider: for parameter saml_metadata_document: the text has 999 characters, which is not between 1000 and 1048576" },
-        .{ saml_with("'<' * 1048577"), "aws_iam_saml_provider: for parameter saml_metadata_document: the text has 1048577 characters, which is not between 1000 and 1048576" },
-        .{ saml_with("'é'[0:1] * 1000"), "aws_iam_saml_provider: for parameter saml_metadata_document: the text is not UTF-8" },
-        .{ "aws_iam_saml_provider(name = 'x', account = production, saml_metadata_document = '<' * 1000, tags = {'team': 'aws:x'})", "aws_iam_saml_provider: for parameter tags: the value of team starts with aws:, which AWS keeps for itself" },
+        .{ oidc_with("url = 'http://a.example.com'"), "aws.iam_oidc_provider: for parameter url: \"http://a.example.com\"" ++ not_url },
+        .{ oidc_with("url = 'https://a.example.com:443'"), "aws.iam_oidc_provider: for parameter url: \"https://a.example.com:443\"" ++ not_url },
+        .{ oidc_with(url ++ "client_id_list = ['']"), "aws.iam_oidc_provider: for parameter client_id_list[0]: the text is empty" },
+        .{ oidc_with(url ++ "client_id_list = ['a' * 256]"), "aws.iam_oidc_provider: for parameter client_id_list[0]: the text has 256 characters, and the limit is 255" },
+        .{ oidc_with(url ++ "client_id_list = ['a'] * 2"), "aws.iam_oidc_provider: for parameter client_id_list[1]: the list has it already" },
+        .{ oidc_with(url ++ "client_id_list = ['%d' % i for i in range(101)]"), "aws.iam_oidc_provider: for parameter client_id_list: 101 elements are more than 100" },
+        .{ oidc_with(url ++ "thumbprint_list = ['a' * 39]"), "aws.iam_oidc_provider: for parameter thumbprint_list[0]: \"" ++ "a" ** 39 ++ "\" is not a SHA-1 hash of 40 hexadecimal digits" },
+        .{ oidc_with(url ++ "thumbprint_list = ['g' * 40]"), "aws.iam_oidc_provider: for parameter thumbprint_list[0]: \"" ++ "g" ** 40 ++ "\" is not a SHA-1 hash of 40 hexadecimal digits" },
+        .{ oidc_with(url ++ "thumbprint_list = ['a' * 40] * 2"), "aws.iam_oidc_provider: for parameter thumbprint_list[1]: the list has it already" },
+        .{ oidc_with(url ++ "thumbprint_list = ['%d' % i * 40 for i in range(6)]"), "aws.iam_oidc_provider: for parameter thumbprint_list: 6 elements are more than 5" },
+        .{ oidc_with(url ++ "tags = {'team': 'aws:x'}"), "aws.iam_oidc_provider: for parameter tags: the value of team starts with aws:, which AWS keeps for itself" },
+        .{ providers ++ comptime oidc_with("url = 'https://token.actions.githubusercontent.com'"), "aws.iam_oidc_provider: for parameter url: github has this URL already, and an account can have it only once" },
+        .{ providers ++ "aws.iam_oidc_provider(name = 'github', account = production, url = 'https://a.example.com')", "aws.iam_oidc_provider: a.star:22:31 already declares one with the same name" },
+        .{ "aws.iam_saml_provider(name = 'a b', account = production, saml_metadata_document = '<' * 1000)", "aws.iam_saml_provider: for parameter name: \"a b\" can have only ASCII letters, digits and these characters: ._-" },
+        .{ "aws.iam_saml_provider(name = 'a' * 129, account = production, saml_metadata_document = '<' * 1000)", "aws.iam_saml_provider: for parameter name: the text has 129 characters, and the limit is 128" },
+        .{ saml_with("'<' * 999"), "aws.iam_saml_provider: for parameter saml_metadata_document: the text has 999 characters, which is not between 1000 and 1048576" },
+        .{ saml_with("'<' * 1048577"), "aws.iam_saml_provider: for parameter saml_metadata_document: the text has 1048577 characters, which is not between 1000 and 1048576" },
+        .{ saml_with("'é'[0:1] * 1000"), "aws.iam_saml_provider: for parameter saml_metadata_document: the text is not UTF-8" },
+        .{ "aws.iam_saml_provider(name = 'x', account = production, saml_metadata_document = '<' * 1000, tags = {'team': 'aws:x'})", "aws.iam_saml_provider: for parameter tags: the value of team starts with aws:, which AWS keeps for itself" },
     });
     try expect_success(oidc_with(url ++ "client_id_list = ['%d' % i for i in range(100)], thumbprint_list = ['%d' % i * 40 for i in range(5)]"));
     try expect_success(saml_with("'<a>\\n' * 250"));
@@ -248,23 +248,23 @@ test "identity providers" {
 
 test "the path, the description, the session and the boundary of IAM resources" {
     const path = " is not a path such as /teams/storage/, of 512 characters or fewer";
-    const boundary = "limit = aws_iam_managed_policy(name = 'limit', account = test, statements = [Statement(" ++ read ++ ")])\n";
+    const boundary = "limit = aws.iam_managed_policy(name = 'limit', account = test, statements = [Statement(" ++ read ++ ")])\n";
     try expect_failures(&.{
-        .{ role_with("path = 'teams'"), "aws_iam_role: for parameter path: \"teams\"" ++ path },
-        .{ "aws_iam_instance_profile(name = 'x', role = role, path = '/teams')", "aws_iam_instance_profile: for parameter path: \"/teams\"" ++ path },
-        .{ "aws_iam_managed_policy(name = 'x', account = production, path = '/a*/', statements = [Statement(" ++ read ++ ")])", "aws_iam_managed_policy: for parameter path: \"/a*/\"" ++ path },
-        .{ role_with("description = 'a' * 1001"), "aws_iam_role: for parameter description: the text has 1001 characters, and the limit is 1000" },
-        .{ role_with("description = '日'"), "aws_iam_role: for parameter description: \"日\" has a character that is not in Latin-1" },
-        .{ "aws_iam_managed_policy(name = 'x', account = production, description = 'a' * 1001, statements = [Statement(" ++ read ++ ")])", "aws_iam_managed_policy: for parameter description: the text has 1001 characters, and the limit is 1000" },
-        .{ role_with("max_session_duration = 3599"), "aws_iam_role: for parameter max_session_duration: 3599 is not between 3600 and 43200" },
-        .{ role_with("max_session_duration = 43201"), "aws_iam_role: for parameter max_session_duration: 43201 is not between 3600 and 43200" },
-        .{ boundary ++ comptime role_with("permissions_boundary = limit"), "aws_iam_role: for parameter permissions_boundary: limit is in another account" },
-        .{ boundary ++ comptime role_with("permissions_boundary = limit, permissions_boundary_arn = 'arn:aws:iam::aws:policy/A'"), "aws_iam_role: the role takes only one of permissions_boundary and permissions_boundary_arn" },
-        .{ role_with("permissions_boundary_arn = 'A'"), "aws_iam_role: for parameter permissions_boundary_arn: \"A\" is not an ARN such as arn:aws:iam::aws:policy/ReadOnlyAccess" },
-        .{ role_with("permissions_boundary_arn = 'arn:aws:iam::333333333333:policy/A'"), "aws_iam_role: for parameter permissions_boundary_arn: arn:aws:iam::333333333333:policy/A is not a policy of AWS or of the account 222222222222" },
+        .{ role_with("path = 'teams'"), "aws.iam_role: for parameter path: \"teams\"" ++ path },
+        .{ "aws.iam_instance_profile(name = 'x', role = role, path = '/teams')", "aws.iam_instance_profile: for parameter path: \"/teams\"" ++ path },
+        .{ "aws.iam_managed_policy(name = 'x', account = production, path = '/a*/', statements = [Statement(" ++ read ++ ")])", "aws.iam_managed_policy: for parameter path: \"/a*/\"" ++ path },
+        .{ role_with("description = 'a' * 1001"), "aws.iam_role: for parameter description: the text has 1001 characters, and the limit is 1000" },
+        .{ role_with("description = '日'"), "aws.iam_role: for parameter description: \"日\" has a character that is not in Latin-1" },
+        .{ "aws.iam_managed_policy(name = 'x', account = production, description = 'a' * 1001, statements = [Statement(" ++ read ++ ")])", "aws.iam_managed_policy: for parameter description: the text has 1001 characters, and the limit is 1000" },
+        .{ role_with("max_session_duration = 3599"), "aws.iam_role: for parameter max_session_duration: 3599 is not between 3600 and 43200" },
+        .{ role_with("max_session_duration = 43201"), "aws.iam_role: for parameter max_session_duration: 43201 is not between 3600 and 43200" },
+        .{ boundary ++ comptime role_with("permissions_boundary = limit"), "aws.iam_role: for parameter permissions_boundary: limit is in another account" },
+        .{ boundary ++ comptime role_with("permissions_boundary = limit, permissions_boundary_arn = 'arn:aws:iam::aws:policy/A'"), "aws.iam_role: the role takes only one of permissions_boundary and permissions_boundary_arn" },
+        .{ role_with("permissions_boundary_arn = 'A'"), "aws.iam_role: for parameter permissions_boundary_arn: \"A\" is not an ARN such as arn:aws:iam::aws:policy/ReadOnlyAccess" },
+        .{ role_with("permissions_boundary_arn = 'arn:aws:iam::333333333333:policy/A'"), "aws.iam_role: for parameter permissions_boundary_arn: arn:aws:iam::333333333333:policy/A is not a policy of AWS or of the account 222222222222" },
     });
     try expect_success(role_with("path = '/teams/', description = 'é' * 1000, max_session_duration = 43200, permissions_boundary_arn = 'arn:aws:iam::222222222222:policy/teams/A'"));
-    try expect_success("limit = aws_iam_managed_policy(name = 'limit', account = production, path = '/teams/', description = '日', statements = [Statement(" ++ read ++ ")])\n" ++ comptime role_with("permissions_boundary = limit, max_session_duration = 3600"));
+    try expect_success("limit = aws.iam_managed_policy(name = 'limit', account = production, path = '/teams/', description = '日', statements = [Statement(" ++ read ++ ")])\n" ++ comptime role_with("permissions_boundary = limit, max_session_duration = 3600"));
 }
 
 /// The arguments of a policy whose JSON has this many bytes. The resource has a space, which counts here.
@@ -278,7 +278,7 @@ test "the policy of a bucket" {
     const arn = " is not arn:aws:s3:::files, or that ARN with / and the key of its objects";
     const objects = "resources = ['arn:aws:s3:::files/*']";
     try expect_failures(&.{
-        .{ "files = aws_s3_bucket(name = 'files', region = virginia)\naws_s3_bucket_policy(bucket = files, statements = [])", "aws_s3_bucket_policy: for parameter statements: the policy needs a statement" },
+        .{ "files = aws.s3_bucket(name = 'files', region = virginia)\naws.s3_bucket_policy(bucket = files, statements = [])", "aws.s3_bucket_policy: for parameter statements: the policy needs a statement" },
         .{ bucket_policy_with("actions = ['s3:GetObject'], " ++ objects), in_bucket ++ ": the statement needs principals or principal_service" },
         .{ bucket_policy_with(who ++ "actions = ['s3:GetObject']"), in_bucket ++ ": the statement needs resources or not_resources" },
         .{ bucket_policy_with(who ++ "actions = ['ec2:RunInstances'], " ++ objects), in_bucket ++ ".actions: \"ec2:RunInstances\" does not start with s3:, as in s3:GetObject" },
@@ -288,15 +288,15 @@ test "the policy of a bucket" {
         .{ bucket_policy_with(who ++ "actions = ['s3:*'], not_resources = ['arn:aws-cn:s3:::files']"), in_bucket ++ ".not_resources: \"arn:aws-cn:s3:::files\"" ++ arn },
         .{ bucket_policy_with("principals = [Principal(aws = '*')], actions = ['s3:GetObject'], " ++ objects), in_bucket ++ ": the principal \"*\" is everybody on the internet, so the statement needs conditions" },
         .{ bucket_policy_with("principals = [Principal(oidc_provider = github)], actions = ['s3:GetObject'], " ++ objects), in_bucket ++ ".principals[0]: only assume_role_policy takes a provider. Name the role that its users assume" },
-        .{ comptime bucket_policy_with(who ++ "actions = ['s3:GetObject'], " ++ objects) ++ "\naws_s3_bucket_policy(bucket = files, statements = [Statement(principals = [Principal(role = role)], actions = ['s3:*'], " ++ objects ++ ")])", "aws_s3_bucket_policy: a.star:27:21 already declares one with the same bucket" },
-        .{ "files = aws_s3_bucket(name = 'files', region = virginia)\naws_s3_bucket_policy(bucket = files, statements = [Statement(sid = 'A', " ++ who ++ "actions = ['s3:*'], " ++ objects ++ ")] * 2)", "aws_s3_bucket_policy: for parameter statements[1]: the policy has a statement with the sid A already" },
-        .{ bucket_policy_of(20481), "aws_s3_bucket_policy: for parameter statements: the JSON has 20481 bytes, and the limit is 20480" },
+        .{ comptime bucket_policy_with(who ++ "actions = ['s3:GetObject'], " ++ objects) ++ "\naws.s3_bucket_policy(bucket = files, statements = [Statement(principals = [Principal(role = role)], actions = ['s3:*'], " ++ objects ++ ")])", "aws.s3_bucket_policy: a.star:27:21 already declares one with the same bucket" },
+        .{ "files = aws.s3_bucket(name = 'files', region = virginia)\naws.s3_bucket_policy(bucket = files, statements = [Statement(sid = 'A', " ++ who ++ "actions = ['s3:*'], " ++ objects ++ ")] * 2)", "aws.s3_bucket_policy: for parameter statements[1]: the policy has a statement with the sid A already" },
+        .{ bucket_policy_of(20481), "aws.s3_bucket_policy: for parameter statements: the JSON has 20481 bytes, and the limit is 20480" },
     });
     for ([_][]const u8{
         bucket_policy_of(20480),
         bucket_policy_with("principal_service = 'logging.s3.amazonaws.com', actions = ['s3:PutObject'], " ++ objects ++ ", conditions = {'StringEquals': {'aws:SourceAccount': ['222222222222']}}"),
         bucket_policy_with("effect = 'Deny', principals = [Principal(aws = '*')], actions = ['*'], resources = ['arn:aws:s3:::files', 'arn:aws:s3:::files/*'], conditions = {'Bool': {'aws:SecureTransport': ['false']}}"),
-        "china = aws_account(name = 'china', id = '444455556666')\nbeijing = aws_region(account = china, name = 'cn-north-1')\nfiles = aws_s3_bucket(name = 'files', region = beijing)\naws_s3_bucket_policy(bucket = files, statements = [Statement(principals = [Principal(account = china)], actions = ['s3:*'], resources = ['arn:aws-cn:s3:::files'])])",
+        "china = aws.account(name = 'china', id = '444455556666')\nbeijing = aws.region(account = china, name = 'cn-north-1')\nfiles = aws.s3_bucket(name = 'files', region = beijing)\naws.s3_bucket_policy(bucket = files, statements = [Statement(principals = [Principal(account = china)], actions = ['s3:*'], resources = ['arn:aws-cn:s3:::files'])])",
     }) |source| try expect_success(source);
 }
 

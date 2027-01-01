@@ -78,10 +78,10 @@ expect 1 'castor: app/main.star declares no image. Declare one with oci_image' b
 # castor hides a value that main gives to mask, also when the text has a mistake.
 cat > app/masked.star <<'STAR'
 def main(script: str, is_wrong: bool = False) -> None:
-    region = aws_region(account = aws_account(name = "a", id = "222222222222"), name = "us-east-1")
-    vpc = aws_vpc(name = "a", region = region, cidr_block = "10.0.0.0/16")
-    group = aws_security_group(name = "a", vpc = vpc, description = "a", ingress = [], egress = [])
-    aws_launch_template(name = "web", region = region, image_id = "ami-0123456789abcdef0", instance_type = "m7a.large", security_groups = [group], user_data = mask(script.format() if is_wrong else script))
+    region = aws.region(account = aws.account(name = "a", id = "222222222222"), name = "us-east-1")
+    vpc = aws.vpc(name = "a", region = region, cidr_block = "10.0.0.0/16")
+    group = aws.security_group(name = "a", vpc = vpc, description = "a", ingress = [], egress = [])
+    aws.launch_template(name = "web", region = region, image_id = "ami-0123456789abcdef0", instance_type = "m7a.large", security_groups = [group], user_data = mask(script.format() if is_wrong else script))
 STAR
 echo '{"script": "#!/bin/sh\necho {hunter2}"}' > masked.json
 echo '{"script": "#!/bin/sh\necho {hunter2}", "is_wrong": true}' > masked_wrong.json
@@ -132,10 +132,10 @@ connection() {
   [[ $output == *"✗ $message"* && $output != *hunter2* ]] || { printf 'expected %s, got %s\n' "$message" "$output" >&2; exit 1; }
 }
 cat > app/two.star <<'STAR'
-production = aws_account(name = "production", id = "111122223333")
-aws_region(account = production, name = "us-east-1")
-aws_region(account = production, name = "eu-west-1")
-aws_account(name = "test", id = "444455556666")
+production = aws.account(name = "production", id = "111122223333")
+aws.region(account = production, name = "us-east-1")
+aws.region(account = production, name = "eu-west-1")
+aws.account(name = "test", id = "444455556666")
 coreweave_object_storage_bucket(name = "files", zone = "US-EAST-04A")
 STAR
 connection 'castor does not call AWS yet' apply --dry-run app/two.star
@@ -197,9 +197,9 @@ unset AWS_ENDPOINT_URL
 
 # The log of a run must not have a secret that somebody put into a file.
 cat > app/secret.star <<'STAR'
-production = aws_account(name = "production", id = "222222222222")
-virginia = aws_region(account = production, name = "us-east-1")
-aws_secrets_manager_secret(name = "web", region = virginia, secret_string = "hunter2")
+production = aws.account(name = "production", id = "222222222222")
+virginia = aws.region(account = production, name = "us-east-1")
+aws.secrets_manager_secret(name = "web", region = virginia, secret_string = "hunter2")
 STAR
 refused=$("$castor" show app/secret.star 2>&1) && exit 1
 [[ $refused == *'secret_string has the wrong type'*'secret_string = "*******")'* && $refused != *hunter2* ]] || exit 1
@@ -534,7 +534,7 @@ expect 1 'castor: cannot format large.star: the result would have more than 1048
 cmp large.star source.star
 
 # The standard output decides about its colors, and not the standard error. Each terminal here belongs to `script`.
-printf 'aws_route53_hosted_zone(name = "example.com", account = aws_account(name = "a", id = "222222222222"))\n' > zone.star
+printf 'aws.route53_hosted_zone(name = "example.com", account = aws.account(name = "a", id = "222222222222"))\n' > zone.star
 in_terminal() {
   if [[ $(uname) == Darwin ]]; then
     script -q /dev/null bash -c "$1" "$castor" < /dev/null

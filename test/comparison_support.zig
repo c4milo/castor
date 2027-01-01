@@ -10,9 +10,9 @@ const ec2 = aws.ec2;
 const testing = std.testing;
 
 pub const vpc_source =
-    \\production = aws_account(name = "production", id = "111122223333")
-    \\region = aws_region(account = production, name = "us-east-1")
-    \\web = aws_vpc(name = "web", region = region, cidr_block = "10.0.0.0/16", tags = {"team": "web", "stage": "live"})
+    \\production = aws.account(name = "production", id = "111122223333")
+    \\region = aws.region(account = production, name = "us-east-1")
+    \\web = aws.vpc(name = "web", region = region, cidr_block = "10.0.0.0/16", tags = {"team": "web", "stage": "live"})
     \\
 ;
 

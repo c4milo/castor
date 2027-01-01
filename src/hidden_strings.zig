@@ -4,6 +4,7 @@
 const std = @import("std");
 const has_lost_quote = @import("long_quotes.zig").has_lost_quote;
 const masked_calls = @import("masked_calls.zig");
+const resource_calls = @import("resource_calls.zig");
 const secret_names = @import("secret_names.zig");
 const source_tokens = @import("source_tokens.zig");
 const wrong_quotes = @import("wrong_quotes.zig");
@@ -14,6 +15,8 @@ const Tokens = source_tokens.Tokens;
 const has_secret_end = secret_names.has_secret_end;
 const has_secret_name = secret_names.has_secret_name;
 const has_wrong_quote = wrong_quotes.has_wrong_quote;
+const is_resource_function = resource_calls.is_resource_function;
+const is_resource_name = resource_calls.is_resource_name;
 
 /// An argument that can have a secret among other text. castor hides the strings of its lines.
 const script_argument = "user_data";
@@ -195,11 +198,11 @@ const Lines = struct {
 };
 
 /// Whether a name, or a word in a string or in a comment, says that a value beside it can be a secret. The name of a resource's
-/// function, such as `aws_secrets_manager_secret`, does not.
+/// function, such as `aws.secrets_manager_secret`, does not.
 fn is_private_name(source: []const u8, token: Token) bool {
     if (token.kind != .name and token.kind != .string and token.kind != .comment) return false;
     const text = token.text(source);
-    if (token.kind == .name and is_resource_function(text) and std.mem.startsWith(u8, source[token.end..], "(")) return false;
+    if (token.kind == .name and is_resource_function(source, token) and std.mem.startsWith(u8, source[token.end..], "(")) return false;
     if (token.is_name(source, script_function) or token.is_name(source, script_module)) return true;
     if (std.ascii.findIgnoreCase(text, script_argument) != null) return !is_resource_name(source, token);
     var words = std.mem.tokenizeAny(u8, text, " \t\r\n=#\"'\\;(){}[]," ++ curly_quote_bytes);
@@ -212,21 +215,6 @@ fn is_private_name(source: []const u8, token: Token) bool {
         if (has_secret_end(name[0..colon])) return true;
     }
     return false;
-}
-
-/// Whether the token is the name of a variable for a resource, as in `key_secret = aws_secrets_manager_secret(`. The resource
-/// is no secret.
-fn is_resource_name(source: []const u8, token: Token) bool {
-    if (token.kind != .name) return false;
-    var tokens: Tokens = .{ .source = source, .position = token.end };
-    const equals = tokens.next() orelse return false;
-    const function = tokens.next() orelse return false;
-    const bracket = tokens.next() orelse return false;
-    return equals.kind == .equals and bracket.kind == .open and source[bracket.start] == '(' and is_resource_function(function.text(source));
-}
-
-fn is_resource_function(name: []const u8) bool {
-    return std.mem.startsWith(u8, name, "aws_") or std.mem.startsWith(u8, name, "coreweave_") or std.mem.startsWith(u8, name, "redfish_");
 }
 
 /// Hides all of a broken line, because castor cannot tell which part is the secret. In `name = value`, the name stays.
@@ -406,10 +394,31 @@ test "a name that says that its value is a secret" {
     }
 }
 
+test "a function of another module is no resource" {
+    const Case = struct { []const u8, []const u8 };
+    for ([_]Case{
+        .{ "my_aws.secrets_manager_secret(\"a\")", "my_aws.secrets_manager_secret(\"*\")" },
+        .{ "a.aws.secrets_manager_secret(\"a\")", "a.aws.secrets_manager_secret(\"*\")" },
+        .{ "secrets_manager_secret(\"a\")", "secrets_manager_secret(\"*\")" },
+        // castor has no such function.
+        .{ "x = aws.secret(name = \"a\")", "x = aws.secret(name = \"*\")" },
+        .{ "app_secret = aws.secret(name = \"a\")", "app_secret = aws.secret(name = \"*\")" },
+        .{ "x = aws.cloud_config(runcmd = [\"a\"])", "x = aws.cloud_config(runcmd = [\"*\"])" },
+        .{ "api_token = aws + coreweave_x(\"a\")", "api_token = aws + coreweave_x(\"*\")" },
+        .{ "app_secret = aws.coreweave_x(\"a\")", "app_secret = aws.coreweave_x(\"*\")" },
+        .{ "x = aws.coreweave_secret(\"a\")", "x = aws.coreweave_secret(\"*\")" },
+        .{ "api_token = aws .5 vpc(\"a\")", "api_token = aws .5 vpc(\"*\")" },
+        .{ "api_token = aws + vpc(\"a\")", "api_token = aws + vpc(\"*\")" },
+        .{ "app_secret = aws.b + f(\"a\")", "app_secret = aws.b + f(\"*\")" },
+        .{ "app_secret = aws", "app_secret = aws" },
+    }) |case| try expect_hidden(case[0], case[1]);
+}
+
 test "a line without a secret stays as it is" {
     for ([_][]const u8{
-        "aws_secrets_manager_secret(name = \"a\")",
-        "payment_secret = aws_secrets_manager_secret(name = \"a\")",
+        "aws.secrets_manager_secret(name = \"a\")",
+        "payment_secret = aws.secrets_manager_secret(name = \"a\")",
+        "f(x = [aws.secrets_manager_secret(name = \"a\")])",
         "f({\"token.actions.githubusercontent.com:sub\": \"a\"}, kms_key_id = \"b\")",
         "f(\nkms_key = \"a\",\n)",
         "f(resources = [\"arn:aws:secretsmanager:us-east-1:222222222222:secret:a\"])",

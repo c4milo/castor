@@ -94,7 +94,7 @@ web-1: replaced https://images.example.com/old.iso with https://images.example.c
 - castor stops at the first change that fails. The drive of that host can then be empty. Run the command again to continue.
 - When you delete a `redfish_virtual_media` from the file, castor does not eject its image. castor has no command for that.
   Eject it in the web interface of the BMC.
-- `castor apply` changes only resources of Redfish. It refuses a file that also declares other ones, such as an `aws_vpc`, or
+- `castor apply` changes only resources of Redfish. It refuses a file that also declares other ones, such as an `aws.vpc`, or
   that reads some of AWS. With `--dry-run`, it compares all of them.
 
 ## Start a host from the image

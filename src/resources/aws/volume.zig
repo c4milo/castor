@@ -1,4 +1,4 @@
-//! EBS volumes: `aws_volume` and `aws_volume_attachment`. An `aws_volume` stays when AWS terminates its instance.
+//! EBS volumes: `aws.volume` and `aws.volume_attachment`. An `aws.volume` stays when AWS terminates its instance.
 const std = @import("std");
 const alondra = @import("alondra");
 const checks = @import("checks.zig");

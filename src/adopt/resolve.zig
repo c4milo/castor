@@ -11,7 +11,7 @@ const Error = draft_module.Error;
 const Resource = draft_module.Resource;
 
 /// The functions that a variable must not hide. A variable ends with a type, an ID or a region, and of the functions that make
-/// no resource, only `cidr_subnet` does.
+/// no resource, only `cidr_subnet` does. The functions of AWS are in a module, so no variable hides one.
 const functions = std.meta.fieldNames(resource_module.Resource).* ++ .{"cidr_subnet"};
 
 /// The names and the variables that are in use.
@@ -149,7 +149,7 @@ pub const Resolver = struct {
     /// A variable such as `web_vpc`, from the name and the type.
     fn variable_of(resolver: *Resolver, resource: *const Resource) Error![]const u8 {
         const function = resource.function;
-        const type_name = function[std.mem.findScalar(u8, function, '_').? + 1 ..];
+        const type_name = function[std.mem.findScalarLast(u8, function, '.').? + 1 ..];
         const text = resource.name orelse resource.id;
         const name = try resolver.snake_case(text);
         if (name.len == 0) return resolver.snake_case(resource.id);
@@ -331,17 +331,17 @@ const Test = struct {
 test "a variable has the name and the type once" {
     var self: Test = try .start();
     defer self.end();
-    for ([_][2][]const u8{ .{ "vpc-1", "A web" }, .{ "vpc-2", "b--VPC" }, .{ "vpc-3", "vpc-3" }, .{ "vpc-4", "10 net" }, .{ "vpc-5", "é" }, .{ "vpc-6", "aws" } }) |one| _ = try self.add("aws_vpc", 0, 0, one[0], one[1]);
-    try self.expect(&.{ "vpc_10_net", "a_web_vpc", "aws_vpc_us_east_1", "b_vpc", "vpc_3", "vpc_5" });
+    for ([_][2][]const u8{ .{ "vpc-1", "A web" }, .{ "vpc-2", "b--VPC" }, .{ "vpc-3", "vpc-3" }, .{ "vpc-4", "10 net" }, .{ "vpc-5", "é" }, .{ "vpc-6", "aws" } }) |one| _ = try self.add("aws.vpc", 0, 0, one[0], one[1]);
+    try self.expect(&.{ "vpc_10_net", "a_web_vpc", "aws_vpc", "b_vpc", "vpc_3", "vpc_5" });
 }
 
 test "two resources with one name get their IDs, and one in another region gets its region" {
     var self: Test = try .start();
     defer self.end();
-    _ = try self.add("aws_vpc", 0, 0, "vpc-1", "web");
-    _ = try self.add("aws_vpc", 0, 1, "vpc-2", "web");
+    _ = try self.add("aws.vpc", 0, 0, "vpc-1", "web");
+    _ = try self.add("aws.vpc", 0, 1, "vpc-2", "web");
     try self.expect(&.{ "web_vpc", "web_vpc_eu_west_1" });
-    _ = try self.add("aws_vpc", 0, 0, "vpc-3", "WEB");
+    _ = try self.add("aws.vpc", 0, 0, "vpc-3", "WEB");
     try self.expect(&.{ "web_vpc_3", "web_vpc_1", "web_vpc" });
     try std.testing.expectEqualStrings("web-vpc-1", self.draft.resources.items[0].name.?);
     try std.testing.expectEqualStrings("web", self.draft.resources.items[1].name.?);
@@ -350,8 +350,8 @@ test "two resources with one name get their IDs, and one in another region gets 
 test "a name that castor has set already counts" {
     var self: Test = try .start();
     defer self.end();
-    _ = try self.add("aws_vpc", 0, 0, "vpc-1", "web");
-    const managed = try self.add("aws_vpc", 0, 0, "vpc-2", "x");
+    _ = try self.add("aws.vpc", 0, 0, "vpc-1", "web");
+    const managed = try self.add("aws.vpc", 0, 0, "vpc-2", "x");
     managed.leave_out(.managed, "web");
     try self.expect(&.{"web_vpc_1"});
 }
@@ -359,13 +359,13 @@ test "a name that castor has set already counts" {
 test "a resource goes with the one that it needs and that castor cannot look up" {
     var self: Test = try .start();
     defer self.end();
-    const table = try self.add("aws_route_table", 1, 0, "rtb-1", "a");
+    const table = try self.add("aws.route_table", 1, 0, "rtb-1", "a");
     table.add("vpc", .{ .reference = "vpc-01234567" });
-    const route = try self.draft.add(.{ .function = "aws_route", .rank = 2, .region = 0, .id = "rtb-1 0.0.0.0/0" });
+    const route = try self.draft.add(.{ .function = "aws.route", .rank = 2, .region = 0, .id = "rtb-1 0.0.0.0/0" });
     route.add("route_table", .{ .reference = "rtb-1" });
-    const attachment = try self.draft.add(.{ .function = "aws_vpc_gateway_attachment", .rank = 2, .region = 0, .id = "igw-1 vpc-01234567", .changes_references = true });
+    const attachment = try self.draft.add(.{ .function = "aws.vpc_gateway_attachment", .rank = 2, .region = 0, .id = "igw-1 vpc-01234567", .changes_references = true });
     attachment.add("vpc", .{ .reference = "vpc-01234567" });
-    const vpc = try self.add("aws_vpc", 0, 0, "vpc-01234567", "a");
+    const vpc = try self.add("aws.vpc", 0, 0, "vpc-01234567", "a");
     vpc.leave_out(.default_vpc, "");
     try self.expect(&.{ "a_route_table", "" });
     try std.testing.expectEqualStrings("vpc_01234567", self.draft.find_lookup("vpc-01234567").?.variable);
@@ -382,7 +382,7 @@ test "a group comes after the groups that it names, and a cycle is left out" {
     var self: Test = try .start();
     defer self.end();
     for ([_][2][]const u8{ .{ "sg-a", "sg-b" }, .{ "sg-b", "sg-c" }, .{ "sg-d", "sg-e" }, .{ "sg-e", "sg-d" }, .{ "sg-c", "" } }) |one| {
-        const group = try self.add("aws_security_group", 0, 0, one[0], one[0]);
+        const group = try self.add("aws.security_group", 0, 0, one[0], one[0]);
         if (one[1].len > 0) group.add("ingress", .{ .reference = one[1] });
     }
     try self.expect(&.{ "sg_c", "sg_b", "sg_a" });
@@ -392,7 +392,7 @@ test "a group comes after the groups that it names, and a cycle is left out" {
 test "the first of two groups with a fixed name stays" {
     var self: Test = try .start();
     defer self.end();
-    for ([_][]const u8{ "sg-2", "sg-1" }) |id| (try self.add("aws_security_group", 0, 0, id, "web")).has_fixed_name = true;
+    for ([_][]const u8{ "sg-2", "sg-1" }) |id| (try self.add("aws.security_group", 0, 0, id, "web")).has_fixed_name = true;
     try self.expect(&.{"web_security_group"});
     try std.testing.expectEqualStrings("sg-1", self.draft.resources.items[0].left_out.?.detail);
 }
@@ -401,11 +401,11 @@ test "a group gets its name back when the group that took it cannot be in the co
     for ([_]bool{ false, true }) |is_cycle| {
         var self: Test = try .start();
         defer self.end();
-        for ([_][]const u8{ "sg-1", "sg-2" }) |id| (try self.add("aws_security_group", 0, 0, id, "web")).has_fixed_name = true;
+        for ([_][]const u8{ "sg-1", "sg-2" }) |id| (try self.add("aws.security_group", 0, 0, id, "web")).has_fixed_name = true;
         const first = &self.draft.resources.items[0];
         if (is_cycle) {
             first.add("ingress", .{ .reference = "sg-3" });
-            (try self.add("aws_security_group", 0, 0, "sg-3", "other")).add("ingress", .{ .reference = "sg-1" });
+            (try self.add("aws.security_group", 0, 0, "sg-3", "other")).add("ingress", .{ .reference = "sg-1" });
         } else {
             try self.expect(&.{"web_security_group"});
             first.leave_out(.refused, "");
@@ -418,14 +418,14 @@ test "a group gets its name back when the group that took it cannot be in the co
 test "a variable hides no function" {
     var self: Test = try .start();
     defer self.end();
-    _ = try self.add("aws_subnet", 0, 0, "subnet-1", "cidr");
+    _ = try self.add("aws.subnet", 0, 0, "subnet-1", "cidr");
     try self.expect(&.{"cidr_subnet_us_east_1"});
 }
 
 test "the variables of many runs take the memory of one" {
     var self: Test = try .start();
     defer self.end();
-    _ = try self.add("aws_vpc", 0, 0, "vpc-1", "web");
+    _ = try self.add("aws.vpc", 0, 0, "vpc-1", "web");
     try self.expect(&.{"web_vpc"});
     const lens = .{ self.resolver.texts.items.len, self.draft.texts.items.len };
     try self.expect(&.{"web_vpc"});

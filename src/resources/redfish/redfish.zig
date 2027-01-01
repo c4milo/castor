@@ -24,5 +24,5 @@ pub const Resource = union(enum) {
 
 /// Gives the files every function and type of Redfish. The functions add to `resources`, which must not move.
 pub fn define(evaluator: *alondra.Evaluator, resources: *resource_list.ResourceList) alondra.Error!void {
-    try resource.define(evaluator, resources, Resource, null);
+    try resource.define(evaluator, resources, Resource);
 }

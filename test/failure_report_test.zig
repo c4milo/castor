@@ -3,8 +3,8 @@ const std = @import("std");
 const castor = @import("castor");
 
 const preamble =
-    \\production = aws_account(name = "production", id = "222222222222")
-    \\virginia = aws_region(account = production, name = "us-east-1")
+    \\production = aws.account(name = "production", id = "222222222222")
+    \\virginia = aws.region(account = production, name = "us-east-1")
     \\
 ;
 
@@ -27,7 +27,7 @@ fn expect_report(source: []const u8, expected: []const u8) !void {
 
 test "a wrong value has the lines of its call before it" {
     try expect_report(
-        \\vpc = aws_vpc(
+        \\vpc = aws.vpc(
         \\    name = "web",
         \\    region = virginia,
         \\    tags = {},
@@ -36,7 +36,7 @@ test "a wrong value has the lines of its call before it" {
     ,
         \\  ✗ 10.0.0.5/16 does not start at the first address of its block
         \\
-        \\    a.star:7:18  aws_vpc "web"
+        \\    a.star:7:18  aws.vpc "web"
         \\
         \\    4 │     name = "web",
         \\    5 │     region = virginia,
@@ -50,17 +50,17 @@ test "a wrong value has the lines of its call before it" {
 
 test "a value inside a record, and one inside a dict" {
     try expect_report(
-        \\vpc = aws_vpc(name = "web", region = virginia, cidr_block = "10.0.0.0/16")
-        \\aws_security_group(name = "web", vpc = vpc, description = "web", egress = [], ingress = [
+        \\vpc = aws.vpc(name = "web", region = virginia, cidr_block = "10.0.0.0/16")
+        \\aws.security_group(name = "web", vpc = vpc, description = "web", egress = [], ingress = [
         \\    Ingress(ip_protocol = "tcp", from_port = 443, to_port = 443, self = True),
         \\    Ingress(ip_protocol = "tcp", from_port = 443, to_port = 80, self = True),
         \\])
     ,
         \\  ✗ from_port 443 is after to_port 80
         \\
-        \\    a.star:6:5  aws_security_group "web"
+        \\    a.star:6:5  aws.security_group "web"
         \\
-        \\    4 │ aws_security_group(name = "web", vpc = vpc, description = "web", egress…
+        \\    4 │ aws.security_group(name = "web", vpc = vpc, description = "web", egress…
         \\    5 │     Ingress(ip_protocol = "tcp", from_port = 443, to_port = 443, self =…
         \\    6 │     Ingress(ip_protocol = "tcp", from_port = 443, to_port = 80, self = …
         \\      │     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
@@ -68,11 +68,11 @@ test "a value inside a record, and one inside a dict" {
         \\    in    ingress[1]
     );
     try expect_report(
-        \\aws_vpc(name = "web", region = virginia, cidr_block = "10.0.0.0/16", tags = {"a": "b;"})
+        \\aws.vpc(name = "web", region = virginia, cidr_block = "10.0.0.0/16", tags = {"a": "b;"})
     ,
         \\  ✗ "b;" can have only letters, digits, spaces and these characters: _.:/=+-@
         \\
-        \\    a.star:3:83  aws_vpc "web"
+        \\    a.star:3:83  aws.vpc "web"
         \\
         \\    3 │ …eb", region = virginia, cidr_block = "10.0.0.0/16", tags = {"a": "b;"})
         \\      │                                                                   ^^^^
@@ -101,24 +101,24 @@ test "a value inside a record, and one inside a dict" {
 
 test "a check can name the field of a record" {
     try expect_report(
-        \\vpc = aws_vpc(name = "web", region = virginia, cidr_block = "10.0.0.0/16")
-        \\a = aws_subnet(name = "a", vpc = vpc, cidr_block = "10.0.0.0/24", availability_zone = "us-east-1a")
-        \\b = aws_subnet(name = "b", vpc = vpc, cidr_block = "10.0.1.0/24", availability_zone = "us-east-1b")
-        \\group = aws_security_group(name = "web", vpc = vpc, description = "web", ingress = [], egress = [])
-        \\web = aws_load_balancer(
+        \\vpc = aws.vpc(name = "web", region = virginia, cidr_block = "10.0.0.0/16")
+        \\a = aws.subnet(name = "a", vpc = vpc, cidr_block = "10.0.0.0/24", availability_zone = "us-east-1a")
+        \\b = aws.subnet(name = "b", vpc = vpc, cidr_block = "10.0.1.0/24", availability_zone = "us-east-1b")
+        \\group = aws.security_group(name = "web", vpc = vpc, description = "web", ingress = [], egress = [])
+        \\web = aws.load_balancer(
         \\    name = "web", type = "application", scheme = "internal", security_groups = [group],
         \\    subnet_mappings = [SubnetMapping(subnet = a), SubnetMapping(subnet = b)],
         \\)
-        \\aws_listener(load_balancer = web, port = 80, protocol = "HTTP", redirect_config = RedirectConfig(
+        \\aws.listener(load_balancer = web, port = 80, protocol = "HTTP", redirect_config = RedirectConfig(
         \\    status_code = "HTTP_301",
         \\    port = "99999",
         \\))
     ,
         \\  ✗ "99999" is not a port from 1 to 65535, or #{port}
         \\
-        \\    a.star:13:12  aws_listener
+        \\    a.star:13:12  aws.listener
         \\
-        \\    11 │ aws_listener(load_balancer = web, port = 80, protocol = "HTTP", redire…
+        \\    11 │ aws.listener(load_balancer = web, port = 80, protocol = "HTTP", redire…
         \\    12 │     status_code = "HTTP_301",
         \\    13 │     port = "99999",
         \\       │            ^^^^^^^
@@ -129,8 +129,8 @@ test "a check can name the field of a record" {
 
 test "a value that two conditions have" {
     try expect_report(
-        \\github = aws_iam_oidc_provider(name = "github", account = production, url = "https://token.actions.githubusercontent.com")
-        \\aws_iam_role(name = "web", account = production, assume_role_policy = [Statement(
+        \\github = aws.iam_oidc_provider(name = "github", account = production, url = "https://token.actions.githubusercontent.com")
+        \\aws.iam_role(name = "web", account = production, assume_role_policy = [Statement(
         \\    actions = ["sts:AssumeRoleWithWebIdentity"],
         \\    principals = [Principal(oidc_provider = github)],
         \\    conditions = {
@@ -143,7 +143,7 @@ test "a value that two conditions have" {
     ,
         \\  ✗ StringEquals takes no wildcard
         \\
-        \\    a.star:10:57  aws_iam_role "web"
+        \\    a.star:10:57  aws.iam_role "web"
         \\
         \\     7 │     conditions = {
         \\     8 │         "StringLike": {"token.actions.githubusercontent.com:sub": ["re…
@@ -160,11 +160,11 @@ test "a value that two conditions have" {
 
 test "a value that a loop gives has its argument marked" {
     try expect_report(
-        \\[aws_vpc(name = "a", region = virginia, cidr_block = block) for block in ["10.0.0.5/16"]]
+        \\[aws.vpc(name = "a", region = virginia, cidr_block = block) for block in ["10.0.0.5/16"]]
     ,
         \\  ✗ 10.0.0.5/16 does not start at the first address of its block
         \\
-        \\    a.star:3:54  aws_vpc "a"
+        \\    a.star:3:54  aws.vpc "a"
         \\
         \\    3 │ …", region = virginia, cidr_block = block) for block in ["10.0.0.5/16"]]
         \\      │                                     ^^^^^
@@ -176,17 +176,17 @@ test "a value that a loop gives has its argument marked" {
 test "a mistake of the whole call marks its name" {
     try expect_report(
         \\def add() -> None:
-        \\    aws_vpc(name = "a", region = virginia, cidr_block = "10.0.0.0/16")
+        \\    aws.vpc(name = "a", region = virginia, cidr_block = "10.0.0.0/16")
         \\
         \\add()
         \\add()
     ,
-        \\  ✗ The aws_vpc at a.star:4:12 has the same name
+        \\  ✗ The aws.vpc at a.star:4:12 has the same name
         \\
-        \\    a.star:4:5  aws_vpc "a"
+        \\    a.star:4:9  aws.vpc "a"
         \\
-        \\    4 │     aws_vpc(name = "a", region = virginia, cidr_block = "10.0.0.0/16")
-        \\      │     ^^^^^^^
+        \\    4 │     aws.vpc(name = "a", region = virginia, cidr_block = "10.0.0.0/16")
+        \\      │         ^^^
         \\
         \\    add called at a.star:7:4
     );
@@ -194,7 +194,7 @@ test "a mistake of the whole call marks its name" {
 
 test "the second sentence of a message is the help" {
     try expect_report(
-        \\aws_s3_bucket(
+        \\aws.s3_bucket(
         \\    name = "web",
         \\    region = virginia,
         \\    lifecycle_rules = [LifecycleRule(id = "a", expired_object_delete_marker = True)],
@@ -202,9 +202,9 @@ test "the second sentence of a message is the help" {
     ,
         \\  ✗ expired_object_delete_marker has no effect without versioning
         \\
-        \\    a.star:6:79  aws_s3_bucket "web"
+        \\    a.star:6:79  aws.s3_bucket "web"
         \\
-        \\    3 │ aws_s3_bucket(
+        \\    3 │ aws.s3_bucket(
         \\    4 │     name = "web",
         \\    5 │     region = virginia,
         \\    6 │ …rules = [LifecycleRule(id = "a", expired_object_delete_marker = True)],
@@ -217,11 +217,11 @@ test "the second sentence of a message is the help" {
 
 test "a check can write its own headline" {
     try expect_report(
-        \\aws_volume(name = "web", region = virginia, availability_zone = "us-east-1a", size = 1, volume_type = "gp2", iops = 3000)
+        \\aws.volume(name = "web", region = virginia, availability_zone = "us-east-1a", size = 1, volume_type = "gp2", iops = 3000)
     ,
         \\  ✗ The type gp2 takes no iops
         \\
-        \\    a.star:3:117  aws_volume "web"
+        \\    a.star:3:117  aws.volume "web"
         \\
         \\    3 │ …bility_zone = "us-east-1a", size = 1, volume_type = "gp2", iops = 3000)
         \\      │                                                                    ^^^^
@@ -232,22 +232,22 @@ test "a check can write its own headline" {
 
 test "each type error, and their number" {
     try expect_report(
-        \\aws_vpc(nme = "a", region = virginia, cidr_block = 5)
+        \\aws.vpc(nme = "a", region = virginia, cidr_block = 5)
     ,
         \\  ✗ Unexpected keyword argument nme
         \\
-        \\    a.star:3:9  aws_vpc
+        \\    a.star:3:9  aws.vpc
         \\
-        \\    3 │ aws_vpc(nme = "a", region = virginia, cidr_block = 5)
+        \\    3 │ aws.vpc(nme = "a", region = virginia, cidr_block = 5)
         \\      │         ^^^
         \\
         \\    help  Did you mean name?
         \\
         \\  ✗ cidr_block has the wrong type
         \\
-        \\    a.star:3:52  aws_vpc
+        \\    a.star:3:52  aws.vpc
         \\
-        \\    3 │ aws_vpc(nme = "a", region = virginia, cidr_block = 5)
+        \\    3 │ aws.vpc(nme = "a", region = virginia, cidr_block = 5)
         \\      │                                                    ^ got int, want str
         \\
         \\  2 type errors
@@ -273,12 +273,12 @@ test "a syntax error, an unknown name and a text of the file" {
         \\
         \\    help  Did you mean virginia?
     );
-    try expect_report("fail(\"aws_vpc: it is wrong. No help\")",
-        \\  ✗ aws_vpc: it is wrong. No help
+    try expect_report("fail(\"aws.vpc: it is wrong. No help\")",
+        \\  ✗ aws.vpc: it is wrong. No help
         \\
         \\    a.star:3:1
         \\
-        \\    3 │ fail("aws_vpc: it is wrong. No help")
+        \\    3 │ fail("aws.vpc: it is wrong. No help")
         \\      │ ^^^^
     );
 }
@@ -465,12 +465,12 @@ test "a statement has its word for a title, and no name" {
 
 test "a function with another name has carets at its wrong value" {
     try expect_report(
-        \\make_vpc = aws_vpc
+        \\make_vpc = aws.vpc
         \\make_vpc(name = "web", region = virginia, cidr_block = "10.0.0.5/16")
     ,
         \\  ✗ 10.0.0.5/16 does not start at the first address of its block
         \\
-        \\    a.star:4:56  aws_vpc
+        \\    a.star:4:56  aws.vpc
         \\
         \\    4 │ make_vpc(name = "web", region = virginia, cidr_block = "10.0.0.5/16")
         \\      │                                                        ^^^^^^^^^^^^^

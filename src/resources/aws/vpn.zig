@@ -1,5 +1,5 @@
-//! VPN connections to a network outside AWS: `aws_customer_gateway` for the device there, `aws_vpn_gateway` for the side of
-//! a VPC, `aws_vpn_connection` between them, and `aws_vpn_connection_route`.
+//! VPN connections to a network outside AWS: `aws.customer_gateway` for the device there, `aws.vpn_gateway` for the side of
+//! a VPC, `aws.vpn_connection` between them, and `aws.vpn_connection_route`.
 const std = @import("std");
 const alondra = @import("alondra");
 const checks = @import("checks.zig");
@@ -262,7 +262,7 @@ pub const VpnConnectionRoute = struct {
     pub fn check(route: VpnConnectionRoute, scope: Scope) Error!void {
         _ = try checks.check_block(scope, "destination_cidr_block", route.destination_cidr_block);
         const connection = scope.resources.get(route.vpn_connection);
-        if (connection.vpn_gateway == null) return scope.refuse("vpn_connection", "{s} leads to a transit gateway. Use aws_transit_gateway_route instead", .{connection.name});
+        if (connection.vpn_gateway == null) return scope.refuse("vpn_connection", "{s} leads to a transit gateway. Use aws.transit_gateway_route instead", .{connection.name});
         if (!connection.static_routes_only) return scope.refuse("vpn_connection", "{s} needs static_routes_only = True, because it gets its routes from BGP otherwise", .{connection.name});
         var count: usize = 1;
         var routes = scope.resources.all(VpnConnectionRoute);

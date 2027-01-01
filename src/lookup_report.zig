@@ -90,7 +90,7 @@ pub const LookupReport = struct {
             },
             .declared => |name| {
                 mistake.help.print("Use the result of that call, and remove this data source", .{});
-                return keep(arena, mistake, source, selector, "the {s} {s} is aws_{t} \"{s}\", which the files declare", .{ noun, answer.id, source.known, name });
+                return keep(arena, mistake, source, selector, "the {s} {s} is aws.{t} \"{s}\", which the files declare", .{ noun, answer.id, source.known, name });
             },
             .no_vpc => |vpc_id| {
                 report.help_with_place(mistake, source);

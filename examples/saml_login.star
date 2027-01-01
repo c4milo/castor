@@ -1,6 +1,6 @@
 # A role that the engineers of a company assume in a browser, after they sign in at the SAML provider of the company.
 
-production = aws_account(name = "production", id = "222222222222")
+production = aws.account(name = "production", id = "222222222222")
 
 # The provider gives this XML. The certificate is public. The one here is not real.
 metadata = """<EntityDescriptor xmlns="urn:oasis:names:tc:SAML:2.0:metadata" entityID="https://login.example.com/saml">
@@ -24,14 +24,14 @@ raLG6fM2KjV6Qgw6aJkcdLfuhrx9FE4icF2RbeV3v3L+NyKTrG/Idn0kgnjpzqy7
 </EntityDescriptor>
 """
 
-login = aws_iam_saml_provider(
+login = aws.iam_saml_provider(
     name                   = "login",
     account                = production,
     saml_metadata_document = metadata,
 )
 
 # The condition refuses an assertion that the provider made for another application.
-aws_iam_role(
+aws.iam_role(
     name                = "engineer",
     account             = production,
     assume_role_policy  = [Statement(

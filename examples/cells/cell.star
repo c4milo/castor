@@ -16,13 +16,13 @@ def cell(
     image_id: str,
     domain: str,
 ) -> None:
-    region = aws_region(account = account, name = region_name)
+    region = aws.region(account = account, name = region_name)
     net = network(name, region, region_name, prefix)
-    zone = aws_route53_hosted_zone(name = domain, account = account)
+    zone = aws.route53_hosted_zone(name = domain, account = account)
 
     files = "example-%s-files" % name
-    aws_s3_bucket(name = files, region = region, versioning = "Enabled")
-    read_files = aws_iam_managed_policy(
+    aws.s3_bucket(name = files, region = region, versioning = "Enabled")
+    read_files = aws.iam_managed_policy(
         name       = files + "-read",
         account    = account,
         statements = [
@@ -30,7 +30,7 @@ def cell(
             Statement(actions = ["s3:GetObject"], resources = ["arn:aws:s3:::%s/*" % files]),
         ],
     )
-    write_files = aws_iam_managed_policy(
+    write_files = aws.iam_managed_policy(
         name       = files + "-write",
         account    = account,
         statements = [Statement(

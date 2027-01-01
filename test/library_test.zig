@@ -6,11 +6,11 @@ const expect_equal = std.testing.expectEqual;
 const expect_string = std.testing.expectEqualStrings;
 
 const network =
-    \\production = aws_account(name = "production", id = "222222222222")
+    \\production = aws.account(name = "production", id = "222222222222")
     \\def main(region: str, cidr_block: str, zones: list[str] = []) -> None:
-    \\    vpc = aws_vpc(name = "web", region = aws_region(account = production, name = region), cidr_block = cidr_block)
+    \\    vpc = aws.vpc(name = "web", region = aws.region(account = production, name = region), cidr_block = cidr_block)
     \\    for index, zone in enumerate(zones):
-    \\        aws_subnet(name = zone, vpc = vpc, cidr_block = cidr_subnet(cidr_block = cidr_block, prefix_length = 20, index = index), availability_zone = region + zone)
+    \\        aws.subnet(name = zone, vpc = vpc, cidr_block = cidr_subnet(cidr_block = cidr_block, prefix_length = 20, index = index), availability_zone = region + zone)
 ;
 
 const Fixture = struct {
@@ -43,7 +43,7 @@ test "a program gives values to a file and reads the resources" {
     const configuration = try fixture.init(.{});
     defer fixture.deinit();
     try configuration.call("network.star", network, "main", .{ .region = "us-east-1", .cidr_block = "10.0.0.0/16", .zones = &.{ "a", "b" } });
-    var subnets = configuration.resources.all(castor.ResourceType("aws_subnet"));
+    var subnets = configuration.resources.all(castor.ResourceType("aws.subnet"));
     for ([_][2][]const u8{ .{ "a", "10.0.0.0/20" }, .{ "b", "10.0.16.0/20" } }) |expected| {
         const subnet = subnets.next().?;
         try expect_string(expected[0], subnet.name);
@@ -57,9 +57,9 @@ test "the kind of a failure tells wrong arguments from another mistake" {
     try expect_refusal(network, .{ .region = 5, .cidr_block = "10.0.0.0/16" }, .arguments, "main: for parameter region: got int, want str");
     try expect_refusal(network, .{ .region = "us-east-1" }, .arguments, "main: missing argument for cidr_block");
     try expect_refusal(network, .{ .region = "us-east-1", .cidr_block = "10.0.0.0/16", .zone = "a" }, .arguments, "main: unexpected keyword argument zone (did you mean zones?)");
-    try expect_refusal(network ++ "\naws_account(name = 5, id = \"333333333333\")", .{ .region = "us-east-1", .cidr_block = "10.0.0.0/16" }, .type, "aws_account: for parameter name: got int, want str");
+    try expect_refusal(network ++ "\naws.account(name = 5, id = \"333333333333\")", .{ .region = "us-east-1", .cidr_block = "10.0.0.0/16" }, .type, "aws.account: for parameter name: got int, want str");
     // The type is right, so only the check of the resource refuses the value.
-    try expect_refusal(network, .{ .region = "us-east-1", .cidr_block = "10.0.0.1/16" }, .evaluation, "aws_vpc: for parameter cidr_block: 10.0.0.1/16 does not start at the first address of its block");
+    try expect_refusal(network, .{ .region = "us-east-1", .cidr_block = "10.0.0.1/16" }, .evaluation, "aws.vpc: for parameter cidr_block: 10.0.0.1/16 does not start at the first address of its block");
     try expect_refusal("", .{}, .evaluation, "the file defines no function main");
 }
 
@@ -68,7 +68,7 @@ test "a value can have a type of the program" {
     const source =
         \\def main(zones: list[Zone]) -> None:
         \\    for zone in zones:
-        \\        aws_account(name = zone.name, id = "222222222222" if zone.is_public else "333333333333")
+        \\        aws.account(name = zone.name, id = "222222222222" if zone.is_public else "333333333333")
     ;
     var fixture: Fixture = .{};
     const configuration = try fixture.init(.{});
@@ -95,17 +95,17 @@ test "reset forgets the last run" {
         try expect_equal(1, configuration.resources.entries.items.len);
         try expect_equal(1, configuration.resources.providers.aws.accounts.items.len);
         try expect_equal(1, configuration.resources.providers.aws.regions.items.len);
-        try expect_string(cidr_block, configuration.resources.entries.items[0].resource.aws_vpc.cidr_block);
+        try expect_string(cidr_block, configuration.resources.entries.items[0].resource.@"aws.vpc".cidr_block);
     }
 }
 
 test "a program reads a masked text, and reset forgets it" {
     const source =
         \\def main(script: str) -> None:
-        \\    region = aws_region(account = aws_account(name = "production", id = "222222222222"), name = "us-east-1")
-        \\    vpc = aws_vpc(name = "web", region = region, cidr_block = "10.0.0.0/16")
-        \\    group = aws_security_group(name = "web", vpc = vpc, description = "web", ingress = [], egress = [])
-        \\    aws_launch_template(name = "web", region = region, image_id = "ami-0123456789abcdef0", instance_type = "m7a.large", security_groups = [group], user_data = mask(script))
+        \\    region = aws.region(account = aws.account(name = "production", id = "222222222222"), name = "us-east-1")
+        \\    vpc = aws.vpc(name = "web", region = region, cidr_block = "10.0.0.0/16")
+        \\    group = aws.security_group(name = "web", vpc = vpc, description = "web", ingress = [], egress = [])
+        \\    aws.launch_template(name = "web", region = region, image_id = "ami-0123456789abcdef0", instance_type = "m7a.large", security_groups = [group], user_data = mask(script))
     ;
     var fixture: Fixture = .{};
     const configuration = try fixture.init(.{});
@@ -115,7 +115,7 @@ test "a program reads a masked text, and reset forgets it" {
         try configuration.call("web.star", source, "main", .{ .script = script });
         const resources = &configuration.resources;
         try expect_equal(1, resources.masked_texts.texts.items.len);
-        var templates = resources.all(castor.ResourceType("aws_launch_template"));
+        var templates = resources.all(castor.ResourceType("aws.launch_template"));
         try expect_string(script, resources.masked_texts.text_of(templates.next().?.user_data.?));
     }
 }
@@ -129,7 +129,7 @@ test "a run after a failure" {
     try std.testing.expectError(error.Failed, configuration.call("network.star", network, "main", arguments));
     try expect_equal(1, configuration.resources.entries.items.len);
     configuration.reset();
-    try configuration.run("account.star", "aws_account(name = \"production\", id = \"333333333333\")");
+    try configuration.run("account.star", "aws.account(name = \"production\", id = \"333333333333\")");
     try expect_equal(0, configuration.resources.entries.items.len);
 }
 
@@ -137,7 +137,7 @@ test "reset forgets what a check knows about the last mistake" {
     var fixture: Fixture = .{};
     const configuration = try fixture.init(.{});
     defer fixture.deinit();
-    for ([_][]const u8{ "aws_account(name = \"a\", id = \"1\")", "oci_image(name = 'web', files = {'web': 'web'}, architecture = 'amd64', entrypoint = ['/web'])", "cloud_config(runcmd = [])" }) |source| {
+    for ([_][]const u8{ "aws.account(name = \"a\", id = \"1\")", "oci_image(name = 'web', files = {'web': 'web'}, architecture = 'amd64', entrypoint = ['/web'])", "cloud_config(runcmd = [])" }) |source| {
         configuration.reset();
         try std.testing.expectError(error.Failed, configuration.run("a.star", source));
         try std.testing.expect(configuration.mistake() != null);

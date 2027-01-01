@@ -2,7 +2,7 @@
 
 load("cells/cell.star", "cell")
 
-production = aws_account(name = "production", id = "222222222222")
+production = aws.account(name = "production", id = "222222222222")
 
 cell(
     "us-east",

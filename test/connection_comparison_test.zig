@@ -24,12 +24,12 @@ const attachment_index = 5;
 const list_index = 6;
 
 const source = support.vpc_source ++
-    \\subnet = aws_subnet(name = "web-a", vpc = web, cidr_block = "10.0.0.0/24", availability_zone = "us-east-1a")
-    \\data = aws_vpc(name = "data", region = region, cidr_block = "10.1.0.0/16")
-    \\peering = aws_vpc_peering_connection(name = "web-data", vpc = web, peer_vpc = data)
-    \\hub = aws_transit_gateway(name = "hub", region = region, description = "The hub", amazon_side_asn = 4200000000)
-    \\aws_transit_gateway_attachment(name = "web", transit_gateway = hub, vpc = web, subnets = [subnet])
-    \\offices = aws_prefix_list(name = "offices", region = region, address_family = "IPv4", max_entries = 5, entries = [
+    \\subnet = aws.subnet(name = "web-a", vpc = web, cidr_block = "10.0.0.0/24", availability_zone = "us-east-1a")
+    \\data = aws.vpc(name = "data", region = region, cidr_block = "10.1.0.0/16")
+    \\peering = aws.vpc_peering_connection(name = "web-data", vpc = web, peer_vpc = data)
+    \\hub = aws.transit_gateway(name = "hub", region = region, description = "The hub", amazon_side_asn = 4200000000)
+    \\aws.transit_gateway_attachment(name = "web", transit_gateway = hub, vpc = web, subnets = [subnet])
+    \\offices = aws.prefix_list(name = "offices", region = region, address_family = "IPv4", max_entries = 5, entries = [
     \\    PrefixListEntry(cidr = "192.0.2.0/24", description = "Lisbon"),
     \\    PrefixListEntry(cidr = "198.51.100.0/24"),
     \\])
@@ -105,7 +105,7 @@ test "connections that the files do not declare" {
     defer self.end();
     _ = try make_all(self.client.virginia, .{});
     try self.compare();
-    const functions = [_][]const u8{ "aws_vpc", "aws_subnet", "aws_vpc_peering_connection", "aws_transit_gateway", "aws_transit_gateway_attachment", "aws_prefix_list" };
+    const functions = [_][]const u8{ "aws.vpc", "aws.subnet", "aws.vpc_peering_connection", "aws.transit_gateway", "aws.transit_gateway_attachment", "aws.prefix_list" };
     try testing.expectEqual(functions.len, self.comparison.undeclared.items.len);
     for (functions, self.comparison.undeclared.items) |function, undeclared| try testing.expectEqualStrings(function, undeclared.function);
 }
@@ -220,7 +220,7 @@ test "entries that differ in the block or in the description" {
 
 test "an IPv6 block that AWS writes in another way" {
     const self = try Test.start(support.vpc_source ++
-        \\aws_prefix_list(name = "offices", region = region, address_family = "IPv6", max_entries = 1, entries = [PrefixListEntry(cidr = "2001:DB8:0:0::/64")])
+        \\aws.prefix_list(name = "offices", region = region, address_family = "IPv6", max_entries = 1, entries = [PrefixListEntry(cidr = "2001:DB8:0:0::/64")])
     );
     defer self.end();
     const session = self.client.virginia;
@@ -232,14 +232,14 @@ test "an IPv6 block that AWS writes in another way" {
 
 /// The table and its routes, after the resources of `source`.
 const route_source = source ++
-    \\eni_group = aws_security_group(name = "eni", vpc = web, description = "The firewall", ingress = [], egress = [])
-    \\eni = aws_network_interface(name = "firewall", subnet = subnet, security_groups = [eni_group], source_dest_check = False)
-    \\inspection = aws_vpc_endpoint(name = "inspection", vpc = web, vpc_endpoint_type = "GatewayLoadBalancer", service_name = "com.amazonaws.vpce.us-east-1.vpce-svc-0123456789abcdef0", subnets = [subnet])
-    \\private = aws_route_table(name = "private", vpc = web)
-    \\aws_route(route_table = private, destination_cidr_block = "10.1.0.0/16", vpc_peering_connection = peering)
-    \\aws_route(route_table = private, destination_cidr_block = "10.2.0.0/16", transit_gateway = hub)
-    \\aws_route(route_table = private, destination_cidr_block = "10.3.0.0/16", network_interface = eni)
-    \\aws_route(route_table = private, destination_cidr_block = "0.0.0.0/0", vpc_endpoint = inspection)
+    \\eni_group = aws.security_group(name = "eni", vpc = web, description = "The firewall", ingress = [], egress = [])
+    \\eni = aws.network_interface(name = "firewall", subnet = subnet, security_groups = [eni_group], source_dest_check = False)
+    \\inspection = aws.vpc_endpoint(name = "inspection", vpc = web, vpc_endpoint_type = "GatewayLoadBalancer", service_name = "com.amazonaws.vpce.us-east-1.vpce-svc-0123456789abcdef0", subnets = [subnet])
+    \\private = aws.route_table(name = "private", vpc = web)
+    \\aws.route(route_table = private, destination_cidr_block = "10.1.0.0/16", vpc_peering_connection = peering)
+    \\aws.route(route_table = private, destination_cidr_block = "10.2.0.0/16", transit_gateway = hub)
+    \\aws.route(route_table = private, destination_cidr_block = "10.3.0.0/16", network_interface = eni)
+    \\aws.route(route_table = private, destination_cidr_block = "0.0.0.0/0", vpc_endpoint = inspection)
     \\
 ;
 const first_route_index = 11;
@@ -274,8 +274,8 @@ test "routes to each kind of target" {
 
 test "a route whose target is of another kind" {
     const self = try Test.start(source ++
-        \\private = aws_route_table(name = "private", vpc = web)
-        \\aws_route(route_table = private, destination_cidr_block = "10.1.0.0/16", vpc_peering_connection = peering)
+        \\private = aws.route_table(name = "private", vpc = web)
+        \\aws.route(route_table = private, destination_cidr_block = "10.1.0.0/16", vpc_peering_connection = peering)
     );
     defer self.end();
     const session = self.client.virginia;
@@ -289,7 +289,7 @@ test "a route whose target is of another kind" {
 }
 
 const rule_source = source ++
-    \\aws_security_group(name = "server", vpc = web, description = "The server", ingress = [
+    \\aws.security_group(name = "server", vpc = web, description = "The server", ingress = [
     \\    Ingress(ip_protocol = "icmp", from_port = 8, to_port = -1, cidr_ip = "10.0.0.0/8"),
     \\    Ingress(ip_protocol = "icmpv6", from_port = -1, to_port = -1, cidr_ipv6 = "2001:DB8:0::/48"),
     \\    Ingress(from_port = 22, to_port = 22, source_prefix_list = offices),
@@ -362,7 +362,7 @@ test "a rule for a prefix list that AWS does not have" {
 test "two rules that name one prefix list" {
     const list_id = "pl-00000000000000005";
     const self = try Test.start(source ++
-        \\aws_security_group(name = "server", vpc = web, description = "The server", ingress = [
+        \\aws.security_group(name = "server", vpc = web, description = "The server", ingress = [
         \\    Ingress(from_port = 22, to_port = 22, source_prefix_list = offices),
         \\    Ingress(from_port = 22, to_port = 22, source_prefix_list_id = "
     ++ list_id ++

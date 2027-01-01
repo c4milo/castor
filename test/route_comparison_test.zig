@@ -19,12 +19,12 @@ const route_index = 5;
 const association_index = 6;
 
 const source = support.vpc_source ++
-    \\subnet = aws_subnet(name = "web-a", vpc = web, cidr_block = "10.0.0.0/24", availability_zone = "us-east-1a")
-    \\gateway = aws_internet_gateway(name = "web", region = region)
-    \\aws_vpc_gateway_attachment(vpc = web, internet_gateway = gateway)
-    \\public = aws_route_table(name = "public", vpc = web)
-    \\aws_route(route_table = public, destination_cidr_block = "0.0.0.0/0", internet_gateway = gateway)
-    \\aws_subnet_route_table_association(subnet = subnet, route_table = public)
+    \\subnet = aws.subnet(name = "web-a", vpc = web, cidr_block = "10.0.0.0/24", availability_zone = "us-east-1a")
+    \\gateway = aws.internet_gateway(name = "web", region = region)
+    \\aws.vpc_gateway_attachment(vpc = web, internet_gateway = gateway)
+    \\public = aws.route_table(name = "public", vpc = web)
+    \\aws.route(route_table = public, destination_cidr_block = "0.0.0.0/0", internet_gateway = gateway)
+    \\aws.subnet_route_table_association(subnet = subnet, route_table = public)
     \\
 ;
 
@@ -76,7 +76,7 @@ test "an empty account" {
 }
 
 test "a route table without its route and its association" {
-    const self = try Test.start(source ++ "aws_route_table(name = \"private\", vpc = web)");
+    const self = try Test.start(source ++ "aws.route_table(name = \"private\", vpc = web)");
     defer self.end();
     const session = self.client.virginia;
     const ids = try make_table(session);
@@ -172,13 +172,13 @@ const nat_index = 5;
 const nat_route_index = 7;
 
 const nat_source = support.vpc_source ++
-    \\subnet = aws_subnet(name = "web-a", vpc = web, cidr_block = "10.0.0.0/24", availability_zone = "us-east-1a")
-    \\gateway = aws_internet_gateway(name = "web", region = region)
-    \\aws_vpc_gateway_attachment(vpc = web, internet_gateway = gateway)
-    \\address = aws_eip(name = "web", region = region)
-    \\nat = aws_nat_gateway(name = "web", subnet = subnet, eip = address)
-    \\private = aws_route_table(name = "private", vpc = web)
-    \\aws_route(route_table = private, destination_cidr_block = "0.0.0.0/0", nat_gateway = nat)
+    \\subnet = aws.subnet(name = "web-a", vpc = web, cidr_block = "10.0.0.0/24", availability_zone = "us-east-1a")
+    \\gateway = aws.internet_gateway(name = "web", region = region)
+    \\aws.vpc_gateway_attachment(vpc = web, internet_gateway = gateway)
+    \\address = aws.eip(name = "web", region = region)
+    \\nat = aws.nat_gateway(name = "web", subnet = subnet, eip = address)
+    \\private = aws.route_table(name = "private", vpc = web)
+    \\aws.route(route_table = private, destination_cidr_block = "0.0.0.0/0", nat_gateway = nat)
     \\
 ;
 

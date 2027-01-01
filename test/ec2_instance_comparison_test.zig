@@ -20,27 +20,27 @@ const instance_index = 8;
 const address_index = 9;
 
 const network_source = support.vpc_source ++
-    \\subnet = aws_subnet(name = "web-a", vpc = web, cidr_block = "10.0.0.0/24", availability_zone = "us-east-1a")
-    \\gateway = aws_internet_gateway(name = "web", region = region)
-    \\aws_vpc_gateway_attachment(vpc = web, internet_gateway = gateway)
-    \\proxy = aws_security_group(name = "proxy", vpc = web, description = "Test", ingress = [], egress = [])
-    \\monitored = aws_security_group(name = "monitored", vpc = web, description = "Test", ingress = [], egress = [])
-    \\role = aws_iam_role(name = "Server", account = production, assume_role_policy = [Statement(actions = ["sts:AssumeRole"], principal_service = "ec2.amazonaws.com")])
-    \\profile = aws_iam_instance_profile(name = "Server", role = role)
+    \\subnet = aws.subnet(name = "web-a", vpc = web, cidr_block = "10.0.0.0/24", availability_zone = "us-east-1a")
+    \\gateway = aws.internet_gateway(name = "web", region = region)
+    \\aws.vpc_gateway_attachment(vpc = web, internet_gateway = gateway)
+    \\proxy = aws.security_group(name = "proxy", vpc = web, description = "Test", ingress = [], egress = [])
+    \\monitored = aws.security_group(name = "monitored", vpc = web, description = "Test", ingress = [], egress = [])
+    \\role = aws.iam_role(name = "Server", account = production, assume_role_policy = [Statement(actions = ["sts:AssumeRole"], principal_service = "ec2.amazonaws.com")])
+    \\profile = aws.iam_instance_profile(name = "Server", role = role)
     \\
 ;
 
 const source = network_source ++
-    \\server = aws_instance(name = "server", subnet = subnet, image_id = "ami-0123456789abcdef0", instance_type = "m7a.large",
+    \\server = aws.instance(name = "server", subnet = subnet, image_id = "ami-0123456789abcdef0", instance_type = "m7a.large",
     \\    security_groups = [proxy, monitored], iam_instance_profile = profile, user_data = "#!/bin/sh\necho hi", disable_api_termination = True)
-    \\aws_eip(name = "web", region = region, instance = server)
+    \\aws.eip(name = "web", region = region, instance = server)
     \\
 ;
 
 /// As `source`, with only what an instance needs, and an address without an instance.
 const plain_source = network_source ++
-    \\aws_instance(name = "server", subnet = subnet, image_id = "ami-0123456789abcdef0", instance_type = "m7a.large", security_groups = [proxy])
-    \\aws_eip(name = "web", region = region)
+    \\aws.instance(name = "server", subnet = subnet, image_id = "ami-0123456789abcdef0", instance_type = "m7a.large", security_groups = [proxy])
+    \\aws.eip(name = "web", region = region)
     \\
 ;
 

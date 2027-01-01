@@ -44,11 +44,12 @@ emulator until castor has HTTPS. It is a general tool: it names no organization 
 
 ## Conventions
 
-- A resource and an argument have the provider's own names, in lower case with underscores.
+- A resource and an argument have the provider's own names, in lower case with underscores. The functions of AWS are in
+  the module `aws`, such as `aws.vpc`.
 - The files of each provider are in their own folder: `src/resources/aws/`, `src/resources/coreweave/` and
   `src/resources/redfish/`. They import nothing of another provider. A file directly in `src/resources/` holds no rule of
   one provider, and only `resource.zig` imports from the folders. The lint rule `provider-imports` checks the imports.
-- A failure has the form of alondra's: `aws_vpc: for parameter cidr_block: ...`.
+- A failure has the form of alondra's: `aws.vpc: for parameter cidr_block: ...`.
 - A function and a `test` block have a cognitive complexity of 15 or less. Split it, and never raise the limit.
 - A hand-written file has 500 lines or fewer.
 - Use the standard term. Before you name a thing, look up its term at the provider. Make up a word only when no term exists.

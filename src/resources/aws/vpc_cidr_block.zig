@@ -1,4 +1,4 @@
-//! More blocks for a VPC: `aws_vpc_cidr_block`, for a second IPv4 block, or for an IPv6 block that AWS chooses.
+//! More blocks for a VPC: `aws.vpc_cidr_block`, for a second IPv4 block, or for an IPv6 block that AWS chooses.
 const alondra = @import("alondra");
 const data_source = @import("data_source.zig");
 const dique = @import("dique");
@@ -108,7 +108,7 @@ pub const VpcCidrBlock = struct {
     }
 };
 
-/// The IPv4 blocks of a VPC from the calls so far, or from AWS. The first is that of `aws_vpc`.
+/// The IPv4 blocks of a VPC from the calls so far, or from AWS. The first is that of `aws.vpc`.
 pub const BlockIterator = struct {
     vpc: Handle(network.Vpc),
     first: ?[]const u8,

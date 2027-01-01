@@ -13,8 +13,8 @@ const testing = std.testing;
 
 test "resources that are the same, missing, not compared and not declared" {
     const self = try Test.start(support.vpc_source ++
-        \\aws_subnet(name = "web-a", vpc = web, cidr_block = "10.0.0.0/24", availability_zone = "us-east-1a")
-        \\aws_s3_bucket(name = "example-files", region = region)
+        \\aws.subnet(name = "web-a", vpc = web, cidr_block = "10.0.0.0/24", availability_zone = "us-east-1a")
+        \\aws.s3_bucket(name = "example-files", region = region)
     );
     defer self.end();
     const session = self.client.virginia;
@@ -24,17 +24,17 @@ test "resources that are the same, missing, not compared and not declared" {
     try expect_output(self,
         \\AWS › production 111122223333 › us-east-1
         \\
-        \\ + aws_subnet web-a  a.star:4
-        \\ · aws_s3_bucket example-files  a.star:5
-        \\ ? aws_internet_gateway old\xe2\x80\xae  igw-00000000000000002
+        \\ + aws.subnet web-a  a.star:4
+        \\ · aws.s3_bucket example-files  a.star:5
+        \\ ? aws.internet_gateway old\xe2\x80\xae  igw-00000000000000002
         \\
         \\= 1 the same, + 1 new, ? 1 not declared, · 1 not compared
         \\
     );
     try expect_lines(self,
-        \\{"type":"resource","function":"aws_subnet","name":"web-a","file":"a.star","line":4,"column":11,"provider":"aws","account":"111122223333","region":"us-east-1","status":"missing","action":"create","after":[],"arguments":{"vpc":{"ref":"aws_vpc","name":"web","account":"111122223333","region":"us-east-1"},"cidr_block":"10.0.0.0/24","availability_zone":"us-east-1a","map_public_ip_on_launch":false,"assign_ipv6_address_on_creation":false}}
-        \\{"type":"resource","function":"aws_s3_bucket","name":"example-files","file":"a.star","line":5,"column":14,"provider":"aws","account":"111122223333","region":"us-east-1","status":"not_compared","arguments":{"region":{"ref":"aws_region","name":"us-east-1","account":"111122223333"}}}
-        \\{"type":"undeclared","provider":"aws","function":"aws_internet_gateway","name":"old\u202e","account":"111122223333","region":"us-east-1","id":"igw-00000000000000002"}
+        \\{"type":"resource","function":"aws.subnet","name":"web-a","file":"a.star","line":4,"column":11,"provider":"aws","account":"111122223333","region":"us-east-1","status":"missing","action":"create","after":[],"arguments":{"vpc":{"ref":"aws.vpc","name":"web","account":"111122223333","region":"us-east-1"},"cidr_block":"10.0.0.0/24","availability_zone":"us-east-1a","map_public_ip_on_launch":false,"assign_ipv6_address_on_creation":false}}
+        \\{"type":"resource","function":"aws.s3_bucket","name":"example-files","file":"a.star","line":5,"column":14,"provider":"aws","account":"111122223333","region":"us-east-1","status":"not_compared","arguments":{"region":{"ref":"aws.region","name":"us-east-1","account":"111122223333"}}}
+        \\{"type":"undeclared","provider":"aws","function":"aws.internet_gateway","name":"old\u202e","account":"111122223333","region":"us-east-1","id":"igw-00000000000000002"}
         \\{"type":"summary","create":1,"change":0,"replace":0,"same":1,"different":0,"missing":1,"not_compared":1,"undeclared":1,"data_sources":0,"unchecked":0}
         \\
     );
@@ -42,12 +42,12 @@ test "resources that are the same, missing, not compared and not declared" {
 
 test "what each resource waits for" {
     const self = try Test.start(support.vpc_source ++
-        \\subnet = aws_subnet(name = "web-a", vpc = web, cidr_block = "10.0.0.0/24", availability_zone = "us-east-1b")
-        \\gateway = aws_internet_gateway(name = "web", region = region)
-        \\aws_vpc_gateway_attachment(vpc = web, internet_gateway = gateway)
-        \\aws_nat_gateway(name = "web", subnet = subnet, eip = aws_eip(name = "web", region = region))
-        \\logs = aws_s3_bucket(name = "example-logs", region = region)
-        \\aws_flow_log(name = "web", vpc = web, traffic_type = "ALL", log_destination = logs)
+        \\subnet = aws.subnet(name = "web-a", vpc = web, cidr_block = "10.0.0.0/24", availability_zone = "us-east-1b")
+        \\gateway = aws.internet_gateway(name = "web", region = region)
+        \\aws.vpc_gateway_attachment(vpc = web, internet_gateway = gateway)
+        \\aws.nat_gateway(name = "web", subnet = subnet, eip = aws.eip(name = "web", region = region))
+        \\logs = aws.s3_bucket(name = "example-logs", region = region)
+        \\aws.flow_log(name = "web", vpc = web, traffic_type = "ALL", log_destination = logs)
     );
     defer self.end();
     const session = self.client.virginia;
@@ -57,14 +57,14 @@ test "what each resource waits for" {
     try expect_output(self,
         \\AWS › production 111122223333 › us-east-1
         \\
-        \\ ± aws_subnet web-a  subnet-00000000000000002  a.star:4
+        \\ ± aws.subnet web-a  subnet-00000000000000002  a.star:4
         \\     availability_zone  "us-east-1a" → "us-east-1b"  forces replacement
         \\
-        \\ + aws_internet_gateway web  a.star:5
-        \\ + aws_vpc_gateway_attachment web, web  a.star:6
-        \\ + aws_nat_gateway web  a.star:7
-        \\ · aws_s3_bucket example-logs  a.star:8
-        \\ + aws_flow_log web  a.star:9
+        \\ + aws.internet_gateway web  a.star:5
+        \\ + aws.vpc_gateway_attachment web, web  a.star:6
+        \\ + aws.nat_gateway web  a.star:7
+        \\ · aws.s3_bucket example-logs  a.star:8
+        \\ + aws.flow_log web  a.star:9
         \\
         \\= 2 the same, ± 1 to replace, + 4 new, · 1 not compared
         \\Resources that depend on a replaced one are not marked yet
@@ -76,7 +76,7 @@ test "what each resource waits for" {
     try json.show_comparison(&self.configuration, &self.comparison);
     // A reference to a resource without a name has what identifies it, as in each argument.
     const waits =
-        \\"status":"missing","action":"create","after":[{"ref":"aws_subnet","name":"web-a","account":"111122223333","region":"us-east-1"},{"ref":"aws_vpc_gateway_attachment","name":null,"account":"111122223333","region":"us-east-1","vpc":{"ref":"aws_vpc","name":"web","account":"111122223333","region":"us-east-1"},"internet_gateway":{"ref":"aws_internet_gateway","name":"web","account":"111122223333","region":"us-east-1"},"vpn_gateway":null}]
+        \\"status":"missing","action":"create","after":[{"ref":"aws.subnet","name":"web-a","account":"111122223333","region":"us-east-1"},{"ref":"aws.vpc_gateway_attachment","name":null,"account":"111122223333","region":"us-east-1","vpc":{"ref":"aws.vpc","name":"web","account":"111122223333","region":"us-east-1"},"internet_gateway":{"ref":"aws.internet_gateway","name":"web","account":"111122223333","region":"us-east-1"},"vpn_gateway":null}]
     ;
     try testing.expect(std.mem.find(u8, output.written(), waits) != null);
     try testing.expect(std.mem.find(u8, output.written(), "\"status\":\"different\",\"action\":\"replace\",\"after\":[],") != null);
@@ -105,8 +105,8 @@ test "a resource of CoreWeave beside those of AWS is not compared" {
 
 test "a rule that is the same is not in the output" {
     const self = try Test.start(support.vpc_source ++
-        \\office = aws_security_group(name = "office", vpc = web, description = "Test", ingress = [], egress = [])
-        \\aws_security_group(name = "server", vpc = web, description = "Test", ingress = [Ingress(ip_protocol = "tcp", from_port = 443, to_port = 443, cidr_ip = "10.0.0.0/8"), Ingress(ip_protocol = "tcp", from_port = 8000, to_port = 8080, source_security_group = office), Ingress(ip_protocol = "-1", self = True)], egress = [])
+        \\office = aws.security_group(name = "office", vpc = web, description = "Test", ingress = [], egress = [])
+        \\aws.security_group(name = "server", vpc = web, description = "Test", ingress = [Ingress(ip_protocol = "tcp", from_port = 443, to_port = 443, cidr_ip = "10.0.0.0/8"), Ingress(ip_protocol = "tcp", from_port = 8000, to_port = 8080, source_security_group = office), Ingress(ip_protocol = "-1", self = True)], egress = [])
     );
     defer self.end();
     const session = self.client.virginia;
@@ -121,9 +121,9 @@ test "a rule that is the same is not in the output" {
     try expect_output(self,
         \\AWS › production 111122223333 › us-east-1
         \\
-        \\ ~ aws_security_group server  sg-00000000000000003  a.star:5
+        \\ ~ aws.security_group server  sg-00000000000000003  a.star:5
         \\     ingress  - tcp 443 192.0.2.0/24
-        \\              + tcp 8000-8080 aws_security_group "office"
+        \\              + tcp 8000-8080 aws.security_group "office"
         \\              + all self
         \\
         \\= 2 the same, ~ 1 to change
@@ -133,9 +133,9 @@ test "a rule that is the same is not in the output" {
 
 test "masked user data that differs" {
     const self = try Test.start(support.vpc_source ++
-        \\subnet = aws_subnet(name = "web-a", vpc = web, cidr_block = "10.0.0.0/24", availability_zone = "us-east-1a")
-        \\group = aws_security_group(name = "server", vpc = web, description = "Test", ingress = [], egress = [])
-        \\server = aws_instance(name = "server", subnet = subnet, image_id = "ami-0123456789abcdef0", instance_type = "m7a.large", security_groups = [group], user_data = mask("hunter2"), disable_api_termination = True)
+        \\subnet = aws.subnet(name = "web-a", vpc = web, cidr_block = "10.0.0.0/24", availability_zone = "us-east-1a")
+        \\group = aws.security_group(name = "server", vpc = web, description = "Test", ingress = [], egress = [])
+        \\server = aws.instance(name = "server", subnet = subnet, image_id = "ami-0123456789abcdef0", instance_type = "m7a.large", security_groups = [group], user_data = mask("hunter2"), disable_api_termination = True)
     );
     defer self.end();
     const session = self.client.virginia;
@@ -158,8 +158,8 @@ test "masked user data that differs" {
 
 test "a masked value of a resource that castor cannot compare" {
     const self = try Test.start(support.vpc_source ++
-        \\group = aws_security_group(name = "server", vpc = web, description = "Test", ingress = [], egress = [])
-        \\aws_launch_template(name = "server", region = region, image_id = "ami-0123456789abcdef0", instance_type = "m7a.large", security_groups = [group], user_data = mask("hunter2"))
+        \\group = aws.security_group(name = "server", vpc = web, description = "Test", ingress = [], egress = [])
+        \\aws.launch_template(name = "server", region = region, image_id = "ami-0123456789abcdef0", instance_type = "m7a.large", security_groups = [group], user_data = mask("hunter2"))
     );
     defer self.end();
     try self.compare();
@@ -172,10 +172,10 @@ test "a masked value of a resource that castor cannot compare" {
 
 test "each kind of value that differs" {
     const self = try Test.start(support.vpc_source ++
-        \\subnet = aws_subnet(name = "web-a", vpc = web, cidr_block = "10.0.0.0/24", availability_zone = "us-east-1a")
-        \\group = aws_security_group(name = "server", vpc = web, description = "Test", ingress = [], egress = [Egress(cidr_ip = "10.0.0.0/8")])
-        \\server = aws_instance(name = "server", subnet = subnet, image_id = "ami-0123456789abcdef0", instance_type = "m7a.xlarge", security_groups = [group], user_data = "password", disable_api_termination = True)
-        \\aws_volume(name = "data", region = region, availability_zone = "us-east-1a", size = 20)
+        \\subnet = aws.subnet(name = "web-a", vpc = web, cidr_block = "10.0.0.0/24", availability_zone = "us-east-1a")
+        \\group = aws.security_group(name = "server", vpc = web, description = "Test", ingress = [], egress = [Egress(cidr_ip = "10.0.0.0/8")])
+        \\server = aws.instance(name = "server", subnet = subnet, image_id = "ami-0123456789abcdef0", instance_type = "m7a.xlarge", security_groups = [group], user_data = "password", disable_api_termination = True)
+        \\aws.volume(name = "data", region = region, availability_zone = "us-east-1a", size = 20)
     );
     defer self.end();
     const session = self.client.virginia;
@@ -189,20 +189,20 @@ test "each kind of value that differs" {
     try expect_output(self,
         \\AWS › production 111122223333 › us-east-1
         \\
-        \\ ~ aws_vpc web  vpc-00000000000000001  a.star:3
+        \\ ~ aws.vpc web  vpc-00000000000000001  a.star:3
         \\     tags.team  "other" → "web"
         \\
-        \\ ~ aws_security_group server  sg-00000000000000003  a.star:5
+        \\ ~ aws.security_group server  sg-00000000000000003  a.star:5
         \\     egress  - all 0.0.0.0/0
         \\             + all 10.0.0.0/8
         \\
-        \\ ~ aws_instance server  i-00000000000000004  a.star:6
+        \\ ~ aws.instance server  i-00000000000000004  a.star:6
         \\     instance_type         "m7a.large" → "m7a.xlarge"  needs a stop
-        \\     security_groups       [sg-by-hand] → [aws_security_group "server"]
+        \\     security_groups       [sg-by-hand] → [aws.security_group "server"]
         \\     iam_instance_profile  arn:aws:iam::111122223333:instance-profile/Server → None
         \\     user_data             castor does not show it  needs a stop
         \\
-        \\ ~ aws_volume data  vol-00000000000000005  a.star:7
+        \\ ~ aws.volume data  vol-00000000000000005  a.star:7
         \\     size  10 → 20
         \\
         \\= 1 the same, ~ 4 to change (1 needs a stop)
@@ -210,10 +210,10 @@ test "each kind of value that differs" {
     );
     // No line has the user data, in the same way as in the text.
     try expect_lines(self,
-        \\{"type":"resource","function":"aws_vpc","name":"web","file":"a.star","line":3,"column":14,"provider":"aws","account":"111122223333","region":"us-east-1","status":"different","action":"change","after":[],"arguments":{"region":{"ref":"aws_region","name":"us-east-1","account":"111122223333"},"cidr_block":"10.0.0.0/16","enable_dns_support":true,"enable_dns_hostnames":false,"tags":{"team":"web","stage":"live"}},"id":"vpc-00000000000000001","differences":[{"field":"tags","declared":{"team":"web","stage":"live"},"actual":{"stage":"live","team":"other"},"change":"in_place"}]}
-        \\{"type":"resource","function":"aws_security_group","name":"server","file":"a.star","line":5,"column":27,"provider":"aws","account":"111122223333","region":"us-east-1","status":"different","action":"change","after":[{"ref":"aws_vpc","name":"web","account":"111122223333","region":"us-east-1"}],"arguments":{"vpc":{"ref":"aws_vpc","name":"web","account":"111122223333","region":"us-east-1"},"description":"Test","ingress":[],"egress":[{"cidr_ip":"10.0.0.0/8","self":false}]},"id":"sg-00000000000000003","differences":[{"field":"egress","declared":[{"cidr_ip":"10.0.0.0/8","self":false}],"actual":[{"id":"sgr-00000000000000001","ip_protocol":"-1","from_port":-1,"to_port":-1,"cidr_ip":"0.0.0.0/0"}],"change":"in_place"}]}
-        \\{"type":"resource","function":"aws_instance","name":"server","file":"a.star","line":6,"column":22,"provider":"aws","account":"111122223333","region":"us-east-1","status":"different","action":"change","after":[{"ref":"aws_security_group","name":"server","account":"111122223333","region":"us-east-1"}],"arguments":{"subnet":{"ref":"aws_subnet","name":"web-a","account":"111122223333","region":"us-east-1"},"image_id":"ami-0123456789abcdef0","instance_type":"m7a.xlarge","security_groups":[{"ref":"aws_security_group","name":"server","account":"111122223333","region":"us-east-1"}],"disable_api_termination":true},"id":"i-00000000000000004","differences":[{"field":"instance_type","declared":"m7a.xlarge","actual":"m7a.large","change":"while_stopped"},{"field":"security_groups","declared":[{"ref":"aws_security_group","name":"server","account":"111122223333","region":"us-east-1"}],"actual":["sg-by-hand"],"change":"in_place"},{"field":"iam_instance_profile","declared":null,"actual":"arn:aws:iam::111122223333:instance-profile/Server","change":"in_place"},{"field":"user_data","change":"while_stopped"}]}
-        \\{"type":"resource","function":"aws_volume","name":"data","file":"a.star","line":7,"column":11,"provider":"aws","account":"111122223333","region":"us-east-1","status":"different","action":"change","after":[],"arguments":{"region":{"ref":"aws_region","name":"us-east-1","account":"111122223333"},"availability_zone":"us-east-1a","size":20,"volume_type":"gp3","encrypted":true},"id":"vol-00000000000000005","differences":[{"field":"size","declared":20,"actual":10,"change":"in_place"}]}
+        \\{"type":"resource","function":"aws.vpc","name":"web","file":"a.star","line":3,"column":14,"provider":"aws","account":"111122223333","region":"us-east-1","status":"different","action":"change","after":[],"arguments":{"region":{"ref":"aws.region","name":"us-east-1","account":"111122223333"},"cidr_block":"10.0.0.0/16","enable_dns_support":true,"enable_dns_hostnames":false,"tags":{"team":"web","stage":"live"}},"id":"vpc-00000000000000001","differences":[{"field":"tags","declared":{"team":"web","stage":"live"},"actual":{"stage":"live","team":"other"},"change":"in_place"}]}
+        \\{"type":"resource","function":"aws.security_group","name":"server","file":"a.star","line":5,"column":27,"provider":"aws","account":"111122223333","region":"us-east-1","status":"different","action":"change","after":[{"ref":"aws.vpc","name":"web","account":"111122223333","region":"us-east-1"}],"arguments":{"vpc":{"ref":"aws.vpc","name":"web","account":"111122223333","region":"us-east-1"},"description":"Test","ingress":[],"egress":[{"cidr_ip":"10.0.0.0/8","self":false}]},"id":"sg-00000000000000003","differences":[{"field":"egress","declared":[{"cidr_ip":"10.0.0.0/8","self":false}],"actual":[{"id":"sgr-00000000000000001","ip_protocol":"-1","from_port":-1,"to_port":-1,"cidr_ip":"0.0.0.0/0"}],"change":"in_place"}]}
+        \\{"type":"resource","function":"aws.instance","name":"server","file":"a.star","line":6,"column":22,"provider":"aws","account":"111122223333","region":"us-east-1","status":"different","action":"change","after":[{"ref":"aws.security_group","name":"server","account":"111122223333","region":"us-east-1"}],"arguments":{"subnet":{"ref":"aws.subnet","name":"web-a","account":"111122223333","region":"us-east-1"},"image_id":"ami-0123456789abcdef0","instance_type":"m7a.xlarge","security_groups":[{"ref":"aws.security_group","name":"server","account":"111122223333","region":"us-east-1"}],"disable_api_termination":true},"id":"i-00000000000000004","differences":[{"field":"instance_type","declared":"m7a.xlarge","actual":"m7a.large","change":"while_stopped"},{"field":"security_groups","declared":[{"ref":"aws.security_group","name":"server","account":"111122223333","region":"us-east-1"}],"actual":["sg-by-hand"],"change":"in_place"},{"field":"iam_instance_profile","declared":null,"actual":"arn:aws:iam::111122223333:instance-profile/Server","change":"in_place"},{"field":"user_data","change":"while_stopped"}]}
+        \\{"type":"resource","function":"aws.volume","name":"data","file":"a.star","line":7,"column":11,"provider":"aws","account":"111122223333","region":"us-east-1","status":"different","action":"change","after":[],"arguments":{"region":{"ref":"aws.region","name":"us-east-1","account":"111122223333"},"availability_zone":"us-east-1a","size":20,"volume_type":"gp3","encrypted":true},"id":"vol-00000000000000005","differences":[{"field":"size","declared":20,"actual":10,"change":"in_place"}]}
         \\{"type":"summary","create":0,"change":4,"replace":0,"same":1,"different":4,"missing":0,"not_compared":0,"undeclared":0,"data_sources":0,"unchecked":0}
         \\
     );
@@ -221,10 +221,10 @@ test "each kind of value that differs" {
 
 test "routes to another type of target than the files declare" {
     const self = try Test.start(support.vpc_source ++
-        \\gateway = aws_internet_gateway(name = "web", region = region)
-        \\aws_vpc_gateway_attachment(vpc = web, internet_gateway = gateway)
-        \\table = aws_route_table(name = "private", vpc = web)
-        \\[aws_route(route_table = table, destination_cidr_block = block, internet_gateway = gateway) for block in ["0.0.0.0/0", "192.0.2.0/24"]]
+        \\gateway = aws.internet_gateway(name = "web", region = region)
+        \\aws.vpc_gateway_attachment(vpc = web, internet_gateway = gateway)
+        \\table = aws.route_table(name = "private", vpc = web)
+        \\[aws.route(route_table = table, destination_cidr_block = block, internet_gateway = gateway) for block in ["0.0.0.0/0", "192.0.2.0/24"]]
     );
     defer self.end();
     const session = self.client.virginia;
@@ -238,18 +238,18 @@ test "routes to another type of target than the files declare" {
     try expect_output(self,
         \\AWS › production 111122223333 › us-east-1
         \\
-        \\ ~ aws_route private, 0.0.0.0/0  a.star:7
-        \\     internet_gateway  nat-by-hand → aws_internet_gateway "web"
+        \\ ~ aws.route private, 0.0.0.0/0  a.star:7
+        \\     internet_gateway  nat-by-hand → aws.internet_gateway "web"
         \\
-        \\ ~ aws_route private, 192.0.2.0/24  a.star:7
-        \\     internet_gateway  cagw-by-hand → aws_internet_gateway "web"
+        \\ ~ aws.route private, 192.0.2.0/24  a.star:7
+        \\     internet_gateway  cagw-by-hand → aws.internet_gateway "web"
         \\
         \\= 4 the same, ~ 2 to change
         \\
     );
     try expect_lines(self,
-        \\{"type":"resource","function":"aws_route","name":null,"file":"a.star","line":7,"column":11,"provider":"aws","account":"111122223333","region":"us-east-1","status":"different","action":"change","after":[],"arguments":{"route_table":{"ref":"aws_route_table","name":"private","account":"111122223333","region":"us-east-1"},"destination_cidr_block":"0.0.0.0/0","internet_gateway":{"ref":"aws_internet_gateway","name":"web","account":"111122223333","region":"us-east-1"}},"id":null,"differences":[{"field":"internet_gateway","declared":{"ref":"aws_internet_gateway","name":"web","account":"111122223333","region":"us-east-1"},"actual":"nat-by-hand","change":"in_place"}]}
-        \\{"type":"resource","function":"aws_route","name":null,"file":"a.star","line":7,"column":11,"provider":"aws","account":"111122223333","region":"us-east-1","status":"different","action":"change","after":[],"arguments":{"route_table":{"ref":"aws_route_table","name":"private","account":"111122223333","region":"us-east-1"},"destination_cidr_block":"192.0.2.0/24","internet_gateway":{"ref":"aws_internet_gateway","name":"web","account":"111122223333","region":"us-east-1"}},"id":null,"differences":[{"field":"internet_gateway","declared":{"ref":"aws_internet_gateway","name":"web","account":"111122223333","region":"us-east-1"},"actual":"cagw-by-hand","change":"in_place"}]}
+        \\{"type":"resource","function":"aws.route","name":null,"file":"a.star","line":7,"column":11,"provider":"aws","account":"111122223333","region":"us-east-1","status":"different","action":"change","after":[],"arguments":{"route_table":{"ref":"aws.route_table","name":"private","account":"111122223333","region":"us-east-1"},"destination_cidr_block":"0.0.0.0/0","internet_gateway":{"ref":"aws.internet_gateway","name":"web","account":"111122223333","region":"us-east-1"}},"id":null,"differences":[{"field":"internet_gateway","declared":{"ref":"aws.internet_gateway","name":"web","account":"111122223333","region":"us-east-1"},"actual":"nat-by-hand","change":"in_place"}]}
+        \\{"type":"resource","function":"aws.route","name":null,"file":"a.star","line":7,"column":11,"provider":"aws","account":"111122223333","region":"us-east-1","status":"different","action":"change","after":[],"arguments":{"route_table":{"ref":"aws.route_table","name":"private","account":"111122223333","region":"us-east-1"},"destination_cidr_block":"192.0.2.0/24","internet_gateway":{"ref":"aws.internet_gateway","name":"web","account":"111122223333","region":"us-east-1"}},"id":null,"differences":[{"field":"internet_gateway","declared":{"ref":"aws.internet_gateway","name":"web","account":"111122223333","region":"us-east-1"},"actual":"cagw-by-hand","change":"in_place"}]}
         \\{"type":"summary","create":0,"change":2,"replace":0,"same":4,"different":2,"missing":0,"not_compared":0,"undeclared":0,"data_sources":0,"unchecked":0}
         \\
     );
@@ -263,13 +263,13 @@ test "two resources at AWS with the name of one" {
     var output: std.Io.Writer.Allocating = .init(testing.allocator);
     defer output.deinit();
     try castor.show_same_name(&self.configuration, self.comparison.same_name.?, &output.writer);
-    try testing.expectEqualStrings("aws_vpc \"web\" is two resources at AWS, vpc-00000000000000001 and vpc-00000000000000002. Remove the tag castor:name from one of them", output.written());
+    try testing.expectEqualStrings("aws.vpc \"web\" is two resources at AWS, vpc-00000000000000001 and vpc-00000000000000002. Remove the tag castor:name from one of them", output.written());
 }
 
 test "prefix list entries and rules for ICMP" {
     const self = try Test.start(support.vpc_source ++
-        \\aws_prefix_list(name = "offices", region = region, address_family = "IPv4", max_entries = 2, entries = [PrefixListEntry(cidr = "192.0.2.0/24", description = "Lisbon")])
-        \\aws_security_group(name = "server", vpc = web, description = "Test", ingress = [Ingress(ip_protocol = "icmp", from_port = -1, to_port = -1, cidr_ip = "10.0.0.0/8")], egress = [])
+        \\aws.prefix_list(name = "offices", region = region, address_family = "IPv4", max_entries = 2, entries = [PrefixListEntry(cidr = "192.0.2.0/24", description = "Lisbon")])
+        \\aws.security_group(name = "server", vpc = web, description = "Test", ingress = [Ingress(ip_protocol = "icmp", from_port = -1, to_port = -1, cidr_ip = "10.0.0.0/8")], egress = [])
     );
     defer self.end();
     const session = self.client.virginia;
@@ -284,12 +284,12 @@ test "prefix list entries and rules for ICMP" {
     try expect_output(self,
         \\AWS › production 111122223333 › us-east-1
         \\
-        \\ ~ aws_prefix_list offices  pl-00000000000000002  a.star:4
+        \\ ~ aws.prefix_list offices  pl-00000000000000002  a.star:4
         \\     entries  - 192.0.2.0/24 "Porto"
         \\              - 198.51.100.0/24
         \\              + 192.0.2.0/24 "Lisbon"
         \\
-        \\ ~ aws_security_group server  sg-00000000000000003  a.star:5
+        \\ ~ aws.security_group server  sg-00000000000000003  a.star:5
         \\     ingress  - icmp type 8 code 0 10.0.0.0/8
         \\              - icmpv6 ::/0 "All"
         \\              + icmp 10.0.0.0/8
@@ -298,8 +298,8 @@ test "prefix list entries and rules for ICMP" {
         \\
     );
     try expect_lines(self,
-        \\{"type":"resource","function":"aws_prefix_list","name":"offices","file":"a.star","line":4,"column":16,"provider":"aws","account":"111122223333","region":"us-east-1","status":"different","action":"change","after":[],"arguments":{"region":{"ref":"aws_region","name":"us-east-1","account":"111122223333"},"address_family":"IPv4","max_entries":2,"entries":[{"cidr":"192.0.2.0/24","description":"Lisbon"}]},"id":"pl-00000000000000002","differences":[{"field":"entries","declared":[{"cidr":"192.0.2.0/24","description":"Lisbon"}],"actual":[{"cidr":"192.0.2.0/24","description":"Porto"},{"cidr":"198.51.100.0/24"}],"change":"in_place"}]}
-        \\{"type":"resource","function":"aws_security_group","name":"server","file":"a.star","line":5,"column":19,"provider":"aws","account":"111122223333","region":"us-east-1","status":"different","action":"change","after":[],"arguments":{"vpc":{"ref":"aws_vpc","name":"web","account":"111122223333","region":"us-east-1"},"description":"Test","ingress":[{"ip_protocol":"icmp","from_port":-1,"to_port":-1,"cidr_ip":"10.0.0.0/8","self":false}],"egress":[]},"id":"sg-00000000000000003","differences":[{"field":"ingress","declared":[{"ip_protocol":"icmp","from_port":-1,"to_port":-1,"cidr_ip":"10.0.0.0/8","self":false}],"actual":[{"id":"sgr-00000000000000001","ip_protocol":"icmp","from_port":8,"to_port":0,"cidr_ip":"10.0.0.0/8"},{"id":"sgr-00000000000000002","ip_protocol":"icmpv6","from_port":-1,"to_port":-1,"cidr_ipv6":"::/0","description":"All"}],"change":"in_place"}]}
+        \\{"type":"resource","function":"aws.prefix_list","name":"offices","file":"a.star","line":4,"column":16,"provider":"aws","account":"111122223333","region":"us-east-1","status":"different","action":"change","after":[],"arguments":{"region":{"ref":"aws.region","name":"us-east-1","account":"111122223333"},"address_family":"IPv4","max_entries":2,"entries":[{"cidr":"192.0.2.0/24","description":"Lisbon"}]},"id":"pl-00000000000000002","differences":[{"field":"entries","declared":[{"cidr":"192.0.2.0/24","description":"Lisbon"}],"actual":[{"cidr":"192.0.2.0/24","description":"Porto"},{"cidr":"198.51.100.0/24"}],"change":"in_place"}]}
+        \\{"type":"resource","function":"aws.security_group","name":"server","file":"a.star","line":5,"column":19,"provider":"aws","account":"111122223333","region":"us-east-1","status":"different","action":"change","after":[],"arguments":{"vpc":{"ref":"aws.vpc","name":"web","account":"111122223333","region":"us-east-1"},"description":"Test","ingress":[{"ip_protocol":"icmp","from_port":-1,"to_port":-1,"cidr_ip":"10.0.0.0/8","self":false}],"egress":[]},"id":"sg-00000000000000003","differences":[{"field":"ingress","declared":[{"ip_protocol":"icmp","from_port":-1,"to_port":-1,"cidr_ip":"10.0.0.0/8","self":false}],"actual":[{"id":"sgr-00000000000000001","ip_protocol":"icmp","from_port":8,"to_port":0,"cidr_ip":"10.0.0.0/8"},{"id":"sgr-00000000000000002","ip_protocol":"icmpv6","from_port":-1,"to_port":-1,"cidr_ipv6":"::/0","description":"All"}],"change":"in_place"}]}
         \\{"type":"summary","create":0,"change":2,"replace":0,"same":1,"different":2,"missing":0,"not_compared":0,"undeclared":0,"data_sources":0,"unchecked":0}
         \\
     );
@@ -307,7 +307,7 @@ test "prefix list entries and rules for ICMP" {
 
 test "a replacement, a tag on one side and a rule for the group itself" {
     const self = try Test.start(support.vpc_source ++
-        \\aws_security_group(name = "server", vpc = web, description = "Test", ingress = [], egress = [])
+        \\aws.security_group(name = "server", vpc = web, description = "Test", ingress = [], egress = [])
     );
     defer self.end();
     const session = self.client.virginia;
@@ -320,12 +320,12 @@ test "a replacement, a tag on one side and a rule for the group itself" {
     try expect_output(self,
         \\AWS › production 111122223333 › us-east-1
         \\
-        \\ ± aws_vpc web  vpc-00000000000000001  a.star:3
+        \\ ± aws.vpc web  vpc-00000000000000001  a.star:3
         \\     cidr_block   "10.1.0.0/16" → "10.0.0.0/16"  forces replacement
         \\     tags.team    None → "web"
         \\     tags.own"er  "ana" → None
         \\
-        \\ ~ aws_security_group server  sg-00000000000000002  a.star:4
+        \\ ~ aws.security_group server  sg-00000000000000002  a.star:4
         \\     ingress  - all self
         \\
         \\~ 1 to change, ± 1 to replace
@@ -337,8 +337,8 @@ test "a replacement, a tag on one side and a rule for the group itself" {
 test "two rules of the file that are one rule at AWS" {
     const list_id = "pl-00000000000000002";
     const self = try Test.start(support.vpc_source ++
-        \\offices = aws_prefix_list(name = "offices", region = region, address_family = "IPv4", max_entries = 2, entries = [PrefixListEntry(cidr = "192.0.2.0/24")])
-        \\aws_security_group(name = "server", vpc = web, description = "Test", ingress = [Ingress(from_port = 22, to_port = 22, source_prefix_list = offices), Ingress(from_port = 22, to_port = 22, source_prefix_list_id = "
+        \\offices = aws.prefix_list(name = "offices", region = region, address_family = "IPv4", max_entries = 2, entries = [PrefixListEntry(cidr = "192.0.2.0/24")])
+        \\aws.security_group(name = "server", vpc = web, description = "Test", ingress = [Ingress(from_port = 22, to_port = 22, source_prefix_list = offices), Ingress(from_port = 22, to_port = 22, source_prefix_list_id = "
     ++ list_id ++
         \\")], egress = [])
     );
@@ -354,7 +354,7 @@ test "two rules of the file that are one rule at AWS" {
     try expect_output(self,
         \\AWS › production 111122223333 › us-east-1
         \\
-        \\ ~ aws_security_group server  sg-00000000000000003  a.star:5
+        \\ ~ aws.security_group server  sg-00000000000000003  a.star:5
         \\     ingress  two rules of the file are the same rule at AWS
         \\
         \\= 2 the same, ~ 1 to change

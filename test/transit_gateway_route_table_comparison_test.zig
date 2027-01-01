@@ -22,19 +22,19 @@ const link_route_index = 12;
 const blackhole_index = 13;
 
 const source = support.vpc_source ++
-    \\subnet = aws_subnet(name = "web-a", vpc = web, cidr_block = "10.0.0.0/24", availability_zone = "us-east-1a")
-    \\hub = aws_transit_gateway(name = "hub", region = region, default_route_table_association = "disable", default_route_table_propagation = "disable")
-    \\attachment = aws_transit_gateway_attachment(name = "web", transit_gateway = hub, vpc = web, subnets = [subnet])
-    \\office = aws_customer_gateway(name = "office", region = region, ip_address = "192.0.2.1")
-    \\link = aws_vpn_connection(name = "office", customer_gateway = office, transit_gateway = hub)
-    \\table = aws_transit_gateway_route_table(name = "main", transit_gateway = hub)
-    \\aws_transit_gateway_route_table_association(transit_gateway_route_table = table, transit_gateway_attachment = attachment)
-    \\aws_transit_gateway_route_table_association(transit_gateway_route_table = table, vpn_connection = link)
-    \\aws_transit_gateway_route_table_propagation(transit_gateway_route_table = table, transit_gateway_attachment = attachment)
-    \\aws_transit_gateway_route_table_propagation(transit_gateway_route_table = table, vpn_connection = link)
-    \\aws_transit_gateway_route(transit_gateway_route_table = table, destination_cidr_block = "10.8.0.0/16", transit_gateway_attachment = attachment)
-    \\aws_transit_gateway_route(transit_gateway_route_table = table, destination_cidr_block = "0.0.0.0/0", vpn_connection = link)
-    \\aws_transit_gateway_route(transit_gateway_route_table = table, destination_cidr_block = "2001:DB8:0::/32", blackhole = True)
+    \\subnet = aws.subnet(name = "web-a", vpc = web, cidr_block = "10.0.0.0/24", availability_zone = "us-east-1a")
+    \\hub = aws.transit_gateway(name = "hub", region = region, default_route_table_association = "disable", default_route_table_propagation = "disable")
+    \\attachment = aws.transit_gateway_attachment(name = "web", transit_gateway = hub, vpc = web, subnets = [subnet])
+    \\office = aws.customer_gateway(name = "office", region = region, ip_address = "192.0.2.1")
+    \\link = aws.vpn_connection(name = "office", customer_gateway = office, transit_gateway = hub)
+    \\table = aws.transit_gateway_route_table(name = "main", transit_gateway = hub)
+    \\aws.transit_gateway_route_table_association(transit_gateway_route_table = table, transit_gateway_attachment = attachment)
+    \\aws.transit_gateway_route_table_association(transit_gateway_route_table = table, vpn_connection = link)
+    \\aws.transit_gateway_route_table_propagation(transit_gateway_route_table = table, transit_gateway_attachment = attachment)
+    \\aws.transit_gateway_route_table_propagation(transit_gateway_route_table = table, vpn_connection = link)
+    \\aws.transit_gateway_route(transit_gateway_route_table = table, destination_cidr_block = "10.8.0.0/16", transit_gateway_attachment = attachment)
+    \\aws.transit_gateway_route(transit_gateway_route_table = table, destination_cidr_block = "0.0.0.0/0", vpn_connection = link)
+    \\aws.transit_gateway_route(transit_gateway_route_table = table, destination_cidr_block = "2001:DB8:0::/32", blackhole = True)
     \\
 ;
 
@@ -204,7 +204,7 @@ test "a route table that no file declares" {
     const ids = try make_all(session);
     try self.compare();
     for (self.comparison.undeclared.items) |undeclared| {
-        if (std.mem.eql(u8, undeclared.id, ids.table)) return testing.expectEqualStrings("aws_transit_gateway_route_table", undeclared.function);
+        if (std.mem.eql(u8, undeclared.id, ids.table)) return testing.expectEqualStrings("aws.transit_gateway_route_table", undeclared.function);
     }
     return error.TestExpectedUndeclared;
 }

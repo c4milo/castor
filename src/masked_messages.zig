@@ -23,7 +23,16 @@ pub fn can_have_text(message: []const u8) bool {
 fn is_type_mistake(message: []const u8) bool {
     const function, const rest = std.mem.cut(u8, message, ": for parameter ") orelse return false;
     const parameter, const note = std.mem.cut(u8, rest, ": ") orelse return false;
-    return is_word(function) and is_word(parameter) and std.mem.startsWith(u8, note, "got ");
+    return is_function_name(function) and is_word(parameter) and std.mem.startsWith(u8, note, "got ");
+}
+
+/// Whether the text is the name of a function, which can have modules before it, such as `aws.data.vpc`.
+fn is_function_name(text: []const u8) bool {
+    var words = std.mem.splitScalar(u8, text, '.');
+    while (words.next()) |word| {
+        if (!is_word(word)) return false;
+    }
+    return true;
 }
 
 fn is_word(text: []const u8) bool {
@@ -84,7 +93,7 @@ fn help_for_wrong_type(parts: MessageParts, message: []const u8) []const u8 {
     if (std.mem.startsWith(u8, message, "an element: ")) return arguments ++ ". Make the whole text first, and then mask it, as in mask(cloud_config(...))";
     const name = parts.function orelse return arguments;
     if (std.mem.eql(u8, name, "mask")) return "The text is masked already. Call mask once";
-    for ([_][]const u8{ "aws_", "cidr_", "coreweave_", "iso_", "linux_", "oci_" }) |start| {
+    for ([_][]const u8{ "aws.", "cidr_", "coreweave_", "iso_", "linux_", "oci_", "redfish_" }) |start| {
         if (std.mem.startsWith(u8, name, start)) return arguments;
     }
     // alondra numbers the parameters of its own functions, such as `len`.

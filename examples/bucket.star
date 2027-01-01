@@ -1,16 +1,16 @@
 # The buckets of a site where people upload photos: one for the photos, a copy in another region, and one for the logs.
 
-production = aws_account(name = "production", id = "222222222222")
-virginia = aws_region(account = production, name = "us-east-1")
-ohio = aws_region(account = production, name = "us-east-2")
+production = aws.account(name = "production", id = "222222222222")
+virginia = aws.region(account = production, name = "us-east-1")
+ohio = aws.region(account = production, name = "us-east-2")
 
 # The keys that encrypt the photos, one in each region. castor cannot declare a key yet.
 photos_key = "arn:aws:kms:us-east-1:222222222222:key/1234abcd-12ab-34cd-56ef-1234567890ab"
 copy_key = "arn:aws:kms:us-east-2:222222222222:key/0987dcba-09fe-87dc-65ba-ab0987654321"
 
 # The access logs. Nobody reads them after three months. S3 can write them only when the bucket has a policy for that, an
-# aws_s3_bucket_policy. This file does not declare it.
-logs = aws_s3_bucket(
+# aws.s3_bucket_policy. This file does not declare it.
+logs = aws.s3_bucket(
     name            = "example-photos-logs",
     region          = virginia,
     lifecycle_rules = [LifecycleRule(id = "delete-old-logs", expiration_in_days = 90)],
@@ -23,7 +23,7 @@ unfinished_uploads = LifecycleRule(
 )
 
 # A copy of the originals, in case the first region is lost.
-copy = aws_s3_bucket(
+copy = aws.s3_bucket(
     name              = "example-photos-copy",
     region            = ohio,
     versioning        = "Enabled",
@@ -37,7 +37,7 @@ copy = aws_s3_bucket(
 
 # S3 assumes this role to copy the originals. It decrypts each one with the first key, and encrypts the copy with the
 # second one.
-replication = aws_iam_role(
+replication = aws.iam_role(
     name               = "replicate-photos",
     account            = production,
     assume_role_policy = [Statement(
@@ -70,7 +70,7 @@ replication = aws_iam_role(
     },
 )
 
-aws_s3_bucket(
+aws.s3_bucket(
     name                  = "example-photos",
     region                = virginia,
     versioning            = "Enabled",

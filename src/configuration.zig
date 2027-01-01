@@ -158,7 +158,7 @@ pub const Configuration = struct {
         try linux_kernel.define(evaluator, &configuration.linux_kernel_mistake);
         try configuration.isos.define(evaluator);
         try configuration.disks.define(evaluator);
-        // `aws_image` takes the type of a disk image.
+        // `aws.image` takes the type of a disk image.
         try aws.define(evaluator, &configuration.resources);
         try coreweave.define(evaluator, &configuration.resources);
         try redfish.define(evaluator, &configuration.resources);
