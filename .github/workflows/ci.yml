@@ -47,6 +47,10 @@ jobs:
       - name: Test and lint
         if: matrix.mode == 'Debug'
         run: zig build test -j32 --summary all
+      # No test has this name. A test program links the C code of stdx only when a `test` block with no name uses its Zig part.
+      - name: Link each test program without its tests
+        if: matrix.mode == 'Debug'
+        run: zig build test -Dtest-filter="no test has this name" -j32 --summary all
       - name: Test in ReleaseSafe
         if: matrix.mode == 'ReleaseSafe'
         run: zig build test --release=safe -j32 --summary all
