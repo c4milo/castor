@@ -9,21 +9,21 @@ const stdx = @import("stdx");
 
 const AwsClient = aws_client.AwsClient;
 const Configuration = castor.Configuration;
+const Provider = castor.Provider;
 const Resources = @FieldType(Configuration, "resources");
+const Usage = castor.request_limiter.RequestLimiter.Usage;
 
 /// castor asks this region for the identity of the first credentials when the files name no region.
 const default_region = "us-east-1";
 
-/// Compares the resources with those of the emulator, and prints what castor would do. Returns whether castor could compare them.
-pub fn compare(init: std.process.Init, file_run: *FileRun, crypto: stdx.crypto.Context, reporter: Reporter) !bool {
+/// Fills `comparison` with the differences from the emulator, and `usage` with the number of requests. Returns false after it
+/// has printed why castor could not compare them. The files can point into `reader` after it.
+pub fn compare(init: std.process.Init, file_run: *FileRun, comparison: *castor.Comparison, reader: *castor.DataSourceReader, usage: *Usage, crypto: stdx.crypto.Context, reporter: Reporter) !bool {
     const configuration = file_run.configuration;
-    var comparison: castor.Comparison = try .init(init.gpa);
-    defer comparison.deinit(init.gpa);
     const resources = &configuration.resources;
     // Such resources are all of another provider than AWS, so no emulator is necessary.
     if (resources.providers.aws.accounts.items.len == 0 and resources.entries.items.len > 0) {
         comparison.skip(resources);
-        try reporter.show_comparison(configuration, &comparison, .{});
         return true;
     }
     var buffer: [4096]u8 = undefined;
@@ -39,19 +39,16 @@ pub fn compare(init: std.process.Init, file_run: *FileRun, crypto: stdx.crypto.C
     // A comparison that stops at the last account would waste the time of the first ones.
     const ready = try check_accounts(&client, resources, first.home_region, &show);
     if (ready < regions) return stop(&show, ready, regions);
-    // The second run of the files points into it.
-    var reader: castor.DataSourceReader = try .init(init.gpa);
-    defer reader.deinit(init.gpa);
     if (resources.providers.aws.data_sources.items.len > 0) {
         reader.read(resources, &client) catch |err| return refuse(&client, err, &show, regions, reporter);
-        if (!try use_answers(file_run, &reader)) return false;
+        if (!try use_answers(file_run, reader)) return false;
     }
     comparison.run(resources, &client) catch |err| {
         if (comparison.same_name) |same_name| return reporter.refuse_same_name(configuration, same_name);
         if (comparison.refused_adoption) |refused| return reporter.refuse_adoption(configuration, refused);
         return refuse(&client, err, &show, regions, reporter);
     };
-    try reporter.show_comparison(configuration, &comparison, client.usage());
+    usage.* = client.usage();
     return true;
 }
 
@@ -101,8 +98,9 @@ pub fn identity(init: std.process.Init, configuration: *const Configuration, cry
             ready = try check_accounts(&client, resources, first.home_region, &show);
         }
     }
-    if (has_coreweave(resources)) {
-        try show.start_provider(.coreweave);
+    for ([_]Provider{ .coreweave, .redfish }) |provider| {
+        if (!has_provider(resources, provider)) continue;
+        try show.start_provider(provider);
         try show.not_supported();
     }
     try show.end(ready, regions);
@@ -206,9 +204,9 @@ fn has_region(resources: *const Resources, account_index: usize) bool {
     return false;
 }
 
-fn has_coreweave(resources: *const Resources) bool {
+fn has_provider(resources: *const Resources, provider: Provider) bool {
     for (resources.entries.items) |entry| switch (entry.resource) {
-        inline else => |declared| if (comptime castor.provider_of(@TypeOf(declared)) == .coreweave) return true,
+        inline else => |declared| if ((comptime castor.provider_of(@TypeOf(declared))) == provider) return true,
     };
     return false;
 }

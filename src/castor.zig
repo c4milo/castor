@@ -61,6 +61,11 @@ pub const show_refused_adoption = @import("show_comparison.zig").show_refused_ad
 pub const show_same_name = @import("show_comparison.zig").show_same_name;
 pub const SecretReader = @import("builtin/encrypted_secret.zig").SecretReader;
 pub const SecretReference = @import("builtin/encrypted_secret.zig").SecretReference;
+/// Writes what castor does with the ISO image of a host.
+pub const ImageChangeShow = @import("show_image_change.zig").ImageChangeShow;
+pub const OldImage = @import("show_image_change.zig").OldImage;
+pub const hidden_image = @import("show_image_change.zig").hidden_image;
+pub const show_boot = @import("show_image_change.zig").show_boot;
 pub const VisibleText = @import("uikit").VisibleText;
 
 /// Reads the resources that the files use and do not declare.
@@ -68,6 +73,8 @@ pub const DataSourceProblem = @import("resources/aws/data_source_reader.zig").Pr
 pub const DataSourceReader = @import("resources/aws/data_source_reader.zig").DataSourceReader;
 /// Writes what is wrong with the data sources, for a person to read.
 pub const LookupReport = @import("lookup_report.zig").LookupReport;
+
+pub const Provider = @import("resources/resource.zig").Provider;
 
 /// The type of the resources that a function declares, such as `ResourceType("aws.subnet")`.
 pub fn ResourceType(comptime function: []const u8) type {
@@ -104,4 +111,6 @@ test {
     _ = @import("resources/aws/vpc_endpoint_comparison.zig");
     _ = @import("resources/checks.zig");
     _ = @import("resources/coreweave/ip_block.zig");
+    _ = @import("resources/redfish/computer_system.zig");
+    _ = @import("resources/redfish/url.zig");
 }

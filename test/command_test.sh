@@ -43,11 +43,8 @@ expect_usage 'castor: No command'
 expect_usage 'castor: Unknown command: bild' bild app/image.star
 expect_usage 'castor: Unknown option: --force' build app/image.star --force
 expect_usage 'castor: show needs a file' show
-expect_usage 'castor: apply needs a file' apply --dry-run
+expect_usage 'castor: apply needs a file' apply
 expect_usage 'castor: identity needs a file' identity
-expect_usage 'castor: apply cannot change a resource yet. Give --dry-run to print what it would do' apply app/image.star
-expect_usage 'castor: apply cannot change a resource yet. Give --dry-run to print what it would do' apply --json app/image.star
-expect_usage 'castor: apply cannot change a resource yet. Give --dry-run to print what it would do' apply
 expect_usage 'castor: --dry-run takes no value' apply --dry-run=true app/image.star
 expect_usage 'castor: Unexpected argument: more' apply app/image.star --dry-run more
 expect_usage 'castor: Unknown option: --dry-run' show --dry-run app/image.star
@@ -65,6 +62,7 @@ expect_usage 'castor: Unexpected argument: web.star' adopt --region us-east-1 we
 
 expect 1 'castor: app/empty.star declares no image. Declare one with oci_image' build app/empty.star out
 expect 0 '0 resources' show app/empty.star
+expect 0 '0 changed, 0 the same. castor restarted no host' apply app/empty.star
 
 # With --arguments, castor calls main with the values of a JSON file.
 cat > app/main.star <<'STAR'
@@ -155,6 +153,8 @@ expect 0 'CoreWeave
  · coreweave.object_storage_bucket files  coreweave.star:1
 
 · 1 not compared' apply --dry-run app/coreweave.star
+# Without --dry-run, castor must not look as if it changed a provider.
+expect 1 'castor: cannot apply: castor cannot change coreweave.object_storage_bucket yet. Put the resources of Redfish into a file of their own, or give --dry-run to compare all of them' apply app/coreweave.star
 expect 0 'CoreWeave
     castor does not connect to CoreWeave yet
 

@@ -1,24 +1,27 @@
 # castor rules
 
 castor is a tool in Zig 0.16 that will make a cloud account match the Starlark files that declare it. Today it formats,
-checks and shows the files, builds the images in them, and compares the resources with those of an AWS emulator. It is a
-general tool: it names no organization that uses it.
+checks and shows the files, builds the images in them, and compares the resources with those of an AWS emulator. It also
+has commands that attach an ISO image to a server through Redfish and start the server from it. They work only with an
+emulator until castor has HTTPS. It is a general tool: it names no organization that uses it.
 
 ## Read before you change behaviour
 
 - `REVIEW.md`, before you review a pull request or ask for a review: who reviews what, and what stops
   a merge.
-- `README.md`, `docs/aws.md`, `docs/coreweave.md`, `docs/images.md`, `docs/iso_images.md`, `docs/disk_images.md` and
-  `docs/secrets.md`: what a file can declare.
-- `src/resources/aws/aws.zig` and `src/resources/coreweave/coreweave.zig`: how the functions of each provider get their names.
+- `README.md`, `docs/aws.md`, `docs/coreweave.md`, `docs/images.md`, `docs/iso_images.md`, `docs/disk_images.md`,
+  `docs/redfish.md` and `docs/secrets.md`: what a file can declare.
+- `src/resources/aws/aws.zig`, `src/resources/coreweave/coreweave.zig` and `src/resources/redfish/redfish.zig`: how the
+  functions of each provider get their names.
 
 ## Non-negotiables
 
 1. **castor offers the plain resources of a provider.** It has no function for a service or an environment. A
    person composes those in Starlark.
-2. **castor only applies changes and builds images.** It has no rollouts, no health checks and no layers. It builds an
-   image from finished files, and it runs no command inside that image. The only thing it compiles is the Linux kernel of
-   `linux_kernel`, in a container with a pinned compiler.
+2. **castor only applies changes, builds images, and runs an action that a person names.** An action is something that a
+   provider does once, such as the restart of a host. `castor apply` never runs one. castor has no rollouts, no health
+   checks and no layers. It builds an image from finished files, and it runs no command inside that image. The only thing it
+   compiles is the Linux kernel of `linux_kernel`, in a container with a pinned compiler.
 3. **There is no state file.**
 4. **A mistake in a file is an error before any call to a provider**, with its position.
 5. **No I/O, no clock and no random number in `src/`,** except in `src/main.zig`, `src/cli/` and `src/io/`.
@@ -36,16 +39,16 @@ general tool: it names no organization that uses it.
    The owner agreed to two exceptions:
    - The signature of an ISO image or a disk image for Secure Boot is RSA, because the firmware of today checks RSA. Only
      `src/boot/PrivateKey.zig` makes it.
-   - A file can name one BMC that may use another TLS 1.3 key exchange. The output of castor must then say so. This
-     feature is not on `main` yet.
+   - A file can name one BMC that may use another TLS 1.3 key exchange. The output of castor must then say so. The
+     argument is `allow_classical_key_exchange` of `redfish.service`. It has no effect until castor has HTTPS.
 
 ## Conventions
 
 - A resource and an argument have the provider's own names, in lower case with underscores. The functions of AWS are in
-  the module `aws`, such as `aws.vpc`, and those of CoreWeave in `coreweave`.
-- The files of each provider are in their own folder: `src/resources/aws/` and `src/resources/coreweave/`. They import
-  nothing of another provider. A file directly in `src/resources/` holds no rule of one provider, and only
-  `resource.zig` imports from the folders. The lint rule `provider-imports` checks the imports.
+  the module `aws`, such as `aws.vpc`, those of CoreWeave in `coreweave`, and those of Redfish in `redfish`.
+- The files of each provider are in their own folder: `src/resources/aws/`, `src/resources/coreweave/` and
+  `src/resources/redfish/`. They import nothing of another provider. A file directly in `src/resources/` holds no rule of
+  one provider, and only `resource.zig` imports from the folders. The lint rule `provider-imports` checks the imports.
 - A failure has the form of alondra's: `aws.vpc: for parameter cidr_block: ...`.
 - A function and a `test` block have a cognitive complexity of 15 or less. Split it, and never raise the limit.
 - A hand-written file has 500 lines or fewer.

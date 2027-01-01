@@ -1,11 +1,12 @@
 //! io: what castor does outside its own memory. It reads the Starlark files and the files of an image, writes the images, and
-//! sends signed requests to an emulator of AWS. It knows nothing about the command line.
+//! sends signed requests to an emulator of AWS, and requests to a Redfish service. It knows nothing about the command line.
 pub const aws_client = @import("aws_client.zig");
 pub const disk_file = @import("disk_file.zig");
 pub const image_layout = @import("image_layout.zig");
 pub const iso_file = @import("iso_file.zig");
 pub const kernel_cache = @import("kernel_cache.zig");
 pub const LayerFiles = @import("layer_files.zig").LayerFiles;
+pub const RedfishClient = @import("redfish_client.zig").RedfishClient;
 pub const secret_files = @import("secret_files.zig");
 pub const SecretFiles = secret_files.SecretFiles;
 pub const source_files = @import("source_files.zig");
@@ -30,6 +31,7 @@ test {
     _ = image_layout;
     _ = iso_file;
     _ = kernel_cache;
+    _ = RedfishClient;
     _ = secret_files;
     _ = source_files;
     _ = system_files;

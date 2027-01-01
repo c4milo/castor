@@ -43,6 +43,15 @@ zig build
 uv run test/emulator_test.py zig-out/bin/castor
 ```
 
+After a change to `src/redfish/` or to `src/cli/redfish_commands.zig`, also run castor against
+[sushy-tools](https://docs.openstack.org/sushy-tools/latest/), an emulator of a BMC. `test/redfish_test.sh` shows a file for it.
+Change `url`, give the `uuid` that `curl http://127.0.0.1:8000/redfish/v1/Systems/<ID>` prints, and give `image` a URL that the
+emulator can download. Never test castor with a real BMC that is not yours:
+
+```sh
+uvx --from sushy-tools sushy-emulator --fake -i 127.0.0.1 --port 8000
+```
+
 The tests of the HTTP client use the certificates and the key in `src/io/test_tls/`. To make new ones, run
 `src/io/test_tls/make.sh`. It needs OpenSSL 3.4 or later.
 
@@ -81,7 +90,7 @@ update its version and its SHA-256 there.
 
 1. Write a struct with the arguments of the function. For AWS, put it in `src/resources/aws/`, and use the names of the
    properties in the CloudFormation resource type. For CoreWeave, put it in `src/resources/coreweave/`, and use the
-   names in its Terraform provider.
+   names in its Terraform provider. For Redfish, put it in `src/resources/redfish/`, and use the names in the schemas of DMTF.
 2. Give it `key`, the fields that tell two of them apart, and `rules`, what the value of each field must be. A text or
    a number without a rule does not compile. [src/dique/dique.zig](src/dique/dique.zig) has the kinds of rules.
 3. Give it `check` when the provider would refuse a combination of values, or of resources. When the rule of one field needs
@@ -91,12 +100,14 @@ update its version and its SHA-256 there.
    the type `name_field`. When it has an argument with the name `rules`, call the rules `field_rules`.
    When the provider demands an earlier call, find it with `scope.need`, so that the resource waits for it. Add a test to
    [test/dependency_test.zig](test/dependency_test.zig).
-4. Add a field to `Resource` in [src/resources/aws/aws.zig](src/resources/aws/aws.zig) or
-   [src/resources/coreweave/coreweave.zig](src/resources/coreweave/coreweave.zig). The name of the field is the name of the
-   function. Add each new record or enum that a file uses to `value_types` there.
+4. Add a field to `Resource` in [src/resources/aws/aws.zig](src/resources/aws/aws.zig),
+   [src/resources/coreweave/coreweave.zig](src/resources/coreweave/coreweave.zig) or
+   [src/resources/redfish/redfish.zig](src/resources/redfish/redfish.zig). The name of the field is the name of the
+   function. Add each new record or enum that a file uses to `value_types` there. Redfish
+   has none yet, so copy the `value_types` of CoreWeave, and the lines of its `define` that use them.
 5. Add each new limit to [src/limits.zig](src/limits.zig), and each mistake to
    [test/configuration_test.zig](test/configuration_test.zig), or to a test that it imports. Add the function to the table in the
-   README, and its arguments to [docs/aws.md](docs/aws.md) or [docs/coreweave.md](docs/coreweave.md).
+   README, and its arguments to [docs/aws.md](docs/aws.md), [docs/coreweave.md](docs/coreweave.md) or [docs/redfish.md](docs/redfish.md).
 6. Show how a person uses the resource. Add a file to [examples/](examples) for a real purpose, or add the resource to a
    file there. Put the main lines in the description of the pull request. Do this for a changed resource too.
 
@@ -187,6 +198,8 @@ explains how to take a newer schema, and how to refuse a key.
 | [src/io/aws_transport.zig](src/io/aws_transport.zig) and [src/io/secret_filter.zig](src/io/secret_filter.zig) | The part that sends each request and reads its answer, and the part that hides a credential in an answer |
 | [src/io/http_client.zig](src/io/http_client.zig) | The HTTP client, which keeps a connection to one server |
 | [src/connection_failure.zig](src/connection_failure.zig) and [src/io/aws_failure.zig](src/io/aws_failure.zig) | Why castor could not connect to a provider, and the words for AWS |
+| [src/io/redfish_client.zig](src/io/redfish_client.zig) | The part that sends requests to an emulator of a BMC |
+| [src/cli/redfish_commands.zig](src/cli/redfish_commands.zig) | What `castor apply` and `castor run` do with a BMC |
 | [src/configuration.zig](src/configuration.zig) | The run of the files |
 | [src/builtin/](src/builtin) | The [built-in functions](docs/functions.md) that belong to no cloud provider, and the computation under them |
 | [src/limits.zig](src/limits.zig) | The limits |
@@ -195,12 +208,14 @@ explains how to take a newer schema, and how to refuse a key.
 | [src/plan.zig](src/plan.zig) | What castor has to do for each resource, and what each one waits for |
 | [src/show_data_source.zig](src/show_data_source.zig) and [src/lookup_report.zig](src/lookup_report.zig) | The output for data sources, and for what is wrong with them |
 | [src/show_comparison.zig](src/show_comparison.zig) and [src/change_lines.zig](src/change_lines.zig) | The output of `castor apply --dry-run`. The second file has the values that differ |
+| [src/show_image_change.zig](src/show_image_change.zig) | The output of `castor apply` without `--dry-run`, and of `castor run`, also with `--json`. After a change, also change [docs/json.md](docs/json.md) |
 | [src/identity_show.zig](src/identity_show.zig) | The output of `castor identity`, as text and with `--json`, and the connection failures of `castor apply --dry-run` and `castor adopt`. After a change, also change [docs/json.md](docs/json.md) |
 | [src/cli/aws_commands.zig](src/cli/aws_commands.zig) | The run of these two commands. `castor adopt` uses its connection |
 | [src/json_show.zig](src/json_show.zig) and [src/json_lines.zig](src/json_lines.zig) | The output of `castor show` and `castor apply --dry-run` with `--json`. After a change, also change [docs/json.md](docs/json.md) |
 | [src/cli/reporter.zig](src/cli/reporter.zig) | The choice between text and JSON |
 | [src/resources/](src/resources) | The resources and their checks, with a folder for each provider. [aws/](src/resources/aws) also has the comparison with what AWS has, and the data sources. The files outside the folders serve all providers |
 | [src/aws/](src/aws) | The library that writes and signs requests to AWS, reads the answers, the files of the AWS tools and the output of `credential_process`, and makes login tokens for RDS. Its tests have a fake EC2 |
+| [src/redfish/](src/redfish) | The library that logs in to a BMC, and changes the drive, the boot and the power of a host. It knows nothing about castor, and does no I/O. [fake_bmc.zig](test/fake_bmc.zig) is the BMC of its tests |
 | [src/oci/](src/oci) | The library that writes the documents of an OCI image. It knows nothing about castor, and does no I/O |
 | [src/boot/](src/boot) | The library that makes an ISO image and a disk image: the initramfs, the EFI programs and their signatures. It does no I/O |
 | [src/disk/](src/disk) | The library that writes a partition table, a FAT32 volume and an ISO 9660 image. The installer uses it too |

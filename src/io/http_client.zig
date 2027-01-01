@@ -35,15 +35,21 @@ pub const Server = struct {
     read_seconds_max: u64 = limits.http_read_seconds_max,
 };
 
-/// A POST request to the path `/`.
 pub const Request = struct {
+    /// colibri can send a GET or a DELETE again when the connection closes before the answer. It sends a POST or a PATCH once.
+    method: []const u8 = "POST",
+    /// The path, and the query if there is one.
+    path: []const u8 = "/",
     /// One of them can be a secret. Over HTTP/2, no proxy may keep them in a compression table.
     headers: []const Header,
+    /// Empty for none.
     body: []const u8,
 };
 
 pub const Answer = struct {
     status: u16,
+    /// They stay valid until the next request or `HttpClient.close`.
+    headers: colibri.client.Headers,
     /// It is in the memory that the caller gave.
     body: []const u8,
 };
@@ -120,8 +126,8 @@ pub const HttpClient = struct {
         try http.open();
         const started = http.now();
         const fetched = http.client.fetch(&.{
-            .method = "POST",
-            .path = "/",
+            .method = request.method,
+            .path = request.path,
             .never_indexed = .{ .headers = request.headers },
             .request_body = request.body,
             .response_body = memory,
@@ -141,7 +147,7 @@ pub const HttpClient = struct {
         if (fetched.headers.get("content-encoding")) |coding| {
             if (!std.ascii.eqlIgnoreCase(coding, "identity")) return error.CompressedAnswer;
         }
-        return .{ .status = @intFromEnum(fetched.status), .body = memory[0..fetched.body_len] };
+        return .{ .status = @intFromEnum(fetched.status), .headers = fetched.headers, .body = memory[0..fetched.body_len] };
     }
 
     /// Why no answer came.

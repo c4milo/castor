@@ -39,7 +39,7 @@ pub const Options = struct {
     }
 };
 
-/// Writes a block for each account and region of AWS, and one for CoreWeave. `comparison` is the result of a run with the resources of
+/// Writes a block for each account and region of AWS, one for CoreWeave, and one for Redfish. `comparison` is the result of a run with the resources of
 /// `configuration`.
 pub fn show_comparison(configuration: *const Configuration, comparison: *const Comparison, terminal: std.Io.Terminal, options: Options) Error!void {
     var blocks: Blocks = .{ .configuration = configuration, .comparison = comparison, .canvas = .{ .terminal = terminal }, .options = options };
@@ -144,8 +144,9 @@ const Sign = enum {
     }
 };
 
-/// The resources of one block. castor compares nothing of CoreWeave yet, so all of its resources have one block.
-const BlockPlace = union(resource.Provider) { aws: Location, coreweave };
+/// The resources of one block. All the resources of CoreWeave have one block, because castor compares none of them yet. Those of
+/// Redfish have one too, because a BMC has no account and no region.
+const BlockPlace = union(resource.Provider) { aws: Location, coreweave, redfish };
 
 const Blocks = struct {
     configuration: *const Configuration,
@@ -158,7 +159,7 @@ const Blocks = struct {
     /// Whether the last resource has more lines below its first one. An empty line follows them.
     has_details: bool = false,
 
-    /// Calls the function for each account, each region and CoreWeave.
+    /// Calls the function for each account, each region, CoreWeave and Redfish.
     fn write_places(blocks: *Blocks, write: *const fn (*Blocks, BlockPlace) Error!void) Error!void {
         const providers = &blocks.configuration.resources.providers;
         for (providers.aws.accounts.items, 0..) |_, account_index| {
@@ -169,6 +170,7 @@ const Blocks = struct {
             }
         }
         try write(blocks, .coreweave);
+        try write(blocks, .redfish);
     }
 
     /// Whether each resource is the same, and castor did all of its checks.
@@ -409,7 +411,8 @@ fn write_key_value(printer: Printer, name: []const u8, value: anytype) Error!voi
 }
 
 fn is_in_place(resources: *const ResourceList, declared: anytype, place: BlockPlace) bool {
-    if (comptime resource.provider_of(@TypeOf(declared)) == .coreweave) return place == .coreweave;
+    const provider = comptime resource.provider_of(@TypeOf(declared));
+    if (comptime provider != .aws) return place == provider;
     return place == .aws and std.meta.eql(resource.place_of(resources, declared).?.aws, place.aws);
 }
 

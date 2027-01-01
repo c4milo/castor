@@ -75,7 +75,7 @@ pub const IdentityShow = struct {
         try show.write_failure(canvas, failure);
     }
 
-    /// Shows a provider that castor cannot connect to.
+    /// Shows a provider whose identity castor does not check.
     pub fn not_supported(show: *IdentityShow) Error!void {
         const canvas = show.text() orelse {
             var line: Line = try .start(show.output.json, "provider");
@@ -84,7 +84,11 @@ pub const IdentityShow = struct {
             return line.end();
         };
         try canvas.start_line(account_depth);
-        try canvas.print(.quiet, "castor does not connect to {s} yet", .{show.provider.title()});
+        try canvas.write(.quiet, switch (show.provider) {
+            .aws => unreachable,
+            .coreweave => "castor does not connect to CoreWeave yet",
+            .redfish => "castor identity does not log in to a BMC. castor apply --dry-run does",
+        });
         try canvas.end_line();
     }
 
