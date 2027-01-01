@@ -9,6 +9,7 @@ const Configuration = @import("configuration.zig").Configuration;
 const Entry = @import("resources/resource_list.zig").ResourceList.Entry;
 const Error = json_lines.Error;
 const Line = json_lines.Line;
+const RedfishService = @FieldType(@import("resources/redfish/redfish.zig").Resource, "service");
 const VirtualMedia = @FieldType(@import("resources/redfish/redfish.zig").Resource, "virtual_media");
 const VisibleText = uikit.VisibleText;
 const Writer = std.Io.Writer;
@@ -87,3 +88,17 @@ pub fn show_boot(writer: *Writer, is_json: bool, host: []const u8, image: []cons
     try writer.print("{f}: the BMC accepted the {s} ({s}). The next boot starts from {f}\n", .{ VisibleText{ .text = host }, noun, reset_type, VisibleText{ .text = image } });
     try writer.writeAll("A BMC cannot say which system started, so look at the console of the host\n");
 }
+
+/// Writes that a BMC may use a key exchange that is not post-quantum.
+pub fn show_classical_key_exchange(writer: *Writer, json: ?JsonShow, service: RedfishService, trace: *const alondra.StackTrace) Error!void {
+    if (json) |lines| {
+        var line: Line = try .start(writer, "warning");
+        try line.member("kind", "classical_key_exchange");
+        try line.member("message", classical_key_exchange);
+        try lines.heading(&line, "redfish.service", service, trace);
+        return line.end();
+    }
+    try writer.print("{f}: " ++ classical_key_exchange ++ "\n", .{VisibleText{ .text = service.name }});
+}
+
+const classical_key_exchange = "allow_classical_key_exchange lets this BMC use a key exchange that a quantum computer could break";

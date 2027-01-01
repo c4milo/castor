@@ -1,10 +1,11 @@
-//! Serves the BMC of fake_bmc.zig over HTTP on this computer, for redfish_test.sh.
-//! Usage: fake_bmc <file for the port> <power state> <image in the drive, or nothing> [the fields of `Quirks` that are true]...
+//! Serves the BMC of fake_bmc.zig on this computer, for redfish_test.sh. It uses HTTP, or HTTPS with `over_tls`.
+//! Usage: fake_bmc <file for the port> <power state> <image in the drive, or nothing> [over_tls] [the fields of `Quirks` that are true]...
 //! It writes each request that is no GET, and each refused login, to the standard output.
 const std = @import("std");
 const local_server = @import("local_server.zig");
 const redfish = @import("redfish");
 const FakeBmc = @import("fake_bmc.zig").FakeBmc;
+const fake_bmc_tls = @import("fake_bmc_tls.zig");
 
 const Io = std.Io;
 
@@ -13,11 +14,14 @@ pub fn main(init: std.process.Init) !void {
     const io = init.io;
     const arguments = try init.minimal.args.toSlice(arena);
     var bmc: FakeBmc = .{ .arena = arena, .power = arguments[2] };
-    for (arguments[4..]) |name| try set_quirk(&bmc, name);
+    const quirks = arguments[4..];
+    const is_over_tls = quirks.len > 0 and std.mem.eql(u8, quirks[0], "over_tls");
+    for (quirks[@intFromBool(is_over_tls)..]) |name| try set_quirk(&bmc, name);
     if (arguments[3].len > 0) {
         bmc.image = arguments[3];
         bmc.next_image = arguments[3];
     }
+    if (is_over_tls) return fake_bmc_tls.serve(io, arena, &bmc, arguments[1]);
     var server = try local_server.listen(io, arena, arguments[1]);
     defer server.deinit(io);
     while (true) {
@@ -45,7 +49,7 @@ fn set_quirk(bmc: *FakeBmc, name: []const u8) !void {
     return error.UnknownQuirk;
 }
 
-fn read_basic(arena: std.mem.Allocator, value: []const u8) !redfish.message.Authentication {
+pub fn read_basic(arena: std.mem.Allocator, value: []const u8) !redfish.message.Authentication {
     const encoded = std.mem.cutPrefix(u8, value, "Basic ") orelse return error.OtherLogin;
     const decoder = std.base64.standard.Decoder;
     const plain = try arena.alloc(u8, try decoder.calcSizeForSlice(encoded));
@@ -78,15 +82,7 @@ fn answer(io: Io, arena: std.mem.Allocator, bmc: *FakeBmc, stream: *Io.net.Strea
     var received = try read_head(arena, &request);
     var body_buffer: [1024]u8 = undefined;
     if (request.head.content_length) |length| received.body = try (try request.readerExpectContinue(&body_buffer)).readAlloc(arena, @intCast(length));
-    if (received.method != .GET) {
-        var line: [4096]u8 = undefined;
-        // A login has a password, also here.
-        const shown = if (std.mem.endsWith(u8, received.path, "/Sessions")) "" else received.body;
-        try Io.File.stdout().writeStreamingAll(io, try std.fmt.bufPrint(&line, "{t} {s} {s}\n", .{ received.method, received.path, shown }));
-    }
-    const client = bmc.client();
-    const given = try client.send(client.context, &received);
-    if (given.status == 401) try Io.File.stdout().writeStreamingAll(io, "a refused login\n");
+    const given = try ask(io, bmc, &received);
     var headers: [3]std.http.Header = undefined;
     var headers_len: usize = 0;
     inline for (.{ .{ "Location", given.location }, .{ "X-Auth-Token", given.token }, .{ "ETag", given.etag } }) |pair| {
@@ -96,4 +92,18 @@ fn answer(io: Io, arena: std.mem.Allocator, bmc: *FakeBmc, stream: *Io.net.Strea
         }
     }
     try request.respond(given.body, .{ .status = @enumFromInt(given.status), .keep_alive = false, .extra_headers = headers[0..headers_len] });
+}
+
+/// Gives the request to the BMC, and writes it to the standard output when it is no GET.
+pub fn ask(io: Io, bmc: *FakeBmc, received: *const redfish.message.Request) !redfish.message.Response {
+    if (received.method != .GET) {
+        var line: [4096]u8 = undefined;
+        // A login has a password, also here.
+        const shown = if (std.mem.endsWith(u8, received.path, "/Sessions")) "" else received.body;
+        try Io.File.stdout().writeStreamingAll(io, try std.fmt.bufPrint(&line, "{t} {s} {s}\n", .{ received.method, received.path, shown }));
+    }
+    const client = bmc.client();
+    const given = try client.send(client.context, received);
+    if (given.status == 401) try Io.File.stdout().writeStreamingAll(io, "a refused login\n");
+    return given;
 }

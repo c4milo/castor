@@ -22,8 +22,9 @@ def host(name: str, url: str, serial_number: str) -> ComputerSystem:
             file  = "boot_hosts_secrets.json",
             names = ["bmc", name],
         ),
-        # Put the certificate of your BMCs here. castor does not read it until it has HTTPS.
-        certificate = "certificates/bmc_authority.pem",
+        # Save the certificate of each BMC there, such as certificates/web-1.pem. castor sends the password only to a BMC that has
+        # the key of its certificate.
+        certificate = "certificates/%s.pem" % name,
     )
     return redfish.computer_system(
         name          = name,

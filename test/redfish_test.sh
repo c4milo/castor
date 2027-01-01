@@ -1,13 +1,14 @@
 #!/bin/bash
-# Runs `castor apply` and `castor run` against the BMC of fake_bmc_server.zig, over HTTP on this computer. One dry run also
-# reads AWS from fake_ec2_server.zig.
-# Usage: redfish_test.sh <castor> <fake_bmc> <fake_ec2>
+# Runs `castor apply` and `castor run` against the BMC of fake_bmc_server.zig, over HTTP and HTTPS on this computer. One dry
+# run also reads AWS from fake_ec2_server.zig.
+# Usage: redfish_test.sh <castor> <fake_bmc> <fake_ec2> <folder with the certificates>
 # bash 3.2 of macOS does not stop at a `[[ ]]` that fails, so each one has `|| exit 1`.
 set -euo pipefail
 
 castor=$(realpath "$1")
 fake_bmc=$(realpath "$2")
 fake_ec2=$(realpath "$3")
+certificates=$(realpath "$4")
 folder=$(mktemp -d)
 server=
 ec2_server=
@@ -36,13 +37,13 @@ start() {
   "$fake_bmc" port "$@" >> requests &
   server=$!
   wait_for_port port
-  write_file "http://127.0.0.1:$(< port)"
+  write_file "${scheme:-http}://127.0.0.1:$(< port)"
 }
 
 write_file() {
   cat > rack.star <<STAR
 project(name = "rack")
-bmc = redfish.service(name = "bmc-1", url = "$1", username = "castor", password = encrypted_secret(file = "secrets.json", names = ["${key:-bmc}"]))
+bmc = redfish.service(name = "bmc-1", url = "$1", username = "castor", password = encrypted_secret(file = "secrets.json", names = ["${key:-bmc}"])${tls:-})
 host = redfish.computer_system(name = "web-1", service = bmc, serial_number = "${serial_number:-EXAMPLE1}")
 redfish.virtual_media(system = host, image = "https://images.example.com/web-1.iso")
 ${second_host:-}
@@ -178,8 +179,51 @@ start On ''
 expect 1 'castor: cannot apply: web-2, at the BMC bmc-1: it is the same host as web-1 of the file. Declare each host once' apply rack.star
 expect_requests
 second_host=
-write_file 'https://192.0.2.10'
-expect 1 '{"type":"error","kind":"apply","message":"the BMC bmc-1 has an https URL, and castor has no HTTPS yet","service":"bmc-1"}' apply --dry-run --json rack.star
+
+# HTTPS. The certificate names localhost and not the address, because castor compares only its key.
+cp "$certificates"/{server,expired,root,key}.pem .
+exception='bmc-1: allow_classical_key_exchange lets this BMC use a key exchange that a quantum computer could break'
+tls=', certificate = "server.pem"' scheme=https start On "$old" over_tls
+expect 0 "web-1: replaced $old with $image"$'\n''1 changed, 0 the same. castor restarted no host' apply rack.star
+expect 0 "web-1: the BMC accepted the restart (GracefulRestart). The next boot starts from $image"$'\n''A BMC cannot say which system started, so look at the console of the host' run rack.star web-1 boot_iso
+expect_requests 'POST /redfish/v1/Drives/Cd/Eject {}' "$insert" "$boot" "${reset}GracefulRestart\"}"
+# castor does not read the dates.
+tls=', certificate = "expired.pem"' write_file "https://127.0.0.1:$(< port)"
+expect 0 '0 changed, 1 the same. castor restarted no host' apply rack.star
+# The output names each BMC with the exception.
+tls=', certificate = "server.pem", allow_classical_key_exchange = True' write_file "https://127.0.0.1:$(< port)"
+expect 0 "$exception"$'\n''0 changed, 1 the same. castor restarted no host' apply rack.star
+expect 0 "$exception"$'\nRedfish\n\n= 3 the same' apply --dry-run rack.star
+expect 0 '{"type":"warning","kind":"classical_key_exchange","message":"'"${exception#bmc-1: }"'","function":"redfish.service","name":"bmc-1","file":"rack.star","line":2,"column":22}
+{"type":"summary","changed":0,"same":1}' apply --json rack.star
+output=$(run run --json rack.star web-1 boot_iso)
+[[ $output == '{"type":"warning",'*$'\n{"type":"action",'* ]] || exit 1
+[[ $(run show rack.star) == *'allow_classical_key_exchange = True'* ]] || exit 1
+# Another server, or the certificate of the authority, gets no request.
+: > requests
+tls=', certificate = "root.pem"' write_file "https://127.0.0.1:$(< port)"
+expect 1 'castor: cannot apply: the BMC bmc-1: it has another certificate than root.pem, so castor sent no password. Compare the file with the certificate that the web interface of the BMC shows. It must be the certificate of the BMC itself, and not the one of the authority that signed it. If they are the same, the certificate breaks a rule of X.509, for example with the version 1 or the serial number 0. Make a new one in the BMC' apply rack.star
+[[ ! -s requests ]] || exit 1
+# What castor refuses before the first request.
+tls= write_file 'https://192.0.2.10'
+expect 1 '{"type":"error","kind":"apply","message":"the BMC bmc-1: it has no certificate. castor needs the certificate of a BMC, because it cannot check an IP address with the authorities of your computer yet. Save the certificate in a PEM file, and give its path as certificate","file":"rack.star","line":2,"column":22,"service":"bmc-1"}' apply --dry-run --json rack.star
+tls=', certificate = "server.pem"' write_file 'https://web-1.example.com'
+expect 1 'castor: cannot run: rack.star:2:22: the BMC bmc-1: url has the name web-1.example.com, and castor cannot look up a name yet. Write the IP address of the BMC' run rack.star web-1 boot_iso
+tls=', certificate = "none.pem"' write_file 'https://192.0.2.10'
+expect 1 'castor: cannot apply: rack.star:2:22: the BMC bmc-1: castor cannot use none.pem: there is no such file' apply rack.star
+tls=', certificate = "key.pem"' write_file 'https://192.0.2.10'
+expect 1 'castor: cannot apply: rack.star:2:22: the BMC bmc-1: castor cannot use key.pem: it must have 1 to 4 certificates in the PEM format, and nothing else, such as a private key' apply rack.star
+stop
+tls=', certificate = "server.pem"' write_file "https://127.0.0.1:$(< port)"
+expect 1 'castor: cannot apply: the BMC bmc-1: castor could not connect to it, or it closed the connection in the TLS handshake. Check the url of the redfish.service, and that the BMC is on and has TLS 1.3' apply rack.star
+# castor names each BMC with a mistake, and not only the first one.
+second_host='redfish.service(name = "bmc-2", url = "https://192.0.2.11", username = "castor", password = encrypted_secret(file = "secrets.json", names = ["bmc"]))'
+tls=', certificate = "none.pem"' write_file 'https://192.0.2.10'
+expect 1 'castor: cannot apply: rack.star:2:22: the BMC bmc-1: castor cannot use none.pem: there is no such file
+castor: cannot apply: rack.star:5:16: the BMC bmc-2: it has no certificate. castor needs the certificate of a BMC, because it cannot check an IP address with the authorities of your computer yet. Save the certificate in a PEM file, and give its path as certificate' apply rack.star
+second_host=
+
+start On ''
 write_file "http://127.0.0.1:$(< port)"
 key_file=none expect 1 'castor: cannot apply: cannot read your key: you have no key. Make one with castor secrets keygen' apply rack.star
 key_file=$folder/ben.key run secrets keygen ben 2> /dev/null

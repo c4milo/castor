@@ -133,13 +133,17 @@ pub fn build(b: *std.Build) void {
     test_step.dependOn(&secrets_test.step);
 
     const bmc = b.addExecutable(.{ .name = "fake_bmc", .root_module = b.createModule(.{ .root_source_file = b.path("test/fake_bmc_server.zig"), .target = target, .optimize = optimize }) });
+    bmc.root_module.addImport("colibri", colibri.module("colibri"));
     bmc.root_module.addImport("redfish", redfish);
+    bmc.root_module.addImport("stdx", stdx);
+    for ([_][]const u8{ "server.pem", "key.pem" }) |name| bmc.root_module.addAnonymousImport(name, .{ .root_source_file = b.path(b.fmt("src/io/test_tls/{s}", .{name})) });
     const redfish_test = b.addSystemCommand(&.{"bash"});
     redfish_test.addFileArg(b.path("test/redfish_test.sh"));
     redfish_test.addFileArg(executable.getEmittedBin());
     redfish_test.addFileArg(bmc.getEmittedBin());
     const fake_ec2 = b.addExecutable(.{ .name = "fake_ec2", .root_module = b.createModule(.{ .root_source_file = b.path("test/fake_ec2_server.zig"), .target = target, .optimize = optimize }) });
     redfish_test.addFileArg(fake_ec2.getEmittedBin());
+    redfish_test.addDirectoryArg(b.path("src/io/test_tls"));
     redfish_test.expectExitCode(0);
     test_step.dependOn(&redfish_test.step);
 

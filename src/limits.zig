@@ -165,6 +165,10 @@ pub const redfish_answer_bytes: usize = 1 << 20;
 /// How long castor waits for the next byte of an answer. Some BMCs answer only after they have opened the image.
 pub const redfish_read_seconds_max: u64 = 120;
 pub const redfish_session_bytes: usize = 16 << 20;
+/// The file of `certificate`.
+pub const redfish_certificate_file_bytes_max: usize = 64 << 10;
+/// The certificates in it. chapulin takes 4 keys for one server.
+pub const redfish_certificates_max: usize = 4;
 
 /// For TCP and UDP. Port 0 is reserved.
 pub const port: Range = .{ .min = 1, .max = 65_535 };

@@ -71,8 +71,11 @@ pub const SecretReference = @import("builtin/encrypted_secret.zig").SecretRefere
 pub const ImageChangeShow = @import("show_image_change.zig").ImageChangeShow;
 pub const OldImage = @import("show_image_change.zig").OldImage;
 pub const hidden_image = @import("show_image_change.zig").hidden_image;
+pub const show_classical_key_exchange = @import("show_image_change.zig").show_classical_key_exchange;
 pub const show_boot = @import("show_image_change.zig").show_boot;
 pub const VisibleText = @import("uikit").VisibleText;
+/// Reads the URL of a BMC.
+pub const parse_redfish_url = @import("resources/redfish/url.zig").parse_service;
 
 /// Reads the resources that the files use and do not declare.
 pub const DataSourceProblem = @import("resources/aws/data_source_reader.zig").Problem;

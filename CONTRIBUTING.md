@@ -52,6 +52,15 @@ emulator can download. Never test castor with a real BMC that is not yours:
 uvx --from sushy-tools sushy-emulator --fake -i 127.0.0.1 --port 8000
 ```
 
+sushy-tools has HTTPS with only TLS 1.2, which castor refuses. This command turns on TLS 1.3. It needs a Python with OpenSSL 3.5
+or later, for the post-quantum key exchange. Give `certificate = "server.pem"` in the file:
+
+```sh
+uvx --from sushy-tools python -c 'import ssl; ssl.PROTOCOL_TLSv1_2 = ssl.PROTOCOL_TLS_SERVER
+from sushy_tools.emulator.main import main; main()' --fake -i 127.0.0.1 --port 8000 \
+  --ssl-certificate src/io/test_tls/server.pem --ssl-key src/io/test_tls/key.pem
+```
+
 The tests of the HTTP client use the certificates and the key in `src/io/test_tls/`. To make new ones, run
 `src/io/test_tls/make.sh`. It needs OpenSSL 3.4 or later.
 
@@ -208,7 +217,8 @@ explains how to take a newer schema, and how to refuse a key.
 | [src/io/aws_transport.zig](src/io/aws_transport.zig) and [src/io/secret_filter.zig](src/io/secret_filter.zig) | The part that sends each request and reads its answer, and the part that hides a credential in an answer |
 | [src/io/http_client.zig](src/io/http_client.zig) | The HTTP client, which keeps a connection to one server |
 | [src/connection_failure.zig](src/connection_failure.zig) and [src/io/aws_failure.zig](src/io/aws_failure.zig) | Why castor could not connect to a provider, and the words for AWS |
-| [src/io/redfish_client.zig](src/io/redfish_client.zig) | The part that sends requests to an emulator of a BMC |
+| [src/io/redfish_client.zig](src/io/redfish_client.zig) | The part that sends requests to a BMC |
+| [src/cli/bmc_trust.zig](src/cli/bmc_trust.zig) and [src/io/server_certificates.zig](src/io/server_certificates.zig) | How castor knows that a server is the BMC of the file, and why TLS failed |
 | [src/cli/redfish_commands.zig](src/cli/redfish_commands.zig) | What `castor apply` and `castor run` do with a BMC |
 | [src/configuration.zig](src/configuration.zig) | The run of the files |
 | [src/builtin/](src/builtin) | The [built-in functions](docs/functions.md) that belong to no cloud provider, and the computation under them |

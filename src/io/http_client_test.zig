@@ -71,12 +71,12 @@ const Fixture = struct {
     http: HttpClient,
     memory: [64]u8 = undefined,
 
-    fn init(fixture: *Fixture, connections: []const Connection, options: struct { addresses: []const Address = &.{ipv4}, trust: ?http_client.Trust = null }) !void {
+    fn init(fixture: *Fixture, connections: []const Connection, options: struct { addresses: []const Address = &.{ipv4}, trust: ?http_client.Trust = null, allow_classical_key_exchange: bool = false }) !void {
         const io = testing.io;
         var address: Io.net.IpAddress = try .parse("127.0.0.1", 0);
         fixture.* = .{ .server = try address.listen(io, .{}), .served = undefined, .http = undefined };
         errdefer fixture.server.deinit(io);
-        fixture.http.init(io, .{ .addresses = options.addresses, .port = fixture.server.socket.address.getPort(), .authority = "localhost", .trust = options.trust, .read_seconds_max = 1 }, crypto_context());
+        fixture.http.init(io, .{ .addresses = options.addresses, .port = fixture.server.socket.address.getPort(), .authority = "localhost", .trust = options.trust, .allow_classical_key_exchange = options.allow_classical_key_exchange, .read_seconds_max = 1 }, crypto_context());
         fixture.served = try io.concurrent(serve, .{ io, &fixture.server, connections, &fixture.seen });
     }
 
@@ -196,7 +196,7 @@ fn extension_of(record: []const u8, wanted: u16) ![]const u8 {
 test "over TLS, the client offers only TLS 1.3 and the post-quantum key exchange" {
     var roots: Roots = .{};
     var fixture: Fixture = undefined;
-    try fixture.init(&.{.{ .answers = &.{""} }}, .{ .trust = .{ .roots = try roots.read(@embedFile("test_tls/root.pem")), .server_name = "localhost" } });
+    try fixture.init(&.{.{ .answers = &.{""} }}, .{ .trust = .{ .web_pki = .{ .anchors = try roots.read(@embedFile("test_tls/root.pem")), .server_name = "localhost" } } });
     defer fixture.deinit();
     // The server closes the connection in the handshake.
     try testing.expectError(error.NotConnected, fixture.send());
@@ -213,12 +213,23 @@ test "over TLS, the client offers only TLS 1.3 and the post-quantum key exchange
     try testing.expectEqual(shares.len, 6 + std.mem.readInt(u16, shares[4..6], .big));
 }
 
+test "with the exception, the client still offers only TLS 1.3, and the post-quantum key exchange first" {
+    var fixture: Fixture = undefined;
+    try fixture.init(&.{.{ .answers = &.{""} }}, .{ .trust = .{ .pins = .{ .pins = &.{@splat(0)} } }, .allow_classical_key_exchange = true });
+    defer fixture.deinit();
+    try testing.expectError(error.NotConnected, fixture.send());
+    const record = fixture.seen.last[0..fixture.seen.last_len];
+    try testing.expectEqualStrings("\x02\x03\x04", try extension_of(record, 43));
+    // X25519MLKEM768, X25519 and P-256.
+    try testing.expectEqualStrings("\x00\x06\x11\xec\x00\x1d\x00\x17", try extension_of(record, 10));
+}
+
 test "the client reports the alert of a server that refuses the handshake" {
     // handshake_failure, protocol_version, and a number that has no name.
     for ([_]u8{ 40, 70, 200 }) |description| {
         var roots: Roots = .{};
         var fixture: Fixture = undefined;
-        try fixture.init(&.{.{ .answers = &.{&.{ 0x15, 3, 3, 0, 2, 2, description }}, .stays_open = true }}, .{ .trust = .{ .roots = try roots.read(@embedFile("test_tls/root.pem")), .server_name = "localhost" } });
+        try fixture.init(&.{.{ .answers = &.{&.{ 0x15, 3, 3, 0, 2, 2, description }}, .stays_open = true }}, .{ .trust = .{ .web_pki = .{ .anchors = try roots.read(@embedFile("test_tls/root.pem")), .server_name = "localhost" } } });
         defer fixture.deinit();
         try testing.expectError(error.TlsRefused, fixture.send());
         try testing.expectEqual(description, @intFromEnum(fixture.http.alert.?.description));
@@ -283,7 +294,7 @@ fn send_over_tls(http: *HttpClient, certificate: []const u8, root: []const u8, s
     try tls_server.start(certificate);
     defer tls_server.stop();
     var roots: Roots = .{};
-    http.init(testing.io, .{ .addresses = &.{ipv4}, .port = tls_server.engine.port(), .authority = "localhost", .trust = .{ .roots = try roots.read(root), .server_name = server_name } }, crypto_context());
+    http.init(testing.io, .{ .addresses = &.{ipv4}, .port = tls_server.engine.port(), .authority = "localhost", .trust = .{ .web_pki = .{ .anchors = try roots.read(root), .server_name = server_name } } }, crypto_context());
     defer http.close();
     var memory: [64]u8 = undefined;
     for (0..2) |_| try testing.expectEqualStrings("hello", (try http.send(post, &memory)).body);

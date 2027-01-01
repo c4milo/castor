@@ -192,6 +192,16 @@ pub const JsonShow = struct {
         try line.end();
     }
 
+    /// `position` is the one of the `redfish.service`.
+    pub fn show_service_refusal(json: JsonShow, kind: []const u8, message: []const u8, service: []const u8, position: alondra.Position) Error!void {
+        var line: Line = try .start(json.writer, "error");
+        try line.member("kind", kind);
+        try line.member("message", message);
+        try json.write_position(&line, position);
+        try line.member("service", service);
+        try line.end();
+    }
+
     fn start_mistake(json: JsonShow, kind: []const u8, found: FailureReport.Found) Error!Line {
         var line: Line = try .start(json.writer, "error");
         try line.member("kind", kind);

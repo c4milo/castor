@@ -76,7 +76,7 @@ const usage =
     \\--account-name <name>, the name of the account in the code. With --project <name>, the code names this project, as
     \\each file with resources must do once.
     \\
-    \\castor has no HTTPS for a BMC yet. So it reaches one only at an http URL of this computer, such as that of an emulator.
+    \\castor connects to a BMC at an IP address. It needs the certificate of the BMC, in the file that certificate names.
     \\
     \\castor does not call AWS yet. For adopt, identity, and apply --dry-run with resources of AWS, start an emulator on this
     \\computer, and set AWS_ENDPOINT_URL to its URL, such as http://127.0.0.1:4566. castor takes temporary credentials from
@@ -303,6 +303,7 @@ fn start_redfish(init: std.process.Init, configuration: *const castor.Configurat
     return .{
         .configuration = configuration,
         .secrets = .{ .files = secrets, .keys = .{ .io = init.io, .arena = arena, .environment = init.environ_map }, .crypto = crypto },
+        .trust = .{ .files = secrets.sources, .crypto = crypto, .arena = arena },
         .reporter = reporter,
         .arena = arena,
     };

@@ -1,12 +1,11 @@
-//! Sends the requests of a Redfish session to a program on this computer, such as an emulator. castor has no HTTPS client yet,
-//! so it cannot reach a real BMC.
+//! Sends the requests of a Redfish session to a BMC with HTTPS, or to a program on this computer, such as an emulator.
 const std = @import("std");
 const castor = @import("castor");
 const http_client = @import("http_client.zig");
-const LocalEndpoint = @import("aws_endpoint.zig").LocalEndpoint;
 const redfish = @import("redfish");
 const stdx = @import("stdx");
 
+const Address = http_client.Address;
 const Allocator = std.mem.Allocator;
 const Answer = http_client.Answer;
 const Header = http_client.Header;
@@ -19,17 +18,30 @@ const limits = castor.limits;
 /// It must not move after `init`.
 pub const RedfishClient = struct {
     http: HttpClient,
+    /// `http` has a slice of them.
+    addresses: [addresses_max]Address,
     /// Holds the body and the headers of the last answer.
     answer: []u8,
 
-    /// `url` is the one of a `redfish.service`.
-    pub fn init(client: *RedfishClient, gpa: Allocator, io: Io, url: []const u8, crypto: stdx.crypto.Context) (Allocator.Error || error{NoHttps})!void {
-        const endpoint = LocalEndpoint.parse(url) catch return error.NoHttps;
+    pub const Options = struct {
+        /// The one of a `redfish.service`. It must live as long as the client.
+        url: []const u8,
+        /// The keys that the BMC can have. castor uses them only for HTTPS. They must live as long as the client.
+        pins: []const http_client.Pin,
+        allow_classical_key_exchange: bool,
+    };
+
+    pub fn init(client: *RedfishClient, gpa: Allocator, io: Io, options: Options, crypto: stdx.crypto.Context) (Allocator.Error || error{NoNameLookup})!void {
+        // The check of the `redfish.service` passed.
+        const url = castor.parse_redfish_url(options.url) catch unreachable;
+        client.addresses, const addresses_len = try addresses_of(url.host);
         client.answer = try gpa.alloc(u8, limits.redfish_answer_bytes);
         client.http.init(io, .{
-            .addresses = endpoint.addresses,
-            .port = endpoint.port,
-            .authority = endpoint.authority,
+            .addresses = client.addresses[0..addresses_len],
+            .port = url.port,
+            .authority = authority_of(options.url),
+            .trust = if (url.scheme == .https) .{ .pins = .{ .pins = options.pins } } else null,
+            .allow_classical_key_exchange = options.allow_classical_key_exchange,
             .read_seconds_max = limits.redfish_read_seconds_max,
         }, crypto);
     }
@@ -85,6 +97,28 @@ pub const RedfishClient = struct {
         return response;
     }
 };
+
+/// `localhost` has an IPv4 address and an IPv6 address.
+const addresses_max = 2;
+
+/// castor looks up no name, so that `localhost` cannot be another computer.
+pub fn addresses_of(host: []const u8) error{NoNameLookup}!struct { [addresses_max]Address, usize } {
+    if (std.mem.eql(u8, host, "localhost")) return .{ .{ http_client.loopback_ipv4, http_client.loopback_ipv6 }, 2 };
+    const is_ipv6 = host[0] == '[';
+    const text = if (is_ipv6) host[1 .. host.len - 1] else host;
+    const parsed = Io.net.IpAddress.parse(text, 0) catch return error.NoNameLookup;
+    const address: Address = switch (parsed) {
+        .ip4 => |ip4| .init(&ip4.bytes, 0),
+        .ip6 => |ip6| .init(&ip6.bytes, 0),
+    };
+    return .{ .{ address, undefined }, 1 };
+}
+
+/// The host, and the port if the URL has one.
+fn authority_of(url: []const u8) []const u8 {
+    _, const rest = std.mem.cut(u8, url, "://").?;
+    return std.mem.cutSuffix(u8, rest, "/") orelse rest;
+}
 
 /// The token or the login, the ETag, and the type of the body.
 const headers_max = 3;
@@ -158,7 +192,7 @@ test "a request and its answer" {
     defer server.deinit(io);
     var url: [64]u8 = undefined;
     var client: RedfishClient = undefined;
-    try client.init(std.testing.allocator, io, try std.fmt.bufPrint(&url, "http://127.0.0.1:{d}", .{server.socket.address.getPort()}), stdx.crypto.init(.detect(), random.interface()));
+    try client.init(std.testing.allocator, io, .{ .url = try std.fmt.bufPrint(&url, "http://127.0.0.1:{d}", .{server.socket.address.getPort()}), .pins = &.{}, .allow_classical_key_exchange = false }, stdx.crypto.init(.detect(), random.interface()));
     defer client.deinit(std.testing.allocator);
     var seen: [1024]u8 = undefined;
     var served = try io.concurrent(answer_once, .{ io, &server, "HTTP/1.1 201 Created\r\nLocation: /redfish/v1/a\r\nX-Auth-Token: b\r\nETag: \"c\"\r\nContent-Length: 2\r\n\r\n{}", &seen });
@@ -186,14 +220,30 @@ test "a BMC that never answers" {
     defer server.deinit(io);
     var url: [64]u8 = undefined;
     var client: RedfishClient = undefined;
-    try client.init(std.testing.allocator, io, try std.fmt.bufPrint(&url, "http://127.0.0.1:{d}", .{server.socket.address.getPort()}), stdx.crypto.init(.detect(), random.interface()));
+    try client.init(std.testing.allocator, io, .{ .url = try std.fmt.bufPrint(&url, "http://127.0.0.1:{d}", .{server.socket.address.getPort()}), .pins = &.{}, .allow_classical_key_exchange = false }, stdx.crypto.init(.detect(), random.interface()));
     defer client.deinit(std.testing.allocator);
     client.http.server.read_seconds_max = 1;
     const interface = client.interface();
     try std.testing.expectError(error.Timeout, interface.send(interface.context, &.{ .method = .GET, .path = "/redfish/v1/" }));
 }
 
-test "castor reaches no BMC without HTTPS" {
-    var client: RedfishClient = undefined;
-    try std.testing.expectError(error.NoHttps, client.init(std.testing.allocator, std.testing.io, "https://192.0.2.10", stdx.crypto.init(.detect(), random.interface())));
+test "the addresses of a BMC" {
+    for ([_]struct { []const u8, []const []const u8 }{
+        .{ "192.0.2.10", &.{&.{ 192, 0, 2, 10 }} },
+        .{ "[2001:db8::10]", &.{"\x20\x01\x0d\xb8" ++ "\x00" ** 11 ++ "\x10"} },
+        .{ "localhost", &.{ &.{ 127, 0, 0, 1 }, "\x00" ** 15 ++ "\x01" } },
+    }) |case| {
+        const addresses, const len = try addresses_of(case[0]);
+        try std.testing.expectEqual(case[1].len, len);
+        for (case[1], addresses[0..len]) |bytes, address| try std.testing.expectEqual(Address.init(bytes, 0), address);
+    }
+    try std.testing.expectError(error.NoNameLookup, addresses_of("web-1.example.com"));
+}
+
+test "the host header has the port of the URL" {
+    for ([_]struct { []const u8, []const u8 }{
+        .{ "https://192.0.2.10", "192.0.2.10" },
+        .{ "https://192.0.2.10/", "192.0.2.10" },
+        .{ "https://[2001:db8::10]:8443/", "[2001:db8::10]:8443" },
+    }) |case| try std.testing.expectEqualStrings(case[1], authority_of(case[0]));
 }
