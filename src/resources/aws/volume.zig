@@ -2,6 +2,7 @@
 const std = @import("std");
 const alondra = @import("alondra");
 const checks = @import("checks.zig");
+const data_source = @import("data_source.zig");
 const dique = @import("dique");
 const ec2_instance = @import("ec2_instance.zig");
 const limits = @import("../../limits.zig");
@@ -121,10 +122,10 @@ pub const VolumeAttachment = struct {
         const volume = scope.resources.get(attachment.volume);
         const instance = scope.resources.get(attachment.instance);
         try checks.check_same_location(scope, attachment, "instance", attachment.instance);
-        const subnet = scope.resources.get(instance.subnet);
-        if (!std.mem.eql(u8, volume.availability_zone, subnet.availability_zone)) {
-            return scope.refuse("instance", "{s} is in {s}, and the volume {s} is in {s}", .{ instance.name, subnet.availability_zone, volume.name, volume.availability_zone });
-        }
+        const zone = try data_source.value_of(scope, "instance", instance.subnet, "availability_zone");
+        if (zone) |known| if (!std.mem.eql(u8, volume.availability_zone, known)) {
+            return scope.refuse("instance", "{s} is in {s}, and the volume {s} is in {s}", .{ instance.name, known, volume.name, volume.availability_zone });
+        };
         try check_not_root(scope, attachment.device);
         var attachments = scope.resources.all(VolumeAttachment);
         while (attachments.next()) |other| {

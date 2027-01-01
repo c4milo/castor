@@ -44,9 +44,9 @@ expect_usage 'castor: Unknown command: bild' bild app/image.star
 expect_usage 'castor: Unknown option: --force' build app/image.star --force
 expect_usage 'castor: show needs a file' show
 expect_usage 'castor: apply needs a file' apply --dry-run
-expect_usage 'castor: apply cannot change a resource yet. Give --dry-run to print what differs' apply app/image.star
-expect_usage 'castor: apply cannot change a resource yet. Give --dry-run to print what differs' apply --json app/image.star
-expect_usage 'castor: apply cannot change a resource yet. Give --dry-run to print what differs' apply
+expect_usage 'castor: apply cannot change a resource yet. Give --dry-run to print what it would do' apply app/image.star
+expect_usage 'castor: apply cannot change a resource yet. Give --dry-run to print what it would do' apply --json app/image.star
+expect_usage 'castor: apply cannot change a resource yet. Give --dry-run to print what it would do' apply
 expect_usage 'castor: --dry-run takes no value' apply --dry-run=true app/image.star
 expect_usage 'castor: Unexpected argument: more' apply app/image.star --dry-run more
 expect_usage 'castor: Unknown option: --dry-run' show --dry-run app/image.star
@@ -89,7 +89,7 @@ done
 skipped='castor: app/main.star declares nothing. It has a function main, which castor calls only with --arguments <values.json>'
 expect 0 "$skipped"$'\n0 resources' show app/main.star
 expect 1 "$skipped" build app/main.star out
-[[ $("$castor" show --json app/main.star 2> errors) == '{"type":"summary","resources":0,"images":0}' && $(< errors) == "$skipped" ]] || exit 1
+[[ $("$castor" show --json app/main.star 2> errors) == '{"type":"summary","resources":0,"images":0,"data_sources":0,"unchecked":0}' && $(< errors) == "$skipped" ]] || exit 1
 # A main from another file, or one that is not a function, gives no warning.
 echo 'load("main.star", "main")' > app/other.star
 expect 0 '0 resources' show app/other.star
@@ -124,7 +124,7 @@ echo 'coreweave_object_storage_bucket(name = "files", zone = "US-EAST-04A")' > a
 expect 0 'coreweave_object_storage_bucket "files"  # coreweave.star:1
     castor cannot compare this type yet
 
-0 the same, 0 different, 0 missing, 1 not compared, 0 not declared' apply --dry-run app/coreweave.star
+0 to create, 0 to change, 0 to replace, 0 the same, 1 not compared, 0 not declared' apply --dry-run app/coreweave.star
 export AWS_ENDPOINT_URL=http://127.0.0.1:5000
 expect 1 'castor: cannot compare: set AWS_SHARED_CREDENTIALS_FILE to a file with temporary credentials of the emulator' apply --dry-run app/empty.star
 cat > app/two.star <<'STAR'
@@ -359,7 +359,7 @@ refused=$("$castor" fmt files 2>&1) && exit 1
 [[ $refused == *"Got '='"*'files/deep/b.star:1:5'* && $refused == *'files/deep/c.star'* && $(< files/deep/b.star) == 'x = = 1' ]] || exit 1
 # With --json, the standard output has the mistakes too, and the standard error has nothing of castor.
 json=$("$castor" show --json app/image.star 2> errors)
-[[ $json == '{"type":"image","function":"oci_image",'*'"digest":"'"$digest"'"}'$'\n''{"type":"summary","resources":0,"images":1}' && ! -s errors ]] || exit 1
+[[ $json == '{"type":"image","function":"oci_image",'*'"digest":"'"$digest"'"}'$'\n''{"type":"summary","resources":0,"images":1,"data_sources":0,"unchecked":0}' && ! -s errors ]] || exit 1
 [[ $("$castor" show app/image.star --json) == "$json" ]] || exit 1
 expect 1 '{"type":"error","kind":"read","message":"there is no such file","file":"none.star"}' show --json none.star
 expect 1 '{"type":"error","kind":"syntax","message":"got '"'='"', want primary expression","file":"files/deep/b.star","line":1,"column":5,"headline":"Got '"'='"', want primary expression"}' show --json files/deep/b.star

@@ -2,6 +2,7 @@
 const std = @import("std");
 const alondra = @import("alondra");
 const checks = @import("checks.zig");
+const data_source = @import("data_source.zig");
 const dique = @import("dique");
 const domain_name = @import("../domain_name.zig");
 const ipv4_block = @import("../ipv4_block.zig");
@@ -81,6 +82,7 @@ pub const VpcDhcpOptionsAssociation = struct {
     pub const parent = "vpc";
 
     pub fn check(association: VpcDhcpOptionsAssociation, scope: Scope) Error!void {
+        try data_source.refuse_change(scope, "vpc", association.vpc);
         try checks.check_same_location(scope, association, "dhcp_options", association.dhcp_options);
     }
 };

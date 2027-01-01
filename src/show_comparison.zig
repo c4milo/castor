@@ -1,8 +1,11 @@
-//! Writes what a comparison found, in the notation of the files. It leaves out each resource that is the same at AWS.
+//! Writes what a comparison found, and what castor has to do for each resource, in the notation of the files. It leaves out
+//! each resource that is the same at AWS.
 const std = @import("std");
 const comparison_module = @import("resources/aws/comparison.zig");
 const ec2_image = @import("resources/aws/ec2_image.zig");
+const plan = @import("plan.zig");
 const show = @import("show.zig");
+const show_data_source = @import("show_data_source.zig");
 const uikit = @import("uikit");
 
 const Comparison = comparison_module.Comparison;
@@ -18,14 +21,20 @@ const Writer = std.Io.Writer;
 /// `comparison` is the result of a run with the resources of `configuration`.
 pub fn show_comparison(configuration: *const Configuration, comparison: *const Comparison, writer: *Writer) Error!void {
     const printer: Printer = .{ .resources = &configuration.resources, .canvas = .plain(writer) };
-    for (configuration.resources.entries.items, comparison.states.items) |entry, state| {
-        if (state.outcome() == .same) continue;
+    const resources = &configuration.resources;
+    const states = comparison.states.items;
+    try show_data_source.write_all(printer);
+    for (resources.entries.items, states, 0..) |*entry, state, index| {
+        if (state.outcome() == .same and !show_data_source.has_unchecked(resources, index)) continue;
         switch (entry.resource) {
             inline else => |declared, tag| {
                 try show.write_heading(printer.canvas, @tagName(tag), declared, &entry.trace);
+                try write_action(printer, state, entry.dependencies, states);
                 try write_state(printer, declared, state);
             },
         }
+        if (state.outcome() == .same) try writer.writeAll("    the same\n");
+        try show_data_source.write_unchecked(printer, index);
         try writer.writeByte('\n');
     }
     for (comparison.undeclared.items) |undeclared| {
@@ -36,9 +45,11 @@ pub fn show_comparison(configuration: *const Configuration, comparison: *const C
         try writer.writeAll(", and the files do not declare it\n\n");
     }
     const counts = comparison.count_outcomes();
-    try writer.print("{d} the same, {d} different, {d} missing, {d} not compared, {d} not declared\n", .{
-        counts.get(.same), counts.get(.different), counts.get(.missing), counts.get(.not_compared), comparison.undeclared.items.len,
+    const actions = plan.count_actions(states);
+    try writer.print("{d} to create, {d} to change, {d} to replace, {d} the same, {d} not compared, {d} not declared\n", .{
+        actions.get(.create), actions.get(.change), actions.get(.replace), counts.get(.same), counts.get(.not_compared), comparison.undeclared.items.len,
     });
+    try show_data_source.write_read(printer);
 }
 
 /// Writes which resource AWS has twice, after `error.SameNameTwice`.
@@ -51,11 +62,43 @@ pub fn show_same_name(configuration: *const Configuration, same_name: Comparison
     });
 }
 
+/// Writes a line such as `create, after aws_subnet "web-a", 2 aws_route (web.star:12)`.
+fn write_action(printer: Printer, state: State, dependencies: []const u32, states: []const State) Error!void {
+    const action = plan.action_of(state) orelse return;
+    const writer = printer.canvas.terminal.writer;
+    try writer.print("    {t}", .{action});
+    var start: []const u8 = ", after ";
+    for (dependencies, 0..) |index, position| {
+        if (!plan.must_wait_for(states[index])) continue;
+        // The first one with this reference has the number of all of them.
+        if (count_waiting(printer, dependencies[0..position], states, index, 1) > 0) continue;
+        const count = count_waiting(printer, dependencies[position..], states, index, dependencies.len);
+        try writer.writeAll(start);
+        if (count > 1) try writer.print("{d} ", .{count});
+        try printer.write_entry_reference(index);
+        start = ", ";
+    }
+    try writer.writeByte('\n');
+    if (action == .replace) try writer.writeAll("    castor does not show yet which resources inside it need a replacement too\n");
+}
+
+/// How many of the dependencies have the same reference as the resource at `index`, such as the routes of one loop. It leaves
+/// out those that are ready, and stops at `count_max`.
+fn count_waiting(printer: Printer, dependencies: []const u32, states: []const State, index: u32, count_max: usize) usize {
+    var count: usize = 0;
+    for (dependencies) |other| {
+        if (count == count_max) break;
+        count += @intFromBool(plan.must_wait_for(states[other]) and printer.has_same_reference(index, other));
+    }
+    return count;
+}
+
 fn write_state(printer: Printer, declared: anytype, state: State) Error!void {
     const writer = printer.canvas.terminal.writer;
     const found = switch (state) {
         .not_compared => return writer.writeAll("    castor cannot compare this type yet\n"),
-        .missing => return writer.writeAll("    missing\n"),
+        // The action says it.
+        .missing => return,
         .found => |found| found,
     };
     if (found.id) |id| try writer.print("    ID {f}\n", .{VisibleText{ .text = id }});

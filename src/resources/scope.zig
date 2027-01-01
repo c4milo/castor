@@ -1,6 +1,7 @@
 //! What the check of a resource needs: the resources before it, and a way to fail with the words that alondra uses.
 const std = @import("std");
 const alondra = @import("alondra");
+const DependencyList = @import("dependency_list.zig").DependencyList;
 const dique = @import("dique");
 const limits = @import("../limits.zig");
 const MaskableText = @import("../builtin/mask.zig").MaskableText;
@@ -29,12 +30,16 @@ pub fn count_given(declared: anytype, comptime fields: anytype) usize {
 pub const Scope = struct {
     evaluator: *alondra.Evaluator,
     resources: *const resource_list.ResourceList,
+    /// Keeps the positions of the resources that this one waits for.
+    dependencies: *DependencyList,
     /// Keeps the parts of a mistake. A check can give it a headline, a note and a help before it fails.
     mistake: *Mistake,
     /// The function that the file called.
     function: []const u8,
     /// The element of a list or a dict, or the record in a parameter, that the check looks at, if any.
     element: ?Element = null,
+    /// Gets the checks that need an unknown value.
+    unchecked: *std.ArrayList(resource_list.Unchecked),
 
     // The declarations that dique needs.
     pub const Error = alondra.Error;
@@ -57,6 +62,12 @@ pub const Scope = struct {
             if (element.index) |index| try writer.print("[{d}]", .{index});
         }
 
+        fn outermost(element: *const Element) *const Element {
+            var outer = element;
+            while (outer.parent) |parent| outer = parent;
+            return outer;
+        }
+
         /// Adds the way to this element, from the outermost one.
         pub fn add_steps(element: Element, mistake: *Mistake) void {
             if (element.parent) |parent| parent.add_steps(mistake);
@@ -66,12 +77,37 @@ pub const Scope = struct {
         }
     };
 
+    pub fn init(resources: *resource_list.ResourceList, evaluator: *alondra.Evaluator, function: []const u8) Scope {
+        return .{ .evaluator = evaluator, .resources = resources, .dependencies = &resources.dependencies, .mistake = &resources.mistake, .function = function, .unchecked = &resources.unchecked };
+    }
+
     /// The scope for the check of one element. It points to `scope`, which must stay valid as long.
     pub fn at(scope: *const Scope, element: Element) Scope {
         var inner = scope.*;
         inner.element = element;
         inner.element.?.parent = if (scope.element) |*outer| outer else null;
         return inner;
+    }
+
+    /// Makes the resource wait for an earlier one that no argument names, but that AWS or a program on an instance uses.
+    pub fn depend_on(scope: Scope, handle: anytype) void {
+        scope.dependencies.add(handle.index);
+    }
+
+    /// Makes the resource wait for each earlier one of a type whose `field` names `target`.
+    pub fn depend_on_all(scope: Scope, comptime Type: type, comptime field: []const u8, target: anytype) void {
+        var all = scope.resources.all(Type);
+        while (all.next()) |declared| {
+            if (@field(declared, field).index == target.index) scope.depend_on(all.handle());
+        }
+    }
+
+    /// Makes the resource wait for an earlier one that the provider demands, and returns that one. `found` is the optional
+    /// handle that the check found. Refuses the parameter when it is null.
+    pub fn need(scope: Scope, found: anytype, parameter: []const u8, comptime format: []const u8, arguments: anytype) Error!@typeInfo(@TypeOf(found)).optional.child {
+        const handle = found orelse return scope.refuse(parameter, format, arguments);
+        scope.depend_on(handle);
+        return handle;
     }
 
     /// Fails because of the whole call, or of the whole element.
@@ -130,6 +166,28 @@ pub const Scope = struct {
             path_len += @intFromBool(path_len > 0) + name.len;
         }
         scope.mistake.keep_reason(scope.function, path_len, format, arguments);
+    }
+
+    /// Records that castor cannot check `parameter`, because it does not know `needs` of the data source. When the scope has an
+    /// element, the parameter is the outermost list, and `parameter` has no effect.
+    pub fn leave_unchecked(scope: Scope, parameter: ?[]const u8, data_source: u32, needs: []const u8, reason: resource_list.Unchecked.Reason) Error!void {
+        return scope.add_unchecked(.{
+            // The list gets the resource after its check.
+            .resource = @intCast(scope.resources.entries.items.len),
+            .parameter = if (scope.element) |*element| element.outermost().list else parameter.?,
+            .data_source = data_source,
+            .needs = needs,
+            .reason = reason,
+        });
+    }
+
+    /// Records a check that castor cannot do, once.
+    pub fn add_unchecked(scope: Scope, unchecked: resource_list.Unchecked) Error!void {
+        const list = scope.unchecked;
+        for (list.items) |other| {
+            if (other.resource == unchecked.resource and other.data_source == unchecked.data_source and std.mem.eql(u8, other.parameter, unchecked.parameter) and std.mem.eql(u8, other.needs, unchecked.needs)) return;
+        }
+        list.appendBounded(unchecked) catch return scope.fail("the files have more than {d} checks that castor cannot do", .{limits.unchecked_max});
     }
 
     /// Refuses a list with the same resource or the same text twice.

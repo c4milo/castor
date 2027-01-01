@@ -29,7 +29,8 @@ castor checks less in two cases:
 In these tables, a `?` marks an optional argument. A `*` marks a resource that also takes `tags`, a dict of strings.
 A resource can have 48 tags. A file cannot set the tag `Name`, or a key that starts with `aws:` or `castor:`.
 
-An argument that names another resource takes the result of its function, and not an ID.
+An argument that names another resource takes the result of its function, and not an ID. For a resource that the files do
+not declare, use a [data source](#data-sources).
 
 Most names are those of the resource types of AWS CloudFormation, with underscores: `MapPublicIpOnLaunch` is
 `map_public_ip_on_launch`. [src/resources/aws/aws.zig](../src/resources/aws/aws.zig) lists the names that differ.
@@ -203,6 +204,92 @@ castor prints asterisks for some strings and comments in the lines that it shows
 
 The message itself can still have a wrong value, so keep secrets out of the files.
 
+## Data sources
+
+A data source is a resource that the files use and do not declare, such as a VPC that another team owns. castor never
+changes it:
+
+```python
+network = aws.data.vpc(region = virginia, tags = {"team": "network", "stage": "production"})
+subnet = aws.data.subnet(region = virginia, id = "subnet-0a1b2c3d4e5f60718")
+
+web = aws_security_group(
+    name        = "web",
+    vpc         = network,
+    description = "The web servers",
+    ingress     = [Ingress(from_port = 443, to_port = 443, cidr_ip = "0.0.0.0/0")],
+    egress      = [],
+)
+```
+
+| Function | Arguments |
+| --- | --- |
+| `aws.data.vpc` | `region`, either `id` or `tags`, `cidr_block?` |
+| `aws.data.subnet` | `region`, either `id` or `tags`, `vpc?`, `cidr_block?`, `availability_zone?` |
+| `aws.data.security_group` | `region`, either `id` or `tags`, `vpc?` |
+
+The result has the type of the declared resource, so `network` can go where the result of `aws_vpc` can.
+[examples/shared_network.star](../examples/shared_network.star) has a complete file.
+
+- `id` or `tags` selects the resource. Exactly one resource must match. With `tags`, it must have each of these tags with
+  exactly this value, and it can have others. The tags `Name` and `castor:name`, and tags such as
+  `aws:cloudformation:stack-name`, work too.
+- Everyone who can add tags in the account can change what `tags` selects. Use `id` when that is a risk.
+- For a VPC or a subnet that another account shares with yours, use `id`. AWS does not show you the tags of the owner.
+- The optional arguments say what you expect. castor compares each one with the value that AWS has, and refuses the file
+  when they differ.
+- `vpc` takes only the result of `aws.data.vpc`. Without it, castor reads the VPC of the subnet or of the security group.
+- A file cannot read a value of a data source in its own code yet, such as the block of the VPC.
+- A data source must not match a resource that the files declare. castor finds this after the read, by the tag
+  `castor:name`. Use the result of the function that declares the resource.
+- These functions change a VPC or a subnet, so they refuse one that castor only reads: `aws_vpc_cidr_block`,
+  `aws_vpc_dhcp_options_association`, `aws_vpc_gateway_attachment`, `aws_subnet_route_table_association` and
+  `aws_subnet_network_acl_association`.
+- In a VPC that another account shares, only the owner can add subnets, route tables, network ACLs, gateways, endpoints,
+  peering connections, attachments to transit gateways, private zones, and flow logs of the VPC or of a subnet. castor
+  refuses these after it has read the owner.
+
+### When castor reads them
+
+`castor show` reads nothing, so it needs no credentials. It shows the values that the file gives, the checks that wait
+for the read, and the checks that castor never does:
+
+```text
+aws_subnet "web"  # web.star:5
+    vpc                             = aws.data.vpc "vpc-0a1b2c3d4e5f60718"
+    cidr_block                      = "10.1.0.0/24"
+    ...
+    not checked yet: cidr_block, which needs cidr_block of aws.data.vpc "vpc-0a1b2c3d4e5f60718"
+    not checked: cidr_block, because castor does not read the other subnets of aws.data.vpc "vpc-0a1b2c3d4e5f60718"
+    not checked yet: vpc, which needs owner of aws.data.vpc "vpc-0a1b2c3d4e5f60718"
+```
+
+`castor apply --dry-run` runs the files, reads the data sources, and runs the files again with the values. The second
+run does the checks that are `not checked yet`. castor does not print the output of `print` again. It saves no value, so
+the next command reads again. `castor apply --dry-run` reads only from an emulator today.
+
+The `cidr_block` of an `aws.data.vpc` lets `castor show` check a subnet inside this block. For a subnet outside it, the
+check waits, because the VPC can have more blocks.
+
+castor does not read what else is in the VPC, such as its other subnets, its internet gateway or its peering connections.
+`not checked: ...` in the output names an argument that needs one of them. AWS checks it when it makes the resource. AWS
+can find other conflicts too, such as a security group that has the same name in this VPC.
+
+When castor can read from AWS, it will need these permissions, for the types that the files use:
+
+| Data source | Actions |
+| --- | --- |
+| `aws.data.vpc` | `ec2:DescribeVpcs` |
+| `aws.data.subnet` | `ec2:DescribeSubnets` and `ec2:DescribeVpcs` |
+| `aws.data.security_group` | `ec2:DescribeSecurityGroups` and `ec2:DescribeVpcs` |
+
+castor also needs `ec2:DescribeVpcAttribute` when a check needs the attributes for DNS of the VPC. A private zone and an
+endpoint with private DNS have such a check.
+
+When another account shares the resource, the output of `castor apply --dry-run` also has its `owner`.
+
+A resource does not wait for a data source, so the output never has one after the word `after`.
+
 ## Defaults and required arguments
 
 castor differs from the defaults of AWS in these cases:
@@ -261,8 +348,34 @@ These also need an earlier call:
 - A route to a virtual private gateway needs the `aws_vpc_gateway_attachment` with that `vpn_gateway`.
 - A route to a transit gateway needs the `aws_transit_gateway_attachment` of its VPC.
 - A route to a part of its own VPC needs the `aws_subnet` with exactly that block.
+- A subnet in an additional IPv4 block of its VPC needs the `aws_vpc_cidr_block` with that block.
 - A subnet with `ipv6_cidr_block_index` needs the `aws_vpc_cidr_block` with the IPv6 block of its VPC.
 - A security group rule that names a group of another VPC needs the `aws_vpc_peering_connection` between the two.
+- An interface endpoint for S3 with `private_dns_enabled = True` needs the gateway endpoint for S3 in its VPC.
+
+A resource waits for the resources that its arguments name, and for the calls above. `castor apply --dry-run` prints them
+after the word `after`, and leaves out those that are the same in the emulator.
+
+castor makes some resources wait for other calls too, when these are earlier in the file. It does not refuse a file
+without them:
+
+- `aws_instance` and `aws_auto_scaling_group` wait for the network of their subnets: the routes, the network ACL with its
+  entries, and the DHCP options and endpoints of the VPC. When a route leads to a NAT gateway, they also wait for the
+  network of its subnet. When a subnet has `map_public_ip_on_launch = True`, they wait for the internet gateway. AWS
+  starts an instance without all this, but then its `user_data` can fail.
+- `aws_vpc_endpoint` with a `service` waits for the `aws_vpc_endpoint_service_permissions` of the service. AWS refuses an
+  endpoint from an account that the service does not allow.
+- `aws_vpc_cidr_block` and `aws_vpc_peering_connection` wait for the earlier `aws_vpc_cidr_block` calls of their VPCs,
+  because AWS compares the blocks.
+- `aws_route` to a `network_interface` waits for the `aws_network_interface_attachment`. AWS drops the traffic of the route
+  without it.
+- `aws_s3_bucket` with a `logging_configuration`, and `aws_flow_log` with a `log_destination`, wait for the
+  `aws_s3_bucket_policy` of the bucket that gets the logs. The policy lets AWS write them. Read the warning in
+  [Flow logs](#flow-logs) first.
+
+castor cannot see an order that only a text shows, such as the ARN of a role in a policy. When a resource needs a
+replacement, `castor apply --dry-run` does not show yet that the resources inside it, such as the subnets of a VPC, need
+one too.
 
 ## More blocks and IPv6
 
@@ -363,7 +476,8 @@ aws_route(route_table = app_routes, destination_cidr_block = "10.2.0.0/16", tran
 - The blocks of two VPCs with a peering connection cannot overlap. Two VPCs can have only one connection.
 - `peer_vpc` can be in another region or in another account. The connection belongs to the account and the region of `vpc`.
 - A person must accept a peering connection at AWS within 7 days. Before that, it carries no traffic, and a security group
-  rule cannot name a group of the other VPC. `castor apply --dry-run` does not show that a connection waits for this.
+  rule cannot name a group of the other VPC. `castor apply --dry-run` does not show that a
+  person must still accept a connection.
 - Traffic needs a route in both directions. A peering connection does not lead to a third VPC.
 - castor attaches only a VPC in the account and the region of the transit gateway. `subnets` has one subnet for each
   availability zone that uses the gateway, and none in a local zone or a Wavelength zone.

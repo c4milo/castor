@@ -136,7 +136,7 @@ test "castor shows an ISO image, and says which image it has" {
     try (castor.JsonShow{ .writer = &output.writer, .folder_path = "." }).show_all(&configuration);
     try testing.expect(std.mem.endsWith(u8, output.written(),
         \\{"type":"image","function":"iso_image","name":"web-installer","file":"a.star","line":2,"column":26,"arguments":{"images":[{"ref":"oci_image","name":"web"}],"kernels":{"arm64":"kernel"},"cmdline":"console=ttyS0","certificate":"certificate"}}
-        \\{"type":"summary","resources":0,"images":2}
+        \\{"type":"summary","resources":0,"images":2,"data_sources":0,"unchecked":0}
         \\
     ));
 }

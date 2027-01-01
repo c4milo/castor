@@ -1,6 +1,8 @@
 //! Instances that AWS starts and replaces by itself: `aws_launch_template` and `aws_auto_scaling_group`.
+const std = @import("std");
 const alondra = @import("alondra");
 const checks = @import("checks.zig");
+const data_source = @import("data_source.zig");
 const dique = @import("dique");
 const ec2_image = @import("ec2_image.zig");
 const ec2_instance = @import("ec2_instance.zig");
@@ -12,10 +14,12 @@ const MaskableText = @import("../../builtin/mask.zig").MaskableText;
 const network = @import("network.zig");
 const scope_module = @import("../scope.zig");
 const security_group = @import("security_group.zig");
+const subnet_dependencies = @import("subnet_dependencies.zig");
 
 const Error = alondra.Error;
 const Handle = alondra.Handle;
 const Key = scope_module.Key;
+const ResourceList = @import("../resource_list.zig").ResourceList;
 const Rule = dique.Rule;
 const Scope = scope_module.Scope;
 const Tags = scope_module.Tags;
@@ -55,8 +59,22 @@ pub const LaunchTemplate = struct {
         try ec2_instance.check_image(scope, template);
         try ec2_instance.check_instance_profile(scope, template);
         try ec2_instance.check_user_data(scope, template.user_data);
-        try checks.check_same_location(scope, template, "security_groups", template.security_groups[0]);
+        // The groups say the VPC, so the check of the VPC does not see that all of them are in another region.
+        try checks.check_list_in_location(scope, template, "security_groups", template.security_groups);
         try checks.check_list_in_vpc(scope, template, "security_groups", template.security_groups);
+    }
+
+    /// The first security group that the files declare. It is in the VPC of the instances.
+    fn find_declared_group(template: LaunchTemplate) ?Handle(security_group.SecurityGroup) {
+        for (template.security_groups) |handle| {
+            if (data_source.position_of(handle) == null) return handle;
+        }
+        return null;
+    }
+
+    /// The VPC of the instances. A group that castor only reads can be in another one, and be associated with this one.
+    pub fn find_vpc(template: LaunchTemplate, resources: *const ResourceList) Handle(network.Vpc) {
+        return resources.get(template.find_declared_group() orelse template.security_groups[0]).vpc;
     }
 };
 
@@ -92,9 +110,29 @@ pub const AutoScalingGroup = struct {
         try check_name_characters(scope, group.name);
         try group.check_sizes(scope);
         if (group.subnets.len > limits.auto_scaling_group_subnets_max) return scope.refuse("subnets", "{d} subnets are more than {d}", .{ group.subnets.len, limits.auto_scaling_group_subnets_max });
+        try group.check_subnet_regions(scope);
         // The instances get the security groups of the template, so both must be in one VPC.
         try checks.check_list_in_vpc(scope, group, "subnets", group.subnets);
+        for (scope.resources.get(group.launch_template).security_groups) |handle| try checks.check_same_vpc(scope, group, "launch_template", handle);
         try group.check_target_groups(scope);
+        subnet_dependencies.depend_on_network(scope, group.subnets);
+    }
+
+    /// The VPC of the instances, as `LaunchTemplate.find_vpc` says. Without a declared group, the subnets say it.
+    pub fn find_vpc(group: AutoScalingGroup, resources: *const ResourceList) Handle(network.Vpc) {
+        const template = resources.get(group.launch_template);
+        return if (template.find_declared_group() == null) resources.get(group.subnets[0]).vpc else template.find_vpc(resources);
+    }
+
+    /// The subnets can say the VPC, so the check of the VPC does not see that all of them are in another region. A subnet can be
+    /// of another account, which shares it.
+    fn check_subnet_regions(group: AutoScalingGroup, scope: Scope) Error!void {
+        const region = location.region_name_of(scope, group);
+        for (group.subnets, 0..) |handle, index| {
+            const subnet = scope.resources.get(handle);
+            const other = location.region_name_of(scope, subnet);
+            if (!std.mem.eql(u8, region, other)) return scope.at(.{ .list = "subnets", .index = index }).fail("{s} is in {s}, and not in {s}", .{ subnet.name, other, region });
+        }
     }
 
     fn check_sizes(group: AutoScalingGroup, scope: Scope) Error!void {

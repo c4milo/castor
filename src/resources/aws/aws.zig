@@ -50,6 +50,7 @@
 const alondra = @import("alondra");
 const auto_scaling = @import("auto_scaling.zig");
 const checks = @import("checks.zig");
+const data_source = @import("data_source.zig");
 const database = @import("database.zig");
 const dhcp_options = @import("dhcp_options.zig");
 const ec2_image = @import("ec2_image.zig");
@@ -230,5 +231,6 @@ pub fn define(evaluator: *Evaluator, resources: *ResourceList) Error!void {
     try evaluator.define_type(Handle(Region));
     try evaluator.define_function("aws_account", resources, location.declare_account);
     try evaluator.define_function("aws_region", resources, location.declare_region);
+    try evaluator.define("aws", try alondra.create_module(evaluator, "aws", resources, .{ .data = data_source.functions }));
     try resource.define(evaluator, resources, Resource, checks.check_tags);
 }

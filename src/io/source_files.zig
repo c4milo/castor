@@ -15,6 +15,8 @@ pub const SourceFiles = struct {
     folder_path: []const u8,
     /// The text of each Starlark file of the run.
     sources: std.ArrayList([]const u8) = .empty,
+    /// The path of each one. A second run gets the text of the first, also when the file changed.
+    paths: std.ArrayList([]const u8) = .empty,
     /// Why the last `load` failed, or null.
     refusal: ?Refusal = null,
 
@@ -28,7 +30,12 @@ pub const SourceFiles = struct {
 
     /// Reads a Starlark file, and keeps it in `sources`.
     pub fn read_source(files: *SourceFiles, path: []const u8) ReadError![]const u8 {
+        for (files.paths.items, files.sources.items) |known, source| {
+            if (std.mem.eql(u8, known, path)) return source;
+        }
         const source = try files.read(path);
+        // The path of a `load` is in the memory of the run, which the next one takes.
+        try files.paths.append(files.arena, try files.arena.dupe(u8, path));
         try files.sources.append(files.arena, source);
         return source;
     }

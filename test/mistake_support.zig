@@ -3,7 +3,7 @@ const std = @import("std");
 const castor = @import("castor");
 
 /// The names that most of the files of the tests use. A mistake is on the line after them.
-const preamble =
+pub const preamble =
     \\production = aws_account(name = "production", id = "222222222222")
     \\test = aws_account(name = "test", id = "333333333333")
     \\virginia = aws_region(account = production, name = "us-east-1")

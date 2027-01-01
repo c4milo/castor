@@ -64,6 +64,12 @@ pub const FailureReport = struct {
         return mistakes;
     }
 
+    /// One mistake that castor found after the run. `mistake` keeps the parts of `text`. `hidden` is the result of
+    /// `hide_in_sources`.
+    pub fn explain_at(report: FailureReport, arena: Allocator, hidden: []const []const u8, position: alondra.Position, text: []const u8) Allocator.Error!Found {
+        return report.explain(arena, .{ .sources = report.sources, .hidden = hidden }, position, text);
+    }
+
     /// The report without what a check kept, because that can have a part of the message too.
     fn without_mistake(report: FailureReport) FailureReport {
         var other = report;

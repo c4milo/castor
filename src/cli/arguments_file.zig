@@ -21,11 +21,13 @@ pub const ArgumentsFile = struct {
     evaluator: *Evaluator,
     /// Why castor cannot use the file, after `error.Refused`.
     reason: []const u8 = "",
+    /// What `read` read. A second run takes it, because nothing can read the standard input twice.
+    text: ?[]const u8 = null,
 
     /// Reads the members of the JSON object in the file, as arguments with these names.
     pub fn read(file: *ArgumentsFile, io: Io, path: []const u8) error{ Refused, OutOfMemory }!Arguments {
-        const text = read_text(file.arena, io, path) catch |err| return file.refuse(err);
-        return file.parse(text);
+        if (file.text == null) file.text = read_text(file.arena, io, path) catch |err| return file.refuse(err);
+        return file.parse(file.text.?);
     }
 
     fn parse(file: *ArgumentsFile, text: []const u8) error{ Refused, OutOfMemory }!Arguments {

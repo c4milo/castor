@@ -3,6 +3,8 @@
 const std = @import("std");
 const alondra = @import("alondra");
 const aws = @import("aws/aws.zig");
+const aws_data_source = @import("aws/data_source.zig");
+const aws_data_source_checks = @import("aws/data_source_checks.zig");
 const aws_location = @import("aws/location.zig");
 const coreweave = @import("coreweave/coreweave.zig");
 const coreweave_zone = @import("coreweave/zone.zig");
@@ -83,6 +85,11 @@ pub const Providers = struct {
     pub fn get(providers: *const Providers, comptime Type: type, index: u32) Type {
         return providers.aws.get(Type, index);
     }
+
+    /// What castor knows of a data source.
+    pub fn get_data_source(providers: *const Providers, resources: *const ResourceList, comptime Known: type, index: u32) Known {
+        return providers.aws.get_data_source(resources, Known, index);
+    }
 };
 
 /// Where a provider has a resource.
@@ -137,11 +144,13 @@ fn Declaration(comptime function: []const u8, comptime Type: type, comptime chec
     return struct {
         fn add(resources: *ResourceList, evaluator: *Evaluator, given: Type) Error!Handle(Type) {
             // Some defaults depend on another argument.
-            const declared = if (@hasDecl(Type, "with_defaults")) given.with_defaults() else given;
-            const scope: Scope = .{ .evaluator = evaluator, .resources = resources, .mistake = &resources.mistake, .function = function };
+            const with_defaults = if (@hasDecl(Type, "with_defaults")) given.with_defaults() else given;
+            const scope: Scope = .init(resources, evaluator, function);
+            const declared = if (comptime provider_of(Type) == .aws) try aws_data_source.resolve(scope, with_defaults) else with_defaults;
             try dique.check(scope, declared);
             if (check_tags) |check| if (@hasField(Type, "tags")) try check(scope, declared.tags);
             if (@hasDecl(Type, "check")) try declared.check(scope);
+            if (@hasDecl(Type, "owner_parameters")) try aws_data_source_checks.check_owners(scope, declared, Type.owner_parameters);
             return .{ .index = try resources.add(scope, @unionInit(Resource, function, declared)) };
         }
     };

@@ -3,6 +3,7 @@ const std = @import("std");
 const alondra = @import("alondra");
 const aws_region = @import("aws").region;
 const checks = @import("checks.zig");
+const data_source = @import("data_source.zig");
 const dique = @import("dique");
 const load_balancer = @import("load_balancer.zig");
 const location = @import("location.zig");
@@ -54,14 +55,19 @@ pub const VpcEndpointService = struct {
         return false;
     }
 
-    /// Whether a load balancer of the service has a subnet in the zone.
-    pub fn has_zone(service: VpcEndpointService, scope: Scope, zone: []const u8) bool {
+    /// Whether a load balancer of the service has a subnet in the zone. This is true when castor does not know it, and the
+    /// check of `parameter` waits.
+    pub fn has_zone(service: VpcEndpointService, scope: Scope, parameter: []const u8, zone: []const u8) Error!bool {
+        var is_known = true;
         for (service.network_load_balancers) |balancer| {
             for (scope.resources.get(balancer).subnet_mappings) |mapping| {
-                if (std.mem.eql(u8, scope.resources.get(mapping.subnet).availability_zone, zone)) return true;
+                const other = try data_source.value_of(scope, parameter, mapping.subnet, "availability_zone");
+                if (other) |known| {
+                    if (std.mem.eql(u8, known, zone)) return true;
+                } else is_known = false;
             }
         }
-        return false;
+        return !is_known;
     }
 };
 

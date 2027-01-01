@@ -19,6 +19,23 @@ pub const accounts_max: usize = 64;
 /// The same region in two accounts counts twice.
 pub const regions_max: usize = 512;
 pub const resources_max: usize = 4096;
+/// The dependencies of all the resources together. Each one is an earlier resource that a later one waits for.
+pub const dependencies_max: usize = 64 * resources_max;
+/// The resources that the files use and do not declare. The VPC of a subnet or of a security group counts too.
+pub const data_sources_max: usize = 1024;
+/// The tags that select one data source. AWS allows 50 tags for a resource.
+pub const data_source_tags_max: usize = 50;
+/// The IPv4 blocks of all the VPCs that castor reads, 8 for each data source on average. AWS allows 5 for a VPC, and up to 50
+/// on request.
+pub const data_source_blocks_max: usize = 8 * data_sources_max;
+/// The texts that castor keeps of the data sources, and of the requests for them.
+pub const data_source_text_bytes_max: usize = 4 << 20;
+/// The mistakes in all data sources: a wrong value counts once for each parameter.
+pub const data_source_problems_max: usize = 4 * data_sources_max;
+/// The checks that castor cannot do before it has read the data sources, or at all. An `aws_subnet` can have 6.
+pub const unchecked_max: usize = 8 * resources_max;
+/// The IDs that castor shows when several resources match one data source.
+pub const shown_matches_max: usize = 10;
 /// The elements of one list or dict of a resource, the files of one image, or the blocks of one `cidr_overlaps`. AWS
 /// applies up to 1000 rules of security groups to a network interface.
 pub const list_elements_max: usize = 1000;
@@ -84,6 +101,12 @@ pub const comparison_text_bytes_max: usize = 16 << 20;
 /// The resources, or the rules of a security group, on one page of an answer. AWS allows from 5 to 1000, but 100 at most for
 /// route tables.
 pub const page_resources_max: i32 = 50;
+/// The values of all the filters of one request to EC2 ("Filtering considerations" of the EC2 User Guide).
+pub const filter_values_max: usize = 200;
+/// The filters of one request to EC2.
+pub const filters_max: usize = 50;
+/// The text of a filter for a tag: `tag:` and the key, or the value, where each character can have 4 bytes.
+pub const tag_filter_bytes_max: usize = 4 * tag_value_characters_max;
 /// The pages of one list: the resources of one type in one region, or the rules of one security group.
 pub const answer_pages_max: usize = 200;
 /// The memory for one page. The tags of a resource take 77 kB of text at most: 50 keys of 512 bytes and

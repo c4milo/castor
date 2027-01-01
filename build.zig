@@ -180,7 +180,7 @@ fn add_example_checks(b: *std.Build, step: *std.Build.Step, executable: *std.Bui
     // The build does not see the files in the folder.
     format_check.has_side_effects = true;
     step.dependOn(&format_check.step);
-    for ([_][]const u8{ "instance", "network_interface", "masked_values", "database", "bucket", "bucket_names", "subnets", "networks", "connected_vpcs", "office_vpn", "ipv6_network", "private_link", "web_application", "web_servers", "network_controls", "github_deploy", "saml_login", "cells", "coreweave", "coreweave_inference", "coreweave_sandbox", "environments/production", "environments/staging" }) |name| {
+    for ([_][]const u8{ "instance", "network_interface", "masked_values", "database", "bucket", "bucket_names", "subnets", "networks", "shared_network", "connected_vpcs", "office_vpn", "ipv6_network", "private_link", "web_application", "web_servers", "network_controls", "github_deploy", "saml_login", "cells", "coreweave", "coreweave_inference", "coreweave_sandbox", "environments/production", "environments/staging" }) |name| {
         add_example_check(b, step, executable, name, name, null);
     }
     // The values from JSON give the same resources as those from staging.star.

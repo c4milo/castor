@@ -1,5 +1,6 @@
 //! More blocks for a VPC: `aws_vpc_cidr_block`, for a second IPv4 block, or for an IPv6 block that AWS chooses.
 const alondra = @import("alondra");
+const data_source = @import("data_source.zig");
 const dique = @import("dique");
 const ipv4_block = @import("../ipv4_block.zig");
 const limits = @import("../../limits.zig");
@@ -35,9 +36,12 @@ pub const VpcCidrBlock = struct {
     pub const parent = "vpc";
 
     pub fn check(association: VpcCidrBlock, scope: Scope) Error!void {
+        try data_source.refuse_change(scope, "vpc", association.vpc);
         if ((association.cidr_block != null) == association.amazon_provided_ipv6_cidr_block) return scope.fail("the call needs exactly one of cidr_block and amazon_provided_ipv6_cidr_block = True", .{});
+        // What AWS allows depends on the blocks that the VPC has, and castor checked them in the order of the files.
+        scope.depend_on_all(VpcCidrBlock, "vpc", association.vpc);
         const text = association.cidr_block orelse {
-            if (!has_ipv6_block(scope, association.vpc)) return;
+            if (find_ipv6_block(scope, association.vpc) == null) return;
             // With two blocks, the index of a subnet would not say which one it means.
             return scope.refuse("amazon_provided_ipv6_cidr_block", "the VPC {s} has an IPv6 block already, and castor offers only one", .{scope.resources.get(association.vpc).name});
         };
@@ -51,7 +55,7 @@ pub const VpcCidrBlock = struct {
 
     /// The table is in "IPv4 CIDR block association restrictions" of the Amazon VPC User Guide.
     fn check_range(association: VpcCidrBlock, scope: Scope, text: []const u8, block: Ipv4Block) Error!void {
-        const vpc = scope.resources.get(association.vpc);
+        const vpc = scope.resources.declared(association.vpc);
         const first = network.parse_checked(vpc.cidr_block);
         // The block of the VPC that AWS makes in each region.
         const default_vpc_block = "172.31.0.0/16";
@@ -82,9 +86,12 @@ pub const VpcCidrBlock = struct {
     fn check_peers(association: VpcCidrBlock, scope: Scope, text: []const u8, block: Ipv4Block) Error!void {
         var connections = scope.resources.all(vpc_peering_connection.VpcPeeringConnection);
         while (connections.next()) |connection| {
-            if (!connection.has_vpc(association.vpc)) continue;
+            if (connection.has_vpc(scope, association.vpc) != true) continue;
             const peer = if (connection.vpc.index == association.vpc.index) connection.peer_vpc else connection.vpc;
-            const other = find_overlap(scope, peer, block) orelse continue;
+            const other = find_overlap(scope, peer, block) orelse {
+                try data_source.wait_for_blocks(scope, "cidr_block", peer);
+                continue;
+            };
             return scope.refuse("cidr_block", "{s} overlaps {s}, a block of the VPC {s}, which {s} connects to this one", .{ text, other, scope.resources.get(peer).name, connection.name });
         }
     }
@@ -101,14 +108,19 @@ pub const VpcCidrBlock = struct {
     }
 };
 
-/// The IPv4 blocks of a VPC from the calls so far. The first is that of `aws_vpc`.
+/// The IPv4 blocks of a VPC from the calls so far, or from AWS. The first is that of `aws_vpc`.
 pub const BlockIterator = struct {
     vpc: Handle(network.Vpc),
     first: ?[]const u8,
+    /// Those that castor read of a data source. `first` is then null.
+    read: []const []const u8,
     associations: resource_list.ResourceList.Iterator(VpcCidrBlock),
+    /// The call that gives the VPC the block that `next` returned last. Null for the first block.
+    association: ?Handle(VpcCidrBlock) = null,
 
     pub fn init(scope: Scope, vpc: Handle(network.Vpc)) BlockIterator {
-        return .{ .vpc = vpc, .first = scope.resources.get(vpc).cidr_block, .associations = scope.resources.all(VpcCidrBlock) };
+        const read = data_source.blocks_of(scope.resources, vpc) orelse &.{};
+        return .{ .vpc = vpc, .first = if (read.len > 0) null else scope.resources.get(vpc).cidr_block, .read = read, .associations = scope.resources.all(VpcCidrBlock) };
     }
 
     pub fn next(iterator: *BlockIterator) ?[]const u8 {
@@ -116,8 +128,14 @@ pub const BlockIterator = struct {
             iterator.first = null;
             return first;
         }
+        if (iterator.read.len > 0) {
+            defer iterator.read = iterator.read[1..];
+            return iterator.read[0];
+        }
         while (iterator.associations.next()) |association| {
-            if (association.vpc.index == iterator.vpc.index) return association.cidr_block orelse continue;
+            if (association.vpc.index != iterator.vpc.index) continue;
+            iterator.association = iterator.associations.handle();
+            return association.cidr_block orelse continue;
         }
         return null;
     }
@@ -132,11 +150,11 @@ pub fn find_overlap(scope: Scope, vpc: Handle(network.Vpc), block: Ipv4Block) ?[
     return null;
 }
 
-/// Whether an earlier call gives the VPC an IPv6 block.
-pub fn has_ipv6_block(scope: Scope, vpc: Handle(network.Vpc)) bool {
+/// The call that gives the VPC an IPv6 block, or null when no earlier one does.
+pub fn find_ipv6_block(scope: Scope, vpc: Handle(network.Vpc)) ?Handle(VpcCidrBlock) {
     var associations = scope.resources.all(VpcCidrBlock);
     while (associations.next()) |association| {
-        if (association.vpc.index == vpc.index and association.amazon_provided_ipv6_cidr_block) return true;
+        if (association.vpc.index == vpc.index and association.amazon_provided_ipv6_cidr_block) return associations.handle();
     }
-    return false;
+    return null;
 }

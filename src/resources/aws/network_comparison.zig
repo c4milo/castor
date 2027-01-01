@@ -21,11 +21,12 @@ pub fn compare(reader: anytype) !void {
     try reader.compare_tagged(EgressOnlyInternetGateway);
 }
 
-const Vpc = struct {
+pub const Vpc = struct {
     pub const Declared = network.Vpc;
     pub const Describe = ec2.DescribeVpcs;
     pub const list = "vpcs";
     pub const id = "vpc_id";
+    pub const id_filter = "vpc-id";
 
     pub fn compare(reader: anytype, differences: Differences, declared: network.Vpc, actual: anytype) !void {
         try differences.check_text("cidr_block", declared.cidr_block, actual.cidr_block, .replacement);
@@ -80,11 +81,13 @@ const Vpc = struct {
     }
 };
 
-const Subnet = struct {
+pub const Subnet = struct {
     pub const Declared = network.Subnet;
     pub const Describe = ec2.DescribeSubnets;
     pub const list = "subnets";
     pub const id = "subnet_id";
+    pub const id_filter = "subnet-id";
+    pub const vpc_filter = "vpc-id";
 
     pub fn compare(reader: anytype, differences: Differences, declared: network.Subnet, actual: anytype) !void {
         try differences.check_id("vpc", reader.id_of(declared.vpc), actual.vpc_id, .replacement);
@@ -118,27 +121,38 @@ const Subnet = struct {
     }
 };
 
-const InternetGateway = struct {
+pub const InternetGateway = struct {
     pub const Declared = network.InternetGateway;
     pub const Describe = ec2.DescribeInternetGateways;
     pub const list = "internet_gateways";
     pub const id = "internet_gateway_id";
+    pub const id_filter = "internet-gateway-id";
+    pub const vpc_filter = "attachment.vpc-id";
 
     /// A gateway has only its tags.
     pub fn compare(_: anytype, _: Differences, _: network.InternetGateway, _: anytype) !void {}
 };
 
-const EgressOnlyInternetGateway = struct {
+pub const EgressOnlyInternetGateway = struct {
     pub const Declared = network.EgressOnlyInternetGateway;
     pub const Describe = ec2.DescribeEgressOnlyInternetGateways;
     pub const list = "egress_only_internet_gateways";
     pub const id = "egress_only_internet_gateway_id";
 
     pub fn compare(reader: anytype, differences: Differences, declared: network.EgressOnlyInternetGateway, actual: anytype) !void {
-        const vpc_id = for (actual.attachments) |attachment| {
-            if (!comparison.is_detached(attachment.state orelse "")) break attachment.vpc_id;
-        } else null;
-        try differences.check_optional_id("vpc", reader.id_of(declared.vpc), vpc_id, .replacement);
+        try differences.check_optional_id("vpc", reader.id_of(declared.vpc), vpc_id_of(actual), .replacement);
+    }
+
+    pub fn vpc_id_of(actual: anytype) ?[]const u8 {
+        for (actual.attachments) |attachment| {
+            if (!comparison.is_detached(attachment.state orelse "")) return attachment.vpc_id;
+        }
+        return null;
+    }
+
+    /// AWS has no filter for the VPC of such a gateway.
+    pub fn is_in_vpc(actual: anytype, vpc_id: []const u8) bool {
+        return std.mem.eql(u8, vpc_id_of(actual) orelse return false, vpc_id);
     }
 };
 

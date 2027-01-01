@@ -61,6 +61,30 @@ pub const ResourceType = enum {
         };
     }
 
+    /// The filter for the ID of the resource itself, or null when this service does not know one. The API reference has none for
+    /// an egress-only internet gateway.
+    pub fn id_filter(resource_type: ResourceType) ?[]const u8 {
+        return switch (resource_type) {
+            .vpc => "vpc-id",
+            .subnet => "subnet-id",
+            .@"internet-gateway" => "internet-gateway-id",
+            .@"route-table" => "route-table-id",
+            .@"security-group" => "group-id",
+            .@"elastic-ip" => "allocation-id",
+            .natgateway => "nat-gateway-id",
+            else => null,
+        };
+    }
+
+    /// The filter for the VPC that has the resource, or null when the API reference has none.
+    pub fn vpc_filter(resource_type: ResourceType) ?[]const u8 {
+        return switch (resource_type) {
+            .vpc, .@"egress-only-internet-gateway", .@"elastic-ip" => null,
+            .@"internet-gateway" => "attachment.vpc-id",
+            else => "vpc-id",
+        };
+    }
+
     /// The code of the error when the account has no resource with the ID.
     pub fn not_found_code(resource_type: ResourceType) []const u8 {
         return switch (resource_type) {

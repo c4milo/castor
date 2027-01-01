@@ -6,7 +6,8 @@ each line, for a script or an AI agent to read. Each object has the member `type
 | `type` | Command | What the line is |
 | --- | --- | --- |
 | `image` | `show` | An OCI image, an ISO image or a disk image that the file declares |
-| `resource` | both | For `show`, a resource that the file declares. For `apply`, one that is not the same in the emulator |
+| `resource` | both | For `show`, a resource that the file declares. For `apply`, one that is not the same in the emulator, or that has a check that castor did not do |
+| `data_source` | both | A [data source](aws.md#data-sources): a resource that castor only reads |
 | `undeclared` | `apply` | A resource that has the tag `castor:name` in the emulator, but is not in the files |
 | `summary` | both | The totals. It is always the last line, and castor prints it only when the command could finish |
 | `error` | both | One mistake in a file, or the reason that the command could not finish |
@@ -58,7 +59,8 @@ $ castor show --json examples/instance.star | jq 'select(.function == "aws_subne
 A reference to another resource is an object with `ref`, the function of that resource, and its `name`, `account` and
 `region`. For a resource of CoreWeave, it has `zone` instead of the last two, or neither when the resource belongs to the
 whole organization. One to an OCI image or a disk image has only `ref` and `name`. A reference to an account has `ref`, `name` and `id`. One to a region has `ref`, `name` and `account`.
-A listener has no name, so a reference to one has `name: null`, and also its `load_balancer` and its `port`.
+A reference to a resource without a name has `name: null`, and also the arguments that identify it. For a listener, these
+are its `load_balancer` and its `port`. One that the file does not give is `null`.
 A public hosted zone and a private one can have the same name, so a reference to a private zone also has its `vpcs`.
 
 A function or a loop can declare several resources without a name on one line of the file. Their `arguments` tell them
@@ -70,11 +72,39 @@ apart.
 > [`mask`](functions.md#keep-a-value-out-of-the-output) hides a value from this output, but the value is still in the
 > file and in git.
 
-The `summary` of `show` counts the resources and the images:
+The `summary` of `show` counts the resources, the images, the data sources, and the checks that castor did not do:
 
 ```json
-{"type":"summary","resources":10,"images":0}
+{"type":"summary","resources":10,"images":0,"data_sources":0,"unchecked":0}
 ```
+
+### Data sources
+
+A `data_source` line has `function`, `file`, `line`, `column`, `account` and `region`, as a resource has. It also has:
+
+| Member | Value |
+| --- | --- |
+| `selector` | An object with the `id` or the `tags` from the file |
+| `read` | `false` for `show`, and `true` for `apply` |
+| `values` | The values that castor knows. For `show`, they are those that the file gives |
+| `unknown` | The names of the values that castor has not read, without `enable_dns_support` and `enable_dns_hostnames`. For `apply`, it is empty |
+| `id` | Only for `apply`: the ID |
+| `owner` | Only for `apply`: the ID of the account that owns the resource, or `null` when AWS does not say it |
+
+A reference to a data source has `ref`, `account`, `region` and `selector`, and for `apply` also `id`. It has no `name`.
+
+A subnet or a security group can have a VPC that no call names. For `show`, the reference to this VPC is
+`{"vpc_of": ...}`, with a reference to the subnet or the security group. For `apply`, it is a normal reference, with the
+empty `selector` `{}`.
+
+A `resource` line has the member `unchecked` when castor did not do one or more checks. It is a list of objects:
+
+| Member | Value |
+| --- | --- |
+| `parameter` | The argument that castor did not check |
+| `needs` | What the check needs. For `after_read`, a value of the data source: `id`, `tags`, `owner`, `vpc`, `cidr_block`, `ipv6_cidr_block`, `availability_zone`, `enable_dns_support` or `enable_dns_hostnames`. For `not_read`, a resource type that castor does not read, such as `subnet` |
+| `data_source` | A reference to the data source |
+| `reason` | `after_read` when `castor apply --dry-run` does the check, or `not_read` when castor never does it |
 
 ### Masked values
 
@@ -91,9 +121,13 @@ For `castor apply --dry-run`, a `resource` line also has these members:
 
 | Member | Value |
 | --- | --- |
-| `status` | `different`, `missing`, or `not_compared` for a type that castor cannot compare yet |
-| `id` | Its ID in the emulator, when it is `different`. It is `null` for a resource that has no ID there, such as a route |
-| `differences` | A list with an object for each field that differs, when it is `different` |
+| `status` | `different`, `missing`, `not_compared` for a type that castor cannot compare yet, or `same` for a resource that has `unchecked` |
+| `action` | What castor would do: `create`, `change` or `replace`. It is not there when `status` is `not_compared` or `same` |
+| `after` | A list of references to the resources that castor must finish first, in the order of the files. It also has those that castor cannot compare yet, and leaves out those that are the same in the emulator. It is there when `action` is |
+| `id` | Its ID in the emulator, when `status` is `different` or `same`. It is `null` for a resource that has no ID there, such as a route |
+| `differences` | A list with an object for each field that differs, when `status` is `different` or `same`. For `same`, it is empty |
+
+When `action` is `replace`, castor does not show yet which resources inside this one need a replacement too.
 
 ```json
 {"field":"instance_type","declared":"m7a.xlarge","actual":"m7a.large","change":"while_stopped"}
@@ -120,18 +154,19 @@ ports are `-1` or `null` for all ports. For ICMP, they are the type and the code
 | `replacement` | AWS cannot change it, so the resource needs a replacement |
 
 An `undeclared` line has `function`, `name`, `account`, `region` and `id`. The `summary` of `apply` counts the
-resources by `status`, with the number that are the same and the number that are not declared:
+resources by `action` and by `status`, with the number that are the same and the number that are not declared. It
+also has the number of data sources, and of the checks that castor did not do:
 
 ```json
-{"type":"summary","same":8,"different":3,"missing":1,"not_compared":0,"undeclared":1}
+{"type":"summary","create":1,"change":3,"replace":0,"same":8,"different":3,"missing":1,"not_compared":0,"undeclared":1,"data_sources":0,"unchecked":0}
 ```
 
 ## Errors
 
 With `--json`, castor prints the errors to the standard output, and not to the standard error, so a program reads only
 one stream. A mistake in the command line is the exception: castor prints it as text to the standard error, and the exit
-status is 2. Each error of the kinds `type` and `arguments` has its own line. castor stops at the first mistake of any
-other kind:
+status is 2. Each error of the kinds `type`, `arguments` and `lookup` has its own line. castor stops at the first mistake
+of any other kind:
 
 ```json
 {"type":"error","kind":"type","message":"aws_vpc: for parameter cidr_block: got int, want str","file":"web.star","line":3,"column":61,"headline":"cidr_block has the wrong type","function":"aws_vpc","parameter":"cidr_block","note":"got int, want str"}
@@ -146,6 +181,7 @@ other kind:
 | `evaluation` | The run of the file failed, for example because castor refuses a value, cannot load a file, or finds no `main` for `--arguments` |
 | `heap_full`, `step_limit` | The run needs more memory or more steps than castor allows |
 | `read` | castor cannot read the file that you gave to it, or the JSON of `--arguments` |
+| `lookup` | castor cannot use a data source. Each problem has its own line |
 | `apply` | castor cannot compare, for example because the emulator does not answer |
 
 `message` says what is wrong, for a person to read. Its text can change between versions, so a script must decide by
@@ -159,8 +195,20 @@ other kind:
 | `parameter` | The path to the wrong value, such as `ingress[0].cidr_ip` |
 | `note` | More about the wrong value, such as `got int, want str` or `AWS ignores case` |
 | `help` | How to repair the mistake |
-| `reason` | Only when `load` cannot read a file: the reason |
-| `calls` | Only for a mistake in the run of a file: the calls that led to it, the innermost one first. The first one has the place of the call, also when `line` and `column` have that of a value. Each has `function`, `file`, `line` and `column`. The function `<toplevel>` is the code outside all functions |
+| `reason` | When `load` cannot read a file: the reason. For the kind `lookup`, one of the values below |
+| `matches` | Only for the reason `several_matches`: the first 10 IDs |
+| `calls` | Only for a mistake in the run of a file, or for the kind `lookup`: the calls that led to it, the innermost one first. The first one has the place of the call, also when `line` and `column` have that of a value. Each has `function`, `file`, `line` and `column`. The function `<toplevel>` is the code outside all functions |
+
+The `reason` of an error of the kind `lookup` is one of these:
+
+| `reason` | Meaning |
+| --- | --- |
+| `no_match` | AWS has no such resource in this region and account |
+| `several_matches` | More than one resource matches the tags |
+| `other_value` | An argument has another value than AWS |
+| `no_permission` | The credentials do not allow the read. `help` names the action |
+| `declared` | The files also declare this resource |
+| `no_vpc` | AWS does not show the VPC of the subnet or of the security group |
 
 Three texts still go to the standard error: what `print` in a file writes, what is wrong with the command line, and a
 warning when the file declares nothing and has a `main`, but castor has no `--arguments` for it.
