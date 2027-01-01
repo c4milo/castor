@@ -1,5 +1,8 @@
 //! The requests and the answers.
 const std = @import("std");
+const colibri = @import("colibri");
+
+const uri = colibri.http.uri;
 
 /// How a session reaches the BMC. The program that uses the library writes it.
 pub const Client = struct {
@@ -60,10 +63,9 @@ const ways_out = [_][]const u8{ "/..", "%2e", "%2f", "%5c", "\\" };
 /// The path of a link in an answer. It can be a whole URL. It must not leave the Redfish service: another program at the BMC,
 /// or another host, must not get the token.
 pub fn path_of(link: []const u8) error{InvalidAnswer}![]const u8 {
-    const path = if (std.mem.cut(u8, link, "://")) |parts| parts[1][std.mem.findScalar(u8, parts[1], '/') orelse return error.InvalidAnswer ..] else link;
-    if (!std.mem.startsWith(u8, path, root)) return error.InvalidAnswer;
+    const path = if (uri.absolute_uri(link)) |parts| link[parts.scheme.len + "://".len + (parts.authority orelse return error.InvalidAnswer).len ..] else link;
+    if (!std.mem.startsWith(u8, path, root) or !uri.is_origin_form(path)) return error.InvalidAnswer;
     for (ways_out) |way| if (std.ascii.findIgnoreCase(path, way) != null) return error.InvalidAnswer;
-    for (path) |byte| if (byte <= ' ' or !std.ascii.isPrint(byte)) return error.InvalidAnswer;
     return path;
 }
 

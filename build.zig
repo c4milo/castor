@@ -50,11 +50,13 @@ pub fn build(b: *std.Build) void {
     secret_file.addImport("stdx", stdx);
     // Modules of their own, because they know nothing about castor.
     const redfish = b.createModule(.{ .root_source_file = b.path("src/redfish/redfish.zig"), .target = target, .optimize = optimize });
+    redfish.addImport("colibri", colibri.module("colibri"));
     const uikit = b.createModule(.{ .root_source_file = b.path("src/uikit/uikit.zig"), .target = target, .optimize = optimize });
     uikit.addImport("dique", dique);
     castor.addImport("alondra", alondra);
     castor.addImport("aws", aws);
     castor.addImport("boot", boot);
+    castor.addImport("colibri", colibri.module("colibri"));
     castor.addImport("dique", dique);
     castor.addImport("oci", oci);
     castor.addImport("stdx", stdx);

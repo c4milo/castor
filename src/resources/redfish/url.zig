@@ -1,10 +1,12 @@
-//! The URLs of a BMC and of an ISO image.
+//! The rules of castor for the URLs of a BMC and of an ISO image. colibri reads the URLs.
 const std = @import("std");
 const cidr = @import("../../builtin/cidr.zig");
+const colibri = @import("colibri");
 const dique = @import("dique");
 const domain_name = @import("../domain_name.zig");
-const ipv4_block = @import("../ipv4_block.zig");
+
 const text_module = dique.text;
+const uri = colibri.http.uri;
 
 const separator = "://";
 /// The hosts that are always this computer.
@@ -38,49 +40,33 @@ pub const Address = struct {
 pub fn parse_service(text: []const u8) error{ InvalidUrl, HasLogin, HasPath, NotEncrypted }!Address {
     // The message for each other error can print the text, and a login must not be in it.
     if (has_login(text)) return error.HasLogin;
-    const scheme_name, const rest = std.mem.cut(u8, text, separator) orelse return error.InvalidUrl;
+    const scheme_name, _ = std.mem.cut(u8, text, separator) orelse return error.InvalidUrl;
     const scheme = std.meta.stringToEnum(Address.Scheme, scheme_name) orelse return error.InvalidUrl;
-    const end = std.mem.findAny(u8, rest, "/?#") orelse rest.len;
-    const host, const port = split_port(rest[0..end]) orelse return error.InvalidUrl;
-    if (!is_host(host)) return error.InvalidUrl;
-    if (end < rest.len and !std.mem.eql(u8, rest[end..], "/")) return error.HasPath;
-    if (scheme == .http and !is_local(host)) return error.NotEncrypted;
-    return .{ .scheme = scheme, .host = host, .port = port orelse scheme.default_port() };
+    const end = std.mem.findAnyPos(u8, text, scheme_name.len + separator.len, "/?#") orelse text.len;
+    const origin = uri.origin(text[0..end], scheme_name) orelse return error.InvalidUrl;
+    if (!is_host(origin.host)) return error.InvalidUrl;
+    if (end < text.len and !std.mem.eql(u8, text[end..], "/")) return error.HasPath;
+    if (scheme == .http and !is_local(origin.host)) return error.NotEncrypted;
+    return .{ .scheme = scheme, .host = origin.host, .port = origin.port orelse scheme.default_port() };
 }
 
 /// Checks the URL of an ISO image: a scheme that a BMC can use without a login, a host and the path of a file.
 pub fn check_image(text: []const u8) error{ InvalidUrl, HasLogin, HasQuery }!void {
     if (has_login(text)) return error.HasLogin;
     if (std.mem.findAny(u8, text, "?#") != null) return error.HasQuery;
-    const scheme, const rest = std.mem.cut(u8, text, separator) orelse return error.InvalidUrl;
-    if (std.meta.stringToEnum(enum { http, https, nfs }, scheme) == null) return error.InvalidUrl;
-    const authority, const file = std.mem.cutScalar(u8, rest, '/') orelse return error.InvalidUrl;
-    const host, _ = split_port(authority) orelse return error.InvalidUrl;
-    if (!is_host(host) or !is_file(file)) return error.InvalidUrl;
+    const parts = uri.absolute_uri(text) orelse return error.InvalidUrl;
+    if (std.meta.stringToEnum(enum { http, https, nfs }, parts.scheme) == null) return error.InvalidUrl;
+    const authority = parts.authority orelse return error.InvalidUrl;
+    const end = parts.scheme.len + separator.len + authority.len;
+    const origin = uri.origin(text[0..end], parts.scheme) orelse return error.InvalidUrl;
+    // A slash at the end is a folder.
+    if (!is_host(origin.host) or end == text.len or text[text.len - 1] == '/') return error.InvalidUrl;
 }
 
 /// Whether an `@` stands in the text. A login can also have a slash in its password, so the whole text counts. A path writes
 /// the character as `%40`.
 fn has_login(text: []const u8) bool {
     return std.mem.findScalar(u8, text, '@') != null;
-}
-
-fn is_file(path: []const u8) bool {
-    if (path.len == 0 or path[path.len - 1] == '/') return false;
-    for (path) |byte| {
-        // RFC 3986, section 2: a URL writes every other byte with a percent sign.
-        if (!std.ascii.isAscii(byte) or !std.ascii.isPrint(byte) or std.mem.findScalar(u8, " \"<>\\^`{|}", byte) != null) return false;
-    }
-    return true;
-}
-
-/// Splits `host:port`. The port is null when the text has none, and the whole result is null when it is no port.
-fn split_port(authority: []const u8) ?struct { []const u8, ?u16 } {
-    const bracket = std.mem.findScalarLast(u8, authority, ']');
-    const colon = std.mem.findScalarLast(u8, authority, ':') orelse return .{ authority, null };
-    if (bracket) |end| if (colon < end) return .{ authority, null };
-    const port = text_module.parse_number(authority[colon + 1 ..], std.math.maxInt(u16)) orelse return null;
-    return if (port == 0) null else .{ authority[0..colon], @intCast(port) };
 }
 
 fn is_host(host: []const u8) bool {
@@ -90,7 +76,7 @@ fn is_host(host: []const u8) bool {
 
 /// Whether the text has only digits and dots, and is no IPv4 address, such as `192.0.2.300`.
 fn is_wrong_ipv4(host: []const u8) bool {
-    return text_module.has_only(host, std.ascii.isDigit, ".") and !ipv4_block.is_address(host);
+    return text_module.has_only(host, std.ascii.isDigit, ".") and uri.ipv4_address(host) == null;
 }
 
 fn is_ipv6(host: []const u8) bool {
@@ -121,7 +107,7 @@ test "two URLs of the same BMC" {
 
 test "the URL of an ISO image" {
     for ([_][]const u8{ "https://images.example.com/web.iso", "http://192.0.2.1:8080/a/web%201.iso", "nfs://192.0.2.1/images/web.iso" }) |text| try check_image(text);
-    for ([_][]const u8{ "", "web.iso", "https://images.example.com", "https://images.example.com/", "https://images.example.com/a/", "ftp://a/b.iso", "cifs://a/b.iso", "https:///web.iso", "https://a/b c.iso", "https://a/\xc3\xa9.iso", "https://a/b\n" }) |text| try std.testing.expectError(error.InvalidUrl, check_image(text));
+    for ([_][]const u8{ "", "web.iso", "https://images.example.com", "https://images.example.com/", "https://images.example.com/a/", "ftp://a/b.iso", "cifs://a/b.iso", "https:///web.iso", "https://a/b c.iso", "https://a/\xc3\xa9.iso", "https://a/b\n", "https://a/b%zz.iso", "https://a:0/b.iso", "https://[v1.a]/b.iso" }) |text| try std.testing.expectError(error.InvalidUrl, check_image(text));
     try std.testing.expectError(error.HasLogin, check_image("https://user:pass@a/b.iso"));
     for ([_][]const u8{ "https://a/b.iso?token=c", "https://a/b.iso#c" }) |text| try std.testing.expectError(error.HasQuery, check_image(text));
 }
