@@ -27,6 +27,8 @@ fn unified_kernel_name(architecture: oci.Architecture) *const disk.fat.Name {
 
 /// The section of the installer with the SHA-256 digest of the unified kernel image. src/io/boot_programs/installer.zig reads it.
 const digest_section = ".sha256";
+/// The section of the installer that says which disk gets the system. An installer for a computer with one disk has none.
+const disk_section = ".disk";
 
 const partition_offset = disk.iso9660.partition_sector * disk.iso9660.sector_size;
 const block_size = unified_kernel.block_size;
@@ -43,6 +45,8 @@ pub const systems_max = std.enums.values(oci.Architecture).len;
 pub const Parts = struct {
     signer: Signer,
     cmdline: []const u8,
+    /// Which disk gets the system. Null for the only disk.
+    install_on: ?[]const u8 = null,
     /// One for each architecture, in the order of the architectures.
     systems: []const SystemParts,
 };
@@ -66,10 +70,13 @@ pub const Image = struct {
     /// Plans the image, so that each size is known before the first byte.
     pub fn init(parts: Parts) pe.Error!Image {
         var image: Image = .{ .parts = parts, .systems_memory = undefined };
+        const disk_bytes: u32 = if (parts.install_on) |text| @intCast(text.len) else 0;
+        const sections = [_]pe.Section{ .{ .name = digest_section, .size = 32 }, .{ .name = disk_section, .size = disk_bytes } };
+        const installer_sections = sections[0..if (parts.install_on == null) 1 else 2];
         for (image.systems_memory[0..parts.systems.len], parts.systems) |*system, system_parts| {
             system.* = .{
                 .kernel = try .init(parts.signer.crypto, parts.signer, parts.cmdline, system_parts.kernel),
-                .installer = try .init(parts.signer.crypto, parts.signer, system_parts.installer, &.{.{ .name = digest_section, .size = 32 }}),
+                .installer = try .init(parts.signer.crypto, parts.signer, system_parts.installer, installer_sections),
             };
         }
         return image;
@@ -98,7 +105,7 @@ pub const Image = struct {
         for (image.systems(), 0..) |*system, index| {
             const digest = try system.kernel.write(out, source);
             try volume.end_file(out, files.items[2 * index]);
-            try write_installer(system, out, &digest);
+            try write_installer(system, out, &digest, image.parts.install_on);
             try volume.end_file(out, files.items[2 * index + 1]);
         }
         try out.writeAll(certificate);
@@ -117,12 +124,16 @@ pub const Image = struct {
     }
 };
 
-fn write_installer(system: *const System, out: *Writer, digest: *const [32]u8) Error!void {
+fn write_installer(system: *const System, out: *Writer, digest: *const [32]u8, install_on: ?[]const u8) Error!void {
     var buffer: [4096]u8 = undefined;
     var stream: pe.Stream = undefined;
     try system.installer.start(&stream, out, &buffer);
     try stream.writer().writeAll(digest);
     try stream.end_section(digest.len);
+    if (install_on) |text| {
+        try stream.writer().writeAll(text);
+        try stream.end_section(@intCast(text.len));
+    }
     try stream.end();
 }
 
@@ -158,7 +169,7 @@ test "an image has a unified kernel image for each architecture, and an installe
     for (&systems, &programs, [_]oci.Architecture{ .amd64, .arm64 }) |*system, *program, architecture| {
         system.* = .{ .kernel = .{ .architecture = architecture, .stub = program, .kernel = program, .initramfs = .of(crypto, source.bytes) }, .installer = program };
     }
-    const image: Image = try .init(.{ .signer = signer, .cmdline = "console=ttyS0", .systems = &systems });
+    const image: Image = try .init(.{ .signer = signer, .cmdline = "console=ttyS0", .install_on = "smallest_disk", .systems = &systems });
 
     var output: Writer.Allocating = .init(testing.allocator);
     defer output.deinit();
@@ -176,6 +187,7 @@ test "an image has a unified kernel image for each architecture, and an installe
         position = std.mem.findPos(u8, bytes, system_start + system.len, "MZ").?;
         const digest = oci.Descriptor.of(crypto, system).digest.bytes;
         try testing.expectEqualStrings(&digest, find_section(bytes[position..], digest_section));
+        try testing.expectEqualStrings("smallest_disk", find_section(bytes[position..], disk_section));
         position += planned.installer.size;
         try testing.expectEqualStrings("console=ttyS0", find_section(system, unified_kernel.cmdline_section));
         try testing.expectEqualStrings(source.bytes, find_section(system, unified_kernel.initramfs_section));

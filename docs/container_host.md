@@ -44,8 +44,8 @@ Copy `container_host.star` and the folder `container_host` from `examples/`, and
 Start a virtual machine from `out/cache.img`, with three blank disks, or from `out/database.img`, with two. The console then shows
 `prepare-disks: made a file system on /dev/md127`. [Disk images and AMIs](disk_images.md) explains how to make an AMI with the file.
 
-For a server, declare an [ISO image](iso_images.md) with the same OCI image and the same command line in `host.star`. Its installer
-accepts only one disk, so disconnect the data disks during the installation.
+For a server, declare an [ISO image](iso_images.md) with the same OCI image and the same command line in `host.star`. Give
+the ISO image `install_on`, because the server also has data disks. [The disk](iso_images.md#the-disk) explains how to choose the system disk.
 
 `docker build` takes the newest packages of Debian each time, so another `root.tar` can give another disk. Keep the file when you
 need the same disk again.

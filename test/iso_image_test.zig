@@ -64,6 +64,31 @@ test "the mistakes in an ISO image" {
     }) |case| try expect_failure(case[0], &reader, case[1]);
 }
 
+/// An ISO image that installs on the disk that the Starlark expression `disk` names.
+inline fn installing_on(comptime disk: []const u8) []const u8 {
+    return image ++ "iso_image(name = 'web', images = [web], kernels = {'arm64': 'kernel'}, certificate = 'certificate', install_on = " ++ disk ++ ")\n";
+}
+
+test "the disk that gets the system" {
+    var reader: Reader = .{};
+    inline for (.{ "/dev/sda", "smallest", "Pci(0x2,0x0", "PciRoot(0x0)/Pci(0x2,0x0)/", "(0x0)", "a b(0x0)", "PciRoot(0x0)/\u{e9}(0x0)" }) |disk| {
+        try expect_failure(installing_on("'" ++ disk ++ "'"), &reader, "iso_image: for parameter install_on: \"" ++ disk ++ "\" is not a disk that the installer can find. Use \"smallest_disk\", or the slot as the installer shows it, such as \"PciRoot(0x0)/Pci(0x2,0x0)\"");
+    }
+    try expect_failure(installing_on("''"), &reader, "iso_image: for parameter install_on: the text is empty");
+    try expect_failure(installing_on("'a' * 1025"), &reader, "iso_image: for parameter install_on: the text has 1025 characters, and the limit is 1024");
+    try expect_failure(installing_on("'-----BEGIN PRIVATE KEY-----'"), &reader, "iso_image: for parameter install_on: it has the text of a PEM file. Give \"smallest_disk\" or a slot");
+
+    var configuration: castor.Configuration = undefined;
+    try configuration.init(testing.allocator, .{ .file_reader = reader.file_reader() });
+    defer configuration.deinit(testing.allocator);
+    try configuration.run("a.star", installing_on("'PciRoot(0x0)/Pci(0x2,0x0)'") ++ "iso_image(name = 'small', images = [web], kernels = {'arm64': 'kernel'}, certificate = 'certificate', install_on = 'smallest_disk')");
+    var output: std.Io.Writer.Allocating = .init(testing.allocator);
+    defer output.deinit();
+    try castor.show(&configuration, .{ .writer = &output.writer, .mode = .no_color });
+    try testing.expect(std.mem.find(u8, output.written(), "    install_on  = \"PciRoot(0x0)/Pci(0x2,0x0)\"\n") != null);
+    try testing.expect(std.mem.find(u8, output.written(), "    install_on  = \"smallest_disk\"\n") != null);
+}
+
 /// An ISO image whose kernel is the Starlark expression `kernel`.
 inline fn compiled(comptime kernel: []const u8) []const u8 {
     return image ++ "iso_image(name = 'web', images = [web], kernels = {'arm64': " ++ kernel ++ "}, certificate = 'certificate')\n";

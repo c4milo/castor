@@ -31,6 +31,9 @@ pub const Declaration = struct {
     cmdline: []const u8 = "",
     /// The path on this computer.
     certificate: []const u8,
+    /// `smallest_disk`, or the slot of the disk as the firmware writes it, such as `PciRoot(0x0)/Pci(0x2,0x0)`. Null for a
+    /// computer with one disk. src/io/boot_programs/installer.zig reads it.
+    install_on: ?[]const u8 = null,
 
     fn check(iso: Declaration, scope: Scope) Error!void {
         try iso.check_pem_text(scope);
@@ -42,6 +45,12 @@ pub const Declaration = struct {
         }
         try dique.check_text(scope, "certificate", iso.certificate, limits.image_path_characters_max);
         try system_checks.check_cmdline(scope, iso.cmdline);
+        if (iso.install_on) |disk| try check_install_on(scope, disk);
+    }
+
+    fn check_install_on(scope: Scope, disk: []const u8) Error!void {
+        try dique.check_text(scope, "install_on", disk, limits.image_path_characters_max);
+        if (!std.mem.eql(u8, disk, "smallest_disk") and !is_slot(disk)) return scope.refuse("install_on", "\"{s}\" is not a disk that the installer can find. Use \"smallest_disk\", or the slot as the installer shows it, such as \"PciRoot(0x0)/Pci(0x2,0x0)\"", .{disk});
     }
 
     /// The messages of the other checks show these texts, so this check comes before them.
@@ -49,6 +58,7 @@ pub const Declaration = struct {
         const reason = system_checks.pem_text_reason;
         if (has_pem_text(iso.name)) return scope.refuse("name", system_checks.pem_name_reason, .{});
         if (has_pem_text(iso.certificate)) return scope.refuse("certificate", reason, .{});
+        if (has_pem_text(iso.install_on orelse "")) return scope.refuse("install_on", "it has the text of a PEM file. Give \"smallest_disk\" or a slot", .{});
         for (iso.kernels.entries) |kernel| {
             if (has_pem_text(kernel.key) or kernel.value.has_pem_path()) return scope.refuse("kernels", reason, .{});
         }
@@ -152,6 +162,14 @@ pub const IsoList = struct {
         return systems;
     }
 };
+
+/// Whether the text has the form of a device path of UEFI: nodes such as `Pci(0x2,0x0)`, with "/" between them. An argument of
+/// a node can have a "/" too, so this checks only the start and the end.
+fn is_slot(text: []const u8) bool {
+    const name_end = std.mem.findScalar(u8, text, '(') orelse return false;
+    if (name_end == 0 or !dique.text.has_only(text[0..name_end], std.ascii.isAlphanumeric, "")) return false;
+    return dique.text.has_only(text, std.ascii.isPrint, "") and text[text.len - 1] == ')';
+}
 
 fn refuse_unused(scope: Scope, architecture: []const u8, kernel: Kernel) Error {
     switch (kernel) {
