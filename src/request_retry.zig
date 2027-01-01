@@ -1,6 +1,7 @@
 //! How long to wait before the next attempt of a request that failed.
 //!
-//! The numbers are those of "Retry behavior" in the AWS SDKs and Tools Reference Guide.
+//! The numbers are those of "Retry behavior" in the AWS SDKs and Tools Reference Guide. With so few attempts, no wait gets to the
+//! 20 seconds that they allow at most.
 const std = @import("std");
 const limits = @import("limits.zig");
 
@@ -24,7 +25,7 @@ pub const Cause = enum {
 pub fn wait_ms(cause: Cause, failures: usize, random: u64) ?u64 {
     std.debug.assert(failures > 0);
     if (failures >= limits.request_attempts_max) return null;
-    const longest = @min(cause.first_wait_ms() << @intCast(failures - 1), limits.request_retry_wait_ms_max);
+    const longest = cause.first_wait_ms() << @intCast(failures - 1);
     return random % (longest + 1);
 }
 

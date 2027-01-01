@@ -23,8 +23,8 @@ pub const Rate = struct {
     }
 };
 
-/// The parts of a token in which a bucket counts. A rate in tokens per 1000 seconds is the same number of these per millisecond.
-const token: i64 = 1_000_000;
+/// A bucket counts in parts of a token. A rate in tokens per 1000 seconds is the same number of these parts per millisecond.
+const parts_per_token: i64 = 1_000_000;
 
 pub const Bucket = struct {
     /// Tells it apart from the other buckets.
@@ -35,7 +35,7 @@ pub const Bucket = struct {
     /// The rate now. It is lower than `rate` after the provider refused a request.
     current_rate: i64,
     /// Less than zero when requests wait for tokens that the bucket does not have yet.
-    tokens: i64,
+    token_parts: i64,
     updated_ms: u64,
     /// The requests of the caller. Another attempt of the same request does not count.
     requests: u64 = 0,
@@ -43,15 +43,15 @@ pub const Bucket = struct {
     /// Takes a token, and returns the milliseconds to wait before the request can go.
     pub fn reserve(bucket: *Bucket, now_ms: u64) u64 {
         bucket.refill(now_ms);
-        bucket.tokens -= token;
-        if (bucket.tokens >= 0) return 0;
-        return @intCast(@divFloor(-bucket.tokens + bucket.current_rate - 1, bucket.current_rate));
+        bucket.token_parts -= parts_per_token;
+        if (bucket.token_parts >= 0) return 0;
+        return @intCast(@divFloor(-bucket.token_parts + bucket.current_rate - 1, bucket.current_rate));
     }
 
     /// The provider refused a request, so the real bucket has no tokens. Something else can use it too, so castor slows down.
     pub fn slow_down(bucket: *Bucket, now_ms: u64) void {
         bucket.refill(now_ms);
-        bucket.tokens = @min(bucket.tokens, 0);
+        bucket.token_parts = @min(bucket.token_parts, 0);
         bucket.current_rate = @max(bucket.current_rate >> 1, bucket.full_rate() >> 4, 1);
     }
 
@@ -63,7 +63,7 @@ pub const Bucket = struct {
     /// The least time for all its requests, when the bucket was full before the first one.
     pub fn duration_ms(bucket: *const Bucket) u64 {
         const waiting = bucket.requests -| bucket.rate.capacity;
-        return std.math.divCeil(u64, waiting * @as(u64, @intCast(token)), bucket.rate.tokens_per_1000_seconds) catch unreachable;
+        return std.math.divCeil(u64, waiting * @as(u64, @intCast(parts_per_token)), bucket.rate.tokens_per_1000_seconds) catch unreachable;
     }
 
     fn full_rate(bucket: *const Bucket) i64 {
@@ -73,7 +73,7 @@ pub const Bucket = struct {
     fn refill(bucket: *Bucket, now_ms: u64) void {
         const elapsed: i64 = @intCast(@min(now_ms -| bucket.updated_ms, std.math.maxInt(u32)));
         bucket.updated_ms = @max(bucket.updated_ms, now_ms);
-        bucket.tokens = @min(bucket.tokens + elapsed * bucket.current_rate, bucket.rate.capacity * token);
+        bucket.token_parts = @min(bucket.token_parts + elapsed * bucket.current_rate, bucket.rate.capacity * parts_per_token);
     }
 };
 
@@ -98,16 +98,16 @@ pub const RequestLimiter = struct {
             if (bucket.id == id) return bucket;
         }
         const bucket = limiter.buckets.addOneBounded() catch return error.TooManyBuckets;
-        bucket.* = .{ .id = id, .operation = operation, .rate = rate, .current_rate = rate.tokens_per_1000_seconds, .tokens = rate.capacity * token, .updated_ms = now_ms };
+        bucket.* = .{ .id = id, .operation = operation, .rate = rate, .current_rate = rate.tokens_per_1000_seconds, .token_parts = rate.capacity * parts_per_token, .updated_ms = now_ms };
         return bucket;
     }
 
     pub const Usage = struct {
         requests: u64 = 0,
-        /// The least time that all the requests need, one after the other, in a run that starts with full buckets. It comes from the
-        /// limits and not from a clock, so it is the same for the same requests.
+        /// The least time that the requests of the slowest operation need, in a run that starts with full buckets. The other buckets
+        /// fill in that time too. It comes from the limits and not from a clock, so it is the same for the same requests.
         duration_ms: u64 = 0,
-        /// The operation that needs most of that time, or null when no request has to wait.
+        /// The operation that needs that time, or null when no request has to wait.
         slowest_operation: ?[]const u8 = null,
 
         /// The time in whole seconds.
@@ -118,13 +118,11 @@ pub const RequestLimiter = struct {
 
     pub fn usage(limiter: *const RequestLimiter) Usage {
         var total: Usage = .{};
-        var longest_ms: u64 = 0;
         for (limiter.buckets.items) |*bucket| {
             const duration_ms = bucket.duration_ms();
             total.requests += bucket.requests;
-            total.duration_ms += duration_ms;
-            if (duration_ms <= longest_ms) continue;
-            longest_ms = duration_ms;
+            if (duration_ms <= total.duration_ms) continue;
+            total.duration_ms = duration_ms;
             total.slowest_operation = bucket.operation;
         }
         return total;
@@ -214,7 +212,7 @@ test "the time of a run comes from the limits" {
     (try limiter.bucket_of(&.{}, "DescribeInstanceAttribute", read_rate, 0)).requests = 200;
     const usage = limiter.usage();
     try testing.expectEqual(273, usage.requests);
-    try testing.expectEqual(16_000, usage.duration_ms);
+    try testing.expectEqual(15_000, usage.duration_ms);
     try testing.expectEqualStrings("DescribeInstanceAttribute", usage.slowest_operation.?);
 }
 
@@ -222,6 +220,6 @@ test "more buckets than the limit are an error" {
     var limiter: RequestLimiter = try .init(testing.allocator);
     defer limiter.deinit(testing.allocator);
     limiter.buckets.items.len = limits.request_buckets_max;
-    @memset(limiter.buckets.items, .{ .id = 0, .operation = "", .rate = read_rate, .current_rate = 1, .tokens = 0, .updated_ms = 0 });
+    @memset(limiter.buckets.items, .{ .id = 0, .operation = "", .rate = read_rate, .current_rate = 1, .token_parts = 0, .updated_ms = 0 });
     try testing.expectError(error.TooManyBuckets, limiter.bucket_of(&.{}, "Read", read_rate, 0));
 }

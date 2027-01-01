@@ -67,18 +67,7 @@ pub const Transport = struct {
     /// Sends a signed request, and keeps the texts and the lists of its answer in `answer`. It waits for the limits of AWS, and
     /// signs each attempt again.
     pub fn send(transport: *Transport, credentials: *const Credentials, place: aws_pacer.Place, operation: anytype, answer: []u8) anyerror!aws.Answer(@TypeOf(operation)) {
-        const Attempt = struct {
-            transport: *Transport,
-            credentials: *const Credentials,
-            region: []const u8,
-            operation: @TypeOf(operation),
-            answer: []u8,
-
-            pub fn send(attempt: @This()) anyerror!aws.Answer(@TypeOf(operation)) {
-                return attempt.transport.send_once(attempt.credentials, attempt.region, attempt.operation, attempt.answer);
-            }
-        };
-        return transport.pacer.send(place, @TypeOf(operation), Attempt{ .transport = transport, .credentials = credentials, .region = place.region, .operation = operation, .answer = answer });
+        return transport.pacer.send(place, @TypeOf(operation), send_once, .{ transport, credentials, place.region.?, operation, answer });
     }
 
     fn send_once(transport: *Transport, credentials: *const Credentials, region: []const u8, operation: anytype, answer: []u8) !aws.Answer(@TypeOf(operation)) {
@@ -103,16 +92,7 @@ pub const Transport = struct {
 
     /// Exchanges the token of an identity provider for the credentials of a role. No key signs this request.
     pub fn send_web_identity(transport: *Transport, operation: aws.sts.AssumeRoleWithWebIdentity, answer: []u8) anyerror!aws.Answer(aws.sts.AssumeRoleWithWebIdentity) {
-        const Attempt = struct {
-            transport: *Transport,
-            operation: aws.sts.AssumeRoleWithWebIdentity,
-            answer: []u8,
-
-            pub fn send(attempt: @This()) anyerror!aws.Answer(aws.sts.AssumeRoleWithWebIdentity) {
-                return attempt.transport.send_web_identity_once(attempt.operation, attempt.answer);
-            }
-        };
-        return transport.pacer.send(.{ .region = "" }, aws.sts.AssumeRoleWithWebIdentity, Attempt{ .transport = transport, .operation = operation, .answer = answer });
+        return transport.pacer.send(.{}, aws.sts.AssumeRoleWithWebIdentity, send_web_identity_once, .{ transport, operation, answer });
     }
 
     fn send_web_identity_once(transport: *Transport, operation: aws.sts.AssumeRoleWithWebIdentity, answer: []u8) !aws.Answer(aws.sts.AssumeRoleWithWebIdentity) {
@@ -132,6 +112,10 @@ pub const Transport = struct {
             .redirect_behavior = .unhandled,
         });
         defer sent.deinit();
+        // `deinit` keeps a connection for the next request after a failed write. The next attempt needs a new one.
+        errdefer if (sent.connection) |connection| {
+            connection.closing = true;
+        };
         // castor asks for no compression. Zig 0.16 panics on a compressed body that is not complete.
         sent.accept_encoding = @splat(false);
         sent.accept_encoding[@intFromEnum(std.http.ContentEncoding.identity)] = true;

@@ -26,7 +26,7 @@ pub const Rule = struct {
 };
 
 pub const Rules = struct {
-    rules: [limits.resources_max]Rule = undefined,
+    rules: [limits.rules_max]Rule = undefined,
     len: usize = 0,
 
     pub fn add(all: *Rules, rule: Rule) bool {

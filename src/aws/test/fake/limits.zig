@@ -1,5 +1,7 @@
 //! The limits of the fake services.
 pub const resources_max: usize = 24;
+/// The rules of all the security groups of a region. They need more pages than castor reads of one list.
+pub const rules_max: usize = 240;
 /// AWS allows 50 tags.
 pub const tags_max: usize = 50;
 /// The bytes of a text. The value of a tag can have 256 characters, of up to 4 bytes each.

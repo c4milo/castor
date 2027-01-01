@@ -21,7 +21,7 @@ pub fn compare(reader: anytype) !void {
     try grouped_reader.each_group(reader, security_group.SecurityGroup, groups_max, RuleGroups(@TypeOf(reader)){ .reader = reader });
 }
 
-/// The security groups that one request asks for. The rules of all of them fit in the memory for the rules that differ.
+/// The security groups that one request asks for. A group has at most 60 rules for each direction, unless AWS raised the quota.
 const groups_max = limits.different_security_group_rules_max / limits.list_elements_max;
 
 pub const SecurityGroup = struct {
@@ -49,7 +49,23 @@ fn RuleGroups(comptime Reader: type) type {
             return if (state == .found) state.found.id else null;
         }
 
-        pub fn read(groups: @This(), region: Region, group_ids: []const []const u8) !void {
+        /// Groups with very many rules can need more pages or more memory than one list can have. Then it asks for each half of them.
+        pub fn read(groups: @This(), region: Region, group_ids: []const []const u8) anyerror!void {
+            const results = groups.reader.comparison;
+            const start = results.security_group_rules.items.len;
+            const texts_start = results.texts.items.len;
+            return groups.read_at_once(region, group_ids) catch |err| {
+                if (err != error.TooManyPages and err != error.TooManyResults) return err;
+                if (group_ids.len == 1) return err;
+                results.security_group_rules.shrinkRetainingCapacity(start);
+                results.texts.shrinkRetainingCapacity(texts_start);
+                const half = group_ids.len / 2;
+                try groups.read(region, group_ids[0..half]);
+                try groups.read(region, group_ids[half..]);
+            };
+        }
+
+        fn read_at_once(groups: @This(), region: Region, group_ids: []const []const u8) !void {
             const reader = groups.reader;
             const results = reader.comparison;
             const start = results.security_group_rules.items.len;

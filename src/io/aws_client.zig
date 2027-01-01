@@ -59,7 +59,7 @@ pub const AwsClient = struct {
 
     /// Writes a line to `writer` when castor waits for a limit of AWS for a long time.
     pub fn show_waits(client: *AwsClient, writer: *std.Io.Writer) void {
-        client.sessions.transport.pacer.notice = writer;
+        client.sessions.transport.pacer.notice_writer = writer;
     }
 
     /// The requests that the client sent, and the least time that the limits of AWS allow for them.

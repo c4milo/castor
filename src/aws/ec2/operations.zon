@@ -126,7 +126,7 @@
         .{ .name = "InstanceAttribute", .members = .{ "DisableApiTermination", "UserData" } },
         .{ .name = "InstanceMetadataOptionsResponse", .members = .{"HttpTokens"} },
         .{ .name = "InstanceNetworkInterface", .members = .{ "NetworkInterfaceId", "Attachment" } },
-        .{ .name = "InstanceNetworkInterfaceAttachment", .members = .{"DeviceIndex"} },
+        .{ .name = "InstanceNetworkInterfaceAttachment", .members = .{ "DeviceIndex", "NetworkCardIndex" } },
         .{ .name = "InstanceState", .members = .{"Name"}, .required = .{"Name"} },
         .{ .name = "InstanceTypeInfo", .members = .{ "InstanceType", "ProcessorInfo" }, .required = .{"InstanceType"} },
         .{ .name = "InstanceTypeOffering", .members = .{ "InstanceType", "Location" }, .required = .{ "InstanceType", "Location" } },

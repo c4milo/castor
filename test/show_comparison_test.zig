@@ -369,8 +369,8 @@ test "the requests of a comparison, and the time that they need" {
     try self.compare();
     for ([_]struct { castor.request_limiter.RequestLimiter.Usage, []const u8, []const u8 }{
         .{ .{ .requests = 1 }, "the same\n1 request to AWS\n", "\"requests\":1,\"seconds_min\":0}\n" },
-        .{ .{ .requests = 60, .duration_ms = 1_000, .slowest_operation = "DescribeVpcAttribute" }, "60 requests to AWS. A run takes at least 1 second, because AWS limits DescribeVpcAttribute\n", "\"requests\":60,\"seconds_min\":1,\"slowest_operation\":\"DescribeVpcAttribute\"}\n" },
-        .{ .{ .requests = 213, .duration_ms = 14_100, .slowest_operation = "DescribeInstanceAttribute" }, "213 requests to AWS. A run takes at least 15 seconds, because AWS limits DescribeInstanceAttribute\n", "\"requests\":213,\"seconds_min\":15,\"slowest_operation\":\"DescribeInstanceAttribute\"}\n" },
+        .{ .{ .requests = 60, .duration_ms = 1_000, .slowest_operation = "DescribeVpcAttribute" }, "60 requests to AWS\nAt least 1 second: castor uses half of the limit of DescribeVpcAttribute\n", "\"requests\":60,\"seconds_min\":1,\"slowest_operation\":\"DescribeVpcAttribute\"}\n" },
+        .{ .{ .requests = 213, .duration_ms = 14_100, .slowest_operation = "DescribeInstanceAttribute" }, "213 requests to AWS\nAt least 15 seconds: castor uses half of the limit of DescribeInstanceAttribute\n", "\"requests\":213,\"seconds_min\":15,\"slowest_operation\":\"DescribeInstanceAttribute\"}\n" },
     }) |case| {
         var text: std.Io.Writer.Allocating = .init(testing.allocator);
         defer text.deinit();

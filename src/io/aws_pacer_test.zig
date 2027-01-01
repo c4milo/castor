@@ -32,7 +32,7 @@ const Provider = struct {
     sent: usize = 0,
 
     /// After the last result, it gives that one again.
-    pub fn send(provider: *Provider) anyerror!Answer {
+    fn send(provider: *Provider) anyerror!Answer {
         defer provider.sent += 1;
         return provider.results[@min(provider.sent, provider.results.len - 1)];
     }
@@ -52,7 +52,7 @@ const Fixture = struct {
         fixture.vtable.sleep = sleep;
         fixture.notices = .init(testing.allocator);
         fixture.pacer = try .init(testing.allocator, .{ .userdata = testing.io.userdata, .vtable = &fixture.vtable });
-        fixture.pacer.notice = &fixture.notices.writer;
+        fixture.pacer.notice_writer = &fixture.notices.writer;
     }
 
     fn deinit(fixture: *Fixture) void {
@@ -61,9 +61,13 @@ const Fixture = struct {
     }
 
     fn send(fixture: *Fixture, provider: *Provider) anyerror!Answer {
-        return fixture.pacer.send(virginia, Read, provider);
+        return fixture.pacer.send(virginia, Read, Provider.send, .{provider});
     }
 };
+
+fn list_vpcs() anyerror!aws.Answer(Vpcs) {
+    return .{ .output = undefined };
+}
 
 const success: Answer = .{ .output = undefined };
 const throttled: Answer = .{ .service_error = .{ .status = 503, .code = "RequestLimitExceeded" } };
@@ -84,14 +88,9 @@ test "castor sends half of the capacity at once, and then half of the rate" {
     for (0..30) |_| _ = try fixture.send(&provider);
     try testing.expectEqual(3_000, elapsed_ms());
     // Another operation, region or account has tokens of its own.
-    const Other = struct {
-        pub fn send(_: @This()) anyerror!aws.Answer(Vpcs) {
-            return .{ .output = undefined };
-        }
-    };
-    _ = try fixture.pacer.send(virginia, Vpcs, Other{});
-    _ = try fixture.pacer.send(.{ .account_id = virginia.account_id, .region = "eu-west-1" }, Read, &provider);
-    _ = try fixture.pacer.send(.{ .account_id = "444455556666", .region = virginia.region }, Read, &provider);
+    _ = try fixture.pacer.send(virginia, Vpcs, list_vpcs, .{});
+    _ = try fixture.pacer.send(.{ .account_id = virginia.account_id, .region = "eu-west-1" }, Read, Provider.send, .{&provider});
+    _ = try fixture.pacer.send(.{ .account_id = "444455556666", .region = virginia.region }, Read, Provider.send, .{&provider});
     try testing.expectEqual(3_000, elapsed_ms());
     const usage = fixture.pacer.usage();
     try testing.expectEqual(83, usage.requests);
@@ -106,7 +105,7 @@ test "a request that AWS throttles goes out again, and counts once" {
     var provider: Provider = .{ .results = &.{ throttled, throttled, success } };
     try testing.expect(try fixture.send(&provider) == .output);
     try testing.expectEqual(3, provider.sent);
-    try testing.expectEqual(3, fixture.pacer.last.attempts);
+    try testing.expectEqual(3, fixture.pacer.last_request.attempts);
     try testing.expectEqual(1, fixture.pacer.usage().requests);
     // The bucket is empty after a refusal, so each attempt waits for a token, also when the random wait is zero.
     try testing.expect(elapsed_ms() >= 400);
@@ -120,7 +119,7 @@ test "castor gives up after the last attempt" {
         var provider: Provider = .{ .results = &.{result} };
         try testing.expectEqualDeep(result, fixture.send(&provider));
         try testing.expectEqual(attempts_max, provider.sent);
-        try testing.expectEqualStrings("DescribeInstanceAttribute", fixture.pacer.last.operation);
+        try testing.expectEqualStrings("DescribeInstanceAttribute", fixture.pacer.last_request.operation);
     }
 }
 
@@ -160,4 +159,29 @@ test "castor says that it waits after 2 seconds, and then each 5 seconds" {
         \\castor: waiting for the limit of DescribeInstanceAttribute in us-east-1. 121 requests sent
         \\
     , fixture.notices.written());
+}
+
+test "a request without a region, and without a limit" {
+    const Operation = aws.sts.AssumeRoleWithWebIdentity;
+    const Service = struct {
+        fn refuse() anyerror!aws.Answer(Operation) {
+            return .{ .service_error = .{ .status = 429 } };
+        }
+    };
+    var fixture: Fixture = undefined;
+    try fixture.init();
+    defer fixture.deinit();
+    for (0..60) |_| _ = try fixture.pacer.send(.{}, Operation, Service.refuse, .{});
+    try testing.expect(std.mem.startsWith(u8, fixture.notices.written(), "castor: AWS refused AssumeRoleWithWebIdentity. Attempt "));
+    try testing.expectEqual(60, fixture.pacer.usage().requests);
+}
+
+test "each operation that reads has room for a bucket in each region" {
+    @setEvalBranchQuota(100_000);
+    var reads: usize = 0;
+    inline for (@typeInfo(aws.ec2).@"struct".decls) |declaration| {
+        inline for (.{ "Describe", "Get", "Search" }) |verb| reads += @intFromBool(comptime std.mem.startsWith(u8, declaration.name, verb));
+    }
+    try testing.expect(reads > 0);
+    try testing.expect(reads * castor.limits.regions_max <= castor.limits.request_buckets_max);
 }

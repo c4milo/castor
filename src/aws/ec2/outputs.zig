@@ -1425,6 +1425,7 @@ pub const TunnelOption = struct {
 
 pub const InstanceNetworkInterfaceAttachment = struct {
     device_index: ?i32 = null,
+    network_card_index: ?i32 = null,
 
     pub const xml_name_style = .camel_case;
 };

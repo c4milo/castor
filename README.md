@@ -192,8 +192,8 @@ without the tag, and shows the one in the file as new, unless the file gives its
 identifies it at AWS.
 
 The output has a block for each account and region of AWS, and one for CoreWeave. Each resource has the file and the line
-that declare it. A resource that is the same is only in the last line, unless castor could not do one of
-its checks:
+that declare it. A resource that is the same is only in the count `=` at the end, unless castor could not
+do one of its checks:
 
 ```text
 AWS › production 222222222222 › us-east-1
@@ -230,8 +230,8 @@ For each field that differs, castor prints the value in the emulator, and then t
 another resource, the first value is an ID, an ARN or the name of a service. For `user_data`, castor prints no values.
 For the tags, the rules of a security group and the entries of a prefix list, castor prints only those that differ.
 
-The last line has the number of requests. castor stays under half of the
-[request limits](docs/aws.md#request-limits) of AWS, so a file with many instances takes longer.
+The output ends with the number of requests, which all go to the emulator today. castor uses at most half of the
+[request limits](docs/aws.md#request-limits) of AWS, also with an emulator. So a file with many instances takes longer.
 
 With `--json`, castor also prints the [order of the calls](docs/aws.md#order-of-the-calls): the resources that each one
 waits for.

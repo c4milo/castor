@@ -93,8 +93,8 @@ pub fn write_reservation(call: Call, resource: *const Resource) Writer.Error!voi
             try writer.print("<item><groupId>{s}</groupId><groupName>group</groupName></item>", .{group.slice()});
         }
         try writer.writeAll("</groupSet>");
-        // AWS makes the first network interface with the instance.
-        try writer.writeAll("<networkInterfaceSet><item><networkInterfaceId>eni-first</networkInterfaceId><attachment><deviceIndex>0</deviceIndex></attachment></item></networkInterfaceSet>");
+        // AWS makes the first network interface with the instance. The other one is on a second network card, and comes first here.
+        try writer.writeAll("<networkInterfaceSet><item><networkInterfaceId>eni-second-card</networkInterfaceId><attachment><deviceIndex>0</deviceIndex><networkCardIndex>1</networkCardIndex></attachment></item><item><networkInterfaceId>eni-first</networkInterfaceId><attachment><deviceIndex>0</deviceIndex><networkCardIndex>0</networkCardIndex></attachment></item></networkInterfaceSet>");
     }
     if (instance.profile_arn) |*arn| try writer.print("<iamInstanceProfile><arn>{s}</arn><id>AIPA1</id></iamInstanceProfile>", .{arn.slice()});
     try xml.write_tags(writer, resource);

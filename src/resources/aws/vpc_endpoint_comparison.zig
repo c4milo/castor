@@ -150,35 +150,49 @@ const VpcEndpoint = struct {
 /// Compares the route tables of the gateway endpoints. A route can lead to an endpoint, so castor compares the endpoints
 /// before the route tables, and does not know the IDs of the tables then.
 pub fn compare_route_tables(reader: anytype) !void {
-    var regions: std.StaticBitSet(limits.regions_max) = .initEmpty();
-    for (reader.resources.entries.items, reader.comparison.states.items) |*entry, state| {
-        const declared = entry.as(vpc_endpoint.VpcEndpoint) orelse continue;
-        if (declared.type_of() == .Gateway and state == .found) regions.set(reader.region_of(declared).index);
-    }
-    var indexes = regions.iterator(.{});
-    while (indexes.next()) |index| {
+    for (0..reader.resources.providers.aws.regions.items.len) |index| {
         const region: Region = .{ .index = @intCast(index) };
+        var missing: usize = 0;
+        for (reader.resources.entries.items, reader.comparison.states.items) |*entry, state| {
+            const declared = entry.as(vpc_endpoint.VpcEndpoint) orelse continue;
+            missing += @intFromBool(is_gateway(declared, state) and reader.region_of(declared).index == region.index);
+        }
+        if (missing == 0) continue;
         try reader.each_page(region, ec2.DescribeVpcEndpoints{
             .filters = &.{.{ .name = "vpc-endpoint-type", .values = &.{"Gateway"} }},
-        }, GatewayEndpointPage(@TypeOf(reader)){ .reader = reader, .region = region });
+        }, GatewayEndpointPage(@TypeOf(reader)){ .reader = reader, .region = region, .missing = &missing });
+        // castor must not say that the route tables of an endpoint are the same when it did not see them.
+        if (missing > 0) return error.IncompleteAnswer;
     }
+}
+
+/// Whether castor found a declared gateway endpoint, and it is one at AWS too.
+fn is_gateway(declared: vpc_endpoint.VpcEndpoint, state: comparison.State) bool {
+    if (declared.type_of() != .Gateway or state != .found) return false;
+    for (state.found.differences) |difference| {
+        if (std.mem.eql(u8, difference.field, "vpc_endpoint_type")) return false;
+    }
+    return true;
 }
 
 fn GatewayEndpointPage(comptime Reader: type) type {
     return struct {
         reader: Reader,
         region: Region,
+        /// How many of the found endpoints no page had yet.
+        missing: *usize,
 
         pub fn take(page: @This(), output: ec2.DescribeVpcEndpoints.Output) !void {
             const reader = page.reader;
             for (reader.resources.entries.items, reader.comparison.states.items) |*entry, *state| {
                 const declared = entry.as(vpc_endpoint.VpcEndpoint) orelse continue;
-                if (declared.type_of() != .Gateway or state.* != .found or reader.region_of(declared).index != page.region.index) continue;
+                if (!is_gateway(declared, state.*) or reader.region_of(declared).index != page.region.index) continue;
                 for (output.vpc_endpoints) |actual| {
                     if (!std.mem.eql(u8, actual.vpc_endpoint_id, state.found.id.?)) continue;
                     const differences = try reader.comparison.continue_differences(state.found);
                     try differences.check_ids(reader, "route_tables", declared.route_tables, actual.route_table_ids, .in_place);
                     state.found.differences = differences.all();
+                    page.missing.* -= 1;
                 }
             }
         }

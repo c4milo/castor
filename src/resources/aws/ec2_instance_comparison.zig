@@ -42,7 +42,9 @@ const Instance = struct {
     /// Keeps the network interface that AWS made with the instance, for the comparison of the elastic IPs.
     pub fn compare_parts(reader: anytype, index: usize, actual: anytype) !void {
         for (actual.network_interfaces) |interface| {
-            if ((interface.attachment orelse continue).device_index != 0) continue;
+            const attachment = interface.attachment orelse continue;
+            // An instance with several network cards can have a device 0 on each one.
+            if (attachment.device_index != 0 or (attachment.network_card_index orelse 0) != 0) continue;
             const id_text = try reader.comparison.copy(interface.network_interface_id orelse return error.IncompleteAnswer);
             return reader.comparison.first_interfaces.appendAssumeCapacity(.{ .instance = @intCast(index), .id = id_text });
         }

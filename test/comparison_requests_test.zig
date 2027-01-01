@@ -13,9 +13,9 @@ const Test = support.Test;
 const testing = std.testing;
 
 const region_source =
-    \\production = aws_account(name = "production", id = "111122223333")
-    \\region = aws_region(account = production, name = "us-east-1")
-    \\ireland = aws_region(account = production, name = "eu-west-1")
+    \\production = aws.account(name = "production", id = "111122223333")
+    \\region = aws.region(account = production, name = "us-east-1")
+    \\ireland = aws.region(account = production, name = "eu-west-1")
     \\
 ;
 
@@ -34,7 +34,7 @@ test "castor asks only for the tags of a region without resources" {
 
 test "castor lists a type only in the regions where a file or a tag names it" {
     const self = try Test.start(region_source ++
-        \\aws_vpc(name = "web", region = region, cidr_block = "10.0.0.0/16")
+        \\aws.vpc(name = "web", region = region, cidr_block = "10.0.0.0/16")
     );
     defer self.end();
     _ = try support.make_gateway(self.client.ireland, &named("old"));
@@ -62,11 +62,11 @@ test "the tags of a region take several pages" {
 /// Two regions with the same networks. The fake EC2 gives the resources of both the same IDs.
 const networks_source = region_source ++
     \\def network(region: Region, zone: str) -> None:
-    \\    vpc = aws_vpc(name = "web", region = region, cidr_block = "10.0.0.0/16")
-    \\    table = aws_route_table(name = "private", vpc = vpc)
+    \\    vpc = aws.vpc(name = "web", region = region, cidr_block = "10.0.0.0/16")
+    \\    table = aws.route_table(name = "private", vpc = vpc)
     \\    for number in range(3):
-    \\        subnet = aws_subnet(name = "web-" + str(number), vpc = vpc, cidr_block = "10.0." + str(number) + ".0/24", availability_zone = zone)
-    \\        aws_subnet_route_table_association(subnet = subnet, route_table = table)
+    \\        subnet = aws.subnet(name = "web-" + str(number), vpc = vpc, cidr_block = "10.0." + str(number) + ".0/24", availability_zone = zone)
+    \\        aws.subnet_route_table_association(subnet = subnet, route_table = table)
     \\network(region, "us-east-1a")
     \\network(ireland, "eu-west-1a")
     \\
@@ -105,7 +105,7 @@ test "one request for the route tables of all subnets of a region" {
 }
 
 const groups_source = support.vpc_source ++
-    \\[aws_security_group(name = "group-" + str(number), vpc = web, description = "A group", ingress = [], egress = [Egress(cidr_ip = "0.0.0.0/0")]) for number in range(17)]
+    \\[aws.security_group(name = "group-" + str(number), vpc = web, description = "A group", ingress = [], egress = [Egress(cidr_ip = "0.0.0.0/0")]) for number in range(17)]
     \\
 ;
 
@@ -141,9 +141,9 @@ test "the rules of 16 security groups in one request" {
 
 const gateways_source = region_source ++
     \\def network(number: int) -> None:
-    \\    vpc = aws_vpc(name = "web-" + str(number), region = region, cidr_block = "10.0.0.0/16")
-    \\    gateway = aws_internet_gateway(name = "web-" + str(number), region = region)
-    \\    aws_vpc_gateway_attachment(vpc = vpc, internet_gateway = gateway)
+    \\    vpc = aws.vpc(name = "web-" + str(number), region = region, cidr_block = "10.0.0.0/16")
+    \\    gateway = aws.internet_gateway(name = "web-" + str(number), region = region)
+    \\    aws.vpc_gateway_attachment(vpc = vpc, internet_gateway = gateway)
     \\network(0)
     \\network(1)
     \\
@@ -168,5 +168,74 @@ test "the gateways of two VPCs that are exchanged" {
         try testing.expectEqual(2, differences.len);
         try expect_text("internet_gateway", gateways[1 - number], .replacement, differences[0]);
         try expect_text("vpc", vpcs[1 - number], .replacement, differences[1]);
+    }
+}
+
+test "security groups with more rules than one list can have" {
+    const self = try Test.start(support.vpc_source ++
+        \\[aws.security_group(name = "group-" + str(number), vpc = web, description = "A group", ingress = [], egress = []) for number in range(2)]
+    );
+    defer self.end();
+    const session = self.client.virginia;
+    const vpc_id = try support.make_vpc(session, "10.0.0.0/16");
+    const rules = &session.service.rules;
+    inline for (0..2) |number| {
+        const name = std.fmt.comptimePrint("group-{d}", .{number});
+        const group = support.place_of(session, try support.make_group(session, vpc_id, name, "A group", &named(name)));
+        for (0..110) |port| try testing.expect(rules.add(.{ .group = group, .is_egress = false, .protocol = .from("tcp"), .from_port = @intCast(port), .to_port = @intCast(port), .peer = .{ .block = .from("10.0.0.0/8") } }));
+    }
+    // castor reads 200 pages of one list, and the two groups have 220 rules.
+    session.service.page_max = 1;
+    try self.compare();
+    for ([_]usize{ 1, 2 }) |index| try testing.expectEqual(110, self.differences(index)[0].actual.security_group_rules.len);
+}
+
+/// What one region of `controls_source` has.
+const resources_of_controls = 9;
+
+const controls_source = region_source ++
+    \\def network(region: Region, name: str) -> None:
+    \\    vpc = aws.vpc(name = "web", region = region, cidr_block = "10.0.0.0/16")
+    \\    acl = aws.network_acl(name = "web", vpc = vpc)
+    \\    table = aws.route_table(name = "private", vpc = vpc)
+    \\    for number in range(2):
+    \\        subnet = aws.subnet(name = "web-" + str(number), vpc = vpc, cidr_block = "10.0." + str(number) + ".0/24", availability_zone = name + "a")
+    \\        aws.subnet_network_acl_association(subnet = subnet, network_acl = acl)
+    \\    for service in ["s3", "dynamodb"]:
+    \\        aws.vpc_endpoint(name = service, vpc = vpc, service_name = "com.amazonaws." + name + "." + service, route_tables = [table])
+    \\network(region, "us-east-1")
+    \\network(ireland, "eu-west-1")
+    \\
+;
+
+/// Makes what one region of `controls_source` has, with `table` at the endpoints, or with the declared one when it is null.
+fn make_controls(session: *fake.Session, comptime region: []const u8, table: ?[]const u8) !void {
+    const vpc_id = lasting(session, (try session.call(ec2.CreateVpc{ .cidr_block = "10.0.0.0/16", .tag_specifications = &.{.{ .resource_type = .vpc, .tags = &named("web") }} })).vpc.vpc_id);
+    const declared_table = try support.make_route_table(session, vpc_id);
+    var subnets: [2][]const u8 = undefined;
+    inline for (&subnets, .{ "0", "1" }) |*subnet, number| {
+        const output = try session.call(ec2.CreateSubnet{ .vpc_id = vpc_id, .cidr_block = "10.0." ++ number ++ ".0/24", .availability_zone = region ++ "a", .tag_specifications = &.{.{ .resource_type = .subnet, .tags = &named("web-" ++ number) }} });
+        subnet.* = lasting(session, output.subnet.subnet_id);
+    }
+    const association = "<item><networkAclAssociationId>aclassoc-{s}</networkAclAssociationId><subnetId>{s}</subnetId></item>";
+    _ = try support.make_connection(session, .@"network-acl", "web", "<vpcId>{s}</vpcId><default>false</default><entrySet/><associationSet>" ++ association ++ association ++ "</associationSet>", .{ vpc_id, "0", subnets[0], "1", subnets[1] });
+    inline for (.{ "s3", "dynamodb" }) |service| {
+        _ = try support.make_connection(session, .@"vpc-endpoint", service, "<vpcEndpointType>Gateway</vpcEndpointType><vpcId>{s}</vpcId><serviceName>com.amazonaws." ++ region ++ "." ++ service ++ "</serviceName><state>available</state><routeTableIdSet><item>{s}</item></routeTableIdSet><privateDnsEnabled>false</privateDnsEnabled>", .{ vpc_id, table orelse declared_table });
+    }
+}
+
+test "one request for the network ACLs of all subnets, and one for the gateway endpoints" {
+    const self = try Test.start(controls_source);
+    defer self.end();
+    try make_controls(self.client.virginia, "us-east-1", null);
+    try make_controls(self.client.ireland, "eu-west-1", "rtb-by-hand");
+    try self.compare();
+    // In each region, one for those with a tag and one for the parts.
+    try testing.expectEqual(4, self.count_requests("DescribeNetworkAcls"));
+    try testing.expectEqual(4, self.count_requests("DescribeVpcEndpoints"));
+    for (0..2 * resources_of_controls) |index| {
+        const is_other = index >= 2 * resources_of_controls - 2;
+        try testing.expectEqual(@as(usize, @intFromBool(is_other)), self.differences(index).len);
+        if (is_other) try testing.expectEqualStrings("route_tables", self.differences(index)[0].field);
     }
 }

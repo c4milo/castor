@@ -374,7 +374,7 @@ pub const Sessions = struct {
             .no_network, .throttled, .service_unavailable => {},
             else => return,
         }
-        const last = all.transport.pacer.last;
+        const last = all.transport.pacer.last_request;
         if (last.attempts < 2) return;
         all.failure.operation = last.operation;
         all.failure.attempts = last.attempts;

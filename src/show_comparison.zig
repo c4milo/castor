@@ -52,13 +52,13 @@ pub fn show_comparison(configuration: *const Configuration, comparison: *const C
     try write_usage(blocks.canvas, options.usage);
 }
 
-/// Writes how many requests the comparison needed, and why it cannot be faster.
+/// Writes how many requests the comparison needed, and why it cannot be faster. Each line fits in 80 columns.
 fn write_usage(canvas: Canvas, usage: Usage) Error!void {
     if (usage.requests == 0) return;
     try canvas.print(.quiet, "{d} {s} to AWS", .{ usage.requests, if (usage.requests == 1) "request" else "requests" });
     if (usage.slowest_operation) |operation| {
         const seconds = usage.seconds();
-        try canvas.print(.quiet, ". A run takes at least {d} {s}, because AWS limits {s}", .{ seconds, if (seconds == 1) "second" else "seconds", operation });
+        try canvas.print(.quiet, "\nAt least {d} {s}: castor uses half of the limit of {s}", .{ seconds, if (seconds == 1) "second" else "seconds", operation });
     }
     try canvas.end_line();
 }

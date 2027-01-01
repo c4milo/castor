@@ -180,8 +180,8 @@ ports are `-1` or `null` for all ports. For ICMP, they are the type and the code
 An `undeclared` line has `provider`, `function`, `name`, `account`, `region` and `id`. The `summary` of `apply` counts
 the resources by `action` and by `status`, with the number that are the same and the number that are not declared. It
 also has the number of data sources, and of the checks that castor did not do. `requests` is the number of requests to
-AWS, and `seconds_min` is the least time that the [request limits](aws.md#request-limits) allow for them. When it is not
-0, `slowest_operation` is the operation that needs most of that time:
+AWS, without other attempts of the same request. `seconds_min` is the least time of a run, because castor uses half of the
+[request limits](aws.md#request-limits). When it is not 0, `slowest_operation` is the operation that needs this time:
 
 ```json
 {"type":"summary","create":1,"change":3,"replace":0,"same":8,"different":3,"missing":1,"not_compared":0,"undeclared":1,"data_sources":0,"unchecked":0,"requests":213,"seconds_min":15,"slowest_operation":"DescribeInstanceAttribute"}

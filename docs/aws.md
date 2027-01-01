@@ -371,9 +371,21 @@ resource without tags, such as a route, by what identifies it at AWS. Two resour
 
 For security groups, RDS, and the roles, managed policies and instance profiles of IAM, `Web` and `web` are the same name.
 
-castor asks each region of the files once for its tags, with `ec2:DescribeTags`. Then it lists only the types that the
-files declare in that region, and the types that have a resource with the tag `castor:name`. So the credentials need
-`ec2:DescribeTags`, and the action that lists each of these types, such as `ec2:DescribeVpcs`.
+`castor apply --dry-run` first asks each region of the files for the tags `castor:name`, with `ec2:DescribeTags`. Then it
+lists only the types that the files declare in that region, and the types that have a resource with this tag. So the
+credentials need `ec2:DescribeTags`, and the action that lists each of these types, such as `ec2:DescribeVpcs`. Some types
+need more actions:
+
+| Resource | More actions |
+| --- | --- |
+| `aws.vpc` | `ec2:DescribeVpcAttribute` |
+| `aws.security_group` | `ec2:DescribeSecurityGroupRules` |
+| `aws.instance` | `ec2:DescribeInstanceAttribute` |
+| `aws_ec2_managed_prefix_list` | `ec2:GetManagedPrefixListEntries` |
+| `aws.vpc_endpoint_service_permissions` | `ec2:DescribeVpcEndpointServicePermissions` |
+| `aws.transit_gateway_route_table_association` | `ec2:DescribeTransitGatewayAttachments` |
+| `aws.transit_gateway_route_table_propagation` | `ec2:GetTransitGatewayRouteTablePropagations` |
+| `aws.transit_gateway_route` | `ec2:SearchTransitGatewayRoutes` |
 
 ## Adopt a resource that exists
 
@@ -447,38 +459,48 @@ one too.
 ## Request limits
 
 AWS refuses requests when an account sends too many. EC2 counts them for each account, region and operation. Most
-operations that read allow 100 requests at once, and then 20 in each second. The console and other tools of the
-account use the same limits, so castor takes only half of them: 50 requests at once, and then 10 in each second.
+operations that read allow 100 requests at once, and then 20 in each second. Other tools of the account use the same
+limits, so castor takes only half of them: 50 requests at once, and then 10 in each second.
+
+castor sends requests only to an emulator today. It uses the same limits there.
 
 castor asks for many resources with one request where AWS allows that. Some settings need a request of their own for each
-resource. For example, each instance needs two `DescribeInstanceAttribute` requests, so 100 instances take at least 15
-seconds.
+resource. For example, each instance needs two `DescribeInstanceAttribute` requests, so 100 instances in one region take
+at least 15 seconds.
 
-The last line of `castor apply --dry-run` has the number of requests. When a limit makes the run longer, the line
-also has the least time of a run and the operation that needs most of it:
+`castor apply --dry-run` ends with the number of requests. Another attempt of the same request does not count. When a
+limit makes the run longer, the next line has the least time of a run, and the operation that needs this time:
 
 ```text
-213 requests to AWS. A run takes at least 15 seconds, because AWS limits DescribeInstanceAttribute
+213 requests to AWS
+At least 15 seconds: castor uses half of the limit of DescribeInstanceAttribute
 ```
 
 castor computes this time from the limits, so it is the same for each run with the same resources. The real time is
-longer. When castor waits for a limit for more than 2 seconds, it says so on the standard error, and then again after
-each 5 seconds of waiting:
+longer. When all the waits of a run for limits are longer than 2 seconds together, castor says so on the standard error.
+It says so again after about 5 more seconds of waiting:
 
 ```text
 castor: waiting for the limit of DescribeInstanceAttribute in us-east-1. 130 requests sent
 ```
 
 castor sends a request up to 5 times when AWS refuses it because of a limit, when AWS cannot answer, or when the
-connection breaks. It waits longer after each attempt, and sends that operation more slowly after AWS refused it. After the
-last attempt, castor stops with an error that names the operation. Other tools probably use the limit then, so run castor
-again when they are done.
+connection breaks. Between two attempts, it waits for a random time. The longest possible wait doubles after each attempt.
+After AWS refuses a request because of a limit, castor also sends that operation more slowly for a while:
 
-Two runs of castor in one account and region do not know of each other. Together they stay within the limits of AWS,
-and a third one can make AWS refuse requests.
+```text
+castor: AWS refused DescribeInstanceAttribute in us-east-1. Attempt 3 of 5 in 2 seconds
+```
+
+After the last attempt, castor stops with an error that names the operation. If the error says that the account sent too
+many requests, another tool probably uses the limit. Run castor again when that tool is done.
+
+Two runs of castor in one account and region do not know of each other. Together they can use the whole limit. Then a
+third run, or another tool, can make AWS refuse requests.
 
 The numbers come from [Request throttling for the Amazon EC2
-API](https://docs.aws.amazon.com/AWSEC2/latest/APIReference/throttling.html). AWS can give your account other limits.
+API](https://docs.aws.amazon.com/AWSEC2/latest/APIReference/throttling.html). AWS can give your account other limits, but
+castor always uses half of the published ones.
 
 ## More blocks and IPv6
 
