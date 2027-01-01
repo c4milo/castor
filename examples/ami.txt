@@ -52,20 +52,24 @@ aws.security_group "web"  # ami.star:19
     ingress     = [Ingress(from_port = 80, to_port = 80, cidr_ip = "0.0.0.0/0")]
     egress      = [Egress(cidr_ip = "0.0.0.0/0")]
 
-aws.image "web"  # ami.star:41
-    region     = aws.region "us-east-1" in aws.account "production" (222222222222)
-    disk_image = disk_image "web"
-    ami_name   = "web-61e1937ab45d645ad8f31f331ef21dd5315422323a433cedd51ccc17795306cc"
+aws.ebs_snapshot "web"  # ami.star:41
+    region      = aws.region "us-east-1" in aws.account "production" (222222222222)
+    disk_image  = disk_image "web"
+    description = "sha256:61e1937ab45d645ad8f31f331ef21dd5315422323a433cedd51ccc17795306cc"
 
-aws.instance "web-1"  # ami.star:43
+aws.image "web"  # ami.star:42
+    snapshot = aws.ebs_snapshot "web"
+    ami_name = "web-61e1937ab45d645ad8f31f331ef21dd5315422323a433cedd51ccc17795306cc"
+
+aws.instance "web-1"  # ami.star:44
     subnet                  = aws.subnet "web-a"
     image                   = aws.image "web"
     instance_type           = "m7g.medium"
     security_groups         = [aws.security_group "web"]
     disable_api_termination = False
 
-aws.eip "web-1"  # ami.star:50
+aws.eip "web-1"  # ami.star:51
     region   = aws.region "us-east-1" in aws.account "production" (222222222222)
     instance = aws.instance "web-1"
 
-11 resources and 2 images
+12 resources and 2 images

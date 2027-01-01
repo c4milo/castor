@@ -84,6 +84,7 @@ const requests = .{
         .group_name = argument("name"),
         .vpc_id = argument("vpc"),
     } }},
+    .ebs_snapshot = no_request,
     .image = no_request,
     // `check` demands one of image and image_id.
     .instance = .{.{ ec2.RunInstances, .{
@@ -158,6 +159,8 @@ const requests = .{
     .db_subnet_group = no_request,
     .db_parameter_group = no_request,
     .db_instance = no_request,
+    .ecr_repository = no_request,
+    .ecr_image = no_request,
     .s3_bucket = no_request,
     .s3_bucket_policy = no_request,
     .secrets_manager_secret = no_request,

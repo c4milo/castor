@@ -6,6 +6,7 @@ const DiskList = @import("../disk_image.zig").DiskList;
 const limits = @import("../limits.zig");
 const MaskedTexts = @import("../builtin/mask.zig").MaskedTexts;
 const Mistake = @import("../mistake.zig").Mistake;
+const OciImage = @import("../oci_image.zig").OciImage;
 const resource_module = @import("resource.zig");
 const SecretList = @import("../builtin/encrypted_secret.zig").SecretList;
 const scope_module = @import("scope.zig");
@@ -227,11 +228,12 @@ pub fn name_field(comptime Type: type) ?[]const u8 {
 }
 
 /// Whether two texts, two handles, two numbers or two enum values are equal, or both are null. Two lists are equal when
-/// they have equal elements in the same order.
+/// they have equal elements in the same order. Two OCI images are equal when they have the same digest.
 pub fn is_equal(a: anytype, b: @TypeOf(a), ignores_case: bool) bool {
     if (@typeInfo(@TypeOf(a)) == .optional) return is_equal(a orelse return b == null, b orelse return false, ignores_case);
     if (@TypeOf(a) == []const u8) return if (ignores_case) std.ascii.eqlIgnoreCase(a, b) else std.mem.eql(u8, a, b);
     if (@typeInfo(@TypeOf(a)) == .pointer) return is_equal_list(a, b, ignores_case);
+    if (@TypeOf(a) == OciImage) return std.mem.eql(u8, a.digest, b.digest);
     if (@typeInfo(@TypeOf(a)) == .@"struct") return a.index == b.index;
     return a == b;
 }

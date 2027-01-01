@@ -4,7 +4,7 @@ zone = "US-EAST-04A"
 
 # CoreWeave chooses the addresses of the Nodes. The internet cannot reach the services of the cluster, but the Nodes can
 # download images and data.
-vpc = coreweave_networking_vpc(
+vpc = coreweave.networking_vpc(
     name                    = "training",
     zone                    = zone,
     disable_public_services = True,
@@ -17,7 +17,7 @@ vpc = coreweave_networking_vpc(
 )
 
 # The cluster refers to the prefixes of its VPC by their names.
-coreweave_cks_cluster(
+coreweave.cks_cluster(
     name                   = "training",
     zone                   = zone,
     vpc                    = vpc,
@@ -34,15 +34,15 @@ coreweave_cks_cluster(
 )
 
 # All organizations share the names of buckets, so choose another name.
-checkpoints = coreweave_object_storage_bucket(
+checkpoints = coreweave.object_storage_bucket(
     name = "example-training-checkpoints",
     zone = zone,
     tags = {"team": "research"},
 )
-coreweave_object_storage_bucket_versioning(bucket = checkpoints, status = "Enabled")
+coreweave.object_storage_bucket_versioning(bucket = checkpoints, status = "Enabled")
 
 # CoreWeave deletes a checkpoint after 30 days, and its old versions a week later. The second rule applies to every object.
-coreweave_object_storage_bucket_lifecycle_configuration(
+coreweave.object_storage_bucket_lifecycle_configuration(
     bucket = checkpoints,
     rule   = [
         ObjectStorageLifecycleRule(
@@ -66,7 +66,7 @@ coreweave_object_storage_bucket_lifecycle_configuration(
 )
 
 # Everyone in the organization can read the checkpoints. Without the condition, everyone on the internet could.
-coreweave_object_storage_bucket_policy(
+coreweave.object_storage_bucket_policy(
     bucket    = checkpoints,
     statement = [
         BucketPolicyStatement(
@@ -85,8 +85,8 @@ coreweave_object_storage_bucket_policy(
 
 # A list of the checkpoints each week, in a bucket of its own. CoreWeave writes it with an account of its own, which needs
 # the access.
-reports = coreweave_object_storage_bucket(name = "example-training-reports", zone = zone)
-coreweave_object_storage_bucket_policy(
+reports = coreweave.object_storage_bucket(name = "example-training-reports", zone = zone)
+coreweave.object_storage_bucket_policy(
     bucket    = reports,
     statement = [
         BucketPolicyStatement(
@@ -98,7 +98,7 @@ coreweave_object_storage_bucket_policy(
         ),
     ],
 )
-coreweave_object_storage_bucket_inventory(
+coreweave.object_storage_bucket_inventory(
     name                     = "checkpoints",
     bucket                   = checkpoints,
     included_object_versions = "All",

@@ -1,10 +1,10 @@
 //! The resources of CoreWeave that a file can declare. Each one is a Zig struct, whose fields are the named
-//! arguments of a function in Starlark. The function has the name of its field in `Resource`.
+//! arguments of a function in the module `coreweave`. The function has the name of its field in `Resource`.
 //!
 //! The names are those of CoreWeave's Terraform provider, https://github.com/coreweave/terraform-provider-coreweave. An
 //! argument with the ID or the name of another resource takes the resource itself. These names differ:
 //!
-//! - The type of a resource has the name of its function without `coreweave_`, such as `NetworkingVpc`. `Vpc` is that of AWS.
+//! - The type of a resource has the name of its function without `coreweave.`, such as `NetworkingVpc`. `Vpc` is that of AWS.
 //! - VPC: `disable_public_services` is a field of `ingress`, `disable_public_access` one of `egress`, and `dns` one of
 //!   `dhcp`. castor has no deprecated `host_prefix`.
 //! - Cluster: `vpc` is `vpc_id`.
@@ -40,33 +40,33 @@ const storage_access = @import("storage_access.zig");
 const telemetry_relay = @import("telemetry_relay.zig");
 const zone = @import("zone.zig");
 
-/// One declared resource of CoreWeave. The name of the field is the name of the function.
+/// One declared resource of CoreWeave. The name of the field is the name of the function in the module `coreweave`.
 pub const Resource = union(enum) {
-    coreweave_networking_vpc: network.NetworkingVpc,
-    coreweave_cks_cluster: cluster.CksCluster,
-    coreweave_object_storage_bucket: object_storage.ObjectStorageBucket,
-    coreweave_object_storage_bucket_versioning: object_storage.ObjectStorageBucketVersioning,
-    coreweave_object_storage_bucket_lifecycle_configuration: object_storage.ObjectStorageBucketLifecycleConfiguration,
-    coreweave_object_storage_bucket_policy: bucket_policy.ObjectStorageBucketPolicy,
-    coreweave_object_storage_bucket_settings: bucket_settings.ObjectStorageBucketSettings,
-    coreweave_object_storage_bucket_inventory: bucket_settings.ObjectStorageBucketInventory,
-    coreweave_object_storage_access_key: storage_access.ObjectStorageAccessKey,
-    coreweave_object_storage_organization_access_policy: storage_access.ObjectStorageOrganizationAccessPolicy,
-    coreweave_iam_service_account: iam.IamServiceAccount,
-    coreweave_iam_access_policy: iam.IamAccessPolicy,
-    coreweave_workload_federation_oidc_config: iam.WorkloadFederationOidcConfig,
-    coreweave_iam_service_account_oidc_trust_config: iam.IamServiceAccountOidcTrustConfig,
-    coreweave_container_registry_namespace: container_registry.ContainerRegistryNamespace,
-    coreweave_container_registry_access_configuration: container_registry.ContainerRegistryAccessConfiguration,
-    coreweave_container_registry_lifecycle_policy: container_registry.ContainerRegistryLifecyclePolicy,
-    coreweave_inference_capacity_claim: inference.InferenceCapacityClaim,
-    coreweave_inference_gateway: inference.InferenceGateway,
-    coreweave_inference_deployment: inference_deployment.InferenceDeployment,
-    coreweave_inference_hot_load: inference_deployment.InferenceHotLoad,
-    coreweave_observability_telemetry_relay_endpoint_https: telemetry_relay.ObservabilityTelemetryRelayEndpointHttps,
-    coreweave_observability_telemetry_relay_endpoint_s3: telemetry_relay.ObservabilityTelemetryRelayEndpointS3,
-    coreweave_observability_telemetry_relay_pipeline: telemetry_relay.ObservabilityTelemetryRelayPipeline,
-    coreweave_sandbox_managed_runner: sandbox.SandboxManagedRunner,
+    networking_vpc: network.NetworkingVpc,
+    cks_cluster: cluster.CksCluster,
+    object_storage_bucket: object_storage.ObjectStorageBucket,
+    object_storage_bucket_versioning: object_storage.ObjectStorageBucketVersioning,
+    object_storage_bucket_lifecycle_configuration: object_storage.ObjectStorageBucketLifecycleConfiguration,
+    object_storage_bucket_policy: bucket_policy.ObjectStorageBucketPolicy,
+    object_storage_bucket_settings: bucket_settings.ObjectStorageBucketSettings,
+    object_storage_bucket_inventory: bucket_settings.ObjectStorageBucketInventory,
+    object_storage_access_key: storage_access.ObjectStorageAccessKey,
+    object_storage_organization_access_policy: storage_access.ObjectStorageOrganizationAccessPolicy,
+    iam_service_account: iam.IamServiceAccount,
+    iam_access_policy: iam.IamAccessPolicy,
+    workload_federation_oidc_config: iam.WorkloadFederationOidcConfig,
+    iam_service_account_oidc_trust_config: iam.IamServiceAccountOidcTrustConfig,
+    container_registry_namespace: container_registry.ContainerRegistryNamespace,
+    container_registry_access_configuration: container_registry.ContainerRegistryAccessConfiguration,
+    container_registry_lifecycle_policy: container_registry.ContainerRegistryLifecyclePolicy,
+    inference_capacity_claim: inference.InferenceCapacityClaim,
+    inference_gateway: inference.InferenceGateway,
+    inference_deployment: inference_deployment.InferenceDeployment,
+    inference_hot_load: inference_deployment.InferenceHotLoad,
+    observability_telemetry_relay_endpoint_https: telemetry_relay.ObservabilityTelemetryRelayEndpointHttps,
+    observability_telemetry_relay_endpoint_s3: telemetry_relay.ObservabilityTelemetryRelayEndpointS3,
+    observability_telemetry_relay_pipeline: telemetry_relay.ObservabilityTelemetryRelayPipeline,
+    sandbox_managed_runner: sandbox.SandboxManagedRunner,
 };
 
 /// The types that a file makes values of, or names in an annotation, besides the resources.
@@ -184,8 +184,12 @@ const value_types = .{
     sandbox_network.SandboxNetworkConstraints,
 };
 
+/// The members of the module `coreweave`.
+const functions: resource.WithDeclarations(.{}, .coreweave, null) = .{};
+
 /// Gives the files every function and type of CoreWeave. The functions add to `resources`, which must not move.
 pub fn define(evaluator: *alondra.Evaluator, resources: *resource_list.ResourceList) alondra.Error!void {
     inline for (value_types) |Type| try evaluator.define_type(Type);
-    try resource.define(evaluator, resources, Resource);
+    try resource.define_types(evaluator, Resource);
+    try evaluator.define("coreweave", try alondra.create_module(evaluator, "coreweave", resources, functions));
 }

@@ -1,5 +1,5 @@
-//! The way of logs and metrics out of CoreWeave: `coreweave_observability_telemetry_relay_endpoint_https`,
-//! `coreweave_observability_telemetry_relay_endpoint_s3` and `coreweave_observability_telemetry_relay_pipeline`.
+//! The way of logs and metrics out of CoreWeave: `coreweave.observability_telemetry_relay_endpoint_https`,
+//! `coreweave.observability_telemetry_relay_endpoint_s3` and `coreweave.observability_telemetry_relay_pipeline`.
 //!
 //! No argument takes the credentials of an endpoint, because each person who can read the files could read them too.
 const std = @import("std");

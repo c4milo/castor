@@ -10,6 +10,7 @@ test {
     _ = @import("data_source_test.zig");
     _ = @import("dependency_test.zig");
     _ = @import("disk_image_test.zig");
+    _ = @import("ecr_test.zig");
     _ = @import("iso_image_test.zig");
     _ = @import("library_test.zig");
     _ = @import("oci_image_test.zig");

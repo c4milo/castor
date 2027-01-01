@@ -30,6 +30,21 @@ pub const Digest = struct {
         return (algorithm ++ ":").* ++ digest.hex();
     }
 
+    /// Whether `text` gives this for some digest.
+    pub fn is_text(value: []const u8) bool {
+        return std.mem.startsWith(u8, value, algorithm ++ ":") and is_hex(value[algorithm.len + 1 ..]);
+    }
+
+    /// Whether `hex` gives this for some digest.
+    pub fn is_hex(value: []const u8) bool {
+        if (value.len != hex_len) return false;
+        for (value) |digit| switch (digit) {
+            '0'...'9', 'a'...'f' => {},
+            else => return false,
+        };
+        return true;
+    }
+
     /// The name of the blob in the folder `blobs/sha256` of a layout.
     pub fn hex(digest: Digest) [hex_len]u8 {
         return std.fmt.bytesToHex(digest.bytes, .lower);
@@ -236,6 +251,12 @@ pub fn test_crypto() Context {
 
 fn fill_with_zeros(_: *anyopaque, bytes: []u8) void {
     @memset(bytes, 0);
+}
+
+test "the text of a digest" {
+    const digest: Digest = .{ .bytes = @splat(0xa1) };
+    try std.testing.expect(Digest.is_text(&digest.text()));
+    for ([_][]const u8{ "", "sha256:", "sha256:0", "a1" ** 32, "sha512:" ++ "a1" ** 32, "sha256:" ++ "A1" ** 32, "sha256:" ++ "a1" ** 33 }) |text| try std.testing.expect(!Digest.is_text(text));
 }
 
 test "the names of repositories" {

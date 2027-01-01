@@ -61,7 +61,8 @@ $ castor show --json examples/instance.star | jq 'select(.function == "aws.subne
 | `arguments` | The arguments, with castor's defaults. An argument that has no value is left out |
 | `adopt` | Only when the file gives the ID of a resource that exists with `adopt`: this ID. The `resource` lines of `castor apply --dry-run` do not have this member |
 | `digest` | Only for an OCI image: its digest. `castor build` prints that of an ISO image or a disk image |
-| `ami_name` | Only from `castor show`, and only for an `aws.image`: [the name of the AMI](disk_images.md#the-name-of-the-ami) at AWS |
+| `ami_name` | Only from `castor show`, and only for an `aws.image`: [the name of the AMI](disk_images.md#the-name-of-the-ami-and-the-description-of-the-snapshot) at AWS |
+| `description` | Only from `castor show`, and only for an `aws.ebs_snapshot`: [the description of the snapshot](disk_images.md#the-name-of-the-ami-and-the-description-of-the-snapshot) at AWS. The argument `description` of other resources is in `arguments` |
 
 A reference to another resource is an object with `ref`, the function of that resource, and its `name`, `account` and
 `region`. For a resource of CoreWeave, it has `zone` instead of the last two, or neither when the resource belongs to the
@@ -147,7 +148,7 @@ When `action` is `replace`, castor does not show yet which resources inside this
 {"field":"instance_type","declared":"m7a.xlarge","actual":"m7a.large","change":"while_stopped"}
 ```
 
-`field` is the name of an argument, `ami_name` for an `aws.image`, or `castor:name` for the tag that an adopted resource does not have yet. `declared` is the value in the file, or `null` when the file gives none. `actual` is
+`field` is the name of an argument, `ami_name` for an `aws.image`, `description` for an `aws.ebs_snapshot`, or `castor:name` for the tag that an adopted resource does not have yet. `declared` is the value in the file, or `null` when the file gives none. `actual` is
 the value in the emulator, or `null` when it has none. There, a reference is an ID or an ARN. It is an ARN for:
 
 - an `iam_instance_profile`

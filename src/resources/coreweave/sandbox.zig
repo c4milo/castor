@@ -1,4 +1,4 @@
-//! A program in a cluster that runs sandboxes for CoreWeave: `coreweave_sandbox_managed_runner`.
+//! A program in a cluster that runs sandboxes for CoreWeave: `coreweave.sandbox_managed_runner`.
 //!
 //! No argument takes `spec.overrides.env` or `policy.base`. CoreWeave treats them as secrets, and each person who can read
 //! the files could read them too.

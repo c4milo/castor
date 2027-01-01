@@ -367,15 +367,16 @@ The last line of a complete output is always a summary. [JSON output](docs/json.
 | Location | `aws.account`, `aws.region` |
 | [Data sources](docs/aws.md#data-sources): resources that castor only reads | `aws.data.vpc`, `aws.data.subnet`, `aws.data.security_group` |
 | Networks | `aws.vpc`, `aws.vpc_cidr_block`, `aws.subnet`, `aws.internet_gateway`, `aws.egress_only_internet_gateway`, `aws.vpc_gateway_attachment`, `aws.nat_gateway`, `aws.route_table`, `aws.route`, `aws.subnet_route_table_association`, `aws.vpc_peering_connection`, `aws.transit_gateway`, `aws.transit_gateway_attachment`, `aws.transit_gateway_route_table`, `aws.transit_gateway_route_table_association`, `aws.transit_gateway_route_table_propagation`, `aws.transit_gateway_route`, `aws.customer_gateway`, `aws.vpn_gateway`, `aws.vpn_connection`, `aws.vpn_connection_route`, `aws.vpc_endpoint`, `aws.vpc_endpoint_service`, `aws.vpc_endpoint_service_permissions`, `aws.security_group`, `aws.prefix_list`, `aws.network_acl`, `aws.network_acl_entry`, `aws.subnet_network_acl_association`, `aws.dhcp_options`, `aws.vpc_dhcp_options_association`, `aws.flow_log` |
-| Instances and volumes | `aws.image`, `aws.instance`, `aws.eip`, `aws.eip_association`, `aws.network_interface`, `aws.network_interface_attachment`, `aws.volume`, `aws.volume_attachment`, `aws.launch_template`, `aws.auto_scaling_group` |
+| Instances and volumes | `aws.ebs_snapshot`, `aws.image`, `aws.instance`, `aws.eip`, `aws.eip_association`, `aws.network_interface`, `aws.network_interface_attachment`, `aws.volume`, `aws.volume_attachment`, `aws.launch_template`, `aws.auto_scaling_group` |
+| [Container images](docs/aws.md#container-images) | `aws.ecr_repository`, `aws.ecr_image` |
 | Load balancers and DNS | `aws.load_balancer`, `aws.target_group`, `aws.listener`, `aws.listener_rule`, `aws.route53_hosted_zone`, `aws.route53_record_set` |
 | Databases | `aws.db_instance`, `aws.db_subnet_group`, `aws.db_parameter_group` |
 | Storage and access | `aws.s3_bucket`, `aws.s3_bucket_policy`, `aws.secrets_manager_secret`, `aws.iam_role`, `aws.iam_managed_policy`, `aws.iam_instance_profile`, `aws.iam_oidc_provider`, `aws.iam_saml_provider` |
-| CoreWeave networks and clusters | `coreweave_networking_vpc`, `coreweave_cks_cluster` |
-| CoreWeave object storage | `coreweave_object_storage_bucket`, `coreweave_object_storage_bucket_versioning`, `coreweave_object_storage_bucket_lifecycle_configuration`, `coreweave_object_storage_bucket_policy`, `coreweave_object_storage_bucket_settings`, `coreweave_object_storage_bucket_inventory`, `coreweave_object_storage_access_key`, `coreweave_object_storage_organization_access_policy` |
-| CoreWeave access and registry | `coreweave_iam_service_account`, `coreweave_iam_access_policy`, `coreweave_workload_federation_oidc_config`, `coreweave_iam_service_account_oidc_trust_config`, `coreweave_container_registry_namespace`, `coreweave_container_registry_access_configuration`, `coreweave_container_registry_lifecycle_policy` |
-| CoreWeave inference and sandboxes | `coreweave_inference_capacity_claim`, `coreweave_inference_gateway`, `coreweave_inference_deployment`, `coreweave_inference_hot_load`, `coreweave_sandbox_managed_runner` |
-| CoreWeave telemetry relay | `coreweave_observability_telemetry_relay_endpoint_https`, `coreweave_observability_telemetry_relay_endpoint_s3`, `coreweave_observability_telemetry_relay_pipeline` |
+| CoreWeave networks and clusters | `coreweave.networking_vpc`, `coreweave.cks_cluster` |
+| CoreWeave object storage | `coreweave.object_storage_bucket`, `coreweave.object_storage_bucket_versioning`, `coreweave.object_storage_bucket_lifecycle_configuration`, `coreweave.object_storage_bucket_policy`, `coreweave.object_storage_bucket_settings`, `coreweave.object_storage_bucket_inventory`, `coreweave.object_storage_access_key`, `coreweave.object_storage_organization_access_policy` |
+| CoreWeave access and registry | `coreweave.iam_service_account`, `coreweave.iam_access_policy`, `coreweave.workload_federation_oidc_config`, `coreweave.iam_service_account_oidc_trust_config`, `coreweave.container_registry_namespace`, `coreweave.container_registry_access_configuration`, `coreweave.container_registry_lifecycle_policy` |
+| CoreWeave inference and sandboxes | `coreweave.inference_capacity_claim`, `coreweave.inference_gateway`, `coreweave.inference_deployment`, `coreweave.inference_hot_load`, `coreweave.sandbox_managed_runner` |
+| CoreWeave telemetry relay | `coreweave.observability_telemetry_relay_endpoint_https`, `coreweave.observability_telemetry_relay_endpoint_s3`, `coreweave.observability_telemetry_relay_pipeline` |
 | Images | `oci_image`, `iso_image`, `linux_kernel`, `disk_image` |
 
 castor has no function for an IAM user, a group or an access key, because an access key works until somebody deletes it.
@@ -387,7 +388,7 @@ For the `user_data` of an instance and the values of `engine_env`, a file can wr
 in git. [Keep a value out of the output](docs/functions.md#keep-a-value-out-of-the-output) has the details.
 
 [AWS resources](docs/aws.md) has the arguments, the defaults and the rules of each function in the module `aws`, and
-[CoreWeave resources](docs/coreweave.md) has those of each `coreweave_` function.
+[CoreWeave resources](docs/coreweave.md) has those of each function in the module `coreweave`.
 [examples/shared_network.star](examples/shared_network.star) puts servers into a VPC that another team owns.
 [examples/bucket.star](examples/bucket.star) declares a bucket with encryption, lifecycle rules and a copy in another region.
 [OCI images](docs/images.md) explains `oci_image`, and how to run an image with Podman or Docker.
@@ -395,10 +396,12 @@ in git. [Keep a value out of the output](docs/functions.md#keep-a-value-out-of-t
 [ISO images](docs/iso_images.md) explains `iso_image`, and how to install an image on a computer with it.
 [examples/install_images.star](examples/install_images.star) makes one for each machine of a rack, for amd64 and arm64.
 [examples/compiled_kernel.star](examples/compiled_kernel.star) lets castor compile the kernel, with WireGuard in it.
-[Disk images and AMIs](docs/disk_images.md) explains `disk_image` and `aws.image`, and [examples/ami.star](examples/ami.star)
-declares an instance that starts from an AMI with one program and a kernel that castor compiles.
+[Disk images and AMIs](docs/disk_images.md) explains `disk_image`, `aws.ebs_snapshot` and `aws.image`, and
+[examples/ami.star](examples/ami.star) declares an instance that starts from an AMI with one program and a kernel that castor
+compiles. [examples/container_registry.star](examples/container_registry.star) declares a container image in a repository of
+Amazon ECR in each of two regions.
 [A host for containers](docs/container_host.md) explains [examples/container_host.star](examples/container_host.star): a small
-system with systemd and containerd, which joins its data disks with RAID.
+system with systemd and a container runtime, which joins its data disks with RAID.
 
 ## Compute the blocks of subnets
 
@@ -492,7 +495,7 @@ cell(
 - Every path in `load` starts at the folder of the file that you give to castor, also in a loaded file. No part of the
   path can be `.`, `..` or a symbolic link.
 - The parameters and the result of each `def` need a type, such as `vpc: Vpc` and `-> Subnet`. The type of a resource
-  has the name of its function without `aws.` or `coreweave_`: `aws.vpc_endpoint` returns a `VpcEndpoint`. `oci_image` returns an
+  has the name of its function without `aws.` or `coreweave.`: `aws.vpc_endpoint` returns a `VpcEndpoint`. `oci_image` returns an
   `OciImage`, `iso_image` an `IsoImage`, `linux_kernel` a `LinuxKernel`, and `disk_image` a `DiskImage`.
 - A `for` or an `if` statement must be inside a `def`. A list comprehension also works outside one.
 - `struct(...)` groups several values in one result, as in [examples/cells/network.star](examples/cells/network.star).

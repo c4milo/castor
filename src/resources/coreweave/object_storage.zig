@@ -1,5 +1,5 @@
-//! CoreWeave AI Object Storage: `coreweave_object_storage_bucket`, `coreweave_object_storage_bucket_versioning` and
-//! `coreweave_object_storage_bucket_lifecycle_configuration`.
+//! CoreWeave AI Object Storage: `coreweave.object_storage_bucket`, `coreweave.object_storage_bucket_versioning` and
+//! `coreweave.object_storage_bucket_lifecycle_configuration`.
 const std = @import("std");
 const alondra = @import("alondra");
 const checks = @import("../checks.zig");
