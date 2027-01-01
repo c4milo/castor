@@ -16,6 +16,7 @@ object on each line, for a script or an AI agent to read. Each object has the me
 | `provider` | `identity` | A cloud provider, and [the identity of the first credentials](#identities) |
 | `identity` | `identity` | The AWS identity (ARN) that castor uses in one region of an account |
 | `summary` | all but `run` | The totals. It is always the last line, and castor prints it only when the command could finish |
+| `warning` | `apply`, dry run, `run` | A BMC that may use [a key exchange that is not post-quantum](#changes-and-actions) |
 | `error` | all | One mistake in a file, or the reason that the command could not finish. For `identity`, a dry run and `adopt`, also a region or an account that is not ready |
 | `omitted` | all but `adopt` | `errors`: how many more errors of the kind `type` or `arguments` there are, when castor does not print all of them |
 
@@ -220,11 +221,11 @@ In this `summary`, `changed` counts the drives that castor changed, and `same` t
 {"type":"action","action":"boot_iso","host":"web-1","image":"https://images.example.com/web-1.iso","reset_type":"GracefulRestart"}
 ```
 
-Before these lines, `castor apply`, also with `--dry-run`, and `castor run` write an `exception` line for each BMC with
-[`allow_classical_key_exchange`](redfish.md#the-connection-to-the-bmc) that they connect to:
+`castor apply`, also with `--dry-run`, and `castor run` write a `warning` line for each BMC with
+[`allow_classical_key_exchange`](redfish.md#the-connection-to-the-bmc). They write it before they connect to the BMC:
 
 ```json
-{"type":"exception","exception":"classical_key_exchange","function":"redfish.service","name":"bmc-1","file":"rack.star","line":1,"column":22}
+{"type":"warning","kind":"classical_key_exchange","message":"allow_classical_key_exchange lets this BMC use a key exchange that a quantum computer could break","function":"redfish.service","name":"bmc-1","file":"rack.star","line":1,"column":22}
 ```
 
 ## Adopted resources
@@ -332,7 +333,7 @@ and `run`, castor writes one line for each BMC or host that it cannot read. It s
 
 | Member | Value |
 | --- | --- |
-| `file`, `line`, `column` | The place of the wrong value, or of the call when castor cannot find the value. An error of the kind `read` has only `file`, which is `-` for the standard input. The error for a file without `main` also has only `file`. An error of the kind `apply`, `adopt`, `run` or `connection` has none of them |
+| `file`, `line`, `column` | The place of the wrong value, or of the call when castor cannot find the value. An error of the kind `read` has only `file`, which is `-` for the standard input. The error for a file without `main` also has only `file`. An error of the kind `apply`, `adopt`, `run` or `connection` has none of them, except for the `url` or the `certificate` of a `redfish.service`: then they have the place of the call |
 | `service`, `host` | Only for an error at a BMC: the names of the `redfish.service` and of the `redfish.computer_system` |
 | `headline` | What is wrong, as one short sentence. It can name the parameter, and its words can differ from those of `message`. An error of the kind `read`, `apply`, `adopt`, `run` or `connection` has none |
 | `function` | The function that refused the call, such as `aws.vpc` |

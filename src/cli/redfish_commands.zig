@@ -1,17 +1,18 @@
 //! What the commands do with the hosts of the files: compare and change the ISO images in their drives, and boot them.
 const std = @import("std");
+const bmc_login = @import("bmc_login.zig");
 const bmc_trust = @import("bmc_trust.zig");
 const castor = @import("castor");
 const command_line = @import("command_line.zig");
 const redfish = @import("redfish");
 const io_module = @import("io");
-const RedfishClient = io_module.RedfishClient;
 const Reporter = @import("reporter.zig").Reporter;
 const SecretValues = @import("secret_values.zig").SecretValues;
-const stdx = @import("stdx");
 
+const Access = bmc_login.Access;
 const Allocator = std.mem.Allocator;
 const ComputerSystem = castor.ResourceType("redfish.computer_system");
+const Login = bmc_login.Login;
 const OldImage = castor.OldImage;
 const RedfishService = castor.ResourceType("redfish.service");
 const Session = redfish.Session;
@@ -27,63 +28,6 @@ const Reading = union(enum) {
     same_image,
     /// The drive is empty, or has another image.
     other_image: OldImage,
-};
-
-/// What castor needs before it connects to a BMC.
-const Access = struct {
-    service: RedfishService,
-    password: []const u8,
-    /// Empty for a BMC without TLS.
-    pins: []const io_module.http_client.Pin,
-};
-
-/// The connection to the BMC of a service. It must not move after `init`.
-const Login = struct {
-    service: RedfishService,
-    client: RedfishClient,
-    session: Session,
-    fixed: std.heap.FixedBufferAllocator,
-    /// The end of the message about a step that failed: what castor had already changed at the host.
-    after_failure: [2][]const u8 = .{ "", "" },
-    /// The other host of the file, after `error.SameHost`.
-    same_host: []const u8 = "",
-
-    fn init(login: *Login, reporter: Reporter, access: Access, crypto: *const stdx.crypto.Context) !void {
-        const gpa = reporter.gpa;
-        const memory = try gpa.alloc(u8, castor.limits.redfish_session_bytes);
-        errdefer gpa.free(memory);
-        const service = access.service;
-        login.* = .{ .service = service, .client = undefined, .session = undefined, .fixed = .init(memory) };
-        try login.client.init(gpa, reporter.io, .{ .url = service.url, .pins = access.pins, .allow_classical_key_exchange = service.allow_classical_key_exchange }, crypto.*);
-        login.session = .init(login.client.interface(), .{ .username = service.username, .password = access.password }, login.fixed.allocator());
-    }
-
-    /// Logs out, and forgets the token and what the BMC said. `SecretValues` keeps the password.
-    fn deinit(login: *Login, reporter: Reporter) void {
-        login.session.close();
-        login.client.deinit(reporter.gpa);
-        std.crypto.secureZero(u8, login.fixed.buffer[0..login.fixed.end_index]);
-        reporter.gpa.free(login.fixed.buffer);
-    }
-
-    fn has_tls(login: *const Login) bool {
-        return login.client.http.server.trust != null;
-    }
-
-    /// The words of the first failure stay, because they say what went wrong.
-    fn restore_boot(login: *Login, plan: redfish.session.BootPlan) void {
-        const refusal = login.session.refusal;
-        defer login.session.refusal = refusal;
-        login.after_failure[1] = if (login.session.restore_boot(plan)) ". castor restored the old boot device" else |_| ". The next restart of the host can start from the image, because castor could not restore the old boot device. Before anybody restarts the host, turn off the one-time boot in the web interface of the BMC";
-    }
-
-    /// The image that castor can show. A URL that castor did not write can have a login or a token.
-    fn shown_image(login: *const Login, arena: Allocator, url: ?[]const u8) !OldImage {
-        const image = url orelse return .none;
-        if (has_secret_place(image) or login.session.without_secrets(image) == null) return .hidden;
-        // The memory of the session ends before the output.
-        return .{ .url = try arena.dupe(u8, image) };
-    }
 };
 
 pub const RedfishCommands = struct {
@@ -170,9 +114,8 @@ pub const RedfishCommands = struct {
             return commands.reporter.refuse_command(reason);
         };
         const host = commands.configuration.resources.get(media.system);
-        const service = commands.configuration.resources.get(host.service);
-        const access = try commands.access_to(service) orelse return false;
-        try commands.show_exception(&commands.configuration.resources.entries.items[host.service.index]);
+        const access = try commands.access_to(host.service.index) orelse return false;
+        try commands.show_exception(host.service.index);
         var login: Login = undefined;
         try login.init(commands.reporter, access, commands.secrets.crypto);
         defer login.deinit(commands.reporter);
@@ -184,7 +127,8 @@ pub const RedfishCommands = struct {
     }
 
     /// The output must say it when a BMC may use a key exchange that is not post-quantum.
-    fn show_exception(commands: *const RedfishCommands, entry: anytype) !void {
+    fn show_exception(commands: *const RedfishCommands, index: usize) !void {
+        const entry = &commands.configuration.resources.entries.items[index];
         const service = entry.as(RedfishService) orelse return;
         if (!service.allow_classical_key_exchange) return;
         const writer = commands.reporter.output.writer;
@@ -206,21 +150,34 @@ pub const RedfishCommands = struct {
         const entries = commands.configuration.resources.entries.items;
         const readings = try commands.arena.alloc(Reading, entries.len);
         @memset(readings, .not_read);
-        // A wrong key or a wrong certificate file must stop castor before the first request.
-        for (entries) |*entry| {
-            _ = try commands.access_to(entry.as(RedfishService) orelse continue) orelse return null;
-        }
-        for (entries) |*entry| try commands.show_exception(entry);
+        if (!try commands.can_access_all()) return null;
+        for (0..entries.len) |index| try commands.show_exception(index);
         var is_right = true;
         for (entries, 0..) |*entry, index| {
-            const service = entry.as(RedfishService) orelse continue;
-            if (!try commands.read_service(service, @intCast(index), readings)) is_right = false;
+            if (entry.as(RedfishService) == null) continue;
+            if (!try commands.read_service(@intCast(index), readings)) is_right = false;
         }
         return if (is_right) readings else null;
     }
 
-    fn read_service(commands: *RedfishCommands, service: RedfishService, index: u32, readings: []Reading) !bool {
-        const access = try commands.access_to(service) orelse return false;
+    /// A wrong certificate file or a wrong key must stop castor before the first request.
+    fn can_access_all(commands: *RedfishCommands) !bool {
+        const entries = commands.configuration.resources.entries.items;
+        var is_right = true;
+        for (entries, 0..) |*entry, index| {
+            const service = entry.as(RedfishService) orelse continue;
+            if (try commands.pins_of(service, index) == null) is_right = false;
+        }
+        if (!is_right) return false;
+        for (entries, 0..) |*entry, index| {
+            if (entry.as(RedfishService) == null) continue;
+            _ = try commands.access_to(index) orelse return false;
+        }
+        return true;
+    }
+
+    fn read_service(commands: *RedfishCommands, index: u32, readings: []Reading) !bool {
+        const access = try commands.access_to(index) orelse return false;
         var login: Login = undefined;
         try login.init(commands.reporter, access, commands.secrets.crypto);
         defer login.deinit(commands.reporter);
@@ -264,8 +221,7 @@ pub const RedfishCommands = struct {
     fn change_image(commands: *RedfishCommands, index: usize, changed: usize) !bool {
         const media = commands.configuration.resources.entries.items[index].as(VirtualMedia).?;
         const host = commands.configuration.resources.get(media.system);
-        const service = commands.configuration.resources.get(host.service);
-        const access = try commands.access_to(service) orelse return false;
+        const access = try commands.access_to(host.service.index) orelse return false;
         var login: Login = undefined;
         try login.init(commands.reporter, access, commands.secrets.crypto);
         defer login.deinit(commands.reporter);
@@ -274,20 +230,27 @@ pub const RedfishCommands = struct {
         return true;
     }
 
-    /// Returns null after it has printed what is missing.
-    fn access_to(commands: *RedfishCommands, service: RedfishService) !?Access {
-        const pins = commands.trust.pins_of(service) catch |err| {
-            if (err != error.Refused) return err;
-            const reason = try std.fmt.allocPrint(commands.arena, "the BMC {f}: {s}", .{ VisibleText{ .text = service.name }, commands.trust.reason });
-            _ = try commands.reporter.refuse_host(reason, service.name, null);
-            return null;
-        };
+    /// Returns null after it has printed what is missing. `index` is the position of the service in the `ResourceList`.
+    fn access_to(commands: *RedfishCommands, index: usize) !?Access {
+        const service = commands.configuration.resources.entries.items[index].as(RedfishService).?;
+        const pins = try commands.pins_of(service, index) orelse return null;
         const password = commands.secrets.get(commands.configuration.resources.secrets.get(service.password)) catch |err| {
             if (err != error.Refused) return err;
             _ = try commands.reporter.refuse_command(commands.secrets.reason);
             return null;
         };
         return .{ .service = service, .password = password, .pins = pins };
+    }
+
+    /// Returns null after it has printed what is wrong with the `url` or the `certificate`, and where the service is.
+    fn pins_of(commands: *RedfishCommands, service: RedfishService, index: usize) !?[]const io_module.http_client.Pin {
+        return commands.trust.pins_of(service) catch |err| {
+            if (err != error.Refused) return err;
+            const reason = try std.fmt.allocPrint(commands.arena, "the BMC {f}: {s}", .{ VisibleText{ .text = service.name }, commands.trust.reason });
+            const position = commands.configuration.resources.entries.items[index].trace.call(0).position;
+            _ = try commands.reporter.refuse_service(reason, service.name, position, commands.trust.files.shown_path(position.file));
+            return null;
+        };
     }
 
     /// Prints what failed at the BMC, and for which host.
@@ -308,9 +271,9 @@ pub const RedfishCommands = struct {
             error.SameHost => std.fmt.allocPrint(arena, "it is the same host as {f} of the file. Declare each host once", .{VisibleText{ .text = login.same_host }}),
             error.Refused => commands.words_of(login.session.refusal.?),
             error.LoginRefused => std.fmt.allocPrint(arena, "{s}. Correct username in the file, or write the password again with castor secrets set. castor does not try again, because a BMC can lock the account", .{try commands.words_of(login.session.refusal.?)}),
-            error.TlsRefused => bmc_trust.tls_reason(arena, login.client.http.alert.?, login.service),
+            error.TlsRefused => commands.trust.tls_reason(login.client.http.alert.?, login.service),
             // colibri does not say whether the BMC took the connection.
-            error.NotConnected => if (login.has_tls()) "castor could not connect to it, or it closed the connection in the TLS handshake. Check the url of the redfish.service, and that the BMC is on" else error_text(err).?,
+            error.NotConnected => if (login.client.http.server.trust != null) "castor could not connect to it, or it closed the connection in the TLS handshake. Check the url of the redfish.service, and that the BMC is on and has TLS 1.3" else error_text(err).?,
             else => error_text(err) orelse std.fmt.allocPrint(arena, "the connection failed ({t}). Check the network to the BMC, and try again", .{err}),
         };
     }
@@ -381,10 +344,6 @@ fn is_image(actual: ?[]const u8, wanted: []const u8) bool {
 
 fn identity_of(host: ComputerSystem) redfish.session.Identity {
     return .{ .serial_number = host.serial_number, .uuid = host.uuid };
-}
-
-fn has_secret_place(url: []const u8) bool {
-    return std.mem.findAny(u8, url, "@?#") != null;
 }
 
 /// Null for an error of the connection.

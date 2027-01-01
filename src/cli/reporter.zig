@@ -92,6 +92,16 @@ pub const Reporter = struct {
         return false;
     }
 
+    /// The same for a mistake in the arguments of a `redfish.service`. `file` is the path of `position` for a person.
+    pub fn refuse_service(reporter: Reporter, reason: []const u8, service: []const u8, position: castor.alondra.Position, file: []const u8) !bool {
+        if (reporter.json) |json| {
+            try json.show_service_refusal(reporter.json_kind(), reason, service, position);
+        } else {
+            std.debug.print("castor: cannot {t}: {f}:{d}:{d}: {s}\n", .{ reporter.command, VisibleText{ .text = file }, position.line, position.column, reason });
+        }
+        return false;
+    }
+
     /// The kind of the error is the name of the command, and `castor apply --dry-run` is what compares.
     fn json_kind(reporter: Reporter) []const u8 {
         return if (reporter.command == .compare) "apply" else @tagName(reporter.command);

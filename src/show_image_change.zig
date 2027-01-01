@@ -92,10 +92,13 @@ pub fn show_boot(writer: *Writer, is_json: bool, host: []const u8, image: []cons
 /// Writes that a BMC may use a key exchange that is not post-quantum.
 pub fn show_classical_key_exchange(writer: *Writer, json: ?JsonShow, service: RedfishService, trace: *const alondra.StackTrace) Error!void {
     if (json) |lines| {
-        var line: Line = try .start(writer, "exception");
-        try line.member("exception", "classical_key_exchange");
+        var line: Line = try .start(writer, "warning");
+        try line.member("kind", "classical_key_exchange");
+        try line.member("message", classical_key_exchange);
         try lines.heading(&line, "redfish.service", service, trace);
         return line.end();
     }
-    try writer.print("{f}: allow_classical_key_exchange lets this BMC use a key exchange that a quantum computer could break\n", .{VisibleText{ .text = service.name }});
+    try writer.print("{f}: " ++ classical_key_exchange ++ "\n", .{VisibleText{ .text = service.name }});
 }
+
+const classical_key_exchange = "allow_classical_key_exchange lets this BMC use a key exchange that a quantum computer could break";
