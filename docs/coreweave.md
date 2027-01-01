@@ -213,8 +213,8 @@ the Terraform provider out:
 - `api_key` and `server_url` of the Weights & Biases login of a gateway.
 - `spec.overrides.env` and `policy.base` of a sandbox runner.
 
-castor refuses them. When it prints the line with the mistake, it hides the strings of a statement that has `credentials`
-or `api_key`, `env` in `SandboxOverrides`, or `base` in `SandboxPolicy`.
+castor refuses them, and the message can show the value, because
+[a text in a file is public](secrets.md#a-text-in-a-file-is-public). Do not write it in the file.
 
 Do not put a secret in `engine_env` of an `InferenceRuntime` either. `castor show` and `castor apply --dry-run --json`
 print each value, unless you mask it, as in `engine_env = {"VLLM_LOGGING_LEVEL": mask("DEBUG")}`. A

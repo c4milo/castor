@@ -98,8 +98,10 @@ pub fn find_name(source: []const u8, call: Range) ?[]const u8 {
     return if (first.kind == .string and first.end == value.end) first.string_content(source) else null;
 }
 
-/// The value that a call writes for an argument. Null when the argument has no name there, as with `**`.
-pub fn find_argument(source: []const u8, call: Range, name: []const u8) ?Range {
+/// The value that a call writes for the argument at the start of a path such as `ingress[0].cidr_ip`. Null when the argument has
+/// no name there, as with `**`.
+pub fn find_argument(source: []const u8, call: Range, path: []const u8) ?Range {
+    const name = path[0 .. std.mem.findAny(u8, path, ".[") orelse path.len];
     var tokens: Tokens = .{ .source = source[0..call.end], .position = call.start };
     var depth: usize = 0;
     while (tokens.next()) |token| {

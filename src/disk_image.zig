@@ -14,7 +14,6 @@ const Allocator = std.mem.Allocator;
 const Error = alondra.Error;
 const Scope = @import("image_scope.zig").Scope;
 const SignedImage = system_checks.SignedImage;
-const has_pem_text = @import("secret_names.zig").has_pem_text;
 
 pub const function = "disk_image";
 
@@ -28,18 +27,10 @@ pub const Declaration = struct {
     certificate: ?[]const u8 = null,
 
     fn check(disk: Declaration, scope: Scope) Error!void {
-        try disk.check_pem_text(scope);
         if (!oci_image.is_image_name(disk.name)) return scope.refuse("name", oci_image.name_rule, .{ disk.name, limits.image_name_bytes_max });
         try disk.kernel.check(scope, .{ .list = "kernel" });
         if (disk.certificate) |path| try dique.check_text(scope, "certificate", path, limits.image_path_characters_max);
         try system_checks.check_cmdline(scope, disk.cmdline);
-    }
-
-    /// The messages of the other checks show these texts, so this check comes before them.
-    fn check_pem_text(disk: Declaration, scope: Scope) Error!void {
-        if (has_pem_text(disk.name)) return scope.refuse("name", system_checks.pem_name_reason, .{});
-        if (disk.kernel.has_pem_path()) return scope.refuse("kernel", system_checks.pem_text_reason, .{});
-        if (has_pem_text(disk.certificate orelse "")) return scope.refuse("certificate", system_checks.pem_text_reason, .{});
     }
 };
 

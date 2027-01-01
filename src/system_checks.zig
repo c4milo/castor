@@ -12,7 +12,6 @@ const Error = alondra.Error;
 const FileReader = oci_image.FileReader;
 const Image = oci_image.Image;
 const Scope = @import("image_scope.zig").Scope;
-const has_pem_text = @import("secret_names.zig").has_pem_text;
 
 pub const Kernel = union(enum) {
     /// The path of a finished kernel on this computer.
@@ -26,14 +25,6 @@ pub const Kernel = union(enum) {
             .path => |path| try dique.check_text(scope, element.list, path, limits.image_path_characters_max),
             .linux_kernel => |linux_kernel| try linux_kernel.check(scope.at(element)),
         }
-    }
-
-    /// Whether the path has the text of a PEM file. `check` looks at the texts of a kernel that castor compiles.
-    pub fn has_pem_path(kernel: Kernel) bool {
-        return switch (kernel) {
-            .path => |path| has_pem_text(path),
-            .linux_kernel => false,
-        };
     }
 };
 
@@ -61,9 +52,6 @@ pub const SignedImage = struct {
     /// The digest of the public key in the certificate.
     public_key: oci.Digest,
 };
-
-pub const pem_text_reason = "it has the text of a PEM file. Give the path of the file";
-pub const pem_name_reason = "it has the text of a PEM file. Give a name such as web-server";
 
 pub fn check_cmdline(scope: Scope, cmdline: []const u8) Error!void {
     if (cmdline.len > limits.kernel_cmdline_characters_max) return scope.refuse("cmdline", "{d} characters are more than {d}", .{ cmdline.len, limits.kernel_cmdline_characters_max });

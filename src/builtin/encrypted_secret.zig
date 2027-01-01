@@ -19,6 +19,19 @@ pub const Secret = opaque {
     pub const is_formattable = false;
 };
 
+/// How to repair a plain text in the place of a `Secret`.
+pub const plain_text_help = "Put the value in an encrypted file, and give " ++ function ++ "(...)";
+
+/// Whether a message says that a value has another type than `Secret`, as in `got str, want Secret | None`.
+pub fn is_wanted(parts: alondra.MessageParts) bool {
+    const mismatch = parts.mismatch orelse return false;
+    var words = std.mem.tokenizeAny(u8, mismatch.want, " |[](),");
+    while (words.next()) |word| {
+        if (std.mem.eql(u8, word, "Secret")) return true;
+    }
+    return false;
+}
+
 /// Where the value is. These are also the arguments of `encrypted_secret`.
 pub const SecretReference = struct {
     /// The path from the folder of the first Starlark file.

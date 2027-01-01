@@ -232,8 +232,7 @@ a part of the text. castor then says only that the text has a mistake.
 castor cannot hide the text in these cases, so write it as a string directly between the parentheses:
 
 - The string is in another place. With `proxy = "http://10.0.0.5:3128"` and then `mask(proxy)`, a mistake on the first
-  line shows it. castor hides the lines of some names, such as `token`, and
-  [Storage and access](aws.md#storage-and-access) has the list.
+  line shows it, because [a text in a file is public](secrets.md#a-text-in-a-file-is-public).
 - The call has another name, as in `m = mask` and then `m("...")`, or a wrong one, as in `maks("...")`.
 - The text has no quotes, or you give it to `print`, `fail` or another function before you mask it.
 

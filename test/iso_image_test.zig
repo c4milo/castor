@@ -47,9 +47,6 @@ test "the mistakes in an ISO image" {
         .{ image ++ call("web", "web", "kernel", "a" ** 2048, "certificate"), "iso_image: for parameter cmdline: 2048 characters are more than 2047" },
         .{ image ++ call("web", "web", "kernel", "", "none"), "iso_image: for parameter certificate: none: there is no such file" },
         .{ image ++ call("web", "web", "kernel", "", "text"), "iso_image: for parameter certificate: text is not a certificate in PEM form" },
-        .{ image ++ call("web", "web", "hunter2-----END PRIVATE KEY-----", "", "certificate"), "iso_image: for parameter kernels: it has the text of a PEM file. Give the path of the file" },
-        .{ image ++ call("-----BEGIN PRIVATE KEY-----", "web", "kernel", "", "certificate"), "iso_image: for parameter name: it has the text of a PEM file. Give a name such as web-server" },
-        .{ image ++ call("web", "web", "kernel", "", "-----BEGIN PRIVATE KEY-----"), "iso_image: for parameter certificate: it has the text of a PEM file. Give the path of the file" },
         .{ image ++ call("web", "web", "kernel", "", "small_certificate"), "iso_image: for parameter certificate: small_certificate needs an RSA key of 2048, 3072 or 4096 bits with the public exponent 65537" },
         .{ image ++ call("web", "web", "kernel", "", "uneven_certificate"), "iso_image: for parameter certificate: uneven_certificate needs an RSA key of 2048, 3072 or 4096 bits with the public exponent 65537" },
         .{ image ++ call("web", "web", "kernel", "", "exponent_certificate"), "iso_image: for parameter certificate: exponent_certificate needs an RSA key of 2048, 3072 or 4096 bits with the public exponent 65537" },
@@ -76,7 +73,6 @@ test "the disk that gets the system" {
     }
     try expect_failure(installing_on("''"), &reader, "iso_image: for parameter install_on: the text is empty");
     try expect_failure(installing_on("'a' * 1025"), &reader, "iso_image: for parameter install_on: the text has 1025 characters, and the limit is 1024");
-    try expect_failure(installing_on("'-----BEGIN PRIVATE KEY-----'"), &reader, "iso_image: for parameter install_on: it has the text of a PEM file. Give \"smallest_disk\" or a slot");
 
     var configuration: castor.Configuration = undefined;
     try configuration.init(testing.allocator, .{ .file_reader = reader.file_reader() });
@@ -109,7 +105,6 @@ test "the mistakes in a kernel that castor compiles" {
         .{ compiled("linux_kernel(version = '7.3.1.1', sha256 = '" ++ sha256 ++ "')"), "linux_kernel: for parameter version: \"7.3.1.1\" is not a version of Linux, such as 7.3.11" },
         .{ compiled("linux_kernel(version = '6.6.167', sha256 = '" ++ sha256 ++ "')"), "linux_kernel: for parameter version: Linux 6.6.167 is older than 6.12, the oldest that castor compiles" },
         .{ compiled("linux_kernel(version = '7.3.11', sha256 = 'ABC')"), "linux_kernel: for parameter sha256: \"ABC\" is not a SHA-256: 64 digits and letters from a to f" },
-        .{ compiled("linux_kernel(version = '-----BEGIN PRIVATE KEY-----', sha256 = 'a')"), "linux_kernel: for parameter version: it has the text of a PEM file. Give a version such as 7.3.11" },
         .{ compiled(versioned ++ "{'WIREGUARD': 'y'})"), "linux_kernel: for parameter config: \"WIREGUARD\" is not the name of an option, such as CONFIG_WIREGUARD" },
         .{ compiled(versioned ++ "{'CONFIG_A=y\\nCONFIG_B': 'y'})"), "linux_kernel: for parameter config: \"CONFIG_A=y\nCONFIG_B\" is not the name of an option, such as CONFIG_WIREGUARD" },
         .{ compiled(versioned ++ "{'CONFIG_WIREGUARD': 'm'})"), "linux_kernel: for parameter config: CONFIG_WIREGUARD = m needs kernel modules, and castor builds none. Use \"y\" to put the driver into the kernel" },
@@ -117,7 +112,6 @@ test "the mistakes in a kernel that castor compiles" {
         .{ compiled(versioned ++ "{'CONFIG_EFI_STUB': 'n'})"), "linux_kernel: for parameter config: castor needs CONFIG_EFI_STUB to start the system, so it must be \"y\"" },
         .{ compiled(versioned ++ "{'CONFIG_HZ': 'yes'})"), "linux_kernel: for parameter config: CONFIG_HZ = yes is not a value that Linux takes. Use \"y\", \"n\", a number such as \"8\", or a text with its own quotes such as '\"text\"'" },
         .{ compiled(versioned ++ "{'CONFIG_A': '\"" ++ "a" ** 2046 ++ "\"'})"), "linux_kernel: for parameter config: the value of CONFIG_A has 2048 characters, and the limit is 2047" },
-        .{ compiled(versioned ++ "{'CONFIG_A': '-----BEGIN PRIVATE KEY-----'})"), "linux_kernel: for parameter config: it has the text of a PEM file. An image must have no secret" },
         .{ compiled("LinuxKernel(version = '7.3.11 && false', sha256 = '" ++ sha256 ++ "')"), "iso_image: for parameter kernels.arm64: \"7.3.11 && false\" is not a version of Linux, such as 7.3.11" },
         .{ image ++ "iso_image(name = 'web', images = [web], kernels = {'arm64': 'kernel', 'amd64': linux_kernel()}, certificate = 'certificate')", "iso_image: for parameter kernels: castor would compile a kernel for amd64, but no image has that architecture" },
     }) |case| try expect_failure(case[0], &reader, case[1]);

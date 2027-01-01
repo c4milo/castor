@@ -15,7 +15,6 @@ const Allocator = std.mem.Allocator;
 const Error = alondra.Error;
 const Scope = @import("image_scope.zig").Scope;
 const SignedImage = system_checks.SignedImage;
-const has_pem_text = @import("secret_names.zig").has_pem_text;
 
 pub const function = "iso_image";
 
@@ -36,7 +35,6 @@ pub const Declaration = struct {
     install_on: ?[]const u8 = null,
 
     fn check(iso: Declaration, scope: Scope) Error!void {
-        try iso.check_pem_text(scope);
         if (!oci_image.is_image_name(iso.name)) return scope.refuse("name", oci_image.name_rule, .{ iso.name, limits.image_name_bytes_max });
         if (iso.images.len == 0) return scope.refuse("images", "the list is empty", .{});
         for (iso.kernels.entries) |kernel| {
@@ -51,17 +49,6 @@ pub const Declaration = struct {
     fn check_install_on(scope: Scope, disk: []const u8) Error!void {
         try dique.check_text(scope, "install_on", disk, limits.image_path_characters_max);
         if (!std.mem.eql(u8, disk, "smallest_disk") and !is_slot(disk)) return scope.refuse("install_on", "\"{s}\" is not a disk that the installer can find. Use \"smallest_disk\", or the slot as the installer shows it, such as \"PciRoot(0x0)/Pci(0x2,0x0)\"", .{disk});
-    }
-
-    /// The messages of the other checks show these texts, so this check comes before them.
-    fn check_pem_text(iso: Declaration, scope: Scope) Error!void {
-        const reason = system_checks.pem_text_reason;
-        if (has_pem_text(iso.name)) return scope.refuse("name", system_checks.pem_name_reason, .{});
-        if (has_pem_text(iso.certificate)) return scope.refuse("certificate", reason, .{});
-        if (has_pem_text(iso.install_on orelse "")) return scope.refuse("install_on", "it has the text of a PEM file. Give \"smallest_disk\" or a slot", .{});
-        for (iso.kernels.entries) |kernel| {
-            if (has_pem_text(kernel.key) or kernel.value.has_pem_path()) return scope.refuse("kernels", reason, .{});
-        }
     }
 
     fn kernel_for(iso: Declaration, architecture: oci.Architecture) ?Kernel {
