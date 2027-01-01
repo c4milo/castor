@@ -2,11 +2,15 @@
 //! so it cannot reach a real BMC.
 const std = @import("std");
 const castor = @import("castor");
+const http_client = @import("http_client.zig");
 const LocalEndpoint = @import("aws_endpoint.zig").LocalEndpoint;
 const redfish = @import("redfish");
-const WipingAllocator = @import("wiping_allocator.zig").WipingAllocator;
+const stdx = @import("stdx");
 
 const Allocator = std.mem.Allocator;
+const Answer = http_client.Answer;
+const Header = http_client.Header;
+const HttpClient = http_client.HttpClient;
 const Io = std.Io;
 const Request = redfish.message.Request;
 const Response = redfish.message.Response;
@@ -14,28 +18,24 @@ const limits = castor.limits;
 
 /// It must not move after `init`.
 pub const RedfishClient = struct {
-    http: std.http.Client,
-    /// The memory of `http`, whose buffers can have a password or a token.
-    wiping: WipingAllocator,
-    endpoint: LocalEndpoint,
-    /// Holds the head and the body of the last answer.
+    http: HttpClient,
+    /// Holds the body and the headers of the last answer.
     answer: []u8,
-    /// How long one request can take, with its answer.
-    seconds_max: u32 = limits.redfish_request_seconds,
 
     /// `url` is the one of a `redfish.service`.
-    pub fn init(client: *RedfishClient, gpa: Allocator, io: Io, url: []const u8) (Allocator.Error || error{NoHttps})!void {
+    pub fn init(client: *RedfishClient, gpa: Allocator, io: Io, url: []const u8, crypto: stdx.crypto.Context) (Allocator.Error || error{NoHttps})!void {
         const endpoint = LocalEndpoint.parse(url) catch return error.NoHttps;
-        client.* = .{
-            .wiping = .{ .child = gpa },
-            .http = .{ .allocator = client.wiping.allocator(), .io = io },
-            .endpoint = endpoint,
-            .answer = try gpa.alloc(u8, limits.redfish_answer_bytes),
-        };
+        client.answer = try gpa.alloc(u8, limits.redfish_answer_bytes);
+        client.http.init(io, .{
+            .addresses = endpoint.addresses,
+            .port = endpoint.port,
+            .authority = endpoint.authority,
+            .read_seconds_max = limits.redfish_read_seconds_max,
+        }, crypto);
     }
 
     pub fn deinit(client: *RedfishClient, gpa: Allocator) void {
-        client.http.deinit();
+        client.http.close();
         // The answer to a login has a token.
         std.crypto.secureZero(u8, client.answer);
         gpa.free(client.answer);
@@ -53,78 +53,44 @@ pub const RedfishClient = struct {
 
     fn send(context: *anyopaque, request: *const Request) anyerror!Response {
         const client: *RedfishClient = @ptrCast(@alignCast(context));
+        // A BMC can close a connection that waits. A change on it would then fail, and castor could not know whether it happened.
+        defer client.http.close();
         // The longest user name and password that fit in the memory of the header.
         var authorization: [authorization_bytes_max]u8 = undefined;
         defer std.crypto.secureZero(u8, &authorization);
         var headers: Headers = .{};
         try headers.add_authentication(request.authentication, &authorization);
-        if (request.if_match) |etag| try headers.add("If-Match", etag);
-        return client.fetch_in_time(request, headers.fields[0..headers.len]);
+        if (request.if_match) |etag| try headers.add("if-match", etag);
+        if (request.body.len > 0) try headers.add("content-type", "application/json");
+        const answer = try client.http.send(.{
+            .method = @tagName(request.method),
+            .path = request.path,
+            .headers = headers.fields[0..headers.len],
+            .body = request.body,
+        }, client.answer);
+        return client.keep(answer);
     }
 
-    /// Zig 0.16 has no time limit for a request, so a clock runs beside it. The one that ends first cancels the other.
-    fn fetch_in_time(client: *RedfishClient, request: *const Request, headers: []const std.http.Header) !Response {
-        const io = client.http.io;
-        const First = union(enum) { answer: anyerror!Response, timeout: Io.Cancelable!void };
-        var results: [2]First = undefined;
-        var race: Io.Select(First) = .init(io, &results);
-        defer race.cancelDiscard();
-        try race.concurrent(.timeout, Io.sleep, .{ io, .fromSeconds(client.seconds_max), .awake });
-        try race.concurrent(.answer, fetch, .{ client, request, headers });
-        return switch (try race.await()) {
-            .answer => |answer| answer,
-            .timeout => error.Timeout,
-        };
-    }
-
-    fn fetch(client: *RedfishClient, request: *const Request, headers: []const std.http.Header) anyerror!Response {
-        var uri = client.endpoint.uri;
-        uri.path, uri.query = split_query(request.path);
-        const has_body = request.method == .POST or request.method == .PATCH;
-        var sent = try client.http.request(request.method, uri, .{
-            .headers = .{
-                .host = .{ .override = client.endpoint.authority },
-                .accept_encoding = .omit,
-                .content_type = if (has_body) .{ .override = "application/json" } else .omit,
-            },
-            .extra_headers = headers,
-            // Another host must not get the token, and `extra_headers` go to each host of a redirect.
-            .redirect_behavior = .unhandled,
-            // A request that changes something must not go out twice, and Zig sends it again when an old connection is closed.
-            .keep_alive = false,
-        });
-        defer sent.deinit();
-        // castor asks for no compression. Zig 0.16 panics on a compressed body that is not complete.
-        sent.accept_encoding = @splat(false);
-        sent.accept_encoding[@intFromEnum(std.http.ContentEncoding.identity)] = true;
-        if (has_body) try send_body(&sent, request.body) else try sent.sendBodiless();
-        var response = try sent.receiveHead(&.{});
-        var answer: Io.Writer = .fixed(client.answer);
-        var result: Response = .{ .status = @intFromEnum(response.head.status) };
-        // The head is valid only until castor reads the body.
-        var fields = response.head.iterateHeaders();
-        while (fields.next()) |field| {
-            const kept = field_of(&result, field.name) orelse continue;
-            const start = answer.end;
-            answer.writeAll(field.value) catch return error.AnswerTooLong;
-            kept.* = answer.buffered()[start..];
+    /// Copies the headers behind the body, because those of `answer` end with the connection.
+    fn keep(client: *RedfishClient, answer: Answer) error{AnswerTooLong}!Response {
+        var rest: Io.Writer = .fixed(client.answer[answer.body.len..]);
+        var response: Response = .{ .status = answer.status, .body = answer.body };
+        inline for (.{ .{ "location", "location" }, .{ "x-auth-token", "token" }, .{ "etag", "etag" } }) |pair| {
+            if (answer.headers.get(pair[0])) |value| {
+                const start = rest.end;
+                rest.writeAll(value) catch return error.AnswerTooLong;
+                @field(response, pair[1]) = rest.buffered()[start..];
+            }
         }
-        const start = answer.end;
-        var transfer_buffer: [64]u8 = undefined;
-        _ = response.reader(&transfer_buffer).streamRemaining(&answer) catch |err| switch (err) {
-            error.ReadFailed => return response.bodyErr() orelse error.ReadFailed,
-            error.WriteFailed => return error.AnswerTooLong,
-        };
-        result.body = answer.buffered()[start..];
-        return result;
+        return response;
     }
 };
 
-/// The token or the login, and the ETag.
-const headers_max = 2;
+/// The token or the login, the ETag, and the type of the body.
+const headers_max = 3;
 
 const Headers = struct {
-    fields: [headers_max]std.http.Header = undefined,
+    fields: [headers_max]Header = undefined,
     len: usize = 0,
 
     fn add(headers: *Headers, name: []const u8, value: []const u8) error{InvalidAnswer}!void {
@@ -137,8 +103,8 @@ const Headers = struct {
     fn add_authentication(headers: *Headers, authentication: redfish.message.Authentication, buffer: *[authorization_bytes_max]u8) error{ LoginTooLong, InvalidAnswer }!void {
         switch (authentication) {
             .none => {},
-            .token => |token| try headers.add("X-Auth-Token", token),
-            .basic => |login| try headers.add("Authorization", try write_basic(login, buffer)),
+            .token => |token| try headers.add("x-auth-token", token),
+            .basic => |login| try headers.add("authorization", try write_basic(login, buffer)),
         }
     }
 };
@@ -156,27 +122,6 @@ fn write_basic(login: redfish.message.Credentials, buffer: *[authorization_bytes
     return buffer[0 .. basic_scheme.len + std.base64.standard.Encoder.encode(buffer[basic_scheme.len..], plain).len];
 }
 
-fn send_body(sent: *std.http.Client.Request, body: []const u8) !void {
-    sent.transfer_encoding = .{ .content_length = body.len };
-    var payload = try sent.sendBodyUnflushed(&.{});
-    try payload.writer.writeAll(body);
-    try payload.end();
-    try sent.connection.?.flush();
-}
-
-/// A path of Redfish is already in the form of a URL. The next page of a collection has a query.
-fn split_query(path: []const u8) struct { std.Uri.Component, ?std.Uri.Component } {
-    const start, const query = std.mem.cutScalar(u8, path, '?') orelse return .{ .{ .percent_encoded = path }, null };
-    return .{ .{ .percent_encoded = start }, .{ .percent_encoded = query } };
-}
-
-fn field_of(response: *Response, name: []const u8) ?*?[]const u8 {
-    if (std.ascii.eqlIgnoreCase(name, "Location")) return &response.location;
-    if (std.ascii.eqlIgnoreCase(name, "X-Auth-Token")) return &response.token;
-    if (std.ascii.eqlIgnoreCase(name, "ETag")) return &response.etag;
-    return null;
-}
-
 test "the login of RFC 7617, section 2" {
     var buffer: [authorization_bytes_max]u8 = undefined;
     try std.testing.expectEqualStrings("Basic QWxhZGRpbjpvcGVuIHNlc2FtZQ==", try write_basic(.{ .username = "Aladdin", .password = "open sesame" }, &buffer));
@@ -185,7 +130,52 @@ test "the login of RFC 7617, section 2" {
 
 test "a line end in an ETag starts no other header" {
     var headers: Headers = .{};
-    try std.testing.expectError(error.InvalidAnswer, headers.add("If-Match", "\"5\"\nX-Other: a"));
+    try std.testing.expectError(error.InvalidAnswer, headers.add("if-match", "\"5\"\nX-Other: a"));
+}
+
+const random: std.Random.IoSource = .{ .io = std.testing.io };
+
+/// Accepts one connection, sends `bytes`, and waits for the end of the connection.
+fn answer_once(io: Io, server: *Io.net.Server, bytes: []const u8, seen: *[1024]u8) !usize {
+    var stream = try server.accept(io);
+    defer stream.close(io);
+    var read_buffer: [1024]u8 = undefined;
+    var reader = stream.reader(io, &read_buffer);
+    while (std.mem.find(u8, reader.interface.buffered(), "\r\n\r\n") == null) try reader.interface.fillMore();
+    const head = reader.interface.buffered();
+    @memcpy(seen[0..head.len], head);
+    reader.interface.tossBuffered();
+    var writer = stream.writer(io, &.{});
+    try writer.interface.writeAll(bytes);
+    _ = reader.interface.discardRemaining() catch {};
+    return head.len;
+}
+
+test "a request and its answer" {
+    const io = std.testing.io;
+    var address: Io.net.IpAddress = try .parse("127.0.0.1", 0);
+    var server = try address.listen(io, .{});
+    defer server.deinit(io);
+    var url: [64]u8 = undefined;
+    var client: RedfishClient = undefined;
+    try client.init(std.testing.allocator, io, try std.fmt.bufPrint(&url, "http://127.0.0.1:{d}", .{server.socket.address.getPort()}), stdx.crypto.init(.detect(), random.interface()));
+    defer client.deinit(std.testing.allocator);
+    var seen: [1024]u8 = undefined;
+    var served = try io.concurrent(answer_once, .{ io, &server, "HTTP/1.1 201 Created\r\nLocation: /redfish/v1/a\r\nX-Auth-Token: b\r\nETag: \"c\"\r\nContent-Length: 2\r\n\r\n{}", &seen });
+    defer _ = served.cancel(io) catch {};
+    const interface = client.interface();
+    const response = try interface.send(interface.context, &.{ .method = .PATCH, .path = "/redfish/v1/d?e=1", .authentication = .{ .token = "f" }, .body = "{}", .if_match = "\"g\"" });
+    try std.testing.expectEqual(201, response.status);
+    try std.testing.expectEqualStrings("{}", response.body);
+    try std.testing.expectEqualStrings("/redfish/v1/a", response.location.?);
+    try std.testing.expectEqualStrings("b", response.token.?);
+    try std.testing.expectEqualStrings("\"c\"", response.etag.?);
+    // The client closed the connection, so the server is done.
+    const head = seen[0..try served.await(io)];
+    try std.testing.expect(std.mem.startsWith(u8, head, "PATCH /redfish/v1/d?e=1 HTTP/1.1\r\n"));
+    for ([_][]const u8{ "x-auth-token: f\r\n", "if-match: \"g\"\r\n", "content-type: application/json\r\n" }) |line| {
+        try std.testing.expect(std.ascii.findIgnoreCase(head, line) != null);
+    }
 }
 
 test "a BMC that never answers" {
@@ -196,14 +186,14 @@ test "a BMC that never answers" {
     defer server.deinit(io);
     var url: [64]u8 = undefined;
     var client: RedfishClient = undefined;
-    try client.init(std.testing.allocator, io, try std.fmt.bufPrint(&url, "http://127.0.0.1:{d}", .{server.socket.address.getPort()}));
+    try client.init(std.testing.allocator, io, try std.fmt.bufPrint(&url, "http://127.0.0.1:{d}", .{server.socket.address.getPort()}), stdx.crypto.init(.detect(), random.interface()));
     defer client.deinit(std.testing.allocator);
-    client.seconds_max = 1;
+    client.http.server.read_seconds_max = 1;
     const interface = client.interface();
     try std.testing.expectError(error.Timeout, interface.send(interface.context, &.{ .method = .GET, .path = "/redfish/v1/" }));
 }
 
 test "castor reaches no BMC without HTTPS" {
     var client: RedfishClient = undefined;
-    try std.testing.expectError(error.NoHttps, client.init(std.testing.allocator, std.testing.io, "https://192.0.2.10"));
+    try std.testing.expectError(error.NoHttps, client.init(std.testing.allocator, std.testing.io, "https://192.0.2.10", stdx.crypto.init(.detect(), random.interface())));
 }

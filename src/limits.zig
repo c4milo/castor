@@ -162,8 +162,8 @@ pub const http_read_seconds_max: u64 = 30;
 
 /// The memory for one answer of a BMC, and for all that castor keeps of them during one login.
 pub const redfish_answer_bytes: usize = 1 << 20;
-/// For one request to a BMC and its answer. Some BMCs answer only after they have opened the image.
-pub const redfish_request_seconds: u32 = 120;
+/// How long castor waits for the next byte of an answer. Some BMCs answer only after they have opened the image.
+pub const redfish_read_seconds_max: u64 = 120;
 pub const redfish_session_bytes: usize = 16 << 20;
 
 /// For TCP and UDP. Port 0 is reserved.

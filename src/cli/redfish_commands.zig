@@ -6,6 +6,7 @@ const redfish = @import("redfish");
 const RedfishClient = @import("io").RedfishClient;
 const Reporter = @import("reporter.zig").Reporter;
 const SecretValues = @import("secret_values.zig").SecretValues;
+const stdx = @import("stdx");
 
 const Allocator = std.mem.Allocator;
 const ComputerSystem = castor.ResourceType("redfish.computer_system");
@@ -37,12 +38,12 @@ const Login = struct {
     /// The other host of the file, after `error.SameHost`.
     same_host: []const u8 = "",
 
-    fn init(login: *Login, reporter: Reporter, service: RedfishService, password: []const u8) !void {
+    fn init(login: *Login, reporter: Reporter, service: RedfishService, password: []const u8, crypto: *const stdx.crypto.Context) !void {
         const gpa = reporter.gpa;
         const memory = try gpa.alloc(u8, castor.limits.redfish_session_bytes);
         errdefer gpa.free(memory);
         login.* = .{ .service = service, .client = undefined, .session = undefined, .fixed = .init(memory) };
-        try login.client.init(gpa, reporter.io, service.url);
+        try login.client.init(gpa, reporter.io, service.url, crypto.*);
         login.session = .init(login.client.interface(), .{ .username = service.username, .password = password }, login.fixed.allocator());
     }
 
@@ -156,7 +157,7 @@ pub const RedfishCommands = struct {
         const service = commands.configuration.resources.get(host.service);
         const password = try commands.password_of(service) orelse return false;
         var login: Login = undefined;
-        login.init(commands.reporter, service, password) catch |err| return commands.refuse_client(service, err);
+        login.init(commands.reporter, service, password, commands.secrets.crypto) catch |err| return commands.refuse_client(service, err);
         defer login.deinit(commands.reporter);
         const reset = switch (options.action) {
             .boot_iso => boot_iso(&login, host, media, options.is_forced),
@@ -193,7 +194,7 @@ pub const RedfishCommands = struct {
     fn read_service(commands: *RedfishCommands, service: RedfishService, index: u32, readings: []Reading) !bool {
         const password = try commands.password_of(service) orelse return false;
         var login: Login = undefined;
-        login.init(commands.reporter, service, password) catch |err| return commands.refuse_client(service, err);
+        login.init(commands.reporter, service, password, commands.secrets.crypto) catch |err| return commands.refuse_client(service, err);
         defer login.deinit(commands.reporter);
         login.session.open() catch |err| return commands.refuse_step(&login, null, err);
         readings[index] = .found;
@@ -238,7 +239,7 @@ pub const RedfishCommands = struct {
         const service = commands.configuration.resources.get(host.service);
         const password = try commands.password_of(service) orelse return false;
         var login: Login = undefined;
-        login.init(commands.reporter, service, password) catch |err| return commands.refuse_client(service, err);
+        login.init(commands.reporter, service, password, commands.secrets.crypto) catch |err| return commands.refuse_client(service, err);
         defer login.deinit(commands.reporter);
         login.after_failure[1] = try std.fmt.allocPrint(commands.arena, ". Before this host, castor changed {d}. Run castor apply again to continue", .{changed});
         insert(&login, host, media) catch |err| return commands.refuse_step(&login, host, err);
@@ -356,11 +357,11 @@ fn has_secret_place(url: []const u8) bool {
 /// Null for an error of the connection.
 fn error_text(err: anyerror) ?[]const u8 {
     return switch (err) {
-        error.InvalidAnswer, error.HttpHeadersInvalid, error.HttpContentEncodingUnsupported => "its answer is not one of Redfish. Check the url of the redfish.service",
+        error.InvalidAnswer, error.InvalidHttp, error.CompressedAnswer => "its answer is not one of Redfish. Check the url of the redfish.service",
         error.AnswerTooLong => "its answers are larger than castor's limits",
         error.LoginTooLong => "the username and the password are too long",
-        error.ConnectionRefused => "nothing listens at its url. Check the url of the redfish.service, and that the BMC is on",
-        error.Timeout => std.fmt.comptimePrint("it did not answer in {d} seconds", .{castor.limits.redfish_request_seconds}),
+        error.NotConnected => "nothing listens at its url. Check the url of the redfish.service, and that the BMC is on",
+        error.Timeout => std.fmt.comptimePrint("it did not answer in {d} seconds", .{castor.limits.redfish_read_seconds_max}),
         error.SeveralSystems => "the BMC has more than one host with this identity. Give both serial_number and uuid",
         error.NoDrive => "the BMC shows no virtual CD drive for this host. Check that the BMC has the license for virtual media",
         error.SharedDrive => "the BMC gives several hosts the same virtual CD drive, so castor cannot know which host gets the image",

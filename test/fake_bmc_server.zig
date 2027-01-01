@@ -56,7 +56,7 @@ fn read_basic(arena: std.mem.Allocator, value: []const u8) !redfish.message.Auth
 
 fn read_head(arena: std.mem.Allocator, request: *std.http.Server.Request) !redfish.message.Request {
     var received: redfish.message.Request = .{
-        .method = request.head.method,
+        .method = std.meta.stringToEnum(redfish.message.Method, @tagName(request.head.method)) orelse return error.OtherMethod,
         .path = try arena.dupe(u8, request.head.target),
     };
     var fields = request.iterateHeaders();

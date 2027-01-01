@@ -9,7 +9,7 @@ pub const Client = struct {
     wait: *const fn (context: *anyopaque, milliseconds: u32) anyerror!void,
 };
 
-pub const Method = std.http.Method;
+pub const Method = enum { GET, POST, PATCH, DELETE };
 
 pub const Request = struct {
     method: Method,
