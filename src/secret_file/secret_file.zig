@@ -287,6 +287,8 @@ const Path = struct {
 };
 
 test {
+    // stdx's C code links only together with its Zig part. `-Dtest-filter` can leave out every test that uses that part.
+    _ = &stdx.crypto.init;
     _ = keys;
     _ = readers;
 }
