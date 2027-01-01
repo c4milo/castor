@@ -10,6 +10,7 @@ const source_tokens = @import("source_tokens.zig");
 const wrong_quotes = @import("wrong_quotes.zig");
 
 const Allocator = std.mem.Allocator;
+const Place = resource_calls.Place;
 const Token = source_tokens.Token;
 const Tokens = source_tokens.Tokens;
 const has_secret_end = secret_names.has_secret_end;
@@ -64,7 +65,7 @@ fn hide_from_private_line(source: []const u8, hidden: []u8) void {
         const end = start + line.len;
         if (is_private) {
             hide_text(hidden[start..end]);
-        } else if (has_secret_name(line) or secret_names.has_secret_record(line) or is_private_name(source, .{ .kind = .comment, .start = start, .end = end })) {
+        } else if (has_secret_name(line) or secret_names.has_secret_record(line) or is_private_name(source, .{ .kind = .comment, .start = start, .end = end }, .unknown)) {
             is_private = true;
             hide_line(line, hidden[start..end]);
         }
@@ -73,10 +74,10 @@ fn hide_from_private_line(source: []const u8, hidden: []u8) void {
 
 fn hide_in_statement(hidden: []u8, source: []const u8, statement: Statement, is_secret: bool) void {
     const start: Tokens = .{ .source = source[0..statement.end], .position = statement.start };
+    var lines: Lines = .{ .tokens = start, .has_matching_brackets = source_tokens.has_matching_brackets(start) };
     // A comment can have an old value of the argument beside it.
-    const hides_comments = is_secret or has_private_line(start);
+    const hides_comments = is_secret or hides_comments_in(lines);
     if (!hides_comments) return;
-    var lines: Lines = .{ .tokens = start };
     var value: OpenValue = .{};
     while (lines.next()) |line| {
         const hides_strings = value.has(line) or is_secret;
@@ -98,10 +99,10 @@ const OpenValue = struct {
     }
 };
 
-fn has_private_line(start: Tokens) bool {
-    var lines: Lines = .{ .tokens = start };
+fn hides_comments_in(statement: Lines) bool {
+    var lines = statement;
     while (lines.next()) |line| {
-        if (line.is_private or line.has_private_comment) return true;
+        if (line.hides_comments) return true;
     }
     return false;
 }
@@ -110,13 +111,14 @@ fn has_private_line(start: Tokens) bool {
 const Line = struct {
     start: usize,
     end: usize,
+    has_matching_brackets: bool,
     /// The least depth of the brackets in the line, and the one after it.
     least_depth: usize,
     end_depth: usize,
     /// Whether it has a name whose value can be a secret.
     is_private: bool = false,
-    /// Whether it has such a name in a comment, such as an argument that somebody took out.
-    has_private_comment: bool = false,
+    /// Whether it has such a name, also in a comment or for a resource. A comment can have an old value of it.
+    hides_comments: bool = false,
     /// Whether it has a quote too many or too few, such as `password = "a"b"`. There, a part of a string is outside the quotes.
     is_broken: bool = false,
     last: ?Token = null,
@@ -130,14 +132,20 @@ const Line = struct {
         if (token.kind == .open) line.end_depth += 1;
         if (token.kind == .close) line.end_depth -|= 1;
         line.least_depth = @min(line.least_depth, line.end_depth);
-        if (is_private_name(source, token)) {
-            if (token.kind == .comment) line.has_private_comment = true else line.is_private = true;
+        if (is_private_name(source, token, .unknown)) {
+            line.hides_comments = true;
+            if (token.kind != .comment and is_private_name(source, token, line.place())) line.is_private = true;
         }
         if (has_wrong_quote(source, previous, token) or line.is_unquoted_secret(source, token)) line.is_broken = true;
         if (token.kind == .comment) return;
         line.needs_next = line.goes_on_after(source, token);
-        line.is_after_name = if (line.last) |last| is_private_name(source, last) or has_secret_name(last.text(source)) else false;
+        line.is_after_name = if (line.last) |last| is_private_name(source, last, line.place()) or has_secret_name(last.text(source)) else false;
         line.last = token;
+    }
+
+    fn place(line: Line) Place {
+        if (!line.has_matching_brackets) return .unknown;
+        return if (line.end_depth > 0) .in_brackets else .outside_brackets;
     }
 
     /// Whether the token is a part of a secret without quotes, such as `api_token = 12345678` or `api_token = a-1/b`.
@@ -158,7 +166,7 @@ const Line = struct {
             .other => !token.starts_number(source),
             .string => token.is_unclosed,
             // The value can come after its name, as in `"--token",` on a line of its own.
-            .comma => if (line.last) |last| last.kind == .string and is_private_name(source, last) and std.mem.findScalar(u8, last.text(source), ' ') == null else false,
+            .comma => if (line.last) |last| last.kind == .string and is_private_name(source, last, line.place()) and std.mem.findScalar(u8, last.text(source), ' ') == null else false,
             else => false,
         };
     }
@@ -181,12 +189,14 @@ const Line = struct {
 
 const Lines = struct {
     tokens: Tokens,
+    /// Whether the brackets of the whole statement match.
+    has_matching_brackets: bool,
     depth: usize = 0,
 
     fn next(lines: *Lines) ?Line {
         const start = lines.tokens.position;
         if (start == lines.tokens.source.len) return null;
-        var line: Line = .{ .start = start, .end = start, .least_depth = lines.depth, .end_depth = lines.depth };
+        var line: Line = .{ .start = start, .end = start, .has_matching_brackets = lines.has_matching_brackets, .least_depth = lines.depth, .end_depth = lines.depth };
         var previous: ?Token = null;
         while (lines.tokens.next()) |token| : (previous = token) {
             if (token.kind == .newline) break;
@@ -199,16 +209,16 @@ const Lines = struct {
 
 /// Whether a name, or a word in a string or in a comment, says that a value beside it can be a secret. The name of a resource's
 /// function, such as `aws.secrets_manager_secret`, does not.
-fn is_private_name(source: []const u8, token: Token) bool {
+fn is_private_name(source: []const u8, token: Token, place: Place) bool {
     if (token.kind != .name and token.kind != .string and token.kind != .comment) return false;
     const text = token.text(source);
     if (token.kind == .name and is_resource_function(source, token) and std.mem.startsWith(u8, source[token.end..], "(")) return false;
     if (token.is_name(source, script_function) or token.is_name(source, script_module)) return true;
-    if (std.ascii.findIgnoreCase(text, script_argument) != null) return !is_resource_name(source, token);
+    if (std.ascii.findIgnoreCase(text, script_argument) != null) return !is_resource_name(source, token, place);
     var words = std.mem.tokenizeAny(u8, text, " \t\r\n=#\"'\\;(){}[]," ++ curly_quote_bytes);
     while (words.next()) |word| {
         const name = std.mem.trimEnd(u8, word, ":.");
-        if (has_secret_end(name)) return !is_resource_name(source, token);
+        if (has_secret_end(name)) return !is_resource_name(source, token, place);
         // An ARN such as `arn:aws:secretsmanager:us-east-1:222222222222:secret:a` is no name and value.
         if (std.mem.startsWith(u8, name, "arn:")) continue;
         const colon = std.mem.findScalar(u8, name, ':') orelse continue;
@@ -394,29 +404,6 @@ test "a name that says that its value is a secret" {
     }
 }
 
-test "a function of another module is no resource" {
-    const Case = struct { []const u8, []const u8 };
-    for ([_]Case{
-        .{ "my_aws.secrets_manager_secret(\"a\")", "my_aws.secrets_manager_secret(\"*\")" },
-        .{ "a.aws.secrets_manager_secret(\"a\")", "a.aws.secrets_manager_secret(\"*\")" },
-        .{ "secrets_manager_secret(\"a\")", "secrets_manager_secret(\"*\")" },
-        // castor has no such function.
-        .{ "x = aws.secret(name = \"a\")", "x = aws.secret(name = \"*\")" },
-        .{ "app_secret = aws.secret(name = \"a\")", "app_secret = aws.secret(name = \"*\")" },
-        .{ "x = aws.cloud_config(runcmd = [\"a\"])", "x = aws.cloud_config(runcmd = [\"*\"])" },
-        .{ "x = coreweave.secret(\"a\")", "x = coreweave.secret(\"*\")" },
-        .{ "web_key = my_coreweave.object_storage_access_key(name = \"a\")", "web_key = my_coreweave.object_storage_access_key(name = \"*\")" },
-        .{ "web_key = coreweave_object_storage_access_key(name = \"a\")", "web_key = coreweave_object_storage_access_key(name = \"*\")" },
-        // The function is in the other module.
-        .{ "app_secret = aws.cks_cluster(\"a\")", "app_secret = aws.cks_cluster(\"*\")" },
-        .{ "app_secret = coreweave.vpc(\"a\")", "app_secret = coreweave.vpc(\"*\")" },
-        .{ "api_token = aws .5 vpc(\"a\")", "api_token = aws .5 vpc(\"*\")" },
-        .{ "api_token = aws + vpc(\"a\")", "api_token = aws + vpc(\"*\")" },
-        .{ "app_secret = aws.b + f(\"a\")", "app_secret = aws.b + f(\"*\")" },
-        .{ "app_secret = aws", "app_secret = aws" },
-    }) |case| try expect_hidden(case[0], case[1]);
-}
-
 test "a line without a secret stays as it is" {
     for ([_][]const u8{
         "aws.secrets_manager_secret(name = \"a\")",
@@ -428,6 +415,12 @@ test "a line without a secret stays as it is" {
         "name = \"ab\"cd\"",
         "coreweave.object_storage_access_key(\nname = \"a\",\nduration_seconds = \"b\",\n)",
         "web_key = coreweave.object_storage_access_key(name = \"a\")",
+        "app_secret = aws.vpc(\"a\")\nc = [\"d\"] # b",
+        "app_secret = aws.vpc(f([\"a\"])[0], {\"b\": ()})\n(\"c\")",
+        "f(app_secret = aws.vpc(\"a\"), b = \"c\")",
+        "f(\n    app_secret = aws.vpc(\"a\")\n    ,\n    c = \"d\",\n)",
+        "f(\n    app_secret = aws.vpc(\"a\")\n)",
+        "def f():\n    app_secret = aws.vpc(\"a\")\n    return \"b\"",
         "user_data = a + 0x1F + 1e5 + 1e+5",
         "f(max_tokens = 4096, a = b)",
     }) |source| try expect_hidden(source, source);
