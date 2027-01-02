@@ -53,7 +53,12 @@ resource by its name at AWS.
 
 AWS can take some minutes to show a new resource. If castor ends in that time, for example after a crash, the next run could
 create the resource a second time. Two runs at the same time could also create each resource twice. The state
-prevents both. castor writes there what it is about to create, and only one run at a time can use it.
+prevents both. It has a lock, so that only one run at a time can work on the project, and a list of what castor is about to
+create.
+
+castor writes each create into the list before it sends the request, and keeps it there for 3 minutes, or until AWS refuses it.
+In the next run, castor looks for such a resource by its tags. It creates the resource again only when AWS does not show it
+3 minutes after the last request.
 
 | Where | For |
 | --- | --- |
@@ -85,10 +90,6 @@ two files for each project, in `.castor/projects/shop/`:
 | `lock` | Only one `castor apply` at a time can work on the project in this copy of the files. A second one stops at once. The system frees the lock when castor ends, also after a crash, so nobody has to unlock anything |
 | `creates.json` | The creates whose result castor may not know: the type and the name of the resource, the account, the region, and the time |
 
-castor writes each create into `creates.json` before it sends the request, and keeps it there for 3 minutes, or until AWS
-refuses it. In the next run, castor looks for such a resource by its tags. It creates the resource again only when AWS does
-not show it 3 minutes after the last request.
-
 - **It is for one copy of the files.** The lock does not stop a colleague, a CI job or a second clone.
 - **It does not belong in Git.** An old commit would bring an old state back, so castor adds a `.gitignore` in the folder.
 - **Keep the folder on a disk of the computer.** The locks of a network disk do not always work.
@@ -108,18 +109,23 @@ project(
 
 | Argument | Value |
 | --- | --- |
-| `name` | The name of the bucket. It cannot have a dot |
+| `name` | The name of the bucket: 3 to 63 lowercase letters, digits and hyphens. It cannot have a dot |
 | `region` | The region of the bucket. Its account must own the bucket |
-| `prefix` | Optional: the start of the keys, such as `teams/web`. Without it, castor uses `castor` |
+| `prefix` | Optional: the start of the keys, such as `teams/web`. Without it, castor uses `castor`. It has 256 characters at most, and no slash at the start or the end |
 
 **castor sends requests only to an emulator on your computer today.** So the bucket must be in that emulator, and only the runs on
 this computer share the lock. A team or a CI system can use the bucket when castor can call AWS. Create the bucket again each time
-you start the emulator.
+you start the emulator. For example, with the variables of the
+[README](../README.md#see-what-castor-would-change-in-an-emulator):
+
+```sh
+aws s3api create-bucket --bucket acme-infrastructure --region us-east-1 --endpoint-url "$AWS_ENDPOINT_URL"
+```
 
 castor does not create the bucket, and does not change its settings. It keeps two objects there for each project: `lock`, and
-`creates.json`, which has the same content as in a folder. Many projects can use one bucket, because the key of each
-object has the name of the project, such as `castor/projects/shop/lock`. Two repositories with the same project name and the
-same `prefix` have the same lock.
+`creates.json`, which has the same list as in a folder, and the ID of the run that wrote it. Many projects can use one
+bucket, because the key of each object has the name of the project, such as `castor/projects/shop/lock`. Two repositories
+with the same project name and the same `prefix` have the same lock.
 
 When castor can call AWS, its role will need these permissions:
 
@@ -134,8 +140,8 @@ lock at the end. When another run has the lock, castor looks whether the lock st
 
 - **It changes.** The other run works, and castor stops with the exit status 1. This usually takes up to one minute.
 - **The other run ends.** castor takes the lock and goes on.
-- **It stays the same for 5 minutes.** The other run is gone, for example after a crash, or it cannot reach the bucket. castor
-  takes the lock. So nobody has to unlock anything.
+- **It stays the same for 5 minutes.** The other run is gone, for example after a crash or a second Ctrl-C, or it cannot reach
+  the bucket. castor takes the lock. So nobody has to unlock anything. After one Ctrl-C, castor frees the lock itself.
 
 A computer can sleep for more than 5 minutes in the middle of a run, and then go on. By then, another run can have the lock. So
 castor sends no create when it could not renew its lock in the last 3 minutes, and the bucket refuses what the old run writes.
@@ -143,7 +149,7 @@ A lock with a time limit cannot prevent every such case: if the computer sleeps 
 sends that request.
 
 If the bucket keeps old versions, each renewal adds one. Let a lifecycle rule delete the old versions at this prefix.
-Do not use a bucket whose object lock has a default retention, because nobody can delete these versions before it ends.
+Do not use a bucket where S3 Object Lock has a default retention. S3 then keeps each old version until the retention ends.
 
 ## Two files with the same project
 

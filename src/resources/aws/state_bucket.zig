@@ -1,9 +1,10 @@
-//! `aws.StateBucket`: keeps the state of a project in an S3 bucket, for a project that several people or a CI system apply.
+//! `aws.StateBucket`: keeps the state of a project in an S3 bucket, so that runs from different copies of the files share one lock.
 const std = @import("std");
 const alondra = @import("alondra");
 const dique = @import("dique");
 const limits = @import("../../limits.zig");
 const location = @import("location.zig");
+const path_module = @import("../../path.zig");
 const ResourceList = @import("../resource_list.zig").ResourceList;
 const s3_bucket = @import("s3_bucket.zig");
 const scope_module = @import("../scope.zig");
@@ -35,14 +36,8 @@ fn is_name(text: []const u8) bool {
 }
 
 fn is_prefix(text: []const u8) bool {
-    if (text.len > limits.state_prefix_characters_max) return false;
-    var parts = std.mem.splitScalar(u8, text, '/');
-    while (parts.next()) |part| {
-        // Some programs resolve `.` and `..` in a path.
-        if (part.len == 0 or std.mem.eql(u8, part, ".") or std.mem.eql(u8, part, "..")) return false;
-        if (!text_module.has_only(part, std.ascii.isAlphanumeric, "-_.")) return false;
-    }
-    return true;
+    // Some programs resolve `.` and `..` in a path.
+    return text.len <= limits.state_prefix_characters_max and path_module.is_relative(text) and text_module.has_only(text, std.ascii.isAlphanumeric, "-_./");
 }
 
 test "the name and the prefix of a bucket for the state" {

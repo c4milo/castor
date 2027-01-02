@@ -7,12 +7,11 @@ pub var text: []const u8 = "";
 
 fn interrupt(_: std.posix.SIG) callconv(.c) void {
     is_interrupted.store(true, .monotonic);
-    // After each signal, the next Ctrl-C ends castor.
     std.posix.sigaction(.INT, &.{ .handler = .{ .handler = std.posix.SIG.DFL }, .mask = std.posix.sigemptyset(), .flags = 0 }, null);
     _ = std.posix.system.write(std.posix.STDERR_FILENO, text.ptr, text.len);
 }
 
-/// From now on, a signal only sets a flag.
+/// From now on, the first signal sets the flag of `came` and writes `text`.
 pub fn handle() void {
     const mask = std.posix.sigemptyset();
     for ([_]std.posix.SIG{ .INT, .TERM }) |signal| {

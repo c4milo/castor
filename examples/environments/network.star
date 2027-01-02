@@ -10,8 +10,8 @@ def main(
     account = aws.account(name = environment, id = account_id)
     home = aws.region(account = account, name = region)
 
-    # Each environment is a project, because castor runs a file for each. Its state is in a bucket of its own account, so that only one
-    # castor apply at a time works on it. castor does not create this bucket, so create it before the first castor apply.
+    # Each environment is a project, because castor runs a file for each. The bucket of its state is in the account of the environment.
+    # castor does not create this bucket, so create it before the first castor apply.
     project(
         name  = "network-" + environment,
         state = aws.StateBucket(name = "acme-castor-" + account_id, region = home),

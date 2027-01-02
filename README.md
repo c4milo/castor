@@ -605,6 +605,9 @@ main(
 `castor show examples/environments/staging.star` shows staging. A value that is missing or has the wrong type is an error
 before any code runs, with its position. Do not put a secret in such a file. Use an [encrypted file](docs/secrets.md) for it.
 
+`castor apply` for these files also needs the [bucket of the state](docs/projects.md#the-state-in-a-bucket), here
+`acme-castor-333333333333`, which castor does not create.
+
 When another program has the values, such as a script or a CI job, it can give them as JSON. This is
 [examples/environments/staging.json](examples/environments/staging.json):
 

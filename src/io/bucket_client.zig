@@ -1,13 +1,16 @@
 //! Reads and writes the objects of one S3 bucket, in the emulator of AWS on this computer. It sends each request once.
 const std = @import("std");
 const aws = @import("aws");
+const aws_identity = @import("aws_identity.zig");
 const castor = @import("castor");
 const colibri = @import("colibri");
-const HttpClient = @import("http_client.zig").HttpClient;
+const http_client = @import("http_client.zig");
 const http_date = @import("http_date.zig");
 const LocalEndpoint = @import("aws_endpoint.zig").LocalEndpoint;
+const state_folder = @import("state_folder.zig");
 const stdx = @import("stdx");
 
+const HttpClient = http_client.HttpClient;
 const Io = std.Io;
 const s3 = colibri.s3;
 
@@ -30,22 +33,16 @@ pub const Error = error{
 };
 
 /// Names one version of an object.
-pub const EntityTag = struct {
-    bytes: [s3.constants.limits.entity_tag_len_max]u8 = undefined,
-    len: usize,
+pub const EntityTag = aws_identity.Text(s3.constants.limits.entity_tag_len_max);
 
-    fn of(answer: anytype) Error!EntityTag {
-        const text = answer.headers.get("etag") orelse return error.InvalidAnswer;
-        if (!s3.response.is_entity_tag(text)) return error.InvalidAnswer;
-        var tag: EntityTag = .{ .len = text.len };
-        @memcpy(tag.bytes[0..text.len], text);
-        return tag;
-    }
-
-    pub fn slice(tag: *const EntityTag) []const u8 {
-        return tag.bytes[0..tag.len];
-    }
-};
+fn entity_tag_of(answer: http_client.Answer) Error!EntityTag {
+    const text = answer.headers.get("etag") orelse return error.InvalidAnswer;
+    if (!s3.response.is_entity_tag(text)) return error.InvalidAnswer;
+    var tag: EntityTag = .{};
+    // `is_entity_tag` refuses a longer one.
+    tag.set(text) catch unreachable;
+    return tag;
+}
 
 pub const Object = struct {
     /// It is right until the next request.
@@ -56,22 +53,20 @@ pub const Object = struct {
 /// What S3 answered when it refused a request.
 pub const Refusal = struct {
     status: u16 = 0,
-    code_memory: [64]u8 = undefined,
-    code_len: usize = 0,
+    code_text: aws_identity.Text(64) = .{},
 
     /// Such as `AccessDenied`. Empty when the answer has none.
     pub fn code(refusal: *const Refusal) []const u8 {
-        return refusal.code_memory[0..refusal.code_len];
+        return refusal.code_text.slice();
     }
 
     fn of(status: u16, body: []const u8) Refusal {
         var refusal: Refusal = .{ .status = status };
         const text = s3.response.error_code(body) orelse return refusal;
         // A server could put anything there, and the code goes to the terminal.
-        if (text.len > refusal.code_memory.len) return refusal;
         for (text) |byte| if (!std.ascii.isAlphanumeric(byte) and byte != '.') return refusal;
-        @memcpy(refusal.code_memory[0..text.len], text);
-        refusal.code_len = text.len;
+        // A longer one is not a code of S3.
+        refusal.code_text.set(text) catch {};
         return refusal;
     }
 };
@@ -113,9 +108,9 @@ pub const BucketClient = struct {
 
     pub fn get(client: *BucketClient, key: []const u8) Error!Object {
         var request: s3.Request = undefined;
-        request.get(&client.endpoint(), client.local_s(), key, null) catch return error.InvalidAnswer;
+        request.get(&client.endpoint(), state_folder.unix_s(client.io), key, null) catch return error.InvalidAnswer;
         const answer = try client.send(&request, "");
-        return .{ .text = answer.body, .etag = try .of(answer) };
+        return .{ .text = answer.body, .etag = try entity_tag_of(answer) };
     }
 
     /// Returns the entity tag of the new object.
@@ -123,18 +118,14 @@ pub const BucketClient = struct {
         var request: s3.Request = undefined;
         // S3 then refuses a text that changed on the way. AWS also asks for a checksum when the bucket has an object lock.
         const checksum: s3.Checksum = .{ .crc32c = stdx.hash.crc32c(.fastest(.target()), 0, text) };
-        request.put(&client.endpoint(), client.local_s(), .{ .key = key, .content_len = text.len, .condition = condition, .checksum = checksum }) catch return error.InvalidAnswer;
-        return .of(try client.send(&request, text));
+        request.put(&client.endpoint(), state_folder.unix_s(client.io), .{ .key = key, .content_len = text.len, .condition = condition, .checksum = checksum }) catch return error.InvalidAnswer;
+        return entity_tag_of(try client.send(&request, text));
     }
 
     /// The seconds since 1970 by the clock of S3. Two computers can have clocks that differ.
     pub fn now_s(client: *const BucketClient) u64 {
-        const time_s = (client.boot_time_s orelse return client.local_s()) + client.boot_s();
+        const time_s = (client.boot_time_s orelse return state_folder.unix_s(client.io)) + client.boot_s();
         return @intCast(@max(0, time_s));
-    }
-
-    fn local_s(client: *const BucketClient) u64 {
-        return @intCast(@max(0, Io.Clock.real.now(client.io).toSeconds()));
     }
 
     fn boot_s(client: *const BucketClient) i64 {
@@ -153,7 +144,7 @@ pub const BucketClient = struct {
         };
     }
 
-    fn send(client: *BucketClient, request: *const s3.Request, body: []const u8) Error!@import("http_client.zig").Answer {
+    fn send(client: *BucketClient, request: *const s3.Request, body: []const u8) Error!http_client.Answer {
         const answer = client.http.send(.{ .method = request.method, .path = request.target(), .headers = request.client_headers().headers, .body = body }, client.body) catch |err| return switch (err) {
             error.NotConnected, error.ConnectionClosed, error.Timeout, error.NoResources => error.NoAnswer,
             else => error.InvalidAnswer,
@@ -168,35 +159,7 @@ pub const BucketClient = struct {
         if (err == error.Refused) client.refusal = refusal;
         return err;
     }
-
-    /// Says what S3 refused, and what a person can do.
-    pub fn write_refusal(client: *const BucketClient, writer: *Io.Writer) Io.Writer.Error!void {
-        const code = client.refusal.code();
-        try writer.print("S3 refused the bucket {s} of the state with the status {d}", .{ client.bucket, client.refusal.status });
-        if (code.len > 0) try writer.print(" and {s}", .{code});
-        try writer.writeAll(advice(client.refusal.status, code));
-    }
 };
-
-/// What a person can do when S3 refuses a request of the state.
-fn advice(status: u16, code: []const u8) []const u8 {
-    for ([_]struct { []const u8, []const u8 }{
-        .{ "ExpiredToken", ". The credentials have expired, so get new ones" },
-        .{ "RequestTimeTooSkewed", ". The clock of this computer is wrong" },
-        .{ "AuthorizationHeaderMalformed", wrong_region },
-        .{ "PermanentRedirect", wrong_region },
-        .{ "TemporaryRedirect", wrong_region },
-    }) |known| if (std.mem.eql(u8, code, known[0])) return known[1];
-    if (std.mem.startsWith(u8, code, "KMS.")) return ". Look at the KMS key of the bucket";
-    return switch (status) {
-        301, 307 => wrong_region,
-        403 => ". The bucket must belong to the account of its region, and castor needs s3:GetObject, s3:PutObject and s3:ListBucket for it. If a KMS key encrypts the bucket, castor also needs kms:GenerateDataKey and kms:Decrypt for the key",
-        404 => ". castor does not create this bucket, so create it first",
-        else => "",
-    };
-}
-
-const wrong_region = ". Check that the bucket is in the region of aws.StateBucket";
 
 /// S3 wrote the date before the answer arrived, so the largest value is the best one.
 fn later_boot_time(known: ?i64, date_s: i64, boot_s: i64) i64 {
@@ -208,9 +171,8 @@ fn error_of(status: u16, code: []const u8) Error {
         404 => if (std.mem.eql(u8, code, "NoSuchKey")) error.NoObject else error.Refused,
         412 => error.Changed,
         // 409: S3 does another write of the same object at the same time.
-        408, 409, 429, 500...599 => error.NoAnswer,
-        // S3 gives this code with the status 400.
-        else => if (std.mem.eql(u8, code, "RequestTimeout")) error.NoAnswer else error.Refused,
+        408, 409 => error.NoAnswer,
+        else => if ((aws.ServiceError{ .status = status, .code = code }).kind() == .non_retryable) error.Refused else error.NoAnswer,
     };
 }
 
@@ -241,17 +203,4 @@ test "the code of a refusal has only letters, digits and dots" {
     try std.testing.expectEqualStrings("", Refusal.of(403, "<Error><Code>a\x1b[2J</Code></Error>").code());
     try std.testing.expectEqualStrings("", Refusal.of(403, "<Error><Code>" ++ "a" ** 65 ++ "</Code></Error>").code());
     try std.testing.expectEqualStrings("", Refusal.of(403, "").code());
-}
-
-test "the advice for each refusal of S3" {
-    for ([_]struct { u16, []const u8, []const u8 }{
-        .{ 400, "AuthorizationHeaderMalformed", "region of aws.StateBucket" },
-        .{ 301, "", "region of aws.StateBucket" },
-        .{ 400, "ExpiredToken", "get new ones" },
-        .{ 403, "RequestTimeTooSkewed", "clock" },
-        .{ 400, "KMS.DisabledException", "KMS key" },
-        .{ 403, "AccessDenied", "kms:GenerateDataKey" },
-        .{ 404, "NoSuchBucket", "create it first" },
-    }) |case| try std.testing.expect(std.mem.find(u8, advice(case[0], case[1]), case[2]) != null);
-    for ([_][]const u8{ "InvalidRequest", "InvalidToken" }) |code| try std.testing.expectEqualStrings("", advice(400, code));
 }

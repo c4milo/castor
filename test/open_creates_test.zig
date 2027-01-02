@@ -192,6 +192,22 @@ test "castor keeps an open create that the files do not declare, until it is ove
     try testing.expect(std.mem.find(u8, state.text(), "eu-west-1") != null);
 }
 
+test "the text is an older one only after a change that castor has not written" {
+    var state: State = .{};
+    const run = try Run.start(support.vpc_source);
+    defer run.end();
+    var creates: OpenCreates = try .init(testing.allocator, &run.self.configuration.resources, state.store(), "", 1000);
+    defer creates.deinit(testing.allocator);
+    creates.close(0);
+    try testing.expect(!creates.is_changed);
+    try creates.open(0);
+    try testing.expect(!creates.is_changed);
+    creates.close(0);
+    try testing.expect(creates.is_changed);
+    try creates.save();
+    try testing.expect(!creates.is_changed);
+}
+
 test "castor refuses a state that it cannot read" {
     var state: State = .{};
     const run = try Run.start(support.vpc_source);

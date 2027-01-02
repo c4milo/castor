@@ -60,7 +60,7 @@ test "the text of a lock" {
         .{ .run = own_run },
         .{ .run = own_run, .renewal = std.math.maxInt(u64), .is_free = true },
     }) |lock| try testing.expectEqualDeep(lock, try Lock.parse(testing.allocator, lock.write(&buffer)));
-    for ([_]struct { []const u8, Lock.ParseError }{
+    for ([_]struct { []const u8, castor.open_creates.OpenCreates.InitError }{
         .{ "", error.InvalidState },
         .{ "{\"format\":1}", error.InvalidState },
         .{ "{\"format\":2,\"owner\":\"a\"}", error.NewerState },

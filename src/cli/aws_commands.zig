@@ -7,6 +7,7 @@ const FileRun = @import("file_run.zig").FileRun;
 const Reporter = @import("reporter.zig").Reporter;
 const RootFolder = @import("io").RootFolder;
 const stdx = @import("stdx");
+const stop_signals = @import("stop_signals.zig");
 
 const AwsClient = aws_client.AwsClient;
 const Configuration = castor.Configuration;
@@ -55,8 +56,8 @@ pub const Connection = struct {
     stderr: std.Io.File.Writer,
     buffer: [4096]u8,
     show: castor.IdentityShow,
-    /// The regions of the files.
-    regions: usize,
+    /// An account without a region counts as one.
+    region_count: usize,
 
     /// Starts the client, and checks the accounts. Returns false after it has printed why it could not, and then leaves no client.
     pub fn open(connection: *Connection, inputs: Inputs) !bool {
@@ -65,17 +66,17 @@ pub const Connection = struct {
         connection.stderr = std.Io.File.stderr().writerStreaming(inputs.init.io, &connection.buffer);
         defer connection.stderr.interface.flush() catch {};
         connection.show = inputs.reporter.show_failures(&connection.stderr.interface);
-        connection.regions = count_regions(resources);
+        connection.region_count = count_regions(resources);
         const show = &connection.show;
         try show.start_provider(.aws);
-        const first = try connect(inputs.init, &connection.client, first_region(resources), inputs.crypto, show) orelse return stop(show, 0, connection.regions);
+        const first = try connect(inputs.init, &connection.client, first_region(resources), inputs.crypto, show) orelse return stop(show, 0, connection.region_count);
         var is_ready = false;
         defer if (!is_ready) connection.close();
         connection.client.show_waits(&connection.stderr.interface);
         // A comparison that stops at the last account would waste the time of the first ones.
         const ready = try check_accounts(&connection.client, resources, first.home_region, show);
-        is_ready = ready == connection.regions;
-        return if (is_ready) true else stop(show, ready, connection.regions);
+        is_ready = ready == connection.region_count;
+        return if (is_ready) true else stop(show, ready, connection.region_count);
     }
 
     pub fn close(connection: *Connection) void {
@@ -88,12 +89,15 @@ pub const Connection = struct {
         const writer = &connection.stderr.interface;
         defer writer.flush() catch {};
         defer connection.client.show_waits(null);
+        // Nothing has changed at AWS yet. Later, castor must write down what it created.
+        connection.client.should_stop = stop_signals.came;
+        defer connection.client.should_stop = null;
         if (reporter.command == .apply and reporter.json == null) {
             const count = connection.inputs.file_run.configuration.resources.entries.items.len;
             try writer.print("castor: comparing {d} {s} with the emulator\n", .{ count, if (count == 1) "resource" else "resources" });
             writer.flush() catch {};
         }
-        return read(connection.inputs, &connection.client, &connection.show, connection.regions);
+        return read(connection.inputs, &connection.client, &connection.show, connection.region_count);
     }
 };
 

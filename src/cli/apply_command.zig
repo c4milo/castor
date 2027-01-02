@@ -22,21 +22,19 @@ const wait_line_ms = 60_000;
 pub fn run(inputs: aws_commands.Inputs) !bool {
     if (try refuse_other_providers(inputs)) return false;
     var state: ApplyState = undefined;
-    if (!try state.open(inputs)) return false;
-    defer state.close();
+    if (!try state.open_folder(inputs)) return false;
+    defer state.close_folder();
     var connection: aws_commands.Connection = undefined;
     if (!try connection.open(inputs)) return false;
     defer connection.close();
     if (!try state.open_bucket(&connection.client)) return false;
-    defer state.free();
+    defer state.close_bucket();
     return create_missing(inputs, &connection, &state);
 }
 
 fn create_missing(inputs: aws_commands.Inputs, connection: *aws_commands.Connection, state: *ApplyState) !bool {
     const started_s = state.now_s();
-    const is_compared = try connection.compare();
-    state.end_comparison();
-    if (!is_compared) return false;
+    if (!try connection.compare()) return false;
     const gpa = inputs.init.gpa;
     const configuration = inputs.file_run.configuration;
     const resources = &configuration.resources;
@@ -64,7 +62,7 @@ fn create_missing(inputs: aws_commands.Inputs, connection: *aws_commands.Connect
     var progress: Progress = try .start(inputs, &apply);
     progress.finish();
     // Without this, the next run only looks some minutes for what AWS never made.
-    if (state.open_creates) |*creates| creates.save() catch {};
+    if (state.open_creates) |*creates| if (creates.is_changed) creates.save() catch {};
     try progress.write_result();
     const counts = apply.counts();
     return counts.get(.created) + counts.get(.ready) + counts.get(.same) == resources.entries.items.len;

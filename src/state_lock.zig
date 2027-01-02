@@ -1,15 +1,15 @@
 //! The lock of a state in a bucket, which lets one castor at a time work on a project. It decides what castor does next. It does no I/O
 //! and has no clock: `src/io/` reads and writes the object, and gives it the time.
 //!
-//! No person frees the lock. A run that works writes it again all the time. When it stays the same for some minutes, its run is gone,
-//! and another one takes it. castor compares no clocks of two computers: it only sees whether the object changes.
+//! No person frees the lock. A run writes it again every `lock_renewal_seconds`. When it stays the same for `lock_lost_seconds`, another
+//! run takes it. castor compares no clocks of two computers: it only sees whether the object changes.
 //!
-//! A run can pause for longer than that, and then go on. So the lock makes a double run rare, and cannot prevent it. The new run also
+//! A run can pause for longer than that and then go on, so two runs can still work at the same time in rare cases. The new run also
 //! writes `creates.json` again, so that the bucket refuses a late write of the old run.
 const std = @import("std");
 const limits = @import("limits.zig");
+const state_document = @import("state_document.zig");
 
-/// castor refuses a lock with a larger number, because a newer castor wrote it.
 const format = 1;
 
 const ms_per_s = 1_000;
@@ -33,22 +33,12 @@ pub const Lock = struct {
 
     const Document = struct { format: u64, run: []const u8, renewal: u64, is_free: bool };
 
-    pub const ParseError = std.mem.Allocator.Error || error{ InvalidState, NewerState };
-
-    pub fn parse(gpa: std.mem.Allocator, text: []const u8) ParseError!Lock {
-        // Another format can have other members.
-        const version = std.json.parseFromSlice(struct { format: u64 }, gpa, text, .{ .ignore_unknown_fields = true }) catch |err| return refuse(err);
-        defer version.deinit();
-        if (version.value.format > format) return error.NewerState;
-        const document = std.json.parseFromSlice(Document, gpa, text, .{}) catch |err| return refuse(err);
+    pub fn parse(gpa: std.mem.Allocator, text: []const u8) state_document.Error!Lock {
+        const document = try state_document.parse(Document, gpa, text, format);
         defer document.deinit();
         const value = document.value;
         if (value.run.len != run_len) return error.InvalidState;
         return .{ .run = value.run[0..run_len].*, .renewal = value.renewal, .is_free = value.is_free };
-    }
-
-    fn refuse(err: anyerror) ParseError {
-        return if (err == error.OutOfMemory) error.OutOfMemory else error.InvalidState;
     }
 
     pub fn write(lock: Lock, buffer: *[text_bytes_max]u8) []const u8 {
@@ -63,7 +53,7 @@ pub const Watch = struct {
 
     const Seen = struct {
         lock: Lock,
-        /// When castor asked for it the first time. The answer can come much later.
+        /// When castor got it the first time.
         since_ms: u64,
     };
 

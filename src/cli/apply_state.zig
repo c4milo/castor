@@ -14,22 +14,28 @@ const Writer = std.Io.Writer;
 
 const lock_lost_minutes = castor.limits.lock_lost_seconds / 60;
 
-/// It must not move after `open`.
+/// It must not move after `open_bucket`.
 pub const ApplyState = struct {
     inputs: aws_commands.Inputs,
     place: Place,
-    /// A copy, because castor can run the files again, and they can then fail before they name the project.
+    /// Copies, because castor can run the files again, and they can then fail before they name the project.
     project: []const u8 = "",
+    setting: ?castor.StateSetting = null,
     open_creates: ?OpenCreates = null,
-    is_comparing: bool = true,
 
     const Place = union(enum) { none, folder: StateFolder, bucket: BucketState };
 
-    /// Takes the lock of a folder. Returns false after it has printed why castor cannot use the state.
-    pub fn open(state: *ApplyState, inputs: aws_commands.Inputs) !bool {
+    /// Takes the lock of a folder. Call it first, also for a bucket. Returns false after it has printed why castor cannot use the state.
+    pub fn open_folder(state: *ApplyState, inputs: aws_commands.Inputs) !bool {
         state.* = .{ .inputs = inputs, .place = .none };
-        if (inputs.file_run.configuration.resources.project) |project| state.project = try inputs.init.arena.allocator().dupe(u8, project.name);
-        const path = switch (state.setting() orelse return true) {
+        const arena = inputs.init.arena.allocator();
+        const project = inputs.file_run.configuration.resources.project orelse return true;
+        state.project = try arena.dupe(u8, project.name);
+        state.setting = switch (project.state orelse return true) {
+            .folder => |folder| .{ .folder = .{ .path = try arena.dupe(u8, folder.path) } },
+            .bucket => |bucket| .{ .bucket = .{ .name = try arena.dupe(u8, bucket.name), .region = bucket.region, .prefix = try arena.dupe(u8, bucket.prefix) } },
+        };
+        const path = switch (state.setting.?) {
             .folder => |folder| folder.path,
             .bucket => return true,
         };
@@ -39,7 +45,7 @@ pub const ApplyState = struct {
 
     /// Takes the lock of a bucket, which needs the credentials of the client. The client must live as long as the lock.
     pub fn open_bucket(state: *ApplyState, client: *AwsClient) !bool {
-        const bucket = switch (state.setting() orelse return true) {
+        const bucket = switch (state.setting orelse return true) {
             .folder => return true,
             .bucket => |bucket| bucket,
         };
@@ -62,7 +68,7 @@ pub const ApplyState = struct {
             .project = state.project,
             .run = std.fmt.bytesToHex(random, .lower),
         });
-        state.place.bucket.open(init.arena.allocator(), Waiting{ .state = state }) catch |err| {
+        state.place.bucket.open(Waiting{ .state = state }) catch |err| {
             defer state.place = .none;
             defer state.place.bucket.deinit();
             return state.refuse(err);
@@ -70,7 +76,7 @@ pub const ApplyState = struct {
         // Without this, Ctrl-C would end castor with the lock, and the next run would wait until the lock is old.
         if (state.inputs.reporter.json == null) stop_signals.text = std.fmt.comptimePrint("castor: stopping after the answer of AWS. Ctrl-C again ends it at once, and the next castor apply then waits for {d} minutes\n", .{lock_lost_minutes});
         stop_signals.handle();
-        client.before_call = .{ .context = state, .run = keep };
+        client.before_call = .{ .context = &state.place.bucket, .run = renew };
         return true;
     }
 
@@ -79,28 +85,17 @@ pub const ApplyState = struct {
         state: *const ApplyState,
 
         pub fn run(waiting: Waiting) void {
-            std.debug.print("castor: the project {s} has the lock of another castor apply. castor looks for up to {d} minutes whether that run still works, and goes on when it does not\n", .{ waiting.state.project, lock_lost_minutes });
+            std.debug.print("castor: another castor apply has the lock of the project {s}. castor looks for up to {d} minutes whether that run still works. If it does, castor stops. If not, castor goes on\n", .{ waiting.state.project, lock_lost_minutes });
         }
     };
 
-    fn keep(context: *anyopaque) void {
-        const state: *ApplyState = @ptrCast(@alignCast(context));
-        state.place.bucket.keep();
-        if (!state.is_comparing or !stop_signals.came()) return;
-        // Nothing has changed at AWS yet.
-        state.free();
-        _ = state.inputs.reporter.refuse_command("a signal stopped it during the comparison. It created nothing") catch {};
-        if (state.inputs.reporter.json) |json| json.writer.flush() catch {};
-        std.process.exit(1);
-    }
-
-    /// From now on, a signal does not end castor, because it must write down what it created.
-    pub fn end_comparison(state: *ApplyState) void {
-        state.is_comparing = false;
+    fn renew(context: *anyopaque) void {
+        const bucket: *BucketState = @ptrCast(@alignCast(context));
+        bucket.renew_if_due();
     }
 
     /// Frees the lock of a bucket, and closes its connection.
-    pub fn free(state: *ApplyState) void {
+    pub fn close_bucket(state: *ApplyState) void {
         if (state.place != .bucket) return;
         // After `error.Locked`, another run has the lock already.
         state.place.bucket.free() catch |err| if (err != error.Locked) {
@@ -111,7 +106,7 @@ pub const ApplyState = struct {
     }
 
     /// Frees the lock of a folder.
-    pub fn close(state: *ApplyState) void {
+    pub fn close_folder(state: *ApplyState) void {
         if (state.place == .folder) state.place.folder.close();
         state.* = undefined;
     }
@@ -122,7 +117,7 @@ pub const ApplyState = struct {
         const store, const text = switch (state.place) {
             .none => return true,
             .folder => |*folder| .{ folder.store(), folder.read(state.inputs.init.arena.allocator()) catch |err| return state.refuse(err) },
-            .bucket => |*bucket| .{ bucket.store(), bucket.text },
+            .bucket => |*bucket| .{ bucket.store(), bucket.creates_text },
         };
         state.open_creates = OpenCreates.init(state.inputs.init.gpa, &state.inputs.file_run.configuration.resources, store, text, started_s) catch |err| return state.refuse(err);
         return true;
@@ -133,16 +128,12 @@ pub const ApplyState = struct {
         return if (state.place == .bucket) state.place.bucket.now_s() else state_folder.unix_s(state.inputs.init.io);
     }
 
-    fn setting(state: *const ApplyState) ?castor.StateSetting {
-        return (state.inputs.file_run.configuration.resources.project orelse return null).state;
-    }
-
     fn refuse(state: *const ApplyState, err: anyerror) !bool {
         var buffer: [1024]u8 = undefined;
         var reason: Writer = .fixed(&buffer);
         if (err == error.Locked) {
             reason.print("another castor apply works on the project {s}. Wait until it ends, and then run castor apply again", .{state.project}) catch {};
-        } else (switch (state.setting().?) {
+        } else (switch (state.setting.?) {
             .folder => |folder| state.write_folder_reason(&reason, folder.path, err),
             .bucket => |bucket| state.write_bucket_reason(&reason, bucket.name, bucket.prefix, err),
         }) catch {};
@@ -170,6 +161,6 @@ pub const ApplyState = struct {
                 else => "the answer is not one of S3. Check that AWS_ENDPOINT_URL is the URL of the emulator",
             } }),
         }
-        try state.place.bucket.client.write_refusal(writer);
+        try state.place.bucket.write_refusal(writer);
     }
 };

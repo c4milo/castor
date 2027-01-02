@@ -7,10 +7,10 @@ const limits = @import("limits.zig");
 const resource_label = @import("resource_label.zig");
 const resource_module = @import("resources/resource.zig");
 const ResourceList = @import("resources/resource_list.zig").ResourceList;
+const state_document = @import("state_document.zig");
 
 const Allocator = std.mem.Allocator;
 
-/// castor refuses a file with a larger number, because a newer castor wrote it.
 const format = 1;
 
 /// A create in the file.
@@ -51,9 +51,9 @@ pub const Store = struct {
 
 const empty_text = std.fmt.comptimePrint("{{\"format\":{d},\"open_creates\":[]}}", .{format});
 
-/// The same text of another run. It is in `buffer`. An empty text is one without creates.
+/// Writes the creates of `text` into `buffer`, as a text of `run`. An empty `text` has no creates.
 pub fn with_run(gpa: Allocator, buffer: []u8, text: []const u8, run: []const u8) OpenCreates.InitError![]const u8 {
-    const parsed = try parse(gpa, if (text.len > 0) text else empty_text);
+    const parsed = try state_document.parse(Document, gpa, if (text.len > 0) text else empty_text, format);
     defer parsed.deinit();
     var writer: std.Io.Writer = .fixed(buffer);
     write_document(&writer, .{ .format = format, .run = run, .open_creates = parsed.value.open_creates }) catch return error.InvalidState;
@@ -62,7 +62,7 @@ pub fn with_run(gpa: Allocator, buffer: []u8, text: []const u8, run: []const u8)
 
 /// Whether the run wrote the text.
 pub fn is_of_run(gpa: Allocator, text: []const u8, run: []const u8) bool {
-    const parsed = parse(gpa, text) catch return false;
+    const parsed = state_document.parse(Document, gpa, text, format) catch return false;
     defer parsed.deinit();
     return std.mem.eql(u8, parsed.value.run orelse return false, run);
 }
@@ -93,14 +93,16 @@ pub const OpenCreates = struct {
     others: []const Entry,
     parsed: std.json.Parsed(Document),
     buffer: []u8,
+    /// Whether the text of the store is an older one.
+    is_changed: bool = false,
 
-    pub const InitError = Allocator.Error || error{ InvalidState, NewerState };
+    pub const InitError = state_document.Error;
 
     /// Reads the text of an earlier run, which is empty when there was none. castor forgets each create that AWS has had the time to
     /// show. `started_s` is the time before the comparison in seconds since 1970. With a later time, castor could forget a create whose
     /// resource AWS did not show in the comparison.
     pub fn init(gpa: Allocator, resources: *const ResourceList, store: Store, text: []const u8, started_s: u64) InitError!OpenCreates {
-        const parsed = try parse(gpa, if (text.len > 0) text else empty_text);
+        const parsed = try state_document.parse(Document, gpa, if (text.len > 0) text else empty_text, format);
         errdefer parsed.deinit();
         const sent_at = try gpa.alloc(?u64, resources.entries.items.len);
         errdefer gpa.free(sent_at);
@@ -145,6 +147,7 @@ pub const OpenCreates = struct {
         for (0..limits.state_writes_max) |_| {
             const time_s = creates.now_s();
             creates.sent_at[index] = time_s;
+            creates.is_changed = true;
             try creates.save();
             if (creates.now_s() -| time_s <= limits.state_write_seconds_max) return;
         }
@@ -154,6 +157,7 @@ pub const OpenCreates = struct {
     /// AWS has no resource of the create. The text has it after the next `open` or `save`. Until then it is only old: the next run looks
     /// for the resource for some minutes.
     pub fn close(creates: *OpenCreates, index: usize) void {
+        if (creates.sent_at[index] != null) creates.is_changed = true;
         creates.sent_at[index] = null;
     }
 
@@ -161,6 +165,7 @@ pub const OpenCreates = struct {
         var writer: std.Io.Writer = .fixed(creates.buffer);
         creates.write(&writer, creates.now_s()) catch return error.StateNotWritten;
         try creates.store.write(creates.store.context, writer.buffered());
+        creates.is_changed = false;
     }
 
     fn write(creates: *const OpenCreates, writer: *std.Io.Writer, time_s: u64) !void {
@@ -191,18 +196,6 @@ const name_bytes_max = 4096;
 /// Whether AWS has had the time to show the resource of a create.
 pub fn is_over(sent_at: u64, now_s: u64) bool {
     return now_s -| sent_at >= limits.visible_seconds_max;
-}
-
-fn parse(gpa: Allocator, text: []const u8) OpenCreates.InitError!std.json.Parsed(Document) {
-    // Another format can have other members.
-    const version = std.json.parseFromSlice(struct { format: u64 }, gpa, text, .{ .ignore_unknown_fields = true }) catch |err| return refuse(err);
-    defer version.deinit();
-    if (version.value.format > format) return error.NewerState;
-    return std.json.parseFromSlice(Document, gpa, text, .{ .allocate = .alloc_always }) catch |err| return refuse(err);
-}
-
-fn refuse(err: anyerror) OpenCreates.InitError {
-    return if (err == error.OutOfMemory) error.OutOfMemory else error.InvalidState;
 }
 
 /// The position of the resource that the create was for. Null when the files do not declare it.

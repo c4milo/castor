@@ -278,7 +278,7 @@ def share_bucket(castor, ec2, s3):
     lock = read("lock")
     assert not lock["is_free"], lock
     # The second run sees the first renewal after half a minute.
-    castor.expect(1, "the project network-base has the lock of another castor apply", "cannot apply: another castor apply works on the project network-base")
+    castor.expect(1, "another castor apply has the lock of the project network-base", "cannot apply: another castor apply works on the project network-base")
     assert read("lock")["run"] == lock["run"]
     process.kill()
     process.communicate()

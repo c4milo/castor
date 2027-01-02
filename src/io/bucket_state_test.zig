@@ -41,10 +41,12 @@ const Bucket = struct {
     /// For the next write.
     loss: Loss = .none,
     /// The server takes a write of the lock, but sends no answer until a write frees it.
-    hides_lock: bool = false,
+    no_answer_until_free: bool = false,
     is_silent: bool = false,
+    /// How long the server holds a connection before it closes it without an answer.
+    delay_ms: i64 = 0,
     /// Another run writes this lock directly before the next write arrives.
-    rival: ?[]const u8 = null,
+    other_lock: ?[]const u8 = null,
     /// The old run writes these creates directly before the next write of `creates.json` arrives.
     late_creates: ?[]const u8 = null,
     owner: []const u8 = owner,
@@ -58,7 +60,7 @@ const Bucket = struct {
 
     fn answer(bucket: *Bucket, request: Request) ?Reply {
         const reply = bucket.do(request);
-        if (request.method == .PUT) bucket.is_silent = bucket.hides_lock and std.mem.find(u8, request.body, "\"is_free\":false") != null;
+        if (request.method == .PUT) bucket.is_silent = bucket.no_answer_until_free and std.mem.find(u8, request.body, "\"is_free\":false") != null;
         return if (bucket.is_silent) null else reply;
     }
 
@@ -81,8 +83,8 @@ const Bucket = struct {
     }
 
     fn write_of_others(bucket: *Bucket, stored: *const Stored) void {
-        if (bucket.rival) |text| bucket.lock.put(text);
-        bucket.rival = null;
+        if (bucket.other_lock) |text| bucket.lock.put(text);
+        bucket.other_lock = null;
         if (stored != &bucket.creates) return;
         if (bucket.late_creates) |text| bucket.creates.put(text);
         bucket.late_creates = null;
@@ -116,8 +118,7 @@ fn serve_one(io: Io, stream: *Io.net.Stream, bucket: *Bucket) !void {
     var request = try http.receiveHead();
     var memory: [3][128]u8 = undefined;
     var asked: Bucket.Request = .{ .method = request.head.method, .key = undefined, .body = "", .if_match = null, .is_new = false, .owner = "" };
-    var key_memory: [128]u8 = undefined;
-    asked.key = copy(&key_memory, request.head.target[1..]);
+    asked.key = copy(&memory[2], request.head.target[1..]);
     var headers = request.iterateHeaders();
     while (headers.next()) |header| {
         if (std.ascii.eqlIgnoreCase(header.name, "if-match")) asked.if_match = copy(&memory[0], header.value);
@@ -129,7 +130,7 @@ fn serve_one(io: Io, stream: *Io.net.Stream, bucket: *Bucket) !void {
     if (length > 0) try (try request.readerExpectContinue(&.{})).readSliceAll(body[0..length]);
     if (request.head.method == .POST) return request.respond(aws_client_test.identity(owner, "assumed-role/castor/castor").body, .{ .keep_alive = false });
     asked.body = body[0..length];
-    const reply = bucket.answer(asked) orelse return;
+    const reply = bucket.answer(asked) orelse return io.sleep(.fromMilliseconds(bucket.delay_ms), .awake);
     var tag: [16]u8 = undefined;
     // The clock of S3 is far ahead of the one of this computer.
     const extra = [_]std.http.Header{ .{ .name = "etag", .value = tag_text(&tag, reply.tag) }, .{ .name = "date", .value = "Fri, 01 Jan 2100 20:00:00 GMT" } };
@@ -195,7 +196,7 @@ const Fixture = struct {
     }
 
     fn open(fixture: *Fixture, state: *BucketState) !void {
-        try state.open(fixture.arena.allocator(), fixture);
+        try state.open(fixture);
     }
 
     fn lock(fixture: *Fixture) !state_lock.Lock {
@@ -235,7 +236,7 @@ test "a run takes the lock, frees it, and leaves its creates to the next run" {
     try fixture.start(&second, 'b');
     defer second.deinit();
     try fixture.open(&second);
-    try testing.expect(std.mem.find(u8, second.text, "aws.vpc web") != null);
+    try testing.expect(std.mem.find(u8, second.creates_text, "aws.vpc web") != null);
     try testing.expectEqual(0, fixture.waits);
     // The time is that of the bucket.
     try testing.expect(second.now_s() > 4_000_000_000);
@@ -269,7 +270,7 @@ test "a run that lost its lock writes nothing more" {
     try fixture.start(&old, 'a');
     defer old.deinit();
     try fixture.open(&old);
-    // Another run sees no change for 5 minutes, and takes the lock.
+    // Removes the lock, so that the next run takes it without the wait of 5 minutes.
     fixture.bucket.lock.version = 0;
     var new: BucketState = undefined;
     try fixture.start(&new, 'b');
@@ -283,7 +284,7 @@ test "a run that lost its lock writes nothing more" {
     const puts = fixture.bucket.puts;
     try testing.expectError(error.StateNotWritten, write(&old, creates_of("a")));
     old.held.renewed_ms = 0;
-    old.keep();
+    old.renew_if_due();
     try old.free();
     try testing.expectEqual(puts, fixture.bucket.puts);
     try testing.expectEqualStrings(claimed, fixture.bucket.creates.text());
@@ -295,7 +296,7 @@ test "a lock that castor took without an answer does not stay" {
     var fixture: Fixture = undefined;
     try fixture.init();
     defer fixture.deinit();
-    fixture.bucket.hides_lock = true;
+    fixture.bucket.no_answer_until_free = true;
     var state: BucketState = undefined;
     try fixture.start(&state, 'a');
     defer state.deinit();
@@ -335,14 +336,14 @@ test "a renewal without an answer does not lose the lock" {
     defer state.deinit();
     try fixture.open(&state);
     const puts = fixture.bucket.puts;
-    state.keep();
+    state.renew_if_due();
     try testing.expectEqual(puts, fixture.bucket.puts);
     for ([_]Loss{ .none, .request, .answer }) |loss| {
         state.held.renewed_ms = 0;
         state.next_renewal_ms = 0;
         fixture.bucket.loss = loss;
         const renewal = state.held.renewal;
-        state.keep();
+        state.renew_if_due();
         try testing.expectEqual(renewal + 1, (try fixture.lock()).renewal);
         try testing.expect(state.held.renewed_ms > 0 and !state.is_lost);
     }
@@ -351,8 +352,28 @@ test "a renewal without an answer does not lose the lock" {
     fixture.bucket.lock.put(lock_of(&buffer, 'a', 1_000));
     state.held.renewed_ms = 0;
     state.next_renewal_ms = 0;
-    state.keep();
+    state.renew_if_due();
     try testing.expect(state.held.renewed_ms > 0 and !state.is_lost);
+}
+
+test "the pause after a renewal without an answer starts at its end" {
+    var fixture: Fixture = undefined;
+    try fixture.init();
+    defer fixture.deinit();
+    var state: BucketState = undefined;
+    try fixture.start(&state, 'a');
+    defer state.deinit();
+    try fixture.open(&state);
+    fixture.bucket.no_answer_until_free = true;
+    fixture.bucket.delay_ms = 50;
+    state.held.renewed_ms = 0;
+    const started_ms: u64 = @intCast(Io.Clock.boot.now(testing.io).toMilliseconds());
+    state.renew_if_due();
+    try testing.expectEqual(0, state.held.renewed_ms);
+    try testing.expect(state.next_renewal_ms >= started_ms + 10_000 + 50);
+    const puts = fixture.bucket.puts;
+    state.renew_if_due();
+    try testing.expectEqual(puts, fixture.bucket.puts);
 }
 
 test "castor tries again after another run was faster" {
@@ -360,7 +381,7 @@ test "castor tries again after another run was faster" {
     try fixture.init();
     defer fixture.deinit();
     var buffer: [state_lock.text_bytes_max]u8 = undefined;
-    fixture.bucket.rival = (state_lock.Lock{ .run = @splat('b'), .is_free = true }).write(&buffer);
+    fixture.bucket.other_lock = (state_lock.Lock{ .run = @splat('b'), .is_free = true }).write(&buffer);
     var state: BucketState = undefined;
     try fixture.start(&state, 'a');
     defer state.deinit();
@@ -379,8 +400,8 @@ test "castor keeps a create that the old run writes during the takeover" {
     try fixture.start(&state, 'a');
     defer state.deinit();
     try fixture.open(&state);
-    try testing.expect(std.mem.find(u8, state.text, "aws.vpc web") != null);
-    try testing.expectEqualStrings(state.text, fixture.bucket.creates.text());
+    try testing.expect(std.mem.find(u8, state.creates_text, "aws.vpc web") != null);
+    try testing.expectEqualStrings(state.creates_text, fixture.bucket.creates.text());
 }
 
 test "a run without its lock does not take the creates of the next run" {
@@ -395,11 +416,11 @@ test "a run without its lock does not take the creates of the next run" {
     fixture.bucket.lock.put(lock_of(&buffer, 'b', 1));
     fixture.bucket.creates.put(creates_of("b"));
     state.held.renewed_ms = 0;
-    try testing.expectError(error.Locked, state.claim_creates(fixture.arena.allocator()));
+    try testing.expectError(error.Locked, state.claim_creates());
     try testing.expectEqualStrings(creates_of("b"), fixture.bucket.creates.text());
 }
 
-test "a bucket of another account" {
+test "castor refuses a bucket of another account" {
     var fixture: Fixture = undefined;
     try fixture.init();
     defer fixture.deinit();
