@@ -22,7 +22,7 @@ pub const BmcTrust = struct {
     /// Returns no key for a BMC without TLS. The URL of such a BMC is on this computer.
     pub fn pins_of(trust: *BmcTrust, service: RedfishService) error{ Refused, OutOfMemory }![]const io_module.http_client.Pin {
         const url = castor.parse_redfish_url(service.url) catch unreachable; // The check of the service passed.
-        _ = io_module.redfish_client.addresses_of(url.host) catch return trust.refuse("url has the name {f}, and castor cannot look up a name yet. Write the IP address of the BMC", .{VisibleText{ .text = url.host }});
+        _ = io_module.redfish_client.addresses_of(url.host) catch return trust.refuse("url has the name {f}, and castor cannot look up the name of a BMC yet. Write the IP address of the BMC", .{VisibleText{ .text = url.host }});
         if (url.scheme == .http) return &.{};
         const path = service.certificate orelse return trust.refuse("it has no certificate. castor needs the certificate of a BMC, because it cannot check an IP address with the authorities of your computer yet. Save the certificate in a PEM file, and give its path as certificate", .{});
         if (trust.certificates.get(path)) |certificates| return certificates.slice();
@@ -77,8 +77,23 @@ fn reason_of_alert(arena: Allocator, report: AlertReport, allows_classical: bool
 
 const tls_failed = "the TLS connection failed: {s} ended it with the alert {s}. Check that the port in url is the one for HTTPS";
 const unsupported_certificate = "castor cannot use its certificate, so castor sent no password. The certificate needs an RSA key of 2048 to 4096 bits, or a P-256 or P-384 key, and a signature with SHA-256 or SHA-384. Make a new one in the BMC";
-const no_post_quantum = "it refused the TLS connection. Probably it has only TLS 1.2, or TLS 1.3 without the post-quantum key exchange X25519MLKEM768. Update its firmware. If the BMC has TLS 1.3, allow_classical_key_exchange = True lets it use an older key exchange. Somebody who records the connection could then read the password with a future quantum computer";
+const no_post_quantum = "it refused the TLS connection. Probably it has only TLS 1.2, or TLS 1.3 without the post-quantum key exchange X25519MLKEM768. Update its firmware." ++ classical_option;
+const classical_option = " If the BMC has TLS 1.3, allow_classical_key_exchange = True lets it use an older key exchange. Somebody who records the connection could then read the password with a future quantum computer";
+const handshake_closed = "it accepted the connection, but closed it during the TLS handshake. Check that the port in the url of the redfish.service is the one for HTTPS. If it is, the BMC probably has no TLS 1.3, or no key exchange that castor accepts. Update its firmware";
 const no_common_parameters = "it refused the TLS connection, also with allow_classical_key_exchange. Probably it has only TLS 1.2. castor needs TLS 1.3 with the key exchange X25519MLKEM768, X25519 or P-256, and a certificate with an RSA, P-256 or P-384 key. Update the firmware of the BMC";
+
+/// The words for a BMC that closed the connection during the handshake, without an alert.
+pub fn handshake_closed_reason(service: RedfishService) []const u8 {
+    return if (service.allow_classical_key_exchange) handshake_closed else handshake_closed ++ "." ++ classical_option;
+}
+
+test "the reason of a closed handshake names the exception only when the file does not have it" {
+    var service: RedfishService = undefined;
+    service.allow_classical_key_exchange = true;
+    try std.testing.expectEqualStrings(handshake_closed, handshake_closed_reason(service));
+    service.allow_classical_key_exchange = false;
+    try std.testing.expect(std.mem.endsWith(u8, handshake_closed_reason(service), classical_option));
+}
 
 test "the reason of each TLS failure" {
     var arena: std.heap.ArenaAllocator = .init(std.testing.allocator);

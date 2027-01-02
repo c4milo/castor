@@ -8,6 +8,7 @@ const http_client = @import("http_client.zig");
 const HttpClient = http_client.HttpClient;
 const has_secret = @import("secret_filter.zig").has_secret;
 const LocalEndpoint = @import("aws_endpoint.zig").LocalEndpoint;
+const Network = @import("network.zig").Network;
 const Pacer = aws_pacer.Pacer;
 
 const Allocator = std.mem.Allocator;
@@ -17,6 +18,7 @@ const limits = castor.limits;
 
 /// It must not move after `init`.
 pub const Transport = struct {
+    network: *Network,
     http: HttpClient,
     pacer: Pacer,
     endpoint: LocalEndpoint,
@@ -33,7 +35,10 @@ pub const Transport = struct {
         errdefer gpa.free(request_body);
         const response_body = try gpa.alloc(u8, limits.response_body_bytes);
         errdefer gpa.free(response_body);
+        const network: *Network = try .create(gpa, io);
+        errdefer network.destroy(gpa);
         transport.* = .{
+            .network = network,
             .http = undefined,
             .endpoint = endpoint,
             .crypto = crypto,
@@ -41,12 +46,13 @@ pub const Transport = struct {
             .response_body = response_body,
             .pacer = try .init(gpa, io),
         };
-        transport.http.init(io, .{ .addresses = endpoint.addresses, .port = endpoint.port, .authority = endpoint.authority }, crypto);
+        transport.http.init(io, network, .{ .host = .{ .addresses = endpoint.addresses }, .port = endpoint.port, .authority = endpoint.authority }, crypto);
     }
 
     pub fn deinit(transport: *Transport, gpa: Allocator) void {
         transport.pacer.deinit(gpa);
         transport.wipe();
+        transport.network.destroy(gpa);
         gpa.free(transport.request_body);
         gpa.free(transport.response_body);
         transport.* = undefined;
@@ -66,10 +72,10 @@ pub const Transport = struct {
     /// Sends a signed request, and keeps the texts and the lists of its answer in `answer`. It waits for the limits of AWS, and
     /// signs each attempt again.
     pub fn send(transport: *Transport, credentials: *const Credentials, place: aws_pacer.Place, operation: anytype, answer: []u8) anyerror!aws.Answer(@TypeOf(operation)) {
-        return transport.pacer.send(place, @TypeOf(operation), send_once, .{ transport, credentials, place.region.?, operation, answer });
+        return transport.pacer.send(place, @TypeOf(operation), sign_and_send, .{ transport, credentials, place.region.?, operation, answer });
     }
 
-    fn send_once(transport: *Transport, credentials: *const Credentials, region: []const u8, operation: anytype, answer: []u8) !aws.Answer(@TypeOf(operation)) {
+    fn sign_and_send(transport: *Transport, credentials: *const Credentials, region: []const u8, operation: anytype, answer: []u8) !aws.Answer(@TypeOf(operation)) {
         const service = @TypeOf(operation).service;
         var host: aws.endpoint.HostBuffer = undefined;
         var request: aws.Request = undefined;
@@ -88,10 +94,10 @@ pub const Transport = struct {
 
     /// Exchanges the token of an identity provider for the credentials of a role. No key signs this request.
     pub fn send_web_identity(transport: *Transport, operation: aws.sts.AssumeRoleWithWebIdentity, answer: []u8) anyerror!aws.Answer(aws.sts.AssumeRoleWithWebIdentity) {
-        return transport.pacer.send(.{}, aws.sts.AssumeRoleWithWebIdentity, send_web_identity_once, .{ transport, operation, answer });
+        return transport.pacer.send(.{}, aws.sts.AssumeRoleWithWebIdentity, send_unsigned_web_identity, .{ transport, operation, answer });
     }
 
-    fn send_web_identity_once(transport: *Transport, operation: aws.sts.AssumeRoleWithWebIdentity, answer: []u8) !aws.Answer(aws.sts.AssumeRoleWithWebIdentity) {
+    fn send_unsigned_web_identity(transport: *Transport, operation: aws.sts.AssumeRoleWithWebIdentity, answer: []u8) !aws.Answer(aws.sts.AssumeRoleWithWebIdentity) {
         const body = try aws.write_unsigned(transport.request_body, operation);
         const response = try transport.fetch(.{ .headers = &.{.{ .name = "content-type", .value = aws.query_content_type }}, .body = body });
         const read = try response.read(aws.sts.AssumeRoleWithWebIdentity, transport.crypto.features, answer);

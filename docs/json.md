@@ -66,12 +66,13 @@ $ castor show --json examples/instance.star | jq 'select(.function == "aws.subne
 | `arguments` | The arguments, with castor's defaults. An argument that has no value is left out |
 | `adopt` | Only when the file gives the ID of a resource that exists with `adopt`: this ID. The `resource` lines of `castor apply --dry-run` do not have this member |
 | `digest` | Only for an OCI image: its digest. `castor build` prints that of an ISO image or a disk image |
+| `url` | Only from `castor show`, and only for an `aws.s3_object`: [the URL of the object](aws.md#iso-images-in-a-bucket). The argument `url` of other resources is in `arguments` |
 | `ami_name` | Only from `castor show`, and only for an `aws.image`: [the name of the AMI](disk_images.md#the-name-of-the-ami-and-the-description-of-the-snapshot) at AWS |
 | `description` | Only from `castor show`, and only for an `aws.ebs_snapshot`: [the description of the snapshot](disk_images.md#the-name-of-the-ami-and-the-description-of-the-snapshot) at AWS. The argument `description` of other resources is in `arguments` |
 
 A reference to another resource is an object with `ref`, the function of that resource, and its `name`, `account` and
 `region`. For a resource of CoreWeave, it has `zone` instead of the last two, or neither when the resource belongs to the
-whole organization. One to an OCI image, a disk image or a resource of Redfish has only `ref` and `name`. A reference to an account has `ref`, `name` and `id`. One to a region has `ref`, `name` and `account`.
+whole organization. One to an OCI image, an ISO image, a disk image or a resource of Redfish has only `ref` and `name`. A reference to an account has `ref`, `name` and `id`. One to a region has `ref`, `name` and `account`.
 A reference to a resource without a name has `name: null`, and also the arguments that identify it. For a listener, these
 are its `load_balancer` and its `port`. One that the file does not give is `null`.
 A public hosted zone and a private one can have the same name, so a reference to a private zone also has its `vpcs`.

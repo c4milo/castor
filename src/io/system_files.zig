@@ -5,6 +5,7 @@ const castor = @import("castor");
 const oci = @import("oci");
 const KernelCache = @import("kernel_cache.zig").KernelCache;
 const LayerFiles = @import("layer_files.zig").LayerFiles;
+const source_files = @import("source_files.zig");
 
 const Io = std.Io;
 const Signer = boot.signature.Signer;
@@ -57,6 +58,22 @@ fn read_same_kernel(files: *LayerFiles, arena: std.mem.Allocator, path: []const 
     return if (std.meta.eql(oci.Descriptor.of(files.crypto, kernel).digest, digest)) kernel else error.KernelChanged;
 }
 
+/// Why castor could not hash a system. The checks of the call read the same files before, so another error than
+/// `error.Refused` means that a file changed.
+pub fn refusal_of(files: *const LayerFiles, certificate: ?[]const u8, system: castor.Systems.Value, err: anyerror) castor.FileReader.Refusal {
+    // For when no single file is known.
+    const image: castor.FileReader.Refusal = .{ .path = system.image.declaration.name, .reason = source_files.reason(err) };
+    return switch (err) {
+        error.Refused => files.refusal,
+        error.FilesChanged => image,
+        error.InvalidCertificate, error.UnsupportedKey => files.explain(certificate.?, err),
+        else => switch (system.kernel) {
+            .path => |path| files.explain(path, err),
+            .linux_kernel => image,
+        },
+    };
+}
+
 /// Reads the files of each system.
 pub const Source = struct {
     files: *LayerFiles,
@@ -69,8 +86,21 @@ pub const Source = struct {
         return source.parts_with(architecture, try source.read_kernel(arena, architecture));
     }
 
-    /// The parts of a system with `kernel`: the checked bytes of a kernel, or the digest of its recipe for the name of an AMI.
-    pub fn parts_with(source: Source, architecture: oci.Architecture, kernel: []const u8) !boot.unified_kernel.Parts {
+    /// The parts of a system for a digest that castor needs before a build. castor has a kernel that it compiles only after
+    /// the build, so the digest of its recipe takes its place. A kernel never has these bytes, so a system with the path of a
+    /// kernel has another digest.
+    pub fn read_unbuilt_parts(source: Source, arena: std.mem.Allocator, architecture: oci.Architecture) !boot.unified_kernel.Parts {
+        const kernel = switch (source.systems.get(architecture).?.kernel) {
+            .path => try source.read_kernel(arena, architecture),
+            .linux_kernel => |kernel| blk: {
+                const recipe: castor.KernelRecipe = .{ .kernel = kernel, .architecture = architecture };
+                break :blk try arena.dupe(u8, &recipe.digest(source.files.crypto).text());
+            },
+        };
+        return source.parts_with(architecture, kernel);
+    }
+
+    fn parts_with(source: Source, architecture: oci.Architecture, kernel: []const u8) !boot.unified_kernel.Parts {
         const files = source.files;
         const system = source.systems.get(architecture).?;
         var buffer: [4096]u8 = undefined;

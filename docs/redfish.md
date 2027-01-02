@@ -19,7 +19,8 @@ This page calls the server the host. Virtual media is an image that the BMC show
   command prints `Cipher is (NONE)` for a BMC without TLS 1.3:
   `openssl s_client -connect 192.0.2.11:443 -tls1_3 < /dev/null`
 - Make the ISO image. castor can [build one](iso_images.md), which needs a host with UEFI.
-- Put the image on a web server that the BMC can reach. A BMC often has a network of its own. castor does not serve the image.
+- Put the image on a web server that the BMC can reach. A BMC often has a network of its own. castor does not serve the
+  image, but a [bucket of S3](aws.md#iso-images-in-a-bucket) can.
 
 The URL of the image has no password, so each computer that can reach the web server can download it. Put no secret in the
 image. The BMC reads the image over the network while the host runs from it, so keep the web server on until the host no
@@ -151,7 +152,7 @@ The BMC, and how castor logs in to it.
 | Argument | Default | Meaning |
 | --- | --- | --- |
 | `name` | | What the files and the messages call the BMC. The BMC does not know it |
-| `url` | | `https`, an IP address and an optional port. An IPv6 address needs brackets, such as `https://[2001:db8::11]`. castor cannot look up a name yet, so it checks and shows a file with one, and refuses to connect. It accepts `http` only for `localhost`, `127.0.0.1` and `[::1]` |
+| `url` | | `https`, an IP address and an optional port. An IPv6 address needs brackets, such as `https://[2001:db8::11]`. castor cannot look up the name of a BMC yet, so it checks and shows a file with one, and refuses to connect. It accepts `http` only for `localhost`, `127.0.0.1` and `[::1]` |
 | `username` | | The account at the BMC. It must be able to change virtual media, change the boot device and restart the host |
 | `password` | | The result of [`encrypted_secret`](secrets.md). A plain text is a mistake |
 | `certificate` | None | The path of a PEM file with the certificate of the BMC itself, from the folder of the file that you give to castor. castor needs it for each `https` URL. The file can have 4 certificates, for example the old one and the new one while you replace it |

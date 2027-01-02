@@ -208,14 +208,15 @@ expect 1 'castor: cannot apply: the BMC bmc-1: it has another certificate than r
 tls= write_file 'https://192.0.2.10'
 expect 1 '{"type":"error","kind":"apply","message":"the BMC bmc-1: it has no certificate. castor needs the certificate of a BMC, because it cannot check an IP address with the authorities of your computer yet. Save the certificate in a PEM file, and give its path as certificate","file":"rack.star","line":2,"column":22,"service":"bmc-1"}' apply --dry-run --json rack.star
 tls=', certificate = "server.pem"' write_file 'https://web-1.example.com'
-expect 1 'castor: cannot run: rack.star:2:22: the BMC bmc-1: url has the name web-1.example.com, and castor cannot look up a name yet. Write the IP address of the BMC' run rack.star web-1 boot_iso
+expect 1 'castor: cannot run: rack.star:2:22: the BMC bmc-1: url has the name web-1.example.com, and castor cannot look up the name of a BMC yet. Write the IP address of the BMC' run rack.star web-1 boot_iso
 tls=', certificate = "none.pem"' write_file 'https://192.0.2.10'
 expect 1 'castor: cannot apply: rack.star:2:22: the BMC bmc-1: castor cannot use none.pem: there is no such file' apply rack.star
 tls=', certificate = "key.pem"' write_file 'https://192.0.2.10'
 expect 1 'castor: cannot apply: rack.star:2:22: the BMC bmc-1: castor cannot use key.pem: it must have 1 to 4 certificates in the PEM format, and nothing else, such as a private key' apply rack.star
+tls=', certificate = "server.pem"' scheme=https start On "$old" closes_connections
+expect 1 'castor: cannot apply: the BMC bmc-1: it accepted the connection, but closed it during the TLS handshake. Check that the port in the url of the redfish.service is the one for HTTPS. If it is, the BMC probably has no TLS 1.3, or no key exchange that castor accepts. Update its firmware. If the BMC has TLS 1.3, allow_classical_key_exchange = True lets it use an older key exchange. Somebody who records the connection could then read the password with a future quantum computer' apply rack.star
 stop
-tls=', certificate = "server.pem"' write_file "https://127.0.0.1:$(< port)"
-expect 1 'castor: cannot apply: the BMC bmc-1: castor could not connect to it, or it closed the connection in the TLS handshake. Check the url of the redfish.service, and that the BMC is on and has TLS 1.3' apply rack.star
+expect 1 'castor: cannot apply: the BMC bmc-1: castor could not connect to it. Check the url of the redfish.service, that the BMC is on, and that no firewall blocks the connection' apply rack.star
 # castor names each BMC with a mistake, and not only the first one.
 second_host='redfish.service(name = "bmc-2", url = "https://192.0.2.11", username = "castor", password = encrypted_secret(file = "secrets.json", names = ["bmc"]))'
 tls=', certificate = "none.pem"' write_file 'https://192.0.2.10'
@@ -229,7 +230,7 @@ key_file=none expect 1 'castor: cannot apply: cannot read your key: you have no 
 key_file=$folder/ben.key run secrets keygen ben 2> /dev/null
 key_file=$folder/ben.key expect 1 'castor: cannot apply: cannot decrypt secrets.json: you are not one of its readers. Give the output of castor secrets public-key to a reader, who then runs castor secrets add-reader, or castor secrets replace-reader if you had another key' apply rack.star
 stop
-expect 1 'castor: cannot apply: the BMC bmc-1: nothing listens at its url. Check the url of the redfish.service, and that the BMC is on' apply rack.star
+expect 1 'castor: cannot apply: the BMC bmc-1: castor could not connect to it. Check the url of the redfish.service, that the BMC is on, and that no firewall blocks the connection' apply rack.star
 cat > other.star <<'STAR'
 project(name = "shop")
 region = aws.region(account = aws.account(name = "production", id = "111122223333"), name = "us-east-1")

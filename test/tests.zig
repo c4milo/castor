@@ -15,6 +15,7 @@ test {
     _ = @import("disk_image_test.zig");
     _ = @import("ecr_test.zig");
     _ = @import("iso_image_test.zig");
+    _ = @import("s3_object_test.zig");
     _ = @import("library_test.zig");
     _ = @import("masked_lookup_test.zig");
     _ = @import("oci_image_test.zig");

@@ -14,6 +14,7 @@ const s3_encryption = @import("s3_encryption.zig");
 const s3_lifecycle = @import("s3_lifecycle.zig");
 const s3_object_filter = @import("s3_object_filter.zig");
 const s3_replication = @import("s3_replication.zig");
+const s3_website = @import("s3_website.zig");
 const scope_module = @import("../scope.zig");
 
 const Error = alondra.Error;
@@ -39,6 +40,11 @@ pub const PublicAccessBlockConfiguration = struct {
     ignore_public_acls: bool = true,
     block_public_policy: bool = true,
     restrict_public_buckets: bool = true,
+
+    /// Whether S3 accepts a bucket policy for everybody, and applies it.
+    pub fn allows_public_policy(block: PublicAccessBlockConfiguration) bool {
+        return !block.block_public_policy and !block.restrict_public_buckets;
+    }
 };
 
 /// Where S3 writes a record of each request to the bucket.
@@ -98,6 +104,8 @@ pub const S3Bucket = struct {
     logging_configuration: ?LoggingConfiguration = null,
     lifecycle_rules: []const s3_lifecycle.LifecycleRule = &.{},
     cors_rules: []const s3_cors.CorsRule = &.{},
+    /// Null gives the bucket no website endpoint.
+    website_configuration: ?s3_website.WebsiteConfiguration = null,
     replication_role: ?alondra.Handle(iam.IamRole) = null,
     replication_rules: []const s3_replication.ReplicationRule = &.{},
     tags: Tags = scope_module.no_tags,
