@@ -25,9 +25,10 @@ pub const loopback_ipv6: Address = .init(&(@as([15]u8, @splat(0)) ++ .{1}), 0);
 pub const Trust = colibri.tls.Trust;
 
 pub const Host = union(enum) {
-    /// The client tries them in this order.
+    /// The client tries them in order.
     addresses: []const Address,
-    /// The client looks it up each time it opens a connection after `init` or `close`. The server must have `trust`, because a DNS answer can be wrong.
+    /// The client resolves it before the first request, and again after an error or `close`. It requires `trust`, because a DNS
+    /// answer can be forged.
     name: []const u8,
 };
 
@@ -42,7 +43,7 @@ pub const Server = struct {
     /// Also takes the key exchanges X25519 and P-256 of TLS 1.3, which a quantum computer could break. Only the Redfish client
     /// sets it, for a BMC whose `redfish.service` has `allow_classical_key_exchange`.
     allow_classical_key_exchange: bool = false,
-    /// How long a TLS handshake can take.
+    /// The time limit for a TLS handshake.
     handshake_seconds_max: u64 = limits.http_handshake_seconds_max,
     /// How long the client waits for the next byte of an answer.
     read_seconds_max: u64 = limits.http_read_seconds_max,
@@ -68,12 +69,14 @@ pub const Answer = struct {
 };
 
 pub const Error = error{
-    /// No address of the server took the connection.
+    /// No address of the server accepted the connection.
     NotConnected,
-    /// The server took the connection, and the TLS handshake then stopped without an alert. The server did not get the request.
+    /// The server accepted the connection, and closed it during the TLS handshake without an alert. An open connection that
+    /// closes before the client writes the next request gives this error too. The server did not receive the request.
     HandshakeClosed,
-    /// The server took the connection, and the TLS handshake did not end in `Server.handshake_seconds_max`. The server did not get
-    /// the request.
+    /// The server accepted the connection, but the TLS handshake did not complete in `Server.handshake_seconds_max`. The server
+    /// did not receive the request. The time includes the TCP connection, so a server that accepts late and then closes the
+    /// connection can give this error too.
     HandshakeTimeout,
     /// The connection ended before the whole answer arrived. The server may have done what the request asks.
     ConnectionClosed,
@@ -99,8 +102,8 @@ pub const HttpClient = struct {
     server: Server,
     /// The addresses of `server`, while the client is open.
     addresses: []const Address,
-    /// The ones that the client looked up.
-    found_addresses: [Network.addresses_max]Address,
+    /// The result of the last name lookup.
+    resolved_addresses: [Network.addresses_max]Address,
     crypto: stdx.crypto.Context,
     /// It has a value only when `is_open`.
     client: Client,
@@ -110,9 +113,9 @@ pub const HttpClient = struct {
     alert: ?AlertReport,
     header_memory: [limits.http_header_bytes_max]u8,
 
-    const Client = Network.HttpClient;
+    const Client = Network.ColibriClient;
 
-    /// `network` must live longer than the client.
+    /// `network` must outlive the client.
     pub fn init(http: *HttpClient, io: Io, network: *Network, server: Server, crypto: stdx.crypto.Context) void {
         switch (server.host) {
             .addresses => |addresses| std.debug.assert(addresses.len > 0),
@@ -133,7 +136,7 @@ pub const HttpClient = struct {
         http.client.shutdown();
         http.network.run_until_stopped(&http.client);
         http.client.deinit();
-        http.network.leave();
+        http.network.remove_client();
         std.crypto.secureZero(u8, std.mem.asBytes(&http.client));
         std.crypto.secureZero(u8, &http.header_memory);
         http.is_open = false;
@@ -146,10 +149,10 @@ pub const HttpClient = struct {
         try http.open();
         var failure: Error = error.NotConnected;
         for (http.addresses) |_| {
-            return http.send_once(request, memory) catch |err| switch (err) {
-                // The server did not get the request. colibri uses the next address after such an attempt.
+            return http.send_to_one_address(request, memory) catch |err| switch (err) {
+                // The server did not receive the request, so castor can send it to the next address.
                 error.NotConnected, error.HandshakeClosed, error.HandshakeTimeout => {
-                    // An address that took the connection says more than another one that did not.
+                    // A failed handshake is a more useful error than a refused connection.
                     if (failure == error.NotConnected) failure = err;
                     continue;
                 },
@@ -159,7 +162,8 @@ pub const HttpClient = struct {
         return failure;
     }
 
-    fn send_once(http: *HttpClient, request: Request, memory: []u8) Error!Answer {
+    /// Sends the request to one address of the server. colibri chooses the address: after a failed connection, it uses the next one.
+    fn send_to_one_address(http: *HttpClient, request: Request, memory: []u8) Error!Answer {
         const started = http.now();
         var response: colibri.client.Response = .{ .headers = .{ .buffer = &http.header_memory }, .body = memory };
         try http.exchange(&.{
@@ -199,9 +203,10 @@ pub const HttpClient = struct {
         http.alert = response.handshake_alert;
         if (http.alert != null) return error.TlsRefused;
         const waited_seconds = started.durationTo(http.now()).toSeconds();
-        if (!http.watcher.was_connected) {
+        // After `refused`, the server did not process the request.
+        if (response.result == .refused) {
             if (!response.tcp_connected) return error.NotConnected;
-            return if (waited_seconds >= http.server.handshake_seconds_max) error.HandshakeTimeout else error.HandshakeClosed;
+            if (http.server.trust != null) return if (waited_seconds >= http.server.handshake_seconds_max) error.HandshakeTimeout else error.HandshakeClosed;
         }
         return if (waited_seconds >= http.server.read_seconds_max) error.Timeout else error.ConnectionClosed;
     }
@@ -214,10 +219,10 @@ pub const HttpClient = struct {
         if (http.is_open) return;
         http.addresses = switch (http.server.host) {
             .addresses => |addresses| addresses,
-            .name => |name| try http.network.find(name, &http.found_addresses),
+            .name => |name| try http.network.resolve(name, &http.resolved_addresses),
         };
-        const loop = try http.network.join();
-        errdefer http.network.leave();
+        const loop = try http.network.add_client();
+        errdefer http.network.remove_client();
         http.watcher = .{};
         http.client.init(&.{
             .loop = loop,
@@ -243,16 +248,10 @@ pub const HttpClient = struct {
         http.is_open = true;
     }
 
-    /// Records what colibri did.
+    /// Records the events of colibri.
     const Watcher = struct {
-        /// colibri made a connection. Over TLS, the handshake is complete.
-        was_connected: bool = false,
         /// The last request has ended.
         is_finished: bool = false,
-
-        pub fn on_connected(watcher: *Watcher, _: *Client, _: colibri.client.Connected) void {
-            watcher.was_connected = true;
-        }
 
         pub fn on_finished(watcher: *Watcher, _: *Client, _: colibri.client.Finished) void {
             watcher.is_finished = true;

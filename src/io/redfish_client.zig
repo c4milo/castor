@@ -106,7 +106,7 @@ pub const RedfishClient = struct {
 /// `localhost` has an IPv4 address and an IPv6 address.
 const addresses_max = 2;
 
-/// castor looks up no name, so that `localhost` cannot be another computer.
+/// This function looks up no name, so that `localhost` cannot be another computer.
 pub fn addresses_of(host: []const u8) error{NoNameLookup}!struct { [addresses_max]Address, usize } {
     if (std.mem.eql(u8, host, "localhost")) return .{ .{ http_client.loopback_ipv4, http_client.loopback_ipv6 }, 2 };
     const is_ipv6 = host[0] == '[';

@@ -208,13 +208,13 @@ expect 1 'castor: cannot apply: the BMC bmc-1: it has another certificate than r
 tls= write_file 'https://192.0.2.10'
 expect 1 '{"type":"error","kind":"apply","message":"the BMC bmc-1: it has no certificate. castor needs the certificate of a BMC, because it cannot check an IP address with the authorities of your computer yet. Save the certificate in a PEM file, and give its path as certificate","file":"rack.star","line":2,"column":22,"service":"bmc-1"}' apply --dry-run --json rack.star
 tls=', certificate = "server.pem"' write_file 'https://web-1.example.com'
-expect 1 'castor: cannot run: rack.star:2:22: the BMC bmc-1: url has the name web-1.example.com, and castor cannot look up a name yet. Write the IP address of the BMC' run rack.star web-1 boot_iso
+expect 1 'castor: cannot run: rack.star:2:22: the BMC bmc-1: url has the name web-1.example.com, and castor cannot look up the name of a BMC yet. Write the IP address of the BMC' run rack.star web-1 boot_iso
 tls=', certificate = "none.pem"' write_file 'https://192.0.2.10'
 expect 1 'castor: cannot apply: rack.star:2:22: the BMC bmc-1: castor cannot use none.pem: there is no such file' apply rack.star
 tls=', certificate = "key.pem"' write_file 'https://192.0.2.10'
 expect 1 'castor: cannot apply: rack.star:2:22: the BMC bmc-1: castor cannot use key.pem: it must have 1 to 4 certificates in the PEM format, and nothing else, such as a private key' apply rack.star
 tls=', certificate = "server.pem"' scheme=https start On "$old" closes_connections
-expect 1 'castor: cannot apply: the BMC bmc-1: it took the connection, and the TLS handshake then stopped. Check that the port in the url of the redfish.service is the one for HTTPS. If it is, the BMC probably has no TLS 1.3, or no key exchange that castor accepts. Update its firmware' apply rack.star
+expect 1 'castor: cannot apply: the BMC bmc-1: it accepted the connection, but closed it during the TLS handshake. Check that the port in the url of the redfish.service is the one for HTTPS. If it is, the BMC probably has no TLS 1.3, or no key exchange that castor accepts. Update its firmware. If the BMC has TLS 1.3, allow_classical_key_exchange = True lets it use an older key exchange. Somebody who records the connection could then read the password with a future quantum computer' apply rack.star
 stop
 expect 1 'castor: cannot apply: the BMC bmc-1: castor could not connect to it. Check the url of the redfish.service, that the BMC is on, and that no firewall blocks the connection' apply rack.star
 # castor names each BMC with a mistake, and not only the first one.

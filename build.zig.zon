@@ -28,8 +28,8 @@
         },
         // Looks up the names of servers, for the program alone.
         .cocuyo = .{
-            .url = "git+https://github.com/c4milo/cocuyo#3afd6e0e13aca2bbef2cf4e1238ab70a15b939b8",
-            .hash = "cocuyo-0.10.0-WcaY4aDXMgDawvvelDnMUrHPldDcFu3LN131fyLmKP9d",
+            .url = "git+https://github.com/c4milo/cocuyo#f9bc180b68369db0dbf6c85715b2bd05890523a0",
+            .hash = "cocuyo-0.10.0-WcaY4eyIMwDzXeQYsobYJz702FLDrdcIycvv4ZpLtlyl",
             .lazy = true,
         },
         // The event loop of colibri and cocuyo, for the program alone. It is the commit that colibri pins, because one program can
