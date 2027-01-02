@@ -186,6 +186,12 @@ pub const redfish_certificate_file_bytes_max: usize = 64 << 10;
 /// The certificates in it. chapulin takes 4 keys for one server.
 pub const redfish_certificates_max: usize = 4;
 
+/// For the root certificates of the computer, or the file in AWS_CA_BUNDLE. Mozilla's list has about 150, in less than 400 KiB with
+/// its comments.
+pub const root_certificates_file_bytes_max: usize = 1 << 20;
+/// The number of certificates in it. colibri takes no more.
+pub const root_certificates_max: usize = 256;
+
 /// For TCP and UDP. Port 0 is reserved.
 pub const port: Range = .{ .min = 1, .max = 65_535 };
 

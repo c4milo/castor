@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# Makes the certificates of src/io/http_client_test.zig. It needs the option -not_before of openssl, which OpenSSL 3.4 added.
+# Makes the certificates for the TLS tests of src/io/ and for test/tls_emulator_test.py. It needs the option -not_before of
+# openssl, which OpenSSL 3.4 added.
 # They protect nothing: the key is public.
 set -euo pipefail
 cd "$(dirname "$0")"

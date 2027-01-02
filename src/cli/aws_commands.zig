@@ -158,8 +158,9 @@ pub fn identity(init: std.process.Init, configuration: *const Configuration, cry
 /// Starts the client, and shows the identity of the first credentials in the partition of `region`. Returns the identity, which
 /// is right until the next call, or null after a failure, which leaves no client.
 pub fn connect(init: std.process.Init, client: *AwsClient, region: []const u8, crypto: stdx.crypto.Context, show: *castor.IdentityShow) !?AwsClient.First {
-    const options = AwsClient.options_from_environment(init.environ_map, crypto) catch |err| {
-        try show.first_failure(AwsClient.failure_of(err));
+    const options = AwsClient.options_from_environment(init.arena.allocator(), init.io, init.environ_map, crypto) catch |err| {
+        if (err == error.OutOfMemory or err == error.Canceled) return err;
+        try show.first_failure(AwsClient.failure_of(init.environ_map, err));
         return null;
     };
     try client.init(init.gpa, init.io, options);

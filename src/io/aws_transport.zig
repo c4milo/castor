@@ -1,6 +1,7 @@
 //! Sends requests to an emulator of AWS on this computer, and reads the answers. castor does not send them to AWS yet.
 const std = @import("std");
 const aws = @import("aws");
+const Anchor = @import("root_certificates.zig").Anchor;
 const aws_pacer = @import("aws_pacer.zig");
 const castor = @import("castor");
 const stdx = @import("stdx");
@@ -30,7 +31,8 @@ pub const Transport = struct {
     /// The body of the last answer. It is in `response_body`.
     last_body: []const u8 = "",
 
-    pub fn init(transport: *Transport, gpa: Allocator, io: Io, endpoint: LocalEndpoint, crypto: stdx.crypto.Context) Allocator.Error!void {
+    /// `roots` are for an endpoint with TLS, and must live as long as the transport.
+    pub fn init(transport: *Transport, gpa: Allocator, io: Io, endpoint: LocalEndpoint, roots: []const Anchor, crypto: stdx.crypto.Context) Allocator.Error!void {
         const request_body = try gpa.alloc(u8, limits.request_body_bytes);
         errdefer gpa.free(request_body);
         const response_body = try gpa.alloc(u8, limits.response_body_bytes);
@@ -46,7 +48,12 @@ pub const Transport = struct {
             .response_body = response_body,
             .pacer = try .init(gpa, io),
         };
-        transport.http.init(io, network, .{ .host = .{ .addresses = endpoint.addresses }, .port = endpoint.port, .authority = endpoint.authority }, crypto);
+        transport.http.init(io, network, .{
+            .host = .{ .addresses = endpoint.addresses },
+            .port = endpoint.port,
+            .authority = endpoint.authority,
+            .trust = if (endpoint.is_tls) .{ .web_pki = .{ .anchors = roots, .server_name = LocalEndpoint.tls_host } } else null,
+        }, crypto);
     }
 
     pub fn deinit(transport: *Transport, gpa: Allocator) void {

@@ -34,6 +34,7 @@ test {
     _ = @import("credential_process.zig");
     _ = http_client;
     _ = @import("network.zig");
+    _ = @import("root_certificates.zig");
     _ = @import("secret_filter.zig");
     _ = disk_file;
     _ = image_layout;

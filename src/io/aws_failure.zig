@@ -4,7 +4,10 @@ const aws = @import("aws");
 const castor = @import("castor");
 const credential_process = @import("credential_process.zig");
 const credential_source = @import("aws_credential_source.zig");
+const http_client = @import("http_client.zig");
+const root_certificates = @import("root_certificates.zig");
 
+const limits = castor.limits;
 const ConnectionFailure = castor.ConnectionFailure;
 const Reason = ConnectionFailure.Reason;
 const ServiceError = aws.ServiceError;
@@ -30,6 +33,10 @@ pub const Context = struct {
     /// The profile in the file of `place`.
     profile: ?[]const u8 = null,
     url: ?[]const u8 = null,
+    /// The value of AWS_CA_BUNDLE.
+    ca_bundle: ?[]const u8 = null,
+    /// Why the last TLS handshake failed.
+    alert: ?http_client.AlertReport = null,
     account: ?castor.AwsAccount = null,
     region: ?[]const u8 = null,
     /// The ARN of the role.
@@ -37,7 +44,7 @@ pub const Context = struct {
     identity: ?[]const u8 = null,
 
     fn failure(context: Context, reason: Reason, headline: []const u8, help: []const u8) ConnectionFailure {
-        const is_of_network = reason == .no_network or reason == .no_endpoint;
+        const is_of_network = reason == .no_network or reason == .tls_failed or reason == .no_endpoint;
         // The file matters when the first credentials are wrong.
         const names_file = context.account == null and !is_of_network;
         const place = context.place;
@@ -57,24 +64,57 @@ pub const Context = struct {
             .identity = context.identity,
         };
     }
+
+    fn bundle_failure(context: Context, headline: []const u8, help: []const u8) ConnectionFailure {
+        var result = context.failure(.tls_failed, headline, help);
+        result.source_file = context.ca_bundle;
+        return result;
+    }
 };
 
 const emulator_help = "Set AWS_ENDPOINT_URL to the URL of an emulator on this computer, such as http://127.0.0.1:4566";
 const temporary_help = "Add aws_session_token to the profile, or set AWS_SESSION_TOKEN. An emulator usually takes any value. castor takes only temporary credentials";
 const answer_help = "Check that AWS_ENDPOINT_URL is the URL of the emulator";
+const bundle_help = "Check the path and the permissions of the file, or remove " ++ root_certificates.variable ++ ". Without it, castor trusts the root certificates of this computer";
+const handshake_help = "castor needs TLS 1.3 with the post-quantum key exchange X25519MLKEM768. Check that the server has both, and that the port is the one for https";
+const certificate_help = "Make one with the subject alternative name localhost, the key usage digitalSignature and the extended key usage serverAuth. Its key must be RSA with 2048 to 4096 bits, P-256 or P-384. It cannot be the certificate of an authority, which has CA:TRUE";
 
 /// The words for an error of castor or of the network, or null for an error that has nothing to do with the connection.
 pub fn from_error(context: Context, err: anyerror) ?ConnectionFailure {
     return switch (err) {
         error.NoEndpoint => context.failure(.no_endpoint, "castor does not call AWS yet", emulator_help),
-        error.NotLocalEndpoint => context.failure(.no_endpoint, "AWS_ENDPOINT_URL is not the http URL of this computer", emulator_help),
+        error.NotLocalEndpoint => context.failure(.no_endpoint, "AWS_ENDPOINT_URL is not a URL of this computer", emulator_help),
+        error.HttpsWithIpAddress => context.failure(.no_endpoint, "AWS_ENDPOINT_URL has https with an IP address", "Write https://localhost, because castor compares the certificate of the emulator with that name"),
         error.NotConnected => context.failure(.no_network, "Nothing listens on the address in AWS_ENDPOINT_URL", "Start the emulator, or correct the URL"),
-        error.ConnectionClosed => context.failure(.no_network, "The connection to the address in AWS_ENDPOINT_URL failed", "Check that the emulator runs, and then run castor again"),
-        error.Timeout => context.failure(.no_network, std.fmt.comptimePrint("The address in AWS_ENDPOINT_URL gave no whole answer in {d} seconds", .{castor.limits.http_read_seconds_max}), "Check that the emulator runs, and then run castor again"),
+        error.ConnectionClosed => context.failure(.no_network, "The connection to the address in AWS_ENDPOINT_URL failed", "Check that the emulator runs, and that the URL has https if the emulator uses TLS. Then run castor again"),
+        error.Timeout => context.failure(.no_network, std.fmt.comptimePrint("The address in AWS_ENDPOINT_URL gave no whole answer in {d} seconds", .{limits.http_read_seconds_max}), "Check that the emulator runs, and then run castor again"),
         error.NoResources => context.failure(.no_network, "This computer has too little memory or too many open files for a connection", "Close other programs, and then run castor again"),
         error.InvalidRequest => context.failure(.source_failed, "A credential is not one that a request can have", "Check that the session token has 8192 characters or fewer"),
-        else => from_source_error(context, err),
+        else => from_tls_error(context, err) orelse from_source_error(context, err),
     };
+}
+
+fn from_tls_error(context: Context, err: anyerror) ?ConnectionFailure {
+    return switch (err) {
+        error.CaBundleUnreadable => context.bundle_failure("castor cannot read the file in " ++ root_certificates.variable, bundle_help),
+        error.CaBundleInvalid => context.bundle_failure("castor cannot use the file in " ++ root_certificates.variable, std.fmt.comptimePrint("The file needs 1 to {d} certificates in the PEM format, in {d} MiB or less, and nothing else, such as a private key", .{ limits.root_certificates_max, limits.root_certificates_file_bytes_max >> 20 })),
+        error.NoRootCertificates => context.failure(.tls_failed, "castor finds no root certificates on this computer", "Install the package ca-certificates, or set " ++ root_certificates.variable ++ " to a PEM file of them"),
+        error.HandshakeClosed, error.HandshakeTimeout => context.failure(.tls_failed, "The server closed the connection during the TLS handshake, or did not answer", handshake_help),
+        error.TlsRefused => from_alert(context),
+        else => null,
+    };
+}
+
+fn from_alert(context: Context) ConnectionFailure {
+    // With the origin `local`, castor refused the certificate of the server.
+    if (context.alert) |alert| if (alert.origin == .local) switch (alert.description) {
+        .unknown_ca => return context.failure(.tls_failed, "castor does not trust the authority that signed the certificate of the server", "Set " ++ root_certificates.variable ++ " to a PEM file with the root certificate of that authority. An emulator often has its own authority"),
+        .certificate_expired => return context.failure(.tls_failed, "The certificate of the server has expired, or is not valid yet", "Check the clock of this computer, and then the certificate"),
+        .bad_certificate => return context.failure(.tls_failed, "The certificate of the server is for another name, or is not valid", "Check the host in AWS_ENDPOINT_URL, and that the certificate has it as a subject alternative name"),
+        .unsupported_certificate => return context.failure(.tls_failed, "castor cannot use the certificate of the server", certificate_help),
+        else => {},
+    };
+    return context.failure(.tls_failed, "The TLS connection failed", handshake_help);
 }
 
 fn from_source_error(context: Context, err: anyerror) ?ConnectionFailure {
@@ -294,6 +334,30 @@ test "each way in which a request can end without an answer has words" {
         .{ error.NoResources, .no_network },
         .{ error.InvalidRequest, .source_failed },
     }) |case| try testing.expectEqual(case[1], from_error(context, case[0]).?.reason);
+}
+
+test "each TLS failure has words" {
+    const Alert = @FieldType(http_client.AlertReport, "description");
+    for ([_]struct { Alert, @FieldType(http_client.AlertReport, "origin"), []const u8 }{
+        .{ .unknown_ca, .local, "AWS_CA_BUNDLE" },
+        .{ .certificate_expired, .local, "clock" },
+        .{ .bad_certificate, .local, "subject alternative name" },
+        .{ .unsupported_certificate, .local, "serverAuth" },
+        // The server refused castor.
+        .{ .unknown_ca, .peer, "X25519MLKEM768" },
+        .{ .handshake_failure, .peer, "X25519MLKEM768" },
+    }) |case| {
+        const failure = from_error(.{ .url = "https://localhost:1", .alert = .{ .description = case[0], .origin = case[1] } }, error.TlsRefused).?;
+        try testing.expectEqual(.tls_failed, failure.reason);
+        try testing.expectEqualStrings("https://localhost:1", failure.url.?);
+        try testing.expect(std.mem.find(u8, failure.help, case[2]) != null);
+    }
+    for ([_]anyerror{ error.HandshakeClosed, error.HandshakeTimeout, error.CaBundleUnreadable, error.CaBundleInvalid, error.NoRootCertificates }) |err| {
+        try testing.expectEqual(.tls_failed, from_error(.{}, err).?.reason);
+    }
+    for ([_]anyerror{ error.CaBundleUnreadable, error.CaBundleInvalid }) |err| {
+        try testing.expectEqualStrings("roots.pem", from_error(.{ .ca_bundle = "roots.pem" }, err).?.source_file.?);
+    }
 }
 
 test "each error of a source has words" {

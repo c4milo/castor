@@ -144,7 +144,7 @@ project(name = "files")
 STAR
 connection 'castor does not call AWS yet' apply --dry-run app/two.star
 for url in https://ec2.us-east-1.amazonaws.com http://192.0.2.1:5000 http://127.0.0.1.example.com:5000; do
-  AWS_ENDPOINT_URL=$url connection 'AWS_ENDPOINT_URL is not the http URL of this computer' identity app/two.star
+  AWS_ENDPOINT_URL=$url connection 'AWS_ENDPOINT_URL is not a URL of this computer' identity app/two.star
 done
 # The standard output of adopt has only code, and with --json one stream.
 failure=$("$castor" adopt --region us-east-1 2>stderr) && exit 1
