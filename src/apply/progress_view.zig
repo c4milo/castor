@@ -267,11 +267,18 @@ pub const ProgressView = struct {
     }
 };
 
+const unknown_note = "castor does not know whether AWS made it. Run castor apply again, which looks for it first";
+
 /// What a person must know about a resource that castor did not finish, beside the reason of AWS.
 pub fn note_of(apply: *const Apply, index: usize) ?[]const u8 {
     const status = apply.items[index].status;
-    if (status != .failed and status != .stopped) return null;
     const work = apply.work_of(index);
+    if (status == .skipped and work.earlier_create_s != null) return unknown_note;
+    if (status != .failed and status != .stopped) return null;
+    if (work.has_other_source) return null;
+    // After a failure, castor has looked for some minutes already, so the create can be over.
+    const is_open = work.lost_answer != null and apply.work_list.open_creates != null and status == .stopped;
+    if (work.earlier_create_s != null or is_open) return unknown_note;
     if (work.lost_answer != null) return "castor does not know whether AWS made it. Wait some minutes, and then run castor apply again, which looks for it";
     if (work.is_gone) return "The next castor apply creates a new one";
     if (!work.is_created) return null;
@@ -304,6 +311,7 @@ fn look_of(status: Status) Look {
 /// Why a resource takes longer than usual. The spinner says the rest.
 fn delay_of(work: apply_module.Work) ?[]const u8 {
     if (work.is_throttled) return "waits for the request limit of AWS";
+    if (work.earlier_create_s != null) return "an earlier run sent its create, so castor looks for it";
     return if (work.lost_answer != null) "got no answer, so castor looks for it" else null;
 }
 

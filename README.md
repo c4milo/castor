@@ -10,8 +10,9 @@ account match them. You can also declare the image that a physical server starts
 
 These are the main differences from Terraform:
 
-- **No state file.** castor will find the resources at the provider by their names, or by what else identifies them, such as
-  the route table of a route. So there is no record of the last run to store or repair.
+- **No state to repair.** castor finds the resources at the provider by their names, or by what else identifies them, such as
+  the route table of a route. An optional [state](docs/projects.md#the-state) only has a lock, and the creates that castor
+  has just sent. You can delete it.
 - **A more expressive language.** The files are in [Starlark](https://github.com/bazelbuild/starlark), a small language
   with the syntax of Python. You write your own functions, and castor checks the types of their parameters.
 - **Checks across resources.** castor refuses a subnet outside its VPC, for example, before any call to a provider.
@@ -295,6 +296,10 @@ skips what needs it, and creates all the others. [What castor does when a create
 the details. The exit status is 0 only when the emulator has everything that the file declares.
 
 To stop, press Ctrl-C. castor then creates nothing more, and prints what it did. Run the same command again to go on.
+
+The example keeps a [state](docs/projects.md#the-state) in the folder `.castor`. After a crash, the next run first
+looks for what castor sent, and two runs in this folder cannot work on the project at the same time. You can delete the folder
+3 minutes after the last run. Delete it also when you start moto again, so that castor does not look for what moto has lost.
 
 When the file also needs a change, a replacement, or a resource that castor [cannot create yet](docs/aws.md#create-resources),
 castor names the first one and creates nothing. It never deletes a resource.

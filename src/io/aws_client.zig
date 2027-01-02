@@ -55,14 +55,14 @@ pub const AwsClient = struct {
         const credentials = try client.sessions.prepare(account, region);
         client.credentials = credentials;
         const read = client.sessions.transport.send(credentials, .{ .account_id = account.id, .region = region }, operation, answer) catch |err| {
-            client.is_answer_lost = can_have_arrived(err);
+            client.is_answer_lost = can_have_arrived(err) or client.sessions.transport.pacer.last_request.can_have_worked;
             return client.sessions.explain(account, region, err);
         };
         switch (read) {
             .output => |output| return output,
             .service_error => |service_error| {
                 // AWS can stop in the middle of its work.
-                client.is_answer_lost = service_error.kind() == .transient;
+                client.is_answer_lost = service_error.kind() == .transient or client.sessions.transport.pacer.last_request.can_have_worked;
                 if (client.sessions.explain_answer(account, region, service_error)) return error.ConnectionFailed;
                 client.service_error = service_error;
                 return error.ServiceError;
@@ -99,6 +99,12 @@ pub const AwsClient = struct {
     /// A text of the last answer, or a note in its place when the text has a part of the credentials.
     pub fn visible_text(client: *const AwsClient, text: []const u8) []const u8 {
         return aws_transport.without_secrets(text, &aws_transport.secrets_of(client.credentials orelse return text));
+    }
+
+    /// Writes the create into the state before each attempt of the next calls. Null writes nothing. When castor cannot write it, `call`
+    /// gives `error.StateNotWritten`, and the request did not go out.
+    pub fn write_before_send(client: *AwsClient, next_create: ?castor.open_creates.NextCreate) void {
+        client.sessions.transport.pacer.next_create = next_create;
     }
 
     /// Writes a line to `writer` when castor waits for a limit of AWS for a long time. Null writes none.
@@ -160,7 +166,7 @@ pub const AwsClient = struct {
 /// Whether the request can have reached AWS before it failed. `NoResources` can come before the request or after it.
 fn can_have_arrived(err: anyerror) bool {
     return switch (err) {
-        error.NotConnected, error.InvalidRequest => false,
+        error.NotConnected, error.InvalidRequest, error.StateNotWritten => false,
         else => true,
     };
 }
@@ -192,6 +198,6 @@ test "an answer that castor cannot read has a reason for the person" {
 }
 
 test "only some errors say that the request did not reach AWS" {
-    for ([_]anyerror{ error.NotConnected, error.InvalidRequest }) |err| try std.testing.expect(!can_have_arrived(err));
+    for ([_]anyerror{ error.NotConnected, error.InvalidRequest, error.StateNotWritten }) |err| try std.testing.expect(!can_have_arrived(err));
     for ([_]anyerror{ error.ConnectionClosed, error.Timeout, error.NoResources, error.InvalidHttp, error.InvalidAnswer }) |err| try std.testing.expect(can_have_arrived(err));
 }

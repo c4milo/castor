@@ -33,6 +33,8 @@ pub const ConnectionFailure = @import("connection_failure.zig").ConnectionFailur
 pub const FileReader = oci_image.FileReader;
 /// Whether a text can be the name of a project.
 pub const is_project_name = @import("resources/project.zig").is_name;
+/// The creates whose result castor may not know after a crash.
+pub const open_creates = @import("open_creates.zig");
 /// The path of the file of a run, for the tag that keeps a second file out of the project.
 pub const SourcePath = @import("resources/source_path.zig").SourcePath;
 /// Writes what is wrong in the files, for a person to read.

@@ -521,14 +521,19 @@ These rules apply when a create does not work:
   start it with `nohup`.
 
 Correct the cause, and then run `castor apply` again. It finds by its tags what AWS has, waits for a NAT gateway that is not
-available yet, and creates the rest. Wait some minutes before that run when castor does not know whether AWS made a
-resource, or after a second Ctrl-C. Otherwise, AWS may not show the resource yet, and castor would create a second one.
+available yet, and creates the rest.
+
+Sometimes castor does not know whether AWS made a resource: after a lost answer, a second Ctrl-C or a crash. AWS may not show
+the resource yet, and the next run would create a second one. To prevent this, give the project a
+[state](projects.md#the-state). castor then looks for the resource first. Without a state, wait some minutes before the next run.
 
 One case needs your help: castor sets some arguments of a new VPC or subnet with another request, such as
 `enable_dns_hostnames` and `map_public_ip_on_launch`. If that request fails, the next `castor apply` refuses the file, because
 castor cannot change a resource yet. Set the argument with the AWS CLI, or delete the resource.
 
-Do not run castor twice at the same time for one project. Both runs would create the resources. castor has no lock yet.
+Do not run castor twice at the same time for one project, because both runs would create the resources. With a
+[state](projects.md#the-state), the second run from the same root folder stops at once. castor has no lock for two
+copies of the files yet.
 
 ## Request limits
 
