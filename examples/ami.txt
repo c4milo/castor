@@ -55,11 +55,11 @@ aws.security_group "web"  # ami.star:21
 aws.ebs_snapshot "web"  # ami.star:43
     region      = aws.region "us-east-1" in aws.account "production" (222222222222)
     disk_image  = disk_image "web"
-    description = "sha256:f3cd9669cc8b39aab32b6c21f5df53011382fc3e6a639ac010d2fcbed0ddcfe6"
+    description = "sha256:75571874477ee8027bf2b68ded5567a8c42877ad5df487476061f9d04d6f8ac0"
 
 aws.image "web"  # ami.star:44
     snapshot = aws.ebs_snapshot "web"
-    ami_name = "web-f3cd9669cc8b39aab32b6c21f5df53011382fc3e6a639ac010d2fcbed0ddcfe6"
+    ami_name = "web-75571874477ee8027bf2b68ded5567a8c42877ad5df487476061f9d04d6f8ac0"
 
 aws.instance "web-1"  # ami.star:46
     subnet                  = aws.subnet "web-a"

@@ -42,7 +42,7 @@ test "the mistakes in an ISO image" {
         .{ image ++ call("web", "web", "text", "", "certificate"), "iso_image: for parameter kernels: text is not a Linux kernel that UEFI can start. It needs an EFI stub (CONFIG_EFI_STUB)" },
         .{ image ++ call("web", "web", "gzip", "", "certificate"), "iso_image: for parameter kernels: gzip is compressed with gzip, and UEFI cannot start it. Decompress it first" },
         .{ image ++ call("web", "web", "kernel1", "", "certificate"), "iso_image: for parameter kernels: kernel1 is not a kernel for arm64, the architecture of the image web" },
-        .{ image ++ call("web", "web", "kernel22", "", "certificate"), "iso_image: for parameter kernels: kernel22 cannot take an initramfs from castor. If it is older than Linux 5.8, use a newer one. If it is an EFI program with the kernel inside, copy its section .linux with objcopy" },
+        .{ image ++ call("web", "web", "kernel22", "", "certificate"), "iso_image: for parameter kernels: kernel22 cannot take an initramfs from castor. If it is older than Linux 5.9, use a newer one. If it is an EFI program with the kernel inside, copy its section .linux with objcopy" },
         .{ image ++ call("web", "web", "kernel", "a\\nb", "certificate"), "iso_image: for parameter cmdline: it can have only printable ASCII characters, on one line" },
         .{ image ++ call("web", "web", "kernel", "a" ** 2048, "certificate"), "iso_image: for parameter cmdline: 2048 characters are more than 2047" },
         .{ image ++ call("web", "web", "kernel", "", "none"), "iso_image: for parameter certificate: none: there is no such file" },

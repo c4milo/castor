@@ -31,6 +31,6 @@ aws.s3_object  # iso_bucket.star:45
     bucket    = aws.s3_bucket "example-iso-images"
     iso_image = iso_image "web"
     prefix    = "iso/"
-    url       = "http://example-iso-images.s3-website-us-east-1.amazonaws.com/iso/web-6cf4ffd9e533b7b9.iso"
+    url       = "http://example-iso-images.s3-website-us-east-1.amazonaws.com/iso/web-26f69d25ac05fcd8.iso"
 
 3 resources and 2 images

@@ -112,7 +112,7 @@ fn check_kernel(scope: Scope, reader: FileReader, image: *const Image, path: []c
         .no_efi_stub => return refuse_kernel(scope, parameter, path, "{s} is not a Linux kernel that UEFI can start. It needs an EFI stub (CONFIG_EFI_STUB)", .{file.path}),
         .other_architecture => return refuse_kernel(scope, parameter, path, "{s} is not a kernel for {t}, the architecture of the image {s}", .{ file.path, architecture, image.declaration.name }),
         // Some distributions put the kernel into a section of another EFI program, whose version is 0.
-        .no_initramfs => return refuse_kernel(scope, parameter, path, "{s} cannot take an initramfs from castor. If it is older than Linux 5.8, use a newer one. If it is an EFI program with the kernel inside, copy its section .linux with objcopy", .{file.path}),
+        .no_initramfs => return refuse_kernel(scope, parameter, path, "{s} cannot take an initramfs from castor. If it is older than Linux 5.9, use a newer one. If it is an EFI program with the kernel inside, copy its section .linux with objcopy", .{file.path}),
         .incomplete => return refuse_kernel(scope, parameter, path, "{s} is not complete: its end is missing. Copy it again", .{file.path}),
     };
     if (file.size > limits.kernel_bytes_max) return refuse_kernel(scope, parameter, path, "{s} has more than {d} MiB", .{ file.path, limits.kernel_bytes_max >> 20 });

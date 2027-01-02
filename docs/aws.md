@@ -1407,9 +1407,10 @@ url = "http://example-files.s3-website-us-east-1.amazonaws.com/iso/web-3f0c9a1be
 ```
 
 The key has the first 16 digits of a digest of the files, the kernel, the command line, the certificate, `install_on` and
-castor's own programs. An ISO image with other contents has another URL, so a server that reads the old one can go on. For
-a kernel of `linux_kernel`, the digest covers its recipe. The digest leaves out the signatures, so castor needs no private
-key for it. It differs from the digest that `castor build` prints, which includes them.
+castor's own programs. An ISO image with other contents has another URL, so a server that reads the old one can go on. A new
+version of castor can also give another URL, because it can compress the files in another way. For a kernel of
+`linux_kernel`, the digest covers its recipe. The digest leaves out the signatures, so castor needs no private key for it. It
+differs from the digest that `castor build` prints, which includes them.
 
 A BMC cannot read an object that a key of KMS encrypts, because it has no credentials. Leave out `bucket_encryption`, or
 set `sse_algorithm = "AES256"`. castor refuses a key of KMS only when the bucket has a website.

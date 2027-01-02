@@ -20,6 +20,7 @@ pub const fixed_options = [_][]const u8{
     "CONFIG_DEVTMPFS",
     "CONFIG_EFI_STUB",
     "CONFIG_PROC_FS",
+    "CONFIG_RD_ZSTD",
     "CONFIG_SYSFS",
 };
 
@@ -172,7 +173,7 @@ test "an option of the file takes the place of castor's" {
     // A comment can have the character `=` too.
     while (lines.next()) |line| try testing.expect(std.mem.startsWith(u8, line, "CONFIG_") or std.mem.startsWith(u8, line, "# CONFIG_"));
     const required = write_text(recipe, "required.config", &buffer);
-    try testing.expect(std.mem.startsWith(u8, required, "CONFIG_BINFMT_ELF=y\nCONFIG_BLK_DEV_INITRD=y\nCONFIG_DEVTMPFS=y\nCONFIG_PROC_FS=y\nCONFIG_SYSFS=y\n"));
+    try testing.expect(std.mem.startsWith(u8, required, "CONFIG_BINFMT_ELF=y\nCONFIG_BLK_DEV_INITRD=y\nCONFIG_DEVTMPFS=y\nCONFIG_PROC_FS=y\nCONFIG_RD_ZSTD=y\nCONFIG_SYSFS=y\n"));
     try testing.expect(std.mem.find(u8, required, "\n# CONFIG_DEVMEM is not set\n") != null);
     try testing.expect(std.mem.find(u8, required, "CONFIG_SECURITY_YAMA=y") == null);
     try testing.expect(std.mem.endsWith(u8, required, "\nCONFIG_EFI_STUB=y\n# CONFIG_SECURITY_YAMA is not set\nCONFIG_WIREGUARD=y\n# CONFIG_XFS_FS is not set\n"));
