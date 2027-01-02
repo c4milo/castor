@@ -212,3 +212,74 @@ test "each operation that reads has room for a bucket in each region" {
     try testing.expect(reads > 0);
     try testing.expect(reads * castor.limits.regions_max <= castor.limits.request_buckets_max);
 }
+
+/// A state that is in no file. It keeps the time of each write.
+const Writes = struct {
+    times_s: [4]u64 = undefined,
+    len: usize = 0,
+    /// After so many writes, the disk is full.
+    max: usize = 4,
+
+    fn store(writes: *Writes) castor.open_creates.Store {
+        return .{ .context = writes, .write = write, .now_s = now_s };
+    }
+
+    fn write(context: *anyopaque, _: []const u8) error{StateNotWritten}!void {
+        const writes: *Writes = @ptrCast(@alignCast(context));
+        if (writes.len == writes.max) return error.StateNotWritten;
+        writes.times_s[writes.len] = now_s(context);
+        writes.len += 1;
+    }
+
+    fn now_s(_: *anyopaque) u64 {
+        return @intCast(@divFloor(clock_ns, std.time.ns_per_s));
+    }
+};
+
+const vpc_source =
+    \\account = aws.account(name = "production", id = "111122223333")
+    \\region = aws.region(account = account, name = "us-east-1")
+    \\aws.vpc(name = "web", region = region, cidr_block = "10.0.0.0/16")
+    \\project(name = "shop")
+;
+
+/// Sends with a state, and returns what the last attempt gave.
+fn send_create(fixture: *Fixture, provider: *Provider, writes: *Writes) !Answer {
+    var configuration: castor.Configuration = undefined;
+    try configuration.init(testing.allocator, .{});
+    defer configuration.deinit(testing.allocator);
+    try configuration.run("a.star", vpc_source);
+    var creates: castor.open_creates.OpenCreates = try .init(testing.allocator, &configuration.resources, writes.store(), "", 0);
+    defer creates.deinit(testing.allocator);
+    fixture.pacer.next_create = .{ .creates = &creates, .index = 0 };
+    defer fixture.pacer.next_create = null;
+    return fixture.send(provider);
+}
+
+test "castor writes the time of each attempt into the state" {
+    var fixture: Fixture = undefined;
+    try fixture.init();
+    defer fixture.deinit();
+    var provider: Provider = .{ .results = &.{ throttled, throttled, throttled, success } };
+    var writes: Writes = .{};
+    _ = try send_create(&fixture, &provider, &writes);
+    try testing.expectEqual(4, provider.sent);
+    try testing.expectEqual(4, writes.len);
+    // castor writes after the wait, and not before it.
+    try testing.expectEqual(Writes.now_s(&writes), writes.times_s[3]);
+    try testing.expect(writes.times_s[3] > writes.times_s[0]);
+}
+
+test "castor sends no attempt that it cannot write into the state" {
+    var fixture: Fixture = undefined;
+    try fixture.init();
+    defer fixture.deinit();
+    var provider: Provider = .{ .results = &.{throttled} };
+    var writes: Writes = .{ .max = 0 };
+    try testing.expectError(error.StateNotWritten, send_create(&fixture, &provider, &writes));
+    try testing.expectEqual(0, provider.sent);
+    writes.max = 1;
+    // The answer of the first attempt says what AWS did.
+    try testing.expectEqualStrings("RequestLimitExceeded", (try send_create(&fixture, &provider, &writes)).service_error.code);
+    try testing.expectEqual(1, provider.sent);
+}

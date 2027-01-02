@@ -16,6 +16,7 @@ aws.vpc(name = "web", region = virginia, cidr_block = "10.0.0.0/16")
 | Argument | Value |
 | --- | --- |
 | `name` | 1 to 63 lowercase letters, digits and hyphens |
+| `state` | Optional: where castor keeps its [state](#the-state), such as `LocalState(path = ".castor")` |
 
 - A file that declares a resource needs exactly one call. The call can be in a loaded file or in a function. A file that
   declares only images needs none.
@@ -47,6 +48,42 @@ The value of a tag at AWS can have only letters, digits, spaces and the characte
 character in a name that is only a tag, such as the name of a VPC. The name of a security group, a prefix list or an AMI is
 also its name at AWS, and can have the characters that AWS allows. When such a name cannot be a tag, castor finds the
 resource by its name at AWS.
+
+## The state
+
+AWS can take some minutes to show a new resource. If castor ends in that time, for example after a crash, the next run could
+create the resource a second time. Two runs at the same time could also create each resource twice. The state is a folder that
+prevents both. castor writes there what it is about to create, and only one run at a time can use it:
+
+```python
+project(name = "shop", state = LocalState(path = ".castor"))
+```
+
+`path` is a folder, and starts at the [root folder](#the-root-folder). castor makes it in the first `castor apply`. It has
+two files for each project, in `.castor/projects/shop/`:
+
+| File | What it does |
+| --- | --- |
+| `lock` | Only one `castor apply` at a time can work on the project in this copy of the files. A second one stops at once. The system frees the lock when castor ends, also after a crash, so nobody has to unlock anything |
+| `creates.json` | The creates whose result castor may not know: the type and the name of the resource, the account, the region, and the time |
+
+castor writes each create into `creates.json` before it sends the request, and keeps it there for 3 minutes, or until AWS
+refuses it. In the next run, castor looks for such a resource by its tags. It creates the resource again only when AWS does
+not show it 3 minutes after the last request.
+
+The state is never the truth about a resource. The files say what must exist, and AWS says what exists. So you never edit the
+state. You can delete the folder 3 minutes after the last `castor apply`. The state has no other argument of a resource, and
+no secret.
+
+- **It is for one copy of the files.** The lock does not stop a colleague, a CI job or a second clone.
+- **It does not belong in Git.** An old commit would bring an old state back, so castor adds a `.gitignore` in the folder.
+- **Keep the folder on a disk of the computer.** The locks of a network disk do not always work.
+- **No folder and no file of the state can be a symbolic link.**
+- **The clock of the computer must be right.** castor can forget a create too early when the clock jumps ahead.
+- **After you start an emulator again, delete the folder.** The emulator has lost its resources, and castor would look for them
+  for up to 3 minutes. The same happens when you delete a resource directly after castor created it.
+- `castor apply --dry-run` does not use the state or the lock.
+- Only the resources of AWS use it. castor ignores it for CoreWeave and Redfish.
 
 ## Two files with the same project
 

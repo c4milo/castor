@@ -35,12 +35,14 @@ const Client = struct {
     is_lost: bool = false,
     ends_region: bool = false,
     is_throttled: bool = false,
+    next_create: ?castor.open_creates.NextCreate = null,
     /// The state of a new NAT gateway.
     gateway_state: []const u8 = "available",
 
     pub fn call(client: *Client, account: anytype, region: []const u8, operation: anytype, answer: []u8) !@TypeOf(operation).Output {
         const action = @TypeOf(operation).action;
         client.is_lost = false;
+        if (client.next_create) |create| try create.write();
         if (std.mem.eql(u8, action, client.refused_action)) return error.ServiceError;
         if (client.dropped_count > 0 and std.mem.eql(u8, action, client.dropped_action)) {
             client.dropped_count -= 1;
@@ -61,8 +63,40 @@ const Client = struct {
         return .{ .code = "VpcLimitExceeded", .message = "the account has too many", .help = if (client.ends_region) "Get new credentials" else "", .ends_region = client.ends_region };
     }
 
+    pub fn write_before_send(client: *Client, next_create: ?castor.open_creates.NextCreate) void {
+        client.next_create = next_create;
+    }
+
     pub fn visible_text(_: *const Client, text: []const u8) []const u8 {
         return text;
+    }
+};
+
+/// The state of a project, in memory.
+pub const State = struct {
+    buffer: [16 << 10]u8 = undefined,
+    len: usize = 0,
+    is_full: bool = false,
+    now_s: u64 = 0,
+
+    pub fn text(state: *const State) []const u8 {
+        return state.buffer[0..state.len];
+    }
+
+    pub fn store(state: *State) castor.open_creates.Store {
+        return .{ .context = state, .write = write, .now_s = read_clock };
+    }
+
+    fn write(context: *anyopaque, new: []const u8) error{StateNotWritten}!void {
+        const state: *State = @ptrCast(@alignCast(context));
+        if (state.is_full or new.len > state.buffer.len) return error.StateNotWritten;
+        @memcpy(state.buffer[0..new.len], new);
+        state.len = new.len;
+    }
+
+    fn read_clock(context: *anyopaque) u64 {
+        const state: *const State = @ptrCast(@alignCast(context));
+        return state.now_s;
     }
 };
 
@@ -74,6 +108,9 @@ pub const Run = struct {
     creator: Creator,
     apply: castor.apply.Apply,
     now_ms: u64 = 1_000,
+    /// Null for a project without a state.
+    state: ?*State = null,
+    open_creates: castor.open_creates.OpenCreates = undefined,
 
     pub fn start(source: []const u8) !*Run {
         const run = try testing.allocator.create(Run);
@@ -92,13 +129,33 @@ pub const Run = struct {
         try testing.expectEqual(null, castor.apply.find_refusal(&run.self.configuration.resources, &run.self.comparison));
         const resources = &run.self.configuration.resources;
         run.work_list = try .init(testing.allocator, resources, @splat(7));
+        if (run.state) |state| {
+            state.now_s = run.now_ms / 1000;
+            run.open_creates = try .init(testing.allocator, resources, state.store(), state.text(), state.now_s);
+            run.work_list.open_creates = &run.open_creates;
+        }
         run.creator = .{ .reader = .{ .comparison = &run.self.comparison, .resources = resources, .client = &run.client }, .crypto = crypto, .work_list = &run.work_list };
         try run.apply.init(testing.allocator, &run.creator);
     }
 
     pub fn clear(run: *Run) void {
         run.apply.deinit(testing.allocator);
+        if (run.work_list.open_creates) |creates| creates.deinit(testing.allocator);
         run.work_list.deinit(testing.allocator);
+    }
+
+    /// Starts again after a crash or an end, with what the state has.
+    pub fn restart(run: *Run) !void {
+        run.clear();
+        run.self.comparison.clear();
+        try run.begin();
+    }
+
+    /// Returns false at the end of the run.
+    pub fn poll(run: *Run) bool {
+        if (run.state) |state| state.now_s = run.now_ms / 1000;
+        run.now_ms = @max(run.now_ms, run.apply.poll(run.now_ms) orelse return false);
+        return true;
     }
 
     pub fn end(run: *Run) void {
@@ -108,7 +165,7 @@ pub const Run = struct {
     }
 
     pub fn finish(run: *Run) !void {
-        for (0..100_000) |_| run.now_ms = @max(run.now_ms, run.apply.poll(run.now_ms) orelse return);
+        for (0..100_000) |_| if (!run.poll()) return;
         return error.TestNoEnd;
     }
 
