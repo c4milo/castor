@@ -120,7 +120,12 @@ fn without_credentials(comptime Operation: type, answer: aws.Answer(Operation), 
         .service_error => |service_error| service_error,
     };
     inline for (.{ "code", "message" }) |field| {
-        if (has_secret(@field(shown, field), secrets)) @field(shown, field) = hidden_text;
+        @field(shown, field) = without_secrets(@field(shown, field), secrets);
     }
     return .{ .service_error = shown };
+}
+
+/// The text, or a note in its place when the text has a part of a secret.
+pub fn without_secrets(text: []const u8, secrets: []const []const u8) []const u8 {
+    return if (has_secret(text, secrets)) hidden_text else text;
 }

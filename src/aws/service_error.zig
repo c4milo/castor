@@ -24,6 +24,8 @@ pub const ServiceError = struct {
 
     pub fn kind(service_error: ServiceError) Kind {
         if (is_one_of(service_error.code, &throttling_codes) or service_error.status == 429) return .throttling;
+        // AWS gives the status 500 for these, such as `InsufficientAddressCapacity`, but it made nothing.
+        if (std.mem.startsWith(u8, service_error.code, "Insufficient")) return .non_retryable;
         if (is_one_of(service_error.code, &transient_codes) or service_error.status >= 500) return .transient;
         return .non_retryable;
     }
@@ -60,6 +62,7 @@ test "the code says more than the status" {
         .{ 409, "EntityAlreadyExists", .non_retryable },
         .{ 400, "IDPCommunicationError", .transient },
         .{ 500, "InternalError", .transient },
+        .{ 500, "InsufficientAddressCapacity", .non_retryable },
         .{ 502, "", .transient },
     };
     for (cases) |case| try std.testing.expectEqual(case[2], (ServiceError{ .status = case[0], .code = case[1] }).kind());

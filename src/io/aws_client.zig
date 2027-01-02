@@ -1,8 +1,9 @@
-//! The client of `castor apply --dry-run`, `castor adopt` and `castor identity`. It sends requests to an emulator of AWS on this computer.
+//! The client of `castor apply`, `castor adopt` and `castor identity`. It sends requests to an emulator of AWS on this computer.
 const std = @import("std");
 const aws = @import("aws");
 const aws_failure = @import("aws_failure.zig");
 const aws_sessions = @import("aws_sessions.zig");
+const aws_transport = @import("aws_transport.zig");
 const castor = @import("castor");
 const credential_source = @import("aws_credential_source.zig");
 const stdx = @import("stdx");
@@ -14,6 +15,10 @@ pub const AwsClient = struct {
     sessions: aws_sessions.Sessions,
     /// What the service answered, after `error.ServiceError`. Its texts are in the memory of that answer.
     service_error: aws.ServiceError = .{ .status = 0 },
+    /// Whether AWS can have done the work of the last call, which failed.
+    is_answer_lost: bool = false,
+    /// Those of the last call, or null when castor had none for it.
+    credentials: ?*const aws.Credentials = null,
 
     pub const Options = aws_sessions.Sessions.Options;
 
@@ -45,11 +50,19 @@ pub const AwsClient = struct {
     /// Sends one request for an account, and keeps the texts and the lists of its output in `answer`. It first makes sure that the
     /// credentials belong to the account. `region` is one of `aws.region.all`. After `error.ConnectionFailed`, `failure` says why.
     pub fn call(client: *AwsClient, account: castor.AwsAccount, region: []const u8, operation: anytype, answer: []u8) !@TypeOf(operation).Output {
+        client.is_answer_lost = false;
+        client.credentials = null;
         const credentials = try client.sessions.prepare(account, region);
-        const read = client.sessions.transport.send(credentials, .{ .account_id = account.id, .region = region }, operation, answer) catch |err| return client.sessions.explain(account, region, err);
+        client.credentials = credentials;
+        const read = client.sessions.transport.send(credentials, .{ .account_id = account.id, .region = region }, operation, answer) catch |err| {
+            client.is_answer_lost = can_have_arrived(err);
+            return client.sessions.explain(account, region, err);
+        };
         switch (read) {
             .output => |output| return output,
             .service_error => |service_error| {
+                // AWS can stop in the middle of its work.
+                client.is_answer_lost = service_error.kind() == .transient;
                 if (client.sessions.explain_answer(account, region, service_error)) return error.ConnectionFailed;
                 client.service_error = service_error;
                 return error.ServiceError;
@@ -57,8 +70,39 @@ pub const AwsClient = struct {
         }
     }
 
-    /// Writes a line to `writer` when castor waits for a limit of AWS for a long time.
-    pub fn show_waits(client: *AwsClient, writer: *std.Io.Writer) void {
+    /// Why the last call failed with `err`. The texts last until the next call.
+    pub fn explain_failure(client: *const AwsClient, err: anyerror) castor.creation.CallFailure {
+        const is_lost = client.is_answer_lost;
+        switch (err) {
+            error.ServiceError => {
+                const answer = client.service_error;
+                const message = if (answer.message.len > 0) answer.message else "AWS gave no reason";
+                return .{ .code = answer.code, .message = message, .is_answer_lost = is_lost, .can_pass = is_lost };
+            },
+            error.ConnectionFailed => {
+                const last = client.failure();
+                const is_throttled = last.reason == .throttled;
+                const is_busy = is_throttled or last.reason == .service_unavailable;
+                return .{
+                    .message = last.detail orelse last.headline,
+                    .help = last.help,
+                    .is_answer_lost = is_lost,
+                    .can_pass = is_lost or is_busy or last.reason == .no_network,
+                    .is_throttled = is_throttled,
+                    .ends_region = !is_busy,
+                };
+            },
+            else => return .{ .message = reason(err), .is_answer_lost = is_lost, .can_pass = is_lost },
+        }
+    }
+
+    /// A text of the last answer, or a note in its place when the text has a part of the credentials.
+    pub fn visible_text(client: *const AwsClient, text: []const u8) []const u8 {
+        return aws_transport.without_secrets(text, &aws_transport.secrets_of(client.credentials orelse return text));
+    }
+
+    /// Writes a line to `writer` when castor waits for a limit of AWS for a long time. Null writes none.
+    pub fn show_waits(client: *AwsClient, writer: ?*std.Io.Writer) void {
         client.sessions.transport.pacer.notice_writer = writer;
     }
 
@@ -113,6 +157,14 @@ pub const AwsClient = struct {
     }
 };
 
+/// Whether the request can have reached AWS before it failed. `NoResources` can come before the request or after it.
+fn can_have_arrived(err: anyerror) bool {
+    return switch (err) {
+        error.NotConnected, error.InvalidRequest => false,
+        else => true,
+    };
+}
+
 /// The words for an error of `Comparison.run` that has nothing to do with the connection.
 pub fn reason(err: anyerror) []const u8 {
     return switch (err) {
@@ -137,4 +189,9 @@ test "an answer that castor cannot read has a reason for the person" {
     try std.testing.expectEqualStrings(not_aws, reason(error.InvalidAnswer));
     try std.testing.expectEqualStrings(not_aws, reason(error.CompressedAnswer));
     try std.testing.expectEqualStrings("the answers are larger than castor's limits", reason(error.NoSpaceLeft));
+}
+
+test "only some errors say that the request did not reach AWS" {
+    for ([_]anyerror{ error.NotConnected, error.InvalidRequest }) |err| try std.testing.expect(!can_have_arrived(err));
+    for ([_]anyerror{ error.ConnectionClosed, error.Timeout, error.NoResources, error.InvalidHttp, error.InvalidAnswer }) |err| try std.testing.expect(can_have_arrived(err));
 }

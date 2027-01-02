@@ -120,8 +120,9 @@ pub const Reporter = struct {
         const action = switch (reporter.command) {
             .compare => "compared",
             .adopt => "adopted",
-            // They do not connect to AWS.
-            .apply, .run => unreachable,
+            .apply => "applied",
+            // It does not connect to AWS.
+            .run => unreachable,
         };
         const canvas: @FieldType(castor.IdentityShow.Output, "text") = .{ .terminal = .{ .writer = stderr, .mode = reporter.stderr_mode }, .joins_lines = false };
         return .{ .output = .{ .text = canvas }, .has_only_failures = true, .line_columns = reporter.stderr_columns, .action = action };

@@ -64,7 +64,7 @@ pub const RedfishCommands = struct {
 
     /// Puts the declared image into the drive of each host. It changes nothing when one BMC or one host is wrong.
     pub fn apply(commands: *RedfishCommands) !bool {
-        if (try commands.refuse_data_sources() or try commands.refuse_other_types()) return false;
+        if (try commands.refuse_other_types()) return false;
         const readings = try commands.read_all() orelse return false;
         const output: castor.ImageChangeShow = .{
             .configuration = commands.configuration,
@@ -102,7 +102,7 @@ pub const RedfishCommands = struct {
     /// Without an answer of AWS, a data source has no values, and a file can declare something else with them.
     fn refuse_data_sources(commands: *const RedfishCommands) !bool {
         if (commands.configuration.resources.providers.aws.data_sources.items.len == 0) return false;
-        _ = try commands.reporter.refuse_command("the file reads resources of AWS, and only castor apply --dry-run can do that yet. Put the resources of Redfish into a file of their own");
+        _ = try commands.reporter.refuse_command("the file reads resources of AWS, and only castor apply can do that yet. Put the resources of Redfish into a file of their own");
         return true;
     }
 

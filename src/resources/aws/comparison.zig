@@ -25,6 +25,7 @@ const prefix_list = @import("prefix_list.zig");
 const prefix_list_comparison = @import("prefix_list_comparison.zig");
 const resource_list = @import("../resource_list.zig");
 const resource_reader = @import("resource_reader.zig");
+const resource_state = @import("resource_state.zig");
 const route_comparison = @import("route_comparison.zig");
 const scope = @import("../scope.zig");
 const security_group_comparison = @import("security_group_comparison.zig");
@@ -56,6 +57,8 @@ pub const State = union(enum) {
         id: ?[]const u8,
         /// Empty when AWS has what the files declare.
         differences: []const Difference,
+        /// Whether AWS still makes the resource, as a NAT gateway for some minutes.
+        is_pending: bool = false,
     };
 
     pub fn outcome(state: State) Outcome {
@@ -346,7 +349,7 @@ pub const Comparison = struct {
 
 /// Reads the resources of AWS, one type after the other. The comparison of a type runs after those of the types that it
 /// refers to, so that `id_of` knows their IDs.
-fn Reader(comptime Client: type) type {
+pub fn Reader(comptime Client: type) type {
     return struct {
         comparison: *Comparison,
         resources: *const ResourceList,
@@ -442,6 +445,6 @@ pub fn compare_found(reader: anytype, comptime Kind: type, index: usize, actual:
     const differences = comparison.new_differences();
     try Kind.compare(reader, differences, declared, actual);
     try differences.check_tags(reader.resources, declared.name, declared.tags, resource_reader.tags_of(Kind, actual));
-    comparison.states.items[index] = .{ .found = .{ .id = id, .differences = differences.all() } };
+    comparison.states.items[index] = .{ .found = .{ .id = id, .differences = differences.all(), .is_pending = resource_state.is_pending(Kind, actual) } };
     if (@hasDecl(Kind, "compare_parts")) try Kind.compare_parts(reader, index, actual);
 }

@@ -139,14 +139,18 @@ pub const Pacer = struct {
     }
 };
 
-/// Why another attempt can work, or null when the result stays.
+/// Why another attempt can work, or null when the result stays. A throttled request did nothing, so each operation can go out
+/// again. After another failure, AWS may have done the work. Then only an operation that can go out twice goes out again, and the caller
+/// of each other one must look for the resource.
 fn cause_of(comptime Operation: type, result: anyerror!aws.Answer(Operation)) ?Cause {
-    const answer = result catch |err| return if (can_pass(err)) .transient else null;
+    // STS makes nothing that stays.
+    const is_repeatable = comptime Operation.service == aws.sts.service or aws.ec2.is_repeatable(Operation);
+    const answer = result catch |err| return if (is_repeatable and can_pass(err)) .transient else null;
     return switch (answer) {
         .output => null,
         .service_error => |service_error| switch (service_error.kind()) {
             .throttling => .throttling,
-            .transient => .transient,
+            .transient => if (is_repeatable) .transient else null,
             .non_retryable => null,
         },
     };

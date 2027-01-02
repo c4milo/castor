@@ -235,7 +235,7 @@ project(name = "shop")
 region = aws.region(account = aws.account(name = "production", id = "111122223333"), name = "us-east-1")
 aws.vpc(region = region, name = "web", cidr_block = "10.0.0.0/16")
 STAR
-expect 1 'castor: cannot apply: castor cannot change aws.vpc yet. Put the resources of Redfish into a file of their own, or give --dry-run to compare all of them' apply other.star
+[[ $(run apply other.star 2>&1) == *'castor does not call AWS yet'*'castor applied nothing'* ]] || exit 1
 cat > read.star <<'STAR'
 region = aws.region(account = aws.account(name = "production", id = "111122223333"), name = "us-east-1")
 aws.data.vpc(region = region, tags = {"Name": "shared"})
@@ -267,6 +267,7 @@ Redfish
 = 2 the same, ~ 1 to change, + 1 new
 ← 1 data source read, 1 check not done
 4 requests to AWS' apply --dry-run rack.star
+expect 1 'castor: cannot apply: castor cannot change redfish.service in a file that names an account of AWS yet. Put the resources of AWS into a file of their own, or give --dry-run to compare all of them' apply rack.star
 output=$(run apply --dry-run --json rack.star)
 [[ $output == *'"id":"vpc-0123456789abcdef0","owner":"111122223333","values":{"cidr_block":"10.0.0.0/16"}'*'"provider":"redfish"'*'"actual":"'$old'"'*'"data_sources":1,"unchecked":1,"requests":4,'* ]] || exit 1
 expect_requests
@@ -288,8 +289,7 @@ Redfish
 [[ ! -s requests ]] || exit 1
 aws=()
 stop
-reads_aws='the file reads resources of AWS, and only castor apply --dry-run can do that yet. Put the resources of Redfish into a file of their own'
-expect 1 "castor: cannot apply: $reads_aws" apply read.star
+reads_aws='the file reads resources of AWS, and only castor apply can do that yet. Put the resources of Redfish into a file of their own'
 expect 1 "castor: cannot run: $reads_aws" run read.star web-1 boot_iso
 usage=$(run help)
 expect 2 $'castor: Unknown action: restart\n\n'"$usage" run rack.star web-1 restart

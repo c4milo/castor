@@ -40,8 +40,8 @@ castor uses these tags for a resource of AWS. A file cannot set them:
 | `castor:name` | The `name` of the resource |
 | `castor:source` | The SHA-256 digest of the path of the file, a slash, and a digest of the arguments |
 
-castor cannot write a tag yet. It reads `castor:project` and `castor:name` to find a resource, and the first part of
-`castor:source` to refuse a second file.
+`castor apply` writes these tags when it creates a resource. It cannot change the tags of a resource that exists yet. It
+reads `castor:project` and `castor:name` to find a resource, and the first part of `castor:source` to refuse a second file.
 
 The value of a tag at AWS can have only letters, digits, spaces and the characters `_.:/=+-@`. So castor refuses another
 character in a name that is only a tag, such as the name of a VPC. The name of a security group, a prefix list or an AMI is
@@ -76,5 +76,6 @@ The file must be in the root folder.
 
 ### Move a file
 
-castor cannot follow a file that you move or rename yet. Its path is then not the one in the tags, and castor stops. castor
-writes no `castor:source` yet, so this happens only when something else wrote the tag.
+castor cannot follow a file that you move or rename yet. Its path is then not the one in the tags of the
+resources that `castor apply` created, and castor stops. Move the file back, or change the tag `castor:source` with the
+AWS CLI. Another `--root` also changes the path.

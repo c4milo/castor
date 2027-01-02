@@ -12,7 +12,7 @@ const testing = std.testing;
 
 const Account = castor.AwsAccount;
 
-const Answer = struct {
+pub const Answer = struct {
     status: std.http.Status = .ok,
     content_encoding: []const u8 = "identity",
     body: []const u8,
@@ -74,7 +74,7 @@ fn answer_all(io: Io, server: *Io.net.Server, answers: []const Answer, seen: []S
 }
 
 /// A client, and a server that gives `answers` in their order.
-const Fixture = struct {
+pub const Fixture = struct {
     server: Io.net.Server,
     seen: [12]Seen = @splat(.{}),
     answers_len: usize,
@@ -84,7 +84,7 @@ const Fixture = struct {
     url: [64]u8 = undefined,
     memory: [4096]u8 = undefined,
 
-    fn init(fixture: *Fixture, source: Source, answers: []const Answer) !void {
+    pub fn init(fixture: *Fixture, source: Source, answers: []const Answer) !void {
         const io = testing.io;
         var address: Io.net.IpAddress = try .parse("127.0.0.1", 0);
         fixture.* = .{ .server = try address.listen(io, .{}), .answers_len = answers.len, .answered = undefined, .client = undefined };
@@ -101,14 +101,14 @@ const Fixture = struct {
         fixture.answered = try io.concurrent(answer_all, .{ io, &fixture.server, answers, fixture.seen[0..answers.len] });
     }
 
-    fn deinit(fixture: *Fixture) void {
+    pub fn deinit(fixture: *Fixture) void {
         const io = testing.io;
         fixture.answered.cancel(io) catch {};
         fixture.client.deinit(testing.allocator);
         fixture.server.deinit(io);
     }
 
-    fn describe(fixture: *Fixture, account: Account, region: []const u8) !void {
+    pub fn describe(fixture: *Fixture, account: Account, region: []const u8) !void {
         _ = try fixture.client.call(account, region, aws.ec2.DescribeVpcs{}, &fixture.memory);
     }
 
@@ -126,12 +126,12 @@ const Fixture = struct {
     }
 };
 
-const first: Source = .{ .environment = .{ .access_key_id = "ASIAFIRST", .secret_access_key = "example-secret", .session_token = "example-token" } };
+pub const first: Source = .{ .environment = .{ .access_key_id = "ASIAFIRST", .secret_access_key = "example-secret", .session_token = "example-token" } };
 const production: Account = .{ .name = "production", .id = "222222222222", .role_name = "tools/castor" };
-const no_role: Account = .{ .name = "production", .id = "222222222222" };
+pub const no_role: Account = .{ .name = "production", .id = "222222222222" };
 const assume_production = "AssumeRole ASIAFIRST us-east-1 arn%3Aaws%3Aiam%3A%3A222222222222%3Arole%2Ftools%2Fcastor run-42";
 
-fn identity(comptime account: []const u8, comptime resource: []const u8) Answer {
+pub fn identity(comptime account: []const u8, comptime resource: []const u8) Answer {
     return identity_in("aws", account, resource);
 }
 
@@ -141,7 +141,7 @@ fn identity_in(comptime partition: []const u8, comptime account: []const u8, com
 
 const first_identity = identity("111111111111", "assumed-role/ci/run-42");
 const role_identity = identity("222222222222", "assumed-role/castor/castor");
-const vpcs: Answer = .{ .body = "<DescribeVpcsResponse><vpcSet/></DescribeVpcsResponse>" };
+pub const vpcs: Answer = .{ .body = "<DescribeVpcsResponse><vpcSet/></DescribeVpcsResponse>" };
 
 fn role_credentials(comptime operation: []const u8, comptime key: []const u8) Answer {
     return .{ .body = "<" ++ operation ++ "Response><" ++ operation ++ "Result><AssumedRoleUser><Arn>a</Arn></AssumedRoleUser><Credentials><AccessKeyId>" ++ key ++ "</AccessKeyId><SecretAccessKey>example-role-secret</SecretAccessKey><SessionToken>example-role-token</SessionToken><Expiration>2999-12-31T00:00:00Z</Expiration></Credentials></" ++ operation ++ "Result></" ++ operation ++ "Response>" };

@@ -149,6 +149,14 @@ pub const request_attempts_max: usize = 5;
 /// One for each operation in each region of each account.
 pub const request_buckets_max: usize = 48 * regions_max;
 
+/// The resources that castor creates at the same time.
+pub const concurrent_creates_max: usize = 10;
+/// How long AWS can take to show a resource that it made, and how long castor repeats a request that fails. The EC2 documentation says
+/// to ask again for up to a few minutes.
+pub const visible_seconds_max: u64 = 3 * 60;
+/// How long AWS can take to make a resource available. A NAT gateway takes some minutes.
+pub const ready_seconds_max: u64 = 15 * 60;
+
 /// The memory for the body of a request. The user data takes most of it: base 64 and then percent-encoding.
 pub const request_body_bytes: usize = 128 << 10;
 /// The memory for the body of a response, before castor reads its values.

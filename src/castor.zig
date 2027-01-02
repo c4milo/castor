@@ -16,6 +16,15 @@ pub const AmiName = @import("resources/aws/ec2_image.zig").AmiName;
 pub const AwsAccount = @import("resources/aws/location.zig").Account;
 /// The resources of AWS. Each field has the name of its function in the module `aws`.
 pub const AwsResource = @import("resources/aws/aws.zig").Resource;
+/// Creates what the files declare and AWS does not have.
+pub const apply = @import("apply/apply.zig");
+/// Writes how far a run of `apply` is, for a person.
+pub const ProgressView = @import("apply/progress_view.zig").ProgressView;
+pub const ProgressLayout = @import("apply/progress_view.zig").Layout;
+/// Writes what a run of `apply` did, as JSON Lines.
+pub const ResultLines = @import("apply/result_lines.zig").ResultLines;
+/// Sends the requests that create the resources of AWS.
+pub const creation = @import("resources/aws/creation.zig");
 pub const comparison = @import("resources/aws/comparison.zig");
 pub const Comparison = comparison.Comparison;
 pub const Configuration = @import("configuration.zig").Configuration;

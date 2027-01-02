@@ -38,8 +38,10 @@ With `--json`, the standard output gets both, as [JSON output](json.md#adopted-r
    `castor:name` differ.
 
 castor finds a resource by these two tags. The adopted ones do not have them yet, so the code ends with calls of
-[`adopt`](aws.md#adopt-a-resource-that-exists), which give their IDs. castor cannot write tags yet. When `castor apply`
-works without `--dry-run`, its first run will write them, and then you can delete these calls.
+[`adopt`](aws.md#adopt-a-resource-that-exists), which give their IDs. castor cannot change the tags of a
+resource that exists yet, so `castor apply` without `--dry-run` refuses a file with an adopted resource that does not
+have these tags. When castor can change tags, the first `castor apply` will write them, and then you can delete these
+calls.
 
 If another tool still manages the resources, remove them from it before that first run, without deleting them at AWS.
 Otherwise, both tools change them.
