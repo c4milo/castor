@@ -28,7 +28,13 @@ const Entry = struct {
     }
 };
 
-const Document = struct { format: u64, open_creates: []const Entry };
+const Document = struct {
+    format: u64,
+    /// The run that wrote it, for a state in a bucket. Without it, two runs could write the same text, and the bucket could not tell a late
+    /// write of the old run.
+    run: ?[]const u8 = null,
+    open_creates: []const Entry,
+};
 
 /// Keeps the text, and has the clock for it.
 pub const Store = struct {
@@ -37,7 +43,34 @@ pub const Store = struct {
     write: *const fn (context: *anyopaque, text: []const u8) error{StateNotWritten}!void,
     /// The time in seconds since 1970.
     now_s: *const fn (context: *anyopaque) u64,
+    /// What a person can do after `error.StateNotWritten`.
+    help: *const fn (context: *anyopaque) []const u8,
+    /// For `Document.run`.
+    run: ?[]const u8 = null,
 };
+
+const empty_text = std.fmt.comptimePrint("{{\"format\":{d},\"open_creates\":[]}}", .{format});
+
+/// The same text of another run. It is in `buffer`. An empty text is one without creates.
+pub fn with_run(gpa: Allocator, buffer: []u8, text: []const u8, run: []const u8) OpenCreates.InitError![]const u8 {
+    const parsed = try parse(gpa, if (text.len > 0) text else empty_text);
+    defer parsed.deinit();
+    var writer: std.Io.Writer = .fixed(buffer);
+    write_document(&writer, .{ .format = format, .run = run, .open_creates = parsed.value.open_creates }) catch return error.InvalidState;
+    return writer.buffered();
+}
+
+/// Whether the run wrote the text.
+pub fn is_of_run(gpa: Allocator, text: []const u8, run: []const u8) bool {
+    const parsed = parse(gpa, text) catch return false;
+    defer parsed.deinit();
+    return std.mem.eql(u8, parsed.value.run orelse return false, run);
+}
+
+fn write_document(writer: *std.Io.Writer, document: Document) !void {
+    try std.json.Stringify.value(document, .{ .whitespace = .indent_2, .emit_null_optional_fields = false }, writer);
+    try writer.writeByte('\n');
+}
 
 /// The create that the client sends next. The client calls `write` directly before each attempt, because it can wait for a long time
 /// before that. AWS has had the time to show the resource only some minutes after the last attempt.
@@ -67,7 +100,7 @@ pub const OpenCreates = struct {
     /// show. `started_s` is the time before the comparison in seconds since 1970. With a later time, castor could forget a create whose
     /// resource AWS did not show in the comparison.
     pub fn init(gpa: Allocator, resources: *const ResourceList, store: Store, text: []const u8, started_s: u64) InitError!OpenCreates {
-        const parsed = try parse(gpa, if (text.len > 0) text else std.fmt.comptimePrint("{{\"format\":{d},\"open_creates\":[]}}", .{format}));
+        const parsed = try parse(gpa, if (text.len > 0) text else empty_text);
         errdefer parsed.deinit();
         const sent_at = try gpa.alloc(?u64, resources.entries.items.len);
         errdefer gpa.free(sent_at);
@@ -102,10 +135,20 @@ pub const OpenCreates = struct {
         return creates.store.now_s(creates.store.context);
     }
 
+    /// What a person can do after `error.StateNotWritten`.
+    pub fn help(creates: *const OpenCreates) []const u8 {
+        return creates.store.help(creates.store.context);
+    }
+
     /// Writes down that castor sends the create of a resource now.
     pub fn open(creates: *OpenCreates, index: usize) error{StateNotWritten}!void {
-        creates.sent_at[index] = creates.now_s();
-        try creates.save();
+        for (0..limits.state_writes_max) |_| {
+            const time_s = creates.now_s();
+            creates.sent_at[index] = time_s;
+            try creates.save();
+            if (creates.now_s() -| time_s <= limits.state_write_seconds_max) return;
+        }
+        return error.StateNotWritten;
     }
 
     /// AWS has no resource of the create. The text has it after the next `open` or `save`. Until then it is only old: the next run looks
@@ -125,6 +168,10 @@ pub const OpenCreates = struct {
         try json.beginObject();
         try json.objectField("format");
         try json.write(format);
+        if (creates.store.run) |run| {
+            try json.objectField("run");
+            try json.write(run);
+        }
         try json.objectField("open_creates");
         try json.beginArray();
         for (creates.others) |entry| if (!is_over(entry.sent_at, time_s)) try json.write(entry);

@@ -1,16 +1,15 @@
 //! `castor apply` for the resources of AWS: it compares them with those of an emulator, and creates what is missing. It holds the lock of
-//! the state from before the comparison to the end.
+//! the state from before the comparison to the end. apply_state.zig has the state.
 const std = @import("std");
+const ApplyState = @import("apply_state.zig").ApplyState;
 const aws_commands = @import("aws_commands.zig");
 const AwsClient = @import("io").aws_client.AwsClient;
 const castor = @import("castor");
 const LiveArea = @import("live_area.zig").LiveArea;
-const state_folder = @import("io").state_folder;
-const source_files = @import("io").source_files;
+const stop_signals = @import("stop_signals.zig");
 const terminal_width = @import("terminal_width.zig");
 
 const Apply = castor.apply.Apply;
-const StateFolder = state_folder.StateFolder;
 const Io = std.Io;
 const Writer = std.Io.Writer;
 
@@ -22,34 +21,23 @@ const wait_line_ms = 60_000;
 /// Returns whether AWS has all that the files declare.
 pub fn run(inputs: aws_commands.Inputs) !bool {
     if (try refuse_other_providers(inputs)) return false;
-    const project = inputs.file_run.configuration.resources.project orelse return create_missing(inputs, null);
-    const setting = project.state orelse return create_missing(inputs, null);
-    var state = StateFolder.open(inputs.init.io, inputs.root.path, setting.path, project.name) catch |err| return refuse_state(inputs, setting.path, err);
+    var state: ApplyState = undefined;
+    if (!try state.open(inputs)) return false;
     defer state.close();
-    return create_missing(inputs, &state);
+    var connection: aws_commands.Connection = undefined;
+    if (!try connection.open(inputs)) return false;
+    defer connection.close();
+    if (!try state.open_bucket(&connection.client)) return false;
+    defer state.free();
+    return create_missing(inputs, &connection, &state);
 }
 
-fn refuse_state(inputs: aws_commands.Inputs, path: []const u8, err: anyerror) !bool {
-    const project = inputs.file_run.configuration.resources.project.?.name;
-    var buffer: [512]u8 = undefined;
-    var reason: Writer = .fixed(&buffer);
-    const visible_path: castor.VisibleText = .{ .text = path };
-    (switch (err) {
-        error.Locked => reason.print("another castor apply works on the project {s}. Wait until it ends", .{project}),
-        error.InvalidState => reason.print("the file {f}/projects/{s}/creates.json is not a state of castor. Wait until 3 minutes after the last castor apply, and then delete it", .{ visible_path, project }),
-        error.NewerState => reason.print("a newer version of castor wrote the state in {f}. Use that version", .{visible_path}),
-        error.SymLinkLoop, error.NotDir => reason.print("a part of the path of the state folder {f} is a symbolic link or a file, and castor takes only folders", .{visible_path}),
-        else => reason.print("castor cannot use the state folder {f}: {s}", .{ visible_path, source_files.reason(err) }),
-    }) catch {};
-    return inputs.reporter.refuse_command(reason.buffered());
-}
-
-fn create_missing(inputs: aws_commands.Inputs, state: ?*StateFolder) !bool {
-    const started_s = state_folder.unix_s(inputs.init.io);
-    var client: AwsClient = undefined;
-    if (!try aws_commands.connect_and_compare(inputs, &client)) return false;
+fn create_missing(inputs: aws_commands.Inputs, connection: *aws_commands.Connection, state: *ApplyState) !bool {
+    const started_s = state.now_s();
+    const is_compared = try connection.compare();
+    state.end_comparison();
+    if (!is_compared) return false;
     const gpa = inputs.init.gpa;
-    defer client.deinit(gpa);
     const configuration = inputs.file_run.configuration;
     const resources = &configuration.resources;
     if (castor.apply.find_refusal(resources, inputs.comparison)) |refusal| {
@@ -62,16 +50,11 @@ fn create_missing(inputs: aws_commands.Inputs, state: ?*StateFolder) !bool {
     try inputs.init.io.randomSecure(&run_id);
     var work_list: castor.creation.WorkList = try .init(gpa, resources, run_id);
     defer work_list.deinit(gpa);
-    var open_creates: castor.open_creates.OpenCreates = undefined;
-    if (state) |folder| {
-        const path = resources.project.?.state.?.path;
-        const text = folder.read(inputs.init.arena.allocator()) catch |err| return refuse_state(inputs, path, err);
-        open_creates = castor.open_creates.OpenCreates.init(gpa, resources, folder.store(), text, started_s) catch |err| return refuse_state(inputs, path, err);
-        work_list.open_creates = &open_creates;
-    }
-    defer if (state != null) open_creates.deinit(gpa);
+    if (!try state.read_creates(started_s)) return false;
+    defer if (state.open_creates) |*creates| creates.deinit(gpa);
+    work_list.open_creates = if (state.open_creates) |*creates| creates else null;
     var creator: castor.creation.Creator(*AwsClient) = .{
-        .reader = .{ .comparison = inputs.comparison, .resources = resources, .client = &client },
+        .reader = .{ .comparison = inputs.comparison, .resources = resources, .client = &connection.client },
         .crypto = inputs.crypto,
         .work_list = &work_list,
     };
@@ -81,7 +64,7 @@ fn create_missing(inputs: aws_commands.Inputs, state: ?*StateFolder) !bool {
     var progress: Progress = try .start(inputs, &apply);
     progress.finish();
     // Without this, the next run only looks some minutes for what AWS never made.
-    if (state != null) open_creates.save() catch {};
+    if (state.open_creates) |*creates| creates.save() catch {};
     try progress.write_result();
     const counts = apply.counts();
     return counts.get(.created) + counts.get(.ready) + counts.get(.same) == resources.entries.items.len;
@@ -96,31 +79,6 @@ fn refuse_other_providers(inputs: aws_commands.Inputs) !bool {
         },
     };
     return false;
-}
-
-/// Set by the first Ctrl-C, or when the terminal closes. The next Ctrl-C ends castor at once.
-var is_interrupted: std.atomic.Value(bool) = .init(false);
-/// What the handler writes at once, because castor can wait for the answer of AWS for some time before it stops.
-var interrupt_text: []const u8 = "";
-
-fn interrupt(_: std.posix.SIG) callconv(.c) void {
-    is_interrupted.store(true, .monotonic);
-    // After each signal, the next Ctrl-C ends castor.
-    std.posix.sigaction(.INT, &.{ .handler = .{ .handler = std.posix.SIG.DFL }, .mask = std.posix.sigemptyset(), .flags = 0 }, null);
-    _ = std.posix.system.write(std.posix.STDERR_FILENO, interrupt_text.ptr, interrupt_text.len);
-}
-
-fn handle_signals() void {
-    const mask = std.posix.sigemptyset();
-    for ([_]std.posix.SIG{ .INT, .TERM }) |signal| {
-        std.posix.sigaction(signal, &.{ .handler = .{ .handler = interrupt }, .mask = mask, .flags = std.posix.SA.RESETHAND }, null);
-    }
-    // `nohup` ignores it, so that castor goes on without the terminal.
-    var old: std.posix.Sigaction = undefined;
-    std.posix.sigaction(.HUP, null, &old);
-    if (old.handler.handler == std.posix.SIG.IGN) return;
-    // The shell and the system can both send it when a terminal closes, so the second one must not end castor.
-    std.posix.sigaction(.HUP, &.{ .handler = .{ .handler = interrupt }, .mask = mask, .flags = 0 }, null);
 }
 
 /// Runs the creates, and shows them on the standard error. A failure to show them does not stop the creates, because the result on the
@@ -148,9 +106,9 @@ const Progress = struct {
         const is_dumb = std.mem.eql(u8, inputs.init.environ_map.get("TERM") orelse "dumb", "dumb");
         const is_live = is_text and !is_dumb and try Io.File.stderr().isTty(io);
         // The next drawing replaces the line, so it has no line end there.
-        if (is_live) interrupt_text = "Stopping. Ctrl-C again ends castor at once";
-        if (is_text and !is_live) interrupt_text = "castor: stopping. It creates nothing more, and finishes what AWS has already. Ctrl-C again ends it at once\n";
-        handle_signals();
+        if (is_live) stop_signals.text = "Stopping. Ctrl-C again ends castor at once";
+        if (is_text and !is_live) stop_signals.text = "castor: stopping. It creates nothing more, and finishes what AWS has already. Ctrl-C again ends it at once\n";
+        stop_signals.handle();
         const now = now_ms(io);
         return .{
             .inputs = inputs,
@@ -171,7 +129,7 @@ const Progress = struct {
         progress.show(progress.started_ms, .first);
         while (true) {
             const now = now_ms(io);
-            if (is_interrupted.load(.monotonic)) progress.apply.stop();
+            if (stop_signals.came()) progress.apply.stop();
             const next_ms = progress.apply.poll(now) orelse break;
             progress.show(now, .middle);
             wait_until(io, next_ms) catch progress.apply.stop();

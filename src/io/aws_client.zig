@@ -20,6 +20,11 @@ pub const AwsClient = struct {
     /// Those of the last call, or null when castor had none for it.
     credentials: ?*const aws.Credentials = null,
 
+    /// Runs before each call, for work that must go on as long as castor sends requests.
+    before_call: ?BeforeCall = null,
+
+    pub const BeforeCall = struct { context: *anyopaque, run: *const fn (context: *anyopaque) void };
+
     pub const Options = aws_sessions.Sessions.Options;
 
     /// `failure_of` has the words for each error.
@@ -50,6 +55,8 @@ pub const AwsClient = struct {
     /// Sends one request for an account, and keeps the texts and the lists of its output in `answer`. It first makes sure that the
     /// credentials belong to the account. `region` is one of `aws.region.all`. After `error.ConnectionFailed`, `failure` says why.
     pub fn call(client: *AwsClient, account: castor.AwsAccount, region: []const u8, operation: anytype, answer: []u8) !@TypeOf(operation).Output {
+        // It can change what the client knows of its last call.
+        if (client.before_call) |before_call| before_call.run(before_call.context);
         client.is_answer_lost = false;
         client.credentials = null;
         const credentials = try client.sessions.prepare(account, region);

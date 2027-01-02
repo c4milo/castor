@@ -530,9 +530,9 @@ One case needs your help: castor sets some arguments of a new VPC or subnet with
 `enable_dns_hostnames` and `map_public_ip_on_launch`. If that request fails, the next `castor apply` refuses the file, because
 castor cannot change a resource yet. Set the argument with the AWS CLI, or delete the resource.
 
-Do not run castor twice at the same time for one project, because both runs would create the resources. With a
-[state](projects.md#the-state), the second run from the same root folder stops at once. castor has no lock for two
-copies of the files yet.
+Do not run castor twice at the same time for one project, because both runs would create the resources. A
+[state](projects.md#the-state) prevents this: in a folder for one copy of the files, or in an S3 bucket for several
+copies. The second run then stops.
 
 ## Request limits
 

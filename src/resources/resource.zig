@@ -6,9 +6,11 @@ const aws = @import("aws/aws.zig");
 const aws_data_source = @import("aws/data_source.zig");
 const aws_data_source_checks = @import("aws/data_source_checks.zig");
 const aws_location = @import("aws/location.zig");
+const aws_state_bucket = @import("aws/state_bucket.zig");
 const coreweave = @import("coreweave/coreweave.zig");
 const coreweave_zone = @import("coreweave/zone.zig");
 const dique = @import("dique");
+const LocalState = @import("local_state.zig").LocalState;
 const redfish = @import("redfish/redfish.zig");
 const resource_list = @import("resource_list.zig");
 const scope_module = @import("scope.zig");
@@ -51,6 +53,12 @@ pub const Provider = enum {
             .redfish => redfish.Resource,
         };
     }
+};
+
+/// Where castor keeps the state of a project. The type of the value in the files selects the field.
+pub const State = union(enum) {
+    folder: LocalState,
+    bucket: aws_state_bucket.StateBucket,
 };
 
 /// The provider of a type of resources.

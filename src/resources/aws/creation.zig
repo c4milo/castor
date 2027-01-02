@@ -281,7 +281,8 @@ fn create(creator: anytype, comptime Type: type, declared: Type.Declared, index:
     if (work.lost_answer != null) return find_lost(creator, Type, declared, index);
     if (work.earlier_create_s != null and try find_earlier(creator, Type, declared, index)) return;
     send_create(creator, Type, declared, index) catch |err| {
-        if (err == error.StateNotWritten) return fail(work, .{ .message = "castor could not write its state, so it did not send the create", .help = "Look at the free space and the permissions of the folder of LocalState" });
+        // Only a run with a state gives this error.
+        if (err == error.StateNotWritten) return fail(work, .{ .message = "castor could not write its state, so it did not send the create", .help = creator.work_list.open_creates.?.help() });
         const failure = creator.reader.client.explain_failure(err);
         // Without a lost answer, AWS did nothing. With `is_created`, castor failed after the answer.
         if (!failure.is_answer_lost or work.is_created) return wait_or_fail(creator, index, err);

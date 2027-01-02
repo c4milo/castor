@@ -40,40 +40,62 @@ pub fn compare(inputs: Inputs, usage: *Usage) !bool {
         inputs.comparison.skip(resources);
         return true;
     }
-    var client: AwsClient = undefined;
-    if (!try connect_and_compare(inputs, &client)) return false;
-    defer client.deinit(inputs.init.gpa);
-    usage.* = client.usage();
+    var connection: Connection = undefined;
+    if (!try connection.open(inputs)) return false;
+    defer connection.close();
+    if (!try connection.compare()) return false;
+    usage.* = connection.client.usage();
     return true;
 }
 
-/// Starts the client, and fills the comparison. Returns false after it has printed why it could not, and then leaves no client.
-pub fn connect_and_compare(inputs: Inputs, client: *AwsClient) !bool {
-    const init = inputs.init;
-    const reporter = inputs.reporter;
-    const resources = &inputs.file_run.configuration.resources;
-    var buffer: [4096]u8 = undefined;
-    var stderr = std.Io.File.stderr().writerStreaming(init.io, &buffer);
-    defer stderr.interface.flush() catch {};
-    var show = reporter.show_failures(&stderr.interface);
-    try show.start_provider(.aws);
-    const regions = count_regions(resources);
-    const first = try connect(init, client, first_region(resources), inputs.crypto, &show) orelse return stop(&show, 0, regions);
-    var is_compared = false;
-    defer if (!is_compared) client.deinit(init.gpa);
-    client.show_waits(&stderr.interface);
-    defer if (is_compared) client.show_waits(null);
-    // A comparison that stops at the last account would waste the time of the first ones.
-    const ready = try check_accounts(client, resources, first.home_region, &show);
-    if (ready < regions) return stop(&show, ready, regions);
-    if (reporter.command == .apply and reporter.json == null) {
-        const count = resources.entries.items.len;
-        try stderr.interface.print("castor: comparing {d} {s} with the emulator\n", .{ count, if (count == 1) "resource" else "resources" });
-        stderr.interface.flush() catch {};
+/// A client that has the right identity in each account of the files. It must not move after `open`.
+pub const Connection = struct {
+    inputs: Inputs,
+    client: AwsClient,
+    stderr: std.Io.File.Writer,
+    buffer: [4096]u8,
+    show: castor.IdentityShow,
+    /// The regions of the files.
+    regions: usize,
+
+    /// Starts the client, and checks the accounts. Returns false after it has printed why it could not, and then leaves no client.
+    pub fn open(connection: *Connection, inputs: Inputs) !bool {
+        const resources = &inputs.file_run.configuration.resources;
+        connection.inputs = inputs;
+        connection.stderr = std.Io.File.stderr().writerStreaming(inputs.init.io, &connection.buffer);
+        defer connection.stderr.interface.flush() catch {};
+        connection.show = inputs.reporter.show_failures(&connection.stderr.interface);
+        connection.regions = count_regions(resources);
+        const show = &connection.show;
+        try show.start_provider(.aws);
+        const first = try connect(inputs.init, &connection.client, first_region(resources), inputs.crypto, show) orelse return stop(show, 0, connection.regions);
+        var is_ready = false;
+        defer if (!is_ready) connection.close();
+        connection.client.show_waits(&connection.stderr.interface);
+        // A comparison that stops at the last account would waste the time of the first ones.
+        const ready = try check_accounts(&connection.client, resources, first.home_region, show);
+        is_ready = ready == connection.regions;
+        return if (is_ready) true else stop(show, ready, connection.regions);
     }
-    is_compared = try read(inputs, client, &show, regions);
-    return is_compared;
-}
+
+    pub fn close(connection: *Connection) void {
+        connection.client.deinit(connection.inputs.init.gpa);
+    }
+
+    /// Fills the comparison. Returns false after it has printed why it could not.
+    pub fn compare(connection: *Connection) !bool {
+        const reporter = connection.inputs.reporter;
+        const writer = &connection.stderr.interface;
+        defer writer.flush() catch {};
+        defer connection.client.show_waits(null);
+        if (reporter.command == .apply and reporter.json == null) {
+            const count = connection.inputs.file_run.configuration.resources.entries.items.len;
+            try writer.print("castor: comparing {d} {s} with the emulator\n", .{ count, if (count == 1) "resource" else "resources" });
+            writer.flush() catch {};
+        }
+        return read(connection.inputs, &connection.client, &connection.show, connection.regions);
+    }
+};
 
 /// Reads the data sources and the resources of the files.
 fn read(inputs: Inputs, client: *AwsClient, show: *castor.IdentityShow, regions: usize) !bool {

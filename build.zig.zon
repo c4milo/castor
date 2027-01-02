@@ -12,8 +12,8 @@
         },
         // Writes and signs the requests to AWS for the library `aws`, and sends the requests of castor.
         .colibri = .{
-            .url = "git+https://github.com/c4milo/colibri#2e7e37c2e8ed8fd9c42f01bee77a7aa34ad41c2c",
-            .hash = "colibri-0.30.0-Wo-Avu5g4wQOrKnQtrWx6Lqp_otQFdnLAkuyuOkOZ-ON",
+            .url = "git+https://github.com/c4milo/colibri#110822d402cab0f0a0f6931ad2211612cf8ac4a7",
+            .hash = "colibri-0.30.0-Wo-AvlOz4wRtjTPXBRfwwytb6PQ7OwjAuGXIYBAbrggN",
         },
         // The commit that alondra and colibri pin too, because one program can link only one stdx.
         .stdx = .{

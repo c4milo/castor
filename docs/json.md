@@ -432,9 +432,10 @@ It also has `provider` and `help`. When castor knows them, it has these members:
 | `operation`, `attempts` | The request that failed each time, and how many times castor sent it, when it sent the request more than once |
 | `detail` | The code and the text of AWS, or only the HTTP status |
 
-Four texts still go to the standard error: what `print` in a file writes, what is wrong with the command line, a
-warning when the file declares nothing and has a `main`, but castor has no `--arguments` for it, and a line when castor
-waits for a [request limit](aws.md#request-limits).
+Six texts still go to the standard error: what `print` in a file writes, what is wrong with the command line, a
+warning when the file declares nothing and has a `main`, but castor has no `--arguments` for it, a line when castor waits
+for a [request limit](aws.md#request-limits), and two about the lock of a [state in a bucket](projects.md#the-state-in-a-bucket): one
+when castor waits for the lock, and one when it cannot free it.
 
 ## Text
 

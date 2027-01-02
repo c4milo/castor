@@ -212,6 +212,8 @@ explains how to take a newer schema, and how to refuse a key.
 | [src/io/kernel_cache.zig](src/io/kernel_cache.zig) and [src/cli/kernel_builds.zig](src/cli/kernel_builds.zig) | The part that compiles a kernel in a container, and keeps it |
 | [src/io/boot_programs/](src/io/boot_programs) | The programs that run on the computer that an ISO image starts: the installer, the start of a unified kernel image, and the first program under Linux. A disk image has the last two |
 | [src/io/aws_client.zig](src/io/aws_client.zig) | The client of an emulator of AWS |
+| [src/cli/apply_state.zig](src/cli/apply_state.zig) | The state in `castor apply`: which one it is, and what castor says when it cannot use it |
+| [src/state_lock.zig](src/state_lock.zig), [src/io/bucket_state.zig](src/io/bucket_state.zig) and [src/io/bucket_client.zig](src/io/bucket_client.zig) | The state of a project in an S3 bucket: the rules of its lock, the reads and writes, and the requests |
 | [src/io/aws_sessions.zig](src/io/aws_sessions.zig) | The credentials for each account, and the check that they belong to it |
 | [src/io/aws_credential_source.zig](src/io/aws_credential_source.zig) and [src/io/credential_process.zig](src/io/credential_process.zig) | Where the first credentials come from |
 | [src/io/aws_identity.zig](src/io/aws_identity.zig) | The AWS identity of credentials, and the parts of its ARN |
@@ -230,7 +232,7 @@ explains how to take a newer schema, and how to refuse a key.
 | [src/show_data_source.zig](src/show_data_source.zig) and [src/lookup_report.zig](src/lookup_report.zig) | The output for data sources, and for what is wrong with them |
 | [src/show_comparison.zig](src/show_comparison.zig) and [src/change_lines.zig](src/change_lines.zig) | The output of `castor apply --dry-run`. The second file has the values that differ |
 | [src/apply/](src/apply) | The run of `castor apply` for AWS: the order of the creates, the waits, the progress and the result, also with `--json`. After a change to the output, also change [docs/json.md](docs/json.md) |
-| [src/cli/apply_command.zig](src/cli/apply_command.zig) and [src/cli/live_area.zig](src/cli/live_area.zig) | The clock, Ctrl-C and the terminal of that run |
+| [src/cli/apply_command.zig](src/cli/apply_command.zig) and [src/cli/live_area.zig](src/cli/live_area.zig), with [src/cli/stop_signals.zig](src/cli/stop_signals.zig) | The clock, Ctrl-C and the terminal of that run |
 | [src/open_creates.zig](src/open_creates.zig) and [src/io/state_folder.zig](src/io/state_folder.zig) | The state of a project: the creates whose result castor may not know, and the folder with the lock |
 | [src/show_image_change.zig](src/show_image_change.zig) | The output of `castor apply` for Redfish without `--dry-run`, and of `castor run`, also with `--json`. After a change, also change [docs/json.md](docs/json.md) |
 | [src/identity_show.zig](src/identity_show.zig) | The output of `castor identity`, as text and with `--json`, and the connection failures of `castor apply --dry-run` and `castor adopt`. After a change, also change [docs/json.md](docs/json.md) |

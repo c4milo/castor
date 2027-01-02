@@ -203,3 +203,45 @@ test "castor refuses a state that it cannot read" {
         .{ "{\"format\": 2, \"creates\": {}}", error.NewerState },
     }) |case| try testing.expectError(case[1], OpenCreates.init(testing.allocator, resources, state.store(), case[0], 1000));
 }
+
+/// A store whose writes take some time.
+const SlowStore = struct {
+    time_s: u64 = 1_000,
+    /// For each write. After the last one, a write takes no time.
+    delays_s: []const u64,
+    writes: usize = 0,
+
+    fn store(slow: *SlowStore) castor.open_creates.Store {
+        return .{ .context = slow, .write = write, .now_s = now_s, .help = help };
+    }
+
+    fn write(context: *anyopaque, _: []const u8) error{StateNotWritten}!void {
+        const slow: *SlowStore = @ptrCast(@alignCast(context));
+        if (slow.writes < slow.delays_s.len) slow.time_s += slow.delays_s[slow.writes];
+        slow.writes += 1;
+    }
+
+    fn now_s(context: *anyopaque) u64 {
+        const slow: *const SlowStore = @ptrCast(@alignCast(context));
+        return slow.time_s;
+    }
+
+    fn help(_: *anyopaque) []const u8 {
+        return "";
+    }
+};
+
+test "a create goes out soon after the time in the state" {
+    const run = try Run.start(support.vpc_source);
+    defer run.end();
+    const resources = &run.self.configuration.resources;
+    for ([_]struct { []const u64, ?u64 }{ .{ &.{10}, 1_000 }, .{ &.{ 150, 2 }, 1_150 }, .{ &.{ 150, 150 }, null } }) |case| {
+        var slow: SlowStore = .{ .delays_s = case[0] };
+        var creates: OpenCreates = try .init(testing.allocator, resources, slow.store(), "", slow.time_s);
+        defer creates.deinit(testing.allocator);
+        if (case[1]) |sent_at| {
+            try creates.open(0);
+            try testing.expectEqual(sent_at, creates.sent_at[0]);
+        } else try testing.expectError(error.StateNotWritten, creates.open(0));
+    }
+}
