@@ -59,18 +59,21 @@ def run(castor, folder):
     (folder / "web.star").write_text(FILE)
     (folder / "no_certificate.pem").write_text("x")
     plain = folder / "plain.pem"
-    subprocess.run(["openssl", "req", "-x509", "-key", CERTIFICATES / "key.pem", "-out", plain, "-subj", "/CN=localhost", "-addext", "subjectAltName=DNS:localhost"], check=True)
+    subprocess.run(["openssl", "req", "-x509", "-key", CERTIFICATES / "key.pem", "-out", plain, "-subj", "/CN=localhost", "-addext", "subjectAltName=DNS:localhost", "-addext", "basicConstraints=critical,CA:FALSE", "-addext", "keyUsage=critical,digitalSignature", "-addext", "extendedKeyUsage=serverAuth"], check=True)
     root = CERTIFICATES / "root.pem"
     port = start_server("server.pem")
     url = f"https://localhost:{port}"
     assert identity(castor, folder, url, root) == (0, None, "")
     for other_url, bundle, reason, words in (
         (url, None, "tls_failed", "does not trust"),
-        # It signs itself, and has no key usage.
+        # It signs itself. A server certificate has CA:FALSE, and a root needs CA:TRUE.
         (f"https://localhost:{start_server(plain)}", plain, "tls_failed", "cannot use the certificate"),
         # An empty variable is the same as none.
         (url, "", "tls_failed", "does not trust"),
         (url, CERTIFICATES / "other_root.pem", "tls_failed", "does not trust"),
+        (url, CERTIFICATES / "expired_root.pem", "tls_failed", "of its authority has expired"),
+        (url, CERTIFICATES / "no_key_usage_root.pem", "tls_failed", "cannot use the certificate"),
+        (url, CERTIFICATES / "version_1_root.pem", "tls_failed", "one of the two certificates is not valid"),
         (url, "no_such_file.pem", "tls_failed", "cannot read"),
         (url, "no_certificate.pem", "tls_failed", "cannot use"),
         (f"https://localhost:{start_server('expired.pem')}", root, "tls_failed", "expired"),

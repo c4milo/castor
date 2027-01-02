@@ -415,6 +415,14 @@ MOTO_ACCOUNT_ID=222222222222 uvx --from 'moto[server]' moto_server -p 4566 -c se
   does not see a root certificate that you added only to the Keychain of macOS.
 - The certificate of the emulator needs the subject alternative name `localhost`, the key usage `digitalSignature` and the
   extended key usage `serverAuth`. The one that `moto_server --ssl` makes has neither that name nor a key usage.
+- The root certificate needs the X.509 version 3, the critical basic constraint `CA:TRUE` and the key usage `keyCertSign`.
+  castor refuses one that has expired. The certificate of the emulator cannot be its own root. This makes a root:
+
+  ```sh
+  openssl req -x509 -newkey rsa:2048 -nodes -days 365 -subj "/CN=emulator root" -keyout root.key -out root.pem \
+    -addext basicConstraints=critical,CA:TRUE -addext keyUsage=critical,keyCertSign
+  ```
+
 - The server needs TLS 1.3 with the post-quantum key exchange X25519MLKEM768. OpenSSL has it since version 3.5.
 
 ### Write code for resources that exist
