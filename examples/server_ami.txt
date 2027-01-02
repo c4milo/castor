@@ -18,11 +18,11 @@ disk_image "web"  # server_ami.star:17
 aws.ebs_snapshot "web"  # server_ami.star:24
     region      = aws.region "us-east-1" in aws.account "production" (222222222222)
     disk_image  = disk_image "web"
-    description = "sha256:391f4548f2d17b6e67d74227cef06bb3dc2d8b810a2d9f7c7a7f5d60540f5414"
+    description = "sha256:6fdf0c8f01e15279c9a8038732b7b1712bf69fe09ff65d3f9f69c0c77ec8fcfe"
 
 aws.image "web"  # server_ami.star:25
     snapshot  = aws.ebs_snapshot "web"
     uefi_data = "uefi_data.bin"
-    ami_name  = "web-a8e472d98c61d4ca7173c87cea0b31931a48e64307c7c7cf57cb276a927814bd"
+    ami_name  = "web-fec54c02bf9414c9d849e4e83fa145d4671db2b4b1435ce3e6ae821c876bc289"
 
 2 resources and 2 images

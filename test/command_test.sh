@@ -304,7 +304,7 @@ expect_usage 'castor: Unknown option: --secure-boot-key' build app/iso.star out 
 refuse_key 'cannot sign server.iso with key.pem: it is not the RSA private key of the certificate app/certificate.pem' --secure-boot-key key.pem
 # The same files give the same ISO image on each computer. A change of a program in src/io/boot_programs/, a new
 # release of Zig or a new stdx changes this digest.
-iso_digest=sha256:633470e49bdf4f15d8d4c15805403294d526abe0e1bedb9f731a84872a958e07
+iso_digest=sha256:9e1daf6e787490673842ba58fdb24deda276a32e65e031f2eeee92b042a8a981
 for folder in iso iso iso_again; do
   expect 0 "$digest  $folder/server"$'\n'"$iso_digest  $folder/server.iso" build --secure-boot-key "$test_keys/test_key.pem" app/iso.star "$folder"
 done
@@ -317,8 +317,8 @@ server = oci_image(name = "server", files = {"/bin/server": "server"}, architect
 disk_image(name = "plain", image = server, kernel = "kernel", cmdline = "console=ttyS0")
 STAR
 { cat app/disk.star; echo 'disk_image(name = "signed", image = server, kernel = "kernel", cmdline = "console=ttyS0", certificate = "certificate.pem")'; } > app/signed_disk.star
-disk_digest=sha256:099bfba431dc037695040cda6f28ebe9514cb903e303baff79641c85694769a6
-signed_disk_digest=sha256:25021e92bebf0f68189e839869e163713e5aad5ed7efaad85a3d83bbe6c56832
+disk_digest=sha256:5357c84cd86d5461b141fd203b1d2fd6355dd05784fa604d8746d39f5df51272
+signed_disk_digest=sha256:f870419e2565a2a4f29df943d0d2258c55a8eec0ee338f67cc7408b936094c6c
 for folder in disk disk_again; do
   expect 0 "$digest  $folder/server"$'\n'"$disk_digest  $folder/plain.img" build app/disk.star "$folder"
 done
@@ -474,7 +474,7 @@ cmp ami_one/web.img ami_two/web.img
 sed 's|linux_kernel()|"build/vmlinuz-arm64"|' rack/ami.star > rack/finished.star
 "$castor" build rack/finished.star finished > /dev/null
 # A new version of castor must not change this name without a reason, because a new name is a new AMI.
-[[ $("$castor" show rack/finished.star) == *'"web-e8097be9c71553821fd59141f925a21e4f28ae4e88ba28ff50bb48ab17202795"'* ]] || exit 1
+[[ $("$castor" show rack/finished.star) == *'"web-bbaba07c89802c4c8e6d31954b1d8fadb82996cf09aa569517fc053d03292db6"'* ]] || exit 1
 cmp ami_one/web.img finished/web.img
 # The kernel and the files of a disk are too large only together.
 dd if=/dev/zero of=app/large bs=1 count=1 seek=$((1000 << 20)) 2> /dev/null

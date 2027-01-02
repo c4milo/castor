@@ -5,6 +5,7 @@ const castor = @import("castor");
 const image_layout = @import("image_layout.zig");
 const oci = @import("oci");
 const source_files = @import("source_files.zig");
+const stdx = @import("stdx");
 const LayerFiles = @import("layer_files.zig").LayerFiles;
 
 const testing = std.testing;
@@ -108,6 +109,21 @@ test "a layer has each folder once and before its files, with long paths too" {
     try testing.expectEqual(null, try entries.next());
 }
 
+/// Writes the initramfs of an image, and returns its bytes without the compression.
+pub fn read_initramfs(files: *LayerFiles, image: *const castor.Image) ![]u8 {
+    var compressed: std.Io.Writer.Allocating = .init(testing.allocator);
+    defer compressed.deinit();
+    const descriptor = try files.write_initramfs(image, "first program", &compressed.writer);
+    try testing.expectEqual(oci.Descriptor.of(files.crypto, compressed.written()), descriptor);
+    var reader: std.Io.Reader = .fixed(compressed.written());
+    const Decompressor = stdx.compress.zstd.HttpIoReader;
+    const decompressor = try testing.allocator.create(Decompressor);
+    defer testing.allocator.destroy(decompressor);
+    var buffer: [64]u8 = undefined;
+    decompressor.init(&reader, &buffer, files.crypto.features);
+    return decompressor.interface.allocRemaining(testing.allocator, .unlimited);
+}
+
 test "an initramfs has castor's own files first, and then those of the image" {
     var fixture: Fixture = undefined;
     try fixture.init();
@@ -119,12 +135,10 @@ test "an initramfs has castor's own files first, and then those of the image" {
     defer configuration.deinit(testing.allocator);
     try configuration.run("a.star", "oci_image(name = 'web', files = {'/etc/a/b': 'text', '/bin/server': 'server'}, architecture = 'arm64', entrypoint = ['/bin/server', '-v'])");
     const image = &configuration.images.entries.items[0];
-    var archive: std.Io.Writer.Allocating = .init(testing.allocator);
-    defer archive.deinit();
-    const descriptor = try fixture.files.write_initramfs(image, "first program", &archive.writer);
-    try testing.expectEqual(oci.Descriptor.of(fixture.files.crypto, archive.written()), descriptor);
+    const archive = try read_initramfs(&fixture.files, image);
+    defer testing.allocator.free(archive);
 
-    var rest: []const u8 = archive.written();
+    var rest: []const u8 = archive;
     for ([_]struct { []const u8, u32, []const u8 }{
         .{ "dev", 0o040755, "" },                                          .{ "proc", 0o040755, "" },
         .{ "sys", 0o040755, "" },                                          .{ ".castor", 0o040755, "" },
@@ -144,6 +158,12 @@ test "an initramfs has castor's own files first, and then those of the image" {
         rest = rest[std.mem.alignForward(usize, start + bytes.len, 4)..];
     }
     try testing.expectEqual(0, rest.len);
+
+    // The features of the processor do not change the compressed bytes.
+    var discarding: std.Io.Writer.Discarding = .init(&.{});
+    const descriptor = try fixture.files.write_initramfs(image, "first program", &discarding.writer);
+    fixture.files.crypto.features = .{};
+    try testing.expectEqual(descriptor, try fixture.files.write_initramfs(image, "first program", &discarding.writer));
 }
 
 test "castor reads the start of a program that can run" {

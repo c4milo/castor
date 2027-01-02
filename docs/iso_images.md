@@ -224,11 +224,13 @@ sudo blkdiscard -f -z /dev/nvme0n1
 
 ## The system
 
-The disk gets a unified kernel image: one EFI program with the kernel, its command line and the files of the image. At each
-start, Linux unpacks the files into memory and does not use the disk again:
+The disk gets a unified kernel image: one EFI program with the kernel, its command line and the files of the image. castor
+compresses the files with zstd, so that the ISO image is smaller. At each start, Linux unpacks them into memory and does not
+use the disk again:
 
 - What the system writes to its files is gone after a restart. The disk has no free partition for data.
-- The system needs more than twice its size in memory: more than 2 GiB for a system of 1 GiB.
+- The system needs more than twice the size of its files in memory: more than 2 GiB for files of 1 GiB. This is their size
+  without the compression. Linux gives them half of the memory at most.
 - The first program is castor's own. It mounts `/proc`, `/sys` and `/dev`, and then becomes the `entrypoint`, which runs
   as root and as process 1. The image cannot have a file at `/init`, or in `/.castor`, `/dev`, `/proc` or `/sys`. The name `/TRAILER!!!` marks the
   end of the files for Linux, so castor refuses it too.
@@ -305,8 +307,8 @@ also `CONFIG_PERF_EVENTS`.
 `config` adds an option, or replaces one of castor's, with these limits:
 
 - `"m"` is not possible, because castor builds no modules.
-- `CONFIG_BINFMT_ELF`, `CONFIG_BLK_DEV_INITRD`, `CONFIG_DEVTMPFS`, `CONFIG_EFI_STUB`, `CONFIG_PROC_FS` and `CONFIG_SYSFS` must be
-  `"y"`, because the system cannot start without them.
+- `CONFIG_BINFMT_ELF`, `CONFIG_BLK_DEV_INITRD`, `CONFIG_DEVTMPFS`, `CONFIG_EFI_STUB`, `CONFIG_PROC_FS`, `CONFIG_RD_ZSTD` and
+  `CONFIG_SYSFS` must be `"y"`, because the system cannot start without them.
 
 Linux leaves out an option without a message when it does not know it, or when another option is missing. For an option of
 `config`, of `hardening.config` or of the list above, castor stops the build and names it. For the other options of castor,
@@ -338,9 +340,11 @@ the image again, and install it. For an AMI, this is [a new version](disk_images
 ### A finished kernel
 
 A path in `kernels` names the file of a finished kernel. This needs no container. castor takes a kernel that UEFI can start
-(`CONFIG_EFI_STUB`), of version 5.8 or later, and for the architecture of its image. The kernel needs no signature.
-One that you build yourself also needs `CONFIG_BLK_DEV_INITRD`, `CONFIG_BINFMT_ELF`, `CONFIG_PROC_FS`, `CONFIG_SYSFS` and
-`CONFIG_DEVTMPFS`. The kernels of distributions have them.
+(`CONFIG_EFI_STUB`), of version 5.9 or later, and for the architecture of its image. The kernel needs no signature.
+One that you build yourself also needs `CONFIG_BLK_DEV_INITRD`, `CONFIG_BINFMT_ELF`, `CONFIG_PROC_FS`, `CONFIG_RD_ZSTD`,
+`CONFIG_SYSFS` and `CONFIG_DEVTMPFS`. The kernels of distributions have them. castor cannot see which
+options a finished kernel has. Without `CONFIG_RD_ZSTD`, or with Linux 5.8, the system starts with a kernel panic. Linux often
+prints `compression method zstd not configured` before it.
 
 The drivers that your program needs, such as that of the network card, must be in the kernel itself. As an alternative,
 put the modules in the image, and let your program load them. With Secure Boot on, the kernel of most distributions loads
@@ -394,7 +398,8 @@ the kernel, the command line and each file of the image. The signature does not 
 ## What castor refuses
 
 - Two images for one architecture, an image without a kernel for its architecture, and a kernel without an image.
-- For each architecture, a kernel of more than 128 MiB, or a kernel and files of more than 1 GiB together.
+- For each architecture, a kernel of more than 128 MiB, or a kernel and files that have more than 1 GiB
+  together before the compression.
   castor knows the size of a kernel of `linux_kernel` only after `castor build` has compiled it.
 - An OCI image `web.iso` next to an ISO image `web`, because both would be `out/web.iso`.
 - A key that does not belong to the certificate, that is not RSA, or that a password protects. For a key in the older form

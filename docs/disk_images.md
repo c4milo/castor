@@ -384,7 +384,8 @@ of these changes, the snapshot and the AMI get another text.
 today. It finds the snapshot and the AMI by the tags `castor:project` and `castor:name`, among those that the account owns.
 When the text is another one, castor shows that `description` or `ami_name` differs, and that this forces a replacement. The cause can be a file of the
 image, the kernel, the command line or the certificate. A new version of castor can also be the cause, because the disk has
-programs of castor, and because castor can change its kernel options or its compiler. A change of `uefi_data` replaces only
+programs of castor, and because castor can change its kernel options, its compiler
+or how it compresses the files. A change of `uefi_data` replaces only
 the AMI.
 
 A backup of an instance or a volume can have its tags, also those of castor. AWS Backup, for example, copies them to the
@@ -396,8 +397,9 @@ compare the snapshot of an AMI with the one that the file declares. It also does
 
 ## What castor refuses
 
-- A kernel for another architecture than that of the image, a kernel of more than 128 MiB, or a kernel and files of more than
-  1 GiB together. castor knows the size of a kernel of `linux_kernel` only after it has compiled it.
+- A kernel for another architecture than that of the image, a kernel of more than 128 MiB, or a kernel and files that have
+  more than 1 GiB together before the compression. castor knows the size of a kernel of `linux_kernel` only after it
+  has compiled it.
 - An OCI image `web.img` next to a disk image `web`, because both would be `out/web.img`.
 - A disk with a certificate in an AMI without `uefi_data`, because Secure Boot would be off. It also refuses `uefi_data` for a
   disk without a certificate, because Secure Boot would refuse the disk.

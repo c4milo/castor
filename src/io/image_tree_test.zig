@@ -3,6 +3,7 @@ const std = @import("std");
 const castor = @import("castor");
 const oci = @import("oci");
 const Fixture = @import("layer_files_test.zig").Fixture;
+const read_initramfs = @import("layer_files_test.zig").read_initramfs;
 
 const Entry = oci.tar.Entry;
 const File = castor.ImageFiles.Entry;
@@ -212,13 +213,12 @@ test "an initramfs keeps owners, symbolic links and hard links" {
     try configuration.init(testing.allocator, .{ .file_reader = fixture.files.reader() });
     defer configuration.deinit(testing.allocator);
     try configuration.run("a.star", "oci_image(name = 'web', rootfs = 'root.tar', architecture = 'arm64', entrypoint = ['/bin/app'])");
-    var archive: std.Io.Writer.Allocating = .init(testing.allocator);
-    defer archive.deinit();
-    _ = try fixture.files.write_initramfs(&configuration.images.entries.items[0], "first program", &archive.writer);
+    const archive = try read_initramfs(&fixture.files, &configuration.images.entries.items[0]);
+    defer testing.allocator.free(archive);
 
     var number: ?u32 = null;
     var found: usize = 0;
-    var rest: []const u8 = archive.written();
+    var rest: []const u8 = archive;
     while (rest.len > 0) {
         // Its number, the mode, the owner, the group, the count of names, and the size at 54.
         var numbers: [5]u32 = undefined;

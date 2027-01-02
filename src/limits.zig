@@ -78,7 +78,7 @@ pub const rootfs_path_bytes_max: usize = 16 << 20;
 pub const image_documents_bytes: usize = 64 << 10;
 /// For each kernel of an ISO image or a disk image. castor keeps it in memory.
 pub const kernel_bytes_max: u64 = 128 << 20;
-/// For the kernel and the files of one system together. They must fit twice in the memory of a computer.
+/// For the kernel and the files of one system together, before the compression. Linux gives the files half of the memory at most.
 pub const system_bytes_max: u64 = 1 << 30;
 /// The most that Linux takes on amd64. On arm64, it is the same.
 pub const kernel_cmdline_characters_max: usize = 2047;

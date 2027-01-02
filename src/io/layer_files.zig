@@ -1,6 +1,6 @@
 //! Makes the layer of an image from its `rootfs` and its files: a tar file without times. A file of this computer gives only
 //! its bytes, and whether it is executable. An entry of the `rootfs` keeps its owner and its permissions too. For an ISO image
-//! or a disk image, castor writes the same entries as an initramfs.
+//! or a disk image, castor writes the same entries as a compressed initramfs.
 const std = @import("std");
 const boot = @import("boot");
 const castor = @import("castor");
@@ -21,6 +21,8 @@ const Tree = image_tree.Tree;
 const executable_mode = image_tree.executable_mode;
 /// The mode of any other file.
 const file_mode = 0o644;
+/// Compresses an initramfs. Its bytes do not depend on the computer. It is large, about 4 MiB.
+const Compressor = stdx.compress.zstd.IoWriter(.{});
 
 pub const LayerFiles = struct {
     /// The paths on this computer start at its folder.
@@ -106,17 +108,21 @@ pub const LayerFiles = struct {
         return blob.finish();
     }
 
-    /// Writes the initramfs of a system: `init_program`, and then the files and the entrypoint of the image.
+    /// Writes the initramfs of a system, compressed with zstd: `init_program`, and then the files and the entrypoint of the image.
     pub fn write_initramfs(files: *LayerFiles, image: *const castor.Image, init_program: []const u8, out: *Io.Writer) error{ Refused, WriteFailed }!oci.Descriptor {
         var tree: Tree = undefined;
         defer tree.deinit();
         try tree.init(files, image.declaration.content());
         var buffer: [64 << 10]u8 = undefined;
         var blob: oci.BlobWriter = .init(files.crypto, out, &buffer);
-        var archive: boot.initramfs.Archive = .{ .out = &blob.hashed.writer };
+        const compressor = tree.arena.allocator().create(Compressor) catch |err| return files.refuse_path(image.declaration.name, err);
+        var compressor_buffer: [64 << 10]u8 = undefined;
+        compressor.init(&blob.hashed.writer, &compressor_buffer, files.crypto.features);
+        var archive: boot.initramfs.Archive = .{ .out = &compressor.interface };
         try archive.start(init_program, image.declaration.entrypoint);
         try files.write_entries(&tree, &archive);
         try archive.end();
+        try compressor.finish();
         return blob.finish();
     }
 

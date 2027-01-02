@@ -101,8 +101,9 @@ def disks(image: OciImage, architecture: str) -> None:
 STAR
 "$castor" build --secure-boot-key key.pem app/image.star out
 iso=$folder/out/system.iso
-# The same length, in the files of each system.
-LC_ALL=C sed 's/file systems: right/file systems: wrong/' "$iso" > damaged.iso
+# The same length, in the command line of each system. Its files are compressed.
+LC_ALL=C sed 's/ttyAMA0 panic=1/ttyAMA0 panic=2/' "$iso" > damaged.iso
+! cmp -s "$iso" damaged.iso || fail 'the ISO image has no command line to change'
 
 # The owner of the keys, any GUID.
 owner=77fa9abd-0359-4d32-bd60-28f4e78f784b
@@ -229,7 +230,7 @@ test_architecture() {
   cp --sparse=always empty.img stopped.img
   for block in 1 $((128 * 2048 - 1)); do dd if=/dev/zero of=stopped.img bs=512 seek=$block count=1 conv=notrunc status=none; done
   cp --sparse=always empty.img changed.img
-  printf 'X' | dd of=changed.img bs=1 seek="$(LC_ALL=C grep -abo 'file systems: right' changed.img | head -n 1 | cut -d : -f 1)" conv=notrunc status=none
+  printf 'X' | dd of=changed.img bs=1 seek="$(LC_ALL=C grep -abo 'ttyAMA0 panic=1' changed.img | head -n 1 | cut -d : -f 1)" conv=notrunc status=none
   for disk in unsigned signed; do
     cp --sparse=always "$folder/out/$disk-$architecture.img" $disk.img
     cp --sparse=always $disk.img $disk.img.before
