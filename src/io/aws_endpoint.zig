@@ -6,7 +6,7 @@ const Address = http_client.Address;
 
 /// The slices are those of the text.
 pub const LocalEndpoint = struct {
-    /// castor looks up no name, so that `localhost` cannot be another computer.
+    /// castor does not look up the host of the emulator, so that `localhost` cannot be another computer.
     addresses: []const Address,
     port: u16,
     /// The host and the port, as the request signs and sends them.

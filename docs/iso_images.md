@@ -8,7 +8,9 @@ that starts without an installation, make a [disk image](disk_images.md) instead
 The ISO image works in three places:
 
 - As a CD of a virtual machine.
-- As the virtual CD of the BMC of a server, the small computer that controls the server over the network.
+- As the virtual CD of the BMC of a server, the small computer that controls the server over the network. The BMC needs
+  the URL of the image. [`aws.s3_object`](aws.md#iso-images-in-a-bucket) declares the image as an object in a bucket, and
+  castor shows its URL.
 - On a USB stick.
 
 One ISO image can start on both amd64 and arm64. The computer needs UEFI. That is the common standard of firmware, the
@@ -98,7 +100,8 @@ sha256:c06645e46e26379352b0cca1803e7c6c599fde3e9a7c1e4ecbc33e627443ecfd  out/web
 ```
 
 The last digest is that of the ISO image. The same version of castor, the same files and the same key give the same ISO
-image on each computer. `castor show` needs no key.
+image on each computer. `castor show` needs no key. When a file declares an
+`aws.s3_object`, `castor show` also reads all files of the image, to find its URL.
 
 ## Install
 

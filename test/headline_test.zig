@@ -43,6 +43,19 @@ test "a trust policy that lets others in" {
     });
 }
 
+test "the policy of a bucket for everybody" {
+    const start = "region = aws.region(account = production, name = 'us-east-1')\nfiles = aws.s3_bucket(name = 'files', region = region)\naws.s3_bucket_policy(bucket = files, statements = [Statement(principals = [Principal(aws = '*')], resources = ['arn:aws:s3:::files/*'], actions = ";
+    const conditions = "Add conditions that say who, as in {\"IpAddress\": {\"aws:SourceIp\": [\"203.0.113.10/32\"]}}";
+    try expect_parts(start ++ "['s3:PutObject'])])", .{
+        .headline = "The principal \"*\" is everybody on the internet, so without conditions the statement can allow only s3:GetObject, for objects",
+        .help = conditions ++ ", or allow only s3:GetObject for objects, such as arn:aws:s3:::example-files/*",
+    });
+    try expect_parts(start ++ "['s3:GetObject'])])", .{
+        .headline = "The principal \"*\" is everybody on the internet, and the bucket files blocks public access",
+        .help = conditions ++ ", or let everybody download the objects with public_access_block_configuration = PublicAccessBlockConfiguration(block_public_policy = False, restrict_public_buckets = False) in aws.s3_bucket",
+    });
+}
+
 test "a trust policy with a value that no token can have" {
     const sub = "'token.actions.githubusercontent.com:sub': [";
     const like = "'StringLike': {" ++ sub ++ "'repo:octo-org/octo-repo:*']}, ";

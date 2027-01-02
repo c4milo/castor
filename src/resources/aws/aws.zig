@@ -41,6 +41,8 @@
 //!   `ReplicationConfiguration`, and `replication_role` is the `Role` in the last one. `tag_filters` is a dict.
 //!   `default_retention` is in the `Rule` of `ObjectLockConfiguration`. `delete_marker_replication` is its `Status`.
 //!   `replica_kms_key_id` is in `EncryptionConfiguration`, and also enables `SseKmsEncryptedObjects`. `statements` of a bucket policy is `PolicyDocument`.
+//!   `s3_object` is an `Object` in the API of S3, because CloudFormation has no such type. Its `prefix` is the start of its `Key`, and `iso_image`
+//!   is castor's own.
 //! - IAM: `statements` is `PolicyDocument`, and `assume_role_policy` is `AssumeRolePolicyDocument`. `policies` is a dict
 //!   from `PolicyName` to `PolicyDocument`. `managed_policies` holds policies of the files, whose ARNs are a part of
 //!   `ManagedPolicyArns`. `permissions_boundary` holds a policy of the files, and `permissions_boundary_arn` the ARN of
@@ -82,8 +84,10 @@ const s3_bucket_policy = @import("s3_bucket_policy.zig");
 const s3_cors = @import("s3_cors.zig");
 const s3_encryption = @import("s3_encryption.zig");
 const s3_lifecycle = @import("s3_lifecycle.zig");
+const s3_object = @import("s3_object.zig");
 const s3_object_filter = @import("s3_object_filter.zig");
 const s3_replication = @import("s3_replication.zig");
+const s3_website = @import("s3_website.zig");
 const secrets_manager = @import("secrets_manager.zig");
 const security_group = @import("security_group.zig");
 const statement = @import("statement.zig");
@@ -161,6 +165,7 @@ pub const Resource = union(enum) {
     ecr_image: ecr.EcrImage,
     s3_bucket: s3_bucket.S3Bucket,
     s3_bucket_policy: s3_bucket_policy.S3BucketPolicy,
+    s3_object: s3_object.S3Object,
     secrets_manager_secret: secrets_manager.SecretsManagerSecret,
     iam_managed_policy: iam.IamManagedPolicy,
     iam_role: iam.IamRole,
@@ -226,6 +231,7 @@ const value_types = .{
     s3_replication.StorageClass,
     s3_replication.ReplicationDestination,
     s3_replication.ReplicationRule,
+    s3_website.WebsiteConfiguration,
     statement.Effect,
     statement.Principal,
     statement.Statement,

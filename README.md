@@ -464,7 +464,7 @@ regions of the file, castor lists the resources of the project that the file doe
 | [Container images](docs/aws.md#container-images) | `aws.ecr_repository`, `aws.ecr_image` |
 | Load balancers and DNS | `aws.load_balancer`, `aws.target_group`, `aws.listener`, `aws.listener_rule`, `aws.route53_hosted_zone`, `aws.route53_record_set` |
 | Databases | `aws.db_instance`, `aws.db_subnet_group`, `aws.db_parameter_group` |
-| Storage and access | `aws.s3_bucket`, `aws.s3_bucket_policy`, `aws.secrets_manager_secret`, `aws.iam_role`, `aws.iam_managed_policy`, `aws.iam_instance_profile`, `aws.iam_oidc_provider`, `aws.iam_saml_provider` |
+| Storage and access | `aws.s3_bucket`, `aws.s3_bucket_policy`, `aws.s3_object`, `aws.secrets_manager_secret`, `aws.iam_role`, `aws.iam_managed_policy`, `aws.iam_instance_profile`, `aws.iam_oidc_provider`, `aws.iam_saml_provider` |
 | CoreWeave networks and clusters | `coreweave.networking_vpc`, `coreweave.cks_cluster` |
 | CoreWeave object storage | `coreweave.object_storage_bucket`, `coreweave.object_storage_bucket_versioning`, `coreweave.object_storage_bucket_lifecycle_configuration`, `coreweave.object_storage_bucket_policy`, `coreweave.object_storage_bucket_settings`, `coreweave.object_storage_bucket_inventory`, `coreweave.object_storage_access_key`, `coreweave.object_storage_organization_access_policy` |
 | CoreWeave access and registry | `coreweave.iam_service_account`, `coreweave.iam_access_policy`, `coreweave.workload_federation_oidc_config`, `coreweave.iam_service_account_oidc_trust_config`, `coreweave.container_registry_namespace`, `coreweave.container_registry_access_configuration`, `coreweave.container_registry_lifecycle_policy` |
@@ -490,6 +490,7 @@ in git. [Keep a value out of the output](docs/functions.md#keep-a-value-out-of-t
 [examples/host_system.star](examples/host_system.star) makes one from a root file system with systemd, and an ISO image.
 [ISO images](docs/iso_images.md) explains `iso_image`, and how to install an image on a computer with it.
 [examples/install_images.star](examples/install_images.star) makes one for each machine of a rack, for amd64 and arm64.
+[examples/iso_bucket.star](examples/iso_bucket.star) declares one in a bucket, from which the BMCs of a data center can download it.
 [examples/compiled_kernel.star](examples/compiled_kernel.star) lets castor compile the kernel, with WireGuard in it.
 [Disk images and AMIs](docs/disk_images.md) explains `disk_image`, `aws.ebs_snapshot` and `aws.image`, and
 [examples/ami.star](examples/ami.star) declares an instance that starts from an AMI with one program and a kernel that castor
