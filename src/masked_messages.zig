@@ -9,14 +9,23 @@ const type_name = "Masked";
 /// What castor prints in place of a message that can have a part of a masked text.
 pub const hidden_message = "a mistake in the text of mask, and castor does not print its message";
 
-/// Whether the message of a mistake inside a call of `mask` can have a part of the text, as `Keyword token not found` does.
+/// Whether the message of a mistake inside a call of `mask` can have a part of the text, as `undefined: token` does.
 /// castor knows only which messages have none, and the text itself can have the words of one of them.
 pub fn can_have_text(message: []const u8) bool {
-    // The file chose the text of `fail` itself. The others have only types and a limit.
-    for ([_][]const u8{ "fail: ", "mask: missing argument for text", "mask: the files mask more than ", "unknown binary op: ", "cannot format a value of type " }) |start| {
+    // The file chose the text of `fail` itself. The others have only types, signs of the syntax and a limit.
+    for ([_][]const u8{ "fail: ", "mask: the files mask more than ", "unknown binary op: ", "cannot format a value of type ", "got ", "an element: got ", "a value: got ", "unexpected newline in string", "unexpected end of file in string" }) |start| {
         if (std.mem.startsWith(u8, message, start)) return false;
     }
-    return !is_type_mistake(message);
+    return !is_type_mistake(message) and !is_argument_count(message);
+}
+
+/// Whether the message has the form `len: missing argument for x` or `mask: got 2 arguments, want at most 1`.
+fn is_argument_count(message: []const u8) bool {
+    const function, const problem = std.mem.cut(u8, message, ": ") orelse return false;
+    if (!is_function_name(function)) return false;
+    if (std.mem.cutPrefix(u8, problem, "missing argument for ")) |parameter| return is_word(parameter);
+    const count = std.mem.cutPrefix(u8, problem, "got ") orelse return false;
+    return count.len > 0 and std.ascii.isDigit(count[0]);
 }
 
 /// Whether the message has the form `len: for parameter 1: got int, want str`.
@@ -47,7 +56,7 @@ pub fn explain(parts: MessageParts, message: []const u8) ?MessageParts {
     var explained = parts;
     if (std.mem.eql(u8, message, hidden_message)) {
         explained.headline = "The text in mask() has a mistake";
-        explained.help = "The message can have a part of the text, so castor does not print it. To read it, make the text outside mask()";
+        explained.help = "The message can have a part of the text, so castor does not print it. Put quotes around the text, and check the names of variables, functions and arguments. mask() takes one argument, text";
     } else if (is_part_of_text(message)) {
         explained.headline = "A masked value cannot be a part of another text";
         explained.help = "Make the whole text first, and then mask it, as in mask(\"TOKEN=\" + token)";
