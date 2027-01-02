@@ -95,14 +95,15 @@ docker build --platform linux/amd64 --build-arg RUNTIME_PACKAGES= --output type=
 test/host_test.sh zig-out/bin/castor amd64 /tmp/root.tar /tmp/other_root.tar /bin/busybox
 ```
 
-After a change to `src/linux_kernel/`, compile the default kernel for both architectures. `test/kernel_digests.txt` has the
-digests, and each computer must give the same. Write new ones into it when your change gives others, and CI then checks them on
-Linux for amd64 and arm64, with Docker and with Podman:
+After a change to `src/linux_kernel/`, compile the default kernel for both architectures, and the kernel with BTF for
+amd64. `test/kernel_digests.txt` has the digests, and each computer must give the same. Write new ones into it when your change
+gives others, and CI then checks them on Linux for amd64 and arm64, with Docker and with Podman:
 
 ```sh
 zig build
 test/kernel_test.sh zig-out/bin/castor amd64
 test/kernel_test.sh zig-out/bin/castor arm64
+test/kernel_test.sh zig-out/bin/castor amd64-btf
 ```
 
 To take a newer Linux, change `default_version` and `default_sha256` in `src/linux_kernel/linux_kernel.zig`, and do the same.

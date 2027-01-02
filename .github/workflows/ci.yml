@@ -58,14 +58,15 @@ jobs:
 
   # Each computer and each container program must give the kernel whose digest is in test/kernel_digests.txt.
   kernel:
-    name: Compile the kernel for ${{ matrix.architecture }} (${{ matrix.platform.name }})
+    name: Compile the kernel for ${{ matrix.kernel }} (${{ matrix.platform.name }})
     strategy:
       fail-fast: false
       matrix:
         platform:
           - { name: Linux x86-64, runner: ubuntu-26.04, program: docker }
           - { name: Linux arm64, runner: ubuntu-26.04-arm, program: podman }
-        architecture: [amd64, arm64]
+        # amd64-btf also has BTF, for tools that use eBPF.
+        kernel: [amd64, arm64, amd64-btf]
     runs-on: ${{ matrix.platform.runner }}
     timeout-minutes: 120
     steps:
@@ -76,13 +77,13 @@ jobs:
       - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ${{ runner.temp }}/castor/kernels
-          key: kernel-${{ matrix.architecture }}-on-${{ matrix.platform.runner }}-${{ hashFiles('src/linux_kernel/**', 'src/io/kernel_cache.zig') }}
+          key: kernel-${{ matrix.kernel }}-on-${{ matrix.platform.runner }}-${{ hashFiles('src/linux_kernel/**', 'src/io/kernel_cache.zig') }}
       - run: zig build --release=safe
       - name: Install Podman
         if: matrix.platform.program == 'podman'
         run: command -v podman || sudo apt-get install --yes podman
       - name: Compile the kernel, and compare its digest
-        run: KERNEL_CACHE=$RUNNER_TEMP test/kernel_test.sh zig-out/bin/castor ${{ matrix.architecture }} --container-program ${{ matrix.platform.program }}
+        run: KERNEL_CACHE=$RUNNER_TEMP test/kernel_test.sh zig-out/bin/castor ${{ matrix.kernel }} --container-program ${{ matrix.platform.program }}
 
   boot:
     name: Install from an ISO image

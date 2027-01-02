@@ -14,7 +14,7 @@ RUN archive=http://snapshot.debian.org/archive time=20261230T000000Z \
         "$archive/debian-security/$time trixie-security" > /etc/apt/sources.list \
     && apt-get update \
     && DEBIAN_FRONTEND=noninteractive apt-get install --yes --no-install-recommends \
-        bc bison ca-certificates clang curl flex libc6-dev libelf-dev libssl-dev lld llvm make perl python3 xz-utils zstd
+        bc bison ca-certificates clang curl dwarves flex libc6-dev libelf-dev libssl-dev lld llvm make perl python3 xz-utils zstd
 # Such as 7.3.11.
 ARG LINUX_VERSION
 # The SHA-256 of linux-<version>.tar.xz.
