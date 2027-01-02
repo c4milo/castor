@@ -398,12 +398,17 @@ test "an error of a second connection says whether the server received the reque
     }
 }
 
-test "the client refuses a wrong name, an expired certificate and an unknown root" {
+test "the client refuses a wrong name, an expired certificate and a root that is unknown, expired or not a CA" {
     const server = @embedFile("test_tls/server.pem");
     const root = @embedFile("test_tls/root.pem");
     for ([_]struct { colibri.tls_provider.Alert, []const u8, []const u8, []const u8 }{
         .{ .bad_certificate, server, root, "example.com" },
         .{ .certificate_expired, @embedFile("test_tls/expired.pem"), root, "localhost" },
+        .{ .certificate_expired, server, @embedFile("test_tls/expired_root.pem"), "localhost" },
+        .{ .unsupported_certificate, server, @embedFile("test_tls/not_ca_root.pem"), "localhost" },
+        .{ .unsupported_certificate, server, @embedFile("test_tls/no_key_usage_root.pem"), "localhost" },
+        .{ .unsupported_certificate, server, @embedFile("test_tls/not_critical_root.pem"), "localhost" },
+        .{ .bad_certificate, server, @embedFile("test_tls/version_1_root.pem"), "localhost" },
         .{ .unknown_ca, server, @embedFile("test_tls/other_root.pem"), "localhost" },
     }) |case| {
         var http: HttpClient = undefined;

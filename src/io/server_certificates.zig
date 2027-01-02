@@ -43,7 +43,7 @@ test "the SHA-256 of each public key" {
     const crypto = stdx.crypto.init(.detect(), random.interface());
     const one = try ServerCertificates.parse(certificate, &crypto);
     // openssl x509 -in server.pem -noout -pubkey | openssl pkey -pubin -outform der | openssl sha256
-    try testing.expectEqualStrings("a5411cf37e4792188ae31ede0a68d6a6418ccfdf4278c5720cf65729b0691312", &std.fmt.bytesToHex(one.slice()[0], .lower));
+    try testing.expectEqualStrings("707900dd88b04fbfd286890ceb6368399cb271eb227f9ed1e3967a775d9b8189", &std.fmt.bytesToHex(one.slice()[0], .lower));
     const two = try ServerCertificates.parse("web-1\n" ++ certificate ++ @embedFile("test_tls/root.pem"), &crypto);
     try testing.expectEqual(2, two.slice().len);
     try testing.expectEqual(one.pins[0], two.pins[0]);

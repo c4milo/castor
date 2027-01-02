@@ -77,7 +77,7 @@ const temporary_help = "Add aws_session_token to the profile, or set AWS_SESSION
 const answer_help = "Check that AWS_ENDPOINT_URL is the URL of the emulator";
 const bundle_help = "Check the path and the permissions of the file, or remove " ++ root_certificates.variable ++ ". Without it, castor trusts the root certificates of this computer";
 const handshake_help = "castor needs TLS 1.3 with the post-quantum key exchange X25519MLKEM768. Check that the server has both, and that the port is the one for https";
-const certificate_help = "Make one with the subject alternative name localhost, the key usage digitalSignature and the extended key usage serverAuth. Its key must be RSA with 2048 to 4096 bits, P-256 or P-384. It cannot be the certificate of an authority, which has CA:TRUE";
+const certificate_help = "Check both certificates. The certificate of the server needs the subject alternative name localhost, the key usage digitalSignature and the extended key usage serverAuth, and no CA:TRUE. Its key must be RSA with 2048 to 4096 bits, P-256 or P-384. The root certificate needs the critical basic constraint CA:TRUE and the key usage keyCertSign. So one certificate cannot be both";
 
 /// The words for an error of castor or of the network, or null for an error that has nothing to do with the connection.
 pub fn from_error(context: Context, err: anyerror) ?ConnectionFailure {
@@ -109,9 +109,9 @@ fn from_alert(context: Context) ConnectionFailure {
     // With the origin `local`, castor refused the certificate of the server.
     if (context.alert) |alert| if (alert.origin == .local) switch (alert.description) {
         .unknown_ca => return context.failure(.tls_failed, "castor does not trust the authority that signed the certificate of the server", "Set " ++ root_certificates.variable ++ " to a PEM file with the root certificate of that authority. An emulator often has its own authority"),
-        .certificate_expired => return context.failure(.tls_failed, "The certificate of the server has expired, or is not valid yet", "Check the clock of this computer, and then the certificate"),
-        .bad_certificate => return context.failure(.tls_failed, "The certificate of the server is for another name, or is not valid", "Check the host in AWS_ENDPOINT_URL, and that the certificate has it as a subject alternative name"),
-        .unsupported_certificate => return context.failure(.tls_failed, "castor cannot use the certificate of the server", certificate_help),
+        .certificate_expired => return context.failure(.tls_failed, "The certificate of the server or of its authority has expired, or is not valid yet", "Check the clock of this computer. Then check the dates of the certificate of the server, and of the root certificate in " ++ root_certificates.variable ++ " or on this computer"),
+        .bad_certificate => return context.failure(.tls_failed, "The certificate of the server is for another name, or one of the two certificates is not valid", "Check that the certificate of the server has the host in AWS_ENDPOINT_URL as a subject alternative name. Check also that both certificates have the X.509 version 3"),
+        .unsupported_certificate => return context.failure(.tls_failed, "castor cannot use the certificate of the server or of its authority", certificate_help),
         else => {},
     };
     return context.failure(.tls_failed, "The TLS connection failed", handshake_help);
@@ -343,6 +343,7 @@ test "each TLS failure has words" {
         .{ .certificate_expired, .local, "clock" },
         .{ .bad_certificate, .local, "subject alternative name" },
         .{ .unsupported_certificate, .local, "serverAuth" },
+        .{ .unsupported_certificate, .local, "keyCertSign" },
         // The server refused castor.
         .{ .unknown_ca, .peer, "X25519MLKEM768" },
         .{ .handshake_failure, .peer, "X25519MLKEM768" },
