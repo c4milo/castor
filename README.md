@@ -232,7 +232,7 @@ AWS › production 222222222222 › us-east-1
 | Sign | The resource |
 | --- | --- |
 | `=` | Is unchanged |
-| `~` | Differs, and AWS can change it. For some fields, the instance must stop first. For a host, the drive has another image, and `castor apply` can replace it |
+| `~` | Differs, and AWS can change it. `stops the instance` marks a field that AWS can change only while the instance is stopped. For a host, the drive has another image, and `castor apply` can replace it |
 | `±` | Differs in a field that AWS cannot change, so castor must replace it. `forces replacement` marks the field |
 | `+` | Is in the file, and not in the emulator, so castor would create it. For a host, the drive is empty |
 | `?` | Has the tag `castor:project` of this project in the emulator, and is not in the file |
@@ -291,7 +291,8 @@ AWS › production 222222222222 › us-east-1   11 to create
 ![`castor apply` in a terminal, during a run in two regions: two resources exist already, each running resource has a spinner and its time, and a bar shows how many are done](docs/apply_progress.png)
 
 At the end, the lines with a spinner and the bar disappear, and the last line has the total, such as `11 created   9s`. Run
-the command again to check the result. castor lists what the emulator has, with the sign `=`:
+the command again to check the result. castor lists the resources of the file that the emulator has
+already, with the sign `=`:
 
 ```console
 $ castor apply examples/network_base.star

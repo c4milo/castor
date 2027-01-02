@@ -98,24 +98,23 @@ pub const ProgressView = struct {
 
     fn write_region_start(view: ProgressView, region: location_module.Region, index: usize) Error!void {
         const counts = view.count_in_region(index);
-        if (counts.existing + counts.creates + counts.waits == 0) return;
+        if (counts.existing + counts.creates + counts.unfinished == 0) return;
         const account = view.resources.get(region.account);
         try view.canvas.print(.name, "AWS › {f}", .{VisibleText{ .text = account.name }});
         try view.canvas.print(.quiet, " {s} › ", .{account.id});
         try view.canvas.write(.place, region.name);
         if (counts.creates > 0) try view.canvas.print(.plain, "   {d} to create", .{counts.creates});
-        if (counts.waits > 0) try view.canvas.print(.plain, "{s}{d} to finish", .{ if (counts.creates > 0) ", " else "   ", counts.waits });
+        if (counts.unfinished > 0) try view.canvas.print(.plain, "{s}{d} to finish", .{ if (counts.creates > 0) ", " else "   ", counts.unfinished });
         try view.canvas.end_line();
     }
 
-    /// `waits` counts those of an earlier run that castor finishes.
-    const RegionCounts = struct { existing: usize = 0, creates: usize = 0, waits: usize = 0 };
+    const RegionCounts = struct { existing: usize = 0, creates: usize = 0, unfinished: usize = 0 };
 
     fn count_in_region(view: ProgressView, region: usize) RegionCounts {
         var counts: RegionCounts = .{};
         for (view.apply.items, 0..) |item, index| {
             if (location_of(view.resources, index).region.?.index != region) continue;
-            const count = if (item.status == .same) &counts.existing else if (view.apply.work_of(index).was_there) &counts.waits else &counts.creates;
+            const count = if (item.status == .same) &counts.existing else if (view.apply.work_of(index).was_there) &counts.unfinished else &counts.creates;
             count.* += 1;
         }
         return counts;
@@ -225,10 +224,10 @@ pub const ProgressView = struct {
     /// The columns of `unchanged` and `finishing`, the longest words.
     const status_columns = 9;
 
-    fn write_status(view: ProgressView, words: []const u8, style: uikit.Style, has_more: bool) Error!void {
+    fn write_status(view: ProgressView, words: []const u8, style: uikit.Style, has_next_column: bool) Error!void {
         try view.canvas.write(.plain, "  ");
         try view.canvas.write(style, words);
-        if (has_more) try view.canvas.terminal.writer.splatByteAll(' ', status_columns -| words.len);
+        if (has_next_column) try view.canvas.terminal.writer.splatByteAll(' ', status_columns -| words.len);
     }
 
     /// Writes two spaces, and then the time with its end at the same column as others of less than 10 minutes.

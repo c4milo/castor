@@ -230,7 +230,7 @@ not finished, in the order of the files. It writes them at the end of the run:
 | `not_created` | The run ended before castor created it |
 
 In this `summary`, `same` counts the resources that the emulator had already, and `undeclared` those of the project that no
-file declares. The exit status is 0 only when `failed`, `skipped`,
+file declares. The text output calls the first ones `unchanged`. The exit status is 0 only when `failed`, `skipped`,
 `stopped` and `not_created` are 0.
 
 During the run, castor writes a `progress` line to the standard error for each resource that has ended. It has the members of
