@@ -578,7 +578,7 @@ def run(program, folder):
         castor.expect(0, "\n+ 12 new\n")
 
         ids = make_resources(ec2)
-        castor.expect(0, "us-east-1\n\n= 12 the same\n")
+        castor.expect(0, "us-east-1\n\n= 12 unchanged\n")
 
         ec2.modify_subnet_attribute(SubnetId=ids["subnet"], MapPublicIpOnLaunch={"Value": True})
         ec2.create_tags(Resources=[ids["vpc"]], Tags=[{"Key": "team", "Value": "other"}])
@@ -592,7 +592,7 @@ def run(program, folder):
             'tags.team  "other" → "web"',
             " + aws.volume data  web.star:",
             " ? aws.vpc old  vpc-",
-            "= 8 the same, ~ 3 to change, + 1 new, ? 1 not declared\n",
+            "= 8 unchanged, ~ 3 to change, + 1 new, ? 1 not declared\n",
         )
 
         check_projects(castor, ec2, ids["vpc"])
@@ -642,7 +642,7 @@ def check_accounts(castor, vpc):
         command="identity",
     )
     # Only the second account has the VPC.
-    castor.expect(0, "= 1 the same, + 1 new\n")
+    castor.expect(0, "= 1 unchanged, + 1 new\n")
 
     castor.write(ACCOUNTS + REFUSED_ROLE)
     castor.expect(1, "AWS does not let these credentials assume the role", "role      arn:aws:iam::555555555555:role/refused", "castor compared nothing, because 1 of 3 regions is not ready")
@@ -666,7 +666,7 @@ def compare_connections(castor, ec2, elb):
         0,
         "network_load_balancers  [arn:aws:elasticloadbalancing:",
         "[aws.load_balancer \"app\"]\n",
-        "= 14 the same, ~ 1 to change, · 1 not compared\n",
+        "= 14 unchanged, ~ 1 to change, · 1 not compared\n",
     )
     # moto removes the name of the list when the request does not repeat it.
     ec2.modify_managed_prefix_list(
@@ -679,7 +679,7 @@ def compare_connections(castor, ec2, elb):
         "entries  + 192.0.2.0/24",
         "acceptance_required     False → True",
         " + aws.vpc_peering_connection app-data  web.star:",
-        "= 11 the same, ~ 3 to change, + 1 new, · 1 not compared\n",
+        "= 11 unchanged, ~ 3 to change, + 1 new, · 1 not compared\n",
     )
 
 
@@ -692,7 +692,7 @@ def compare_ipv6(castor, ec2):
     castor.expect(
         0,
         "ipv6_cidr_block_index  None → 10",
-        "= 6 the same, ~ 1 to change\n",
+        "= 6 unchanged, ~ 1 to change\n",
     )
     ec2.modify_subnet_attribute(SubnetId=ids["subnet"], AssignIpv6AddressOnCreation={"Value": True})
     ec2.delete_egress_only_internet_gateway(EgressOnlyInternetGatewayId=ids["outbound"])
@@ -715,16 +715,16 @@ def compare_vpn(castor, ec2):
         "transit_gateway_route_table  ",
         "forces replacement\n",
         "transit_gateway_attachment  None → aws.transit_gateway_attachment \"web\"",
-        "= 12 the same, ~ 1 to change, ± 1 to replace\n",
+        "= 12 unchanged, ~ 1 to change, ± 1 to replace\n",
     )
     ec2.delete_transit_gateway_route(TransitGatewayRouteTableId=ids["table"], DestinationCidrBlock="10.9.0.0/16")
     ec2.delete_vpn_connection(VpnConnectionId=ids["side-link"])
-    castor.expect(0, " + aws.vpn_connection side  web.star:", "= 10 the same, ~ 1 to change, ± 1 to replace, + 2 new\n")
+    castor.expect(0, " + aws.vpn_connection side  web.star:", "= 10 unchanged, ~ 1 to change, ± 1 to replace, + 2 new\n")
     # A connection to the transit gateway, where the file declares the virtual private gateway.
     ec2.create_vpn_connection(
         Type="ipsec.1", CustomerGatewayId=ids["office"], TransitGatewayId=ids["hub"], TagSpecifications=tags("vpn-connection", "side")
     )
-    castor.expect(0, f"vpn_gateway  {ids['hub']} → aws.vpn_gateway \"web\"", "= 10 the same, ~ 2 to change, ± 1 to replace, + 1 new\n")
+    castor.expect(0, f"vpn_gateway  {ids['hub']} → aws.vpn_gateway \"web\"", "= 10 unchanged, ~ 2 to change, ± 1 to replace, + 1 new\n")
     side = next(line for line in castor.read_json("apply") if line.get("function") == "aws.vpn_connection" and line.get("name") == "side")
     declared = {"ref": "aws.vpn_gateway", "name": "web", "account": side["account"], "region": "us-east-2"}
     assert side["differences"] == [{"field": "vpn_gateway", "declared": declared, "actual": ids["hub"], "change": "in_place"}], side
@@ -741,7 +741,7 @@ def compare_images(castor, ec2):
     ami_name = next(line["ami_name"] for line in lines if line.get("function") == "aws.image")
     description = next(line["description"] for line in lines if line.get("function") == "aws.ebs_snapshot")
     ids = make_images(ec2, ami_name, description)
-    castor.expect(0, "= 6 the same\n")
+    castor.expect(0, "= 6 unchanged\n")
     ec2.deregister_image(ImageId=ids["image"])
     old_name = "web-" + "0" * 64
     register_image(ec2, old_name)
@@ -752,14 +752,14 @@ def compare_images(castor, ec2):
         f'ami_name  "{old_name}" →',
         f'"{ami_name}"  forces replacement\n',
         "± aws.instance ",
-        "= 4 the same, ± 2 to replace\n",
+        "= 4 unchanged, ± 2 to replace\n",
     )
     ec2.delete_snapshot(SnapshotId=ids["snapshot"])
     old_description = "sha256:" + "0" * 64
     make_snapshot(ec2, old_description)
     # castor skips this one, as a backup of a volume with the same tag.
     make_snapshot(ec2, "A backup")
-    castor.expect(0, f'description  "{old_description}" →', f'"{description}"  forces replacement\n', "= 3 the same, ± 3 to replace\n")
+    castor.expect(0, f'description  "{old_description}" →', f'"{description}"  forces replacement\n', "= 3 unchanged, ± 3 to replace\n")
 
 
 def check_projects(castor, ec2, vpc):
@@ -808,7 +808,7 @@ def compare_controls(castor, ec2):
     castor.write(CONTROLS)
     castor.expect(0, "\n+ 9 new, · 1 not compared\n")
     ids = make_controls(ec2)
-    castor.expect(0, "= 9 the same, · 1 not compared\n")
+    castor.expect(0, "= 9 unchanged, · 1 not compared\n")
     ec2.replace_network_acl_entry(
         NetworkAclId=ids["acl"], RuleNumber=100, Egress=False, Protocol="17", RuleAction="allow",
         CidrBlock="10.0.0.0/8", PortRange={"From": 443, "To": 444},
@@ -821,7 +821,7 @@ def compare_controls(castor, ec2):
         "to_port   444 → 443",
         "dhcp_options  ",
         " + aws.flow_log web  web.star:",
-        "= 6 the same, ~ 2 to change, + 1 new, · 1 not compared\n",
+        "= 6 unchanged, ~ 2 to change, + 1 new, · 1 not compared\n",
     )
 
 

@@ -88,7 +88,7 @@ fn write_summary(canvas: Canvas, comparison: *const Comparison, columns: usize, 
     for (std.enums.values(Sign)) |sign| {
         if (counts.get(sign) == 0) continue;
         parts[parts_len] = .{ .count = counts.get(sign), .mark = sign.mark(), .words = sign.words(), .style = sign.style(), .is_dashed = sign == .not_compared };
-        if (sign == .different and stops > 0) parts[parts_len].note = .{ .count = stops, .words = if (stops == 1) "needs a stop" else "need a stop" };
+        if (sign == .different and stops > 0) parts[parts_len].note = .{ .count = stops, .words = if (stops == 1) "stops the instance" else "stop their instances" };
         parts_len += 1;
     }
     if (parts_len == 0) return canvas.write(.plain, "castor compared nothing, because the files declare no resource\n");
@@ -128,7 +128,7 @@ const Sign = enum {
             .missing => "new",
             .undeclared => "not declared",
             .not_compared => "not compared",
-            .same => "the same",
+            .same => "unchanged",
         };
     }
 

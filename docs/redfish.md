@@ -87,10 +87,10 @@ Redfish
  ~ redfish.virtual_media web-1  rack.star:14
      image  "https://images.example.com/old.iso" → "https://images.example.com/2026-12-31/web-1.iso"
 
-= 2 the same, ~ 1 to change
+= 2 unchanged, ~ 1 to change
 $ castor apply rack.star
 web-1: replaced https://images.example.com/old.iso with https://images.example.com/2026-12-31/web-1.iso
-1 changed, 0 the same. castor restarted no host
+1 changed, 0 unchanged. castor restarted no host
 ```
 
 > [!CAUTION]
@@ -178,7 +178,7 @@ first. If that does not help, and the BMC has TLS 1.3, `allow_classical_key_exch
 ```console
 $ castor apply rack.star
 bmc-1: allow_classical_key_exchange lets this BMC use a key exchange that a quantum computer could break
-0 changed, 1 the same. castor restarted no host
+0 changed, 1 unchanged. castor restarted no host
 ```
 
 castor refuses a BMC that has only TLS 1.2, also with this argument. The certificate of a BMC has an RSA or an ECDSA key. So

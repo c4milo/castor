@@ -51,7 +51,7 @@ test "colors add a rule, a side line and a bar, and keep the words" {
         "\x1b[32mTrue\x1b[0m",
         "\x1b[32m+\x1b[0m",
         "━",
-        "\x1b[1m1\x1b[0m the same   ",
+        "\x1b[1m1\x1b[0m unchanged   ",
         "\x1b[1m1\x1b[0m new\n",
     });
 }
@@ -73,12 +73,12 @@ test "a check mark says that all the resources are the same" {
     const self = try Test.start(support.vpc_source);
     defer self.end();
     _ = try support.make_vpc(self.client.virginia, "10.0.0.0/16");
-    try expect_parts(self, .{}, &.{"\x1b[32m✓\x1b[0m \x1b[1m1\x1b[0m the same\n"});
+    try expect_parts(self, .{}, &.{"\x1b[32m✓\x1b[0m \x1b[1m1\x1b[0m unchanged\n"});
     // The heading says which account and region castor compared.
     try expect_shown(self,
         \\AWS › production 111122223333 › us-east-1
         \\
-        \\= 1 the same
+        \\= 1 unchanged
         \\
     );
 }
@@ -100,7 +100,7 @@ test "each resource has its file and line" {
         \\ + aws.vpc_gateway_attachment web, web  a.star:6
         \\ + aws.route public, 0.0.0.0/0  a.star:7
         \\
-        \\= 1 the same, + 4 new
+        \\= 1 unchanged, + 4 new
         \\
     );
 }

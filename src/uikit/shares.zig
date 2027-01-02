@@ -5,7 +5,7 @@ const Style = @import("canvas.zig").Style;
 
 const Error = std.Io.Terminal.SetColorError;
 
-/// Each part and its count: `~ 2 different, = 9 the same`. With colors, a bar above them shows the share of each part.
+/// Each part and its count: `~ 2 different, = 9 unchanged`. With colors, a bar above them shows the share of each part.
 pub const Shares = struct {
     /// At least one, and only one for a success. No count is zero.
     parts: []const Part,
@@ -20,7 +20,7 @@ pub const Shares = struct {
         mark: []const u8,
         words: []const u8,
         style: Style,
-        /// Some of the part that a person must know about: `4 to change (1 needs a stop)`.
+        /// Some of the part that a person must know about: `4 to change (1 stops the instance)`.
         note: ?struct { count: usize, words: []const u8 } = null,
         /// Whether its share of the bar has gaps, so that it differs from another part with the same style.
         is_dashed: bool = false,
@@ -98,7 +98,7 @@ fn count_bar(shares: Shares) !usize {
 test "the bar has its full width, and each part has a column" {
     const parts = [_]Shares.Part{
         .{ .count = 1, .mark = "+", .words = "missing", .style = .warning },
-        .{ .count = 4095, .mark = "=", .words = "the same", .style = .quiet },
+        .{ .count = 4095, .mark = "=", .words = "unchanged", .style = .quiet },
         .{ .count = 1, .mark = "~", .words = "different", .style = .failure },
     };
     for ([_]usize{ 3, 10, 80 }) |columns| try std.testing.expectEqual(columns, try count_bar(.{ .parts = &parts, .columns = columns }));
@@ -108,23 +108,23 @@ test "the bar has its full width, and each part has a column" {
 test "the bar comes only with colors" {
     var buffer: [512]u8 = undefined;
     var writer: std.Io.Writer = .fixed(&buffer);
-    const parts = [_]Shares.Part{ .{ .count = 1, .mark = "+", .words = "missing", .style = .warning }, .{ .count = 3, .mark = "=", .words = "the same", .style = .quiet } };
+    const parts = [_]Shares.Part{ .{ .count = 1, .mark = "+", .words = "missing", .style = .warning }, .{ .count = 3, .mark = "=", .words = "unchanged", .style = .quiet } };
     const shares: Shares = .{ .parts = &parts, .columns = 4 };
     try shares.write(.plain(&writer));
-    try std.testing.expectEqualStrings("+ 1 missing, = 3 the same\n", writer.buffered());
+    try std.testing.expectEqualStrings("+ 1 missing, = 3 unchanged\n", writer.buffered());
     writer = .fixed(&buffer);
     try shares.write(.{ .terminal = .{ .writer = &writer, .mode = .escape_codes } });
-    try std.testing.expectStringEndsWith(writer.buffered(), "\n\x1b[33m+\x1b[0m \x1b[1m1\x1b[0m missing\n\x1b[2m=\x1b[0m \x1b[1m3\x1b[0m the same\n");
+    try std.testing.expectStringEndsWith(writer.buffered(), "\n\x1b[33m+\x1b[0m \x1b[1m1\x1b[0m missing\n\x1b[2m=\x1b[0m \x1b[1m3\x1b[0m unchanged\n");
 }
 
 test "a part that does not fit goes to the next line" {
     var buffer: [512]u8 = undefined;
     var writer: std.Io.Writer = .fixed(&buffer);
     const parts = [_]Shares.Part{
-        .{ .count = 2, .mark = "~", .words = "to change", .style = .plain, .note = .{ .count = 1, .words = "needs a stop" } },
+        .{ .count = 2, .mark = "~", .words = "to change", .style = .plain, .note = .{ .count = 1, .words = "stops the instance" } },
         .{ .count = 3, .mark = "·", .words = "not compared", .style = .plain, .is_dashed = true },
     };
     // The first part has 30 columns, and the second one 16.
     try (Shares{ .parts = &parts, .columns = 48 }).write(.{ .terminal = .{ .writer = &writer, .mode = .escape_codes } });
-    try std.testing.expectStringEndsWith(writer.buffered(), "╌\n~ \x1b[1m2\x1b[0m to change (1 needs a stop)\n· \x1b[1m3\x1b[0m not compared\n");
+    try std.testing.expectStringEndsWith(writer.buffered(), "╌\n~ \x1b[1m2\x1b[0m to change (1 stops the instance)\n· \x1b[1m3\x1b[0m not compared\n");
 }

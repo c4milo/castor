@@ -33,9 +33,9 @@ test "the result has the reason of each resource that castor did not create" {
     var buffer: [4096]u8 = undefined;
     var writer: Writer = .fixed(&buffer);
     try write_all(run, &writer);
-    try expect_contains(writer.buffered(), "✓ aws.vpc web                          created  vpc-");
+    try expect_contains(writer.buffered(), "✓ aws.vpc web                          created    vpc-");
     try expect_contains(writer.buffered(),
-        \\✗ aws.eip nat                          failed   a.star:8
+        \\✗ aws.eip nat                          failed     a.star:8
         \\    the account has too many (VpcLimitExceeded)
         \\- aws.nat_gateway nat                  skipped
         \\    It needs aws.eip nat, which failed
@@ -54,7 +54,7 @@ test "the result says when castor does not know whether AWS made a resource" {
     var writer: Writer = .fixed(&buffer);
     try write_all(run, &writer);
     try testing.expectEqualStrings(
-        \\✗ aws.vpc web  failed   a.star:3
+        \\✗ aws.vpc web  failed     a.star:3
         \\    no answer
         \\    castor does not know whether AWS made it. Wait some minutes, and then run castor apply again, which looks for it
         \\0 created, 1 failed
@@ -69,7 +69,7 @@ test "the live part shows each running resource, and no more lines than the term
     var writer: Writer = .fixed(&buffer);
     _ = run.apply.poll(run.now_ms);
     try view_on(run, &writer).write_live(63_000, 24);
-    try expect_contains(writer.buffered(), "⠋ aws.vpc web                          1m 2s\n");
+    try expect_contains(writer.buffered(), "⠋ aws.vpc web                          creating    1m 2s\n");
     try expect_contains(writer.buffered(), " ────────────────────────  0 of 7   1m 2s\n 3 running, 4 waiting\n");
     writer.end = 0;
     try view_on(run, &writer).write_wait(63_000);
@@ -118,7 +118,57 @@ test "the first lines name each region with something to create" {
     writer.end = 0;
     // With several regions, each line has its region. The account is the same for all of them.
     try view.write_ended(1, true);
-    try testing.expectStringStartsWith(writer.buffered(), "✓ aws.vpc eu   eu-west-1  created   0s  vpc-");
+    try testing.expectStringStartsWith(writer.buffered(), "✓ aws.vpc eu   eu-west-1  created        0s  vpc-");
+}
+
+test "a later run first lists what AWS has, with its IDs" {
+    const run = try Run.start(support.vpc_source ++ "gateway = aws.internet_gateway(name = \"web\", region = region)\n");
+    defer run.end();
+    run.client.refused_action = "CreateInternetGateway";
+    try run.finish();
+    run.client.refused_action = "";
+    try run.restart();
+    var buffer: [1024]u8 = undefined;
+    var writer: Writer = .fixed(&buffer);
+    try view_on(run, &writer).write_start();
+    // An empty line separates the live part from the list.
+    try view_on(run, &writer).write_live(1_000, 24);
+    try expect_contains(writer.buffered(), "us-east-1   1 to create\n\n= aws.vpc web               unchanged      0s  vpc-");
+    try expect_contains(writer.buffered(), "\n\n ────────────────────────  0 of 1   0s\n 0 running, 1 waiting\n");
+    try run.finish();
+    try run.restart();
+    try run.finish();
+    try run.expect(&.{ .same, .same });
+    writer.end = 0;
+    const view = view_on(run, &writer);
+    try view.write_start();
+    try view.write_total(0, null);
+    const states = run.self.comparison.states.items;
+    var expected_buffer: [1024]u8 = undefined;
+    try testing.expectEqualStrings(try std.fmt.bufPrint(&expected_buffer,
+        \\AWS › production 111122223333 › us-east-1
+        \\
+        \\= aws.vpc web               unchanged      0s  {s}
+        \\= aws.internet_gateway web  unchanged      0s  {s}
+        \\0 created, 2 unchanged
+        \\
+    , .{ states[0].found.id.?, states[1].found.id.? }), writer.buffered());
+}
+
+test "the list has the region of each resource, also of a region with nothing to create" {
+    const eu = "eu = aws.vpc(name = \"eu\", region = aws.region(account = production, name = \"eu-west-1\"), cidr_block = \"10.1.0.0/16\")\n";
+    const attachment = "gateway = aws.internet_gateway(name = \"web\", region = region)\naws.vpc_gateway_attachment(vpc = web, internet_gateway = gateway)\n";
+    const run = try Run.start(support.vpc_source ++ attachment ++ eu ++ "aws.eip(name = \"nat\", region = region)\n");
+    defer run.end();
+    run.client.refused_action = "AllocateAddress";
+    try run.finish();
+    try run.restart();
+    var buffer: [1024]u8 = undefined;
+    var writer: Writer = .fixed(&buffer);
+    try view_on(run, &writer).write_start();
+    try testing.expectStringStartsWith(writer.buffered(), "AWS › production 111122223333 › us-east-1   1 to create\nAWS › production 111122223333 › eu-west-1\n\n= aws.vpc web ");
+    try expect_contains(writer.buffered(), "= aws.vpc_gateway_attachment web, web  us-east-1  unchanged      0s\n= aws.vpc eu                           eu-west-1  unchanged      0s  vpc-");
+    try run.finish();
 }
 
 test "the result says what the next run does with a resource that castor did not finish" {

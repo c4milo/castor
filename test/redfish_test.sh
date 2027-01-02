@@ -89,15 +89,15 @@ expect 0 'Redfish
 
  + redfish.virtual_media web-1  rack.star:4
 
-= 2 the same, + 1 new' apply --dry-run rack.star
+= 2 unchanged, + 1 new' apply --dry-run rack.star
 expect 1 'castor: cannot run: web-1, at the BMC bmc-1: the drive is empty. Run castor apply first' run rack.star web-1 boot_iso
 expect_requests
-expect 0 "web-1: inserted $image"$'\n''1 changed, 0 the same. castor restarted no host' apply rack.star
-expect 0 '0 changed, 1 the same. castor restarted no host' apply rack.star
+expect 0 "web-1: inserted $image"$'\n''1 changed, 0 unchanged. castor restarted no host' apply rack.star
+expect 0 '0 changed, 1 unchanged. castor restarted no host' apply rack.star
 expect_requests "$insert"
 expect 0 'Redfish
 
-= 3 the same' apply --dry-run rack.star
+= 3 unchanged' apply --dry-run rack.star
 
 # The boot from the image, of a host that is on.
 expect 0 "web-1: the BMC accepted the restart (GracefulRestart). The next boot starts from $image"$'\n''A BMC cannot say which system started, so look at the console of the host' run rack.star web-1 boot_iso
@@ -112,13 +112,13 @@ expect 0 'Redfish
  ~ redfish.virtual_media web-1  rack.star:4
      image  "'$old'" → "'$image'"
 
-= 2 the same, ~ 1 to change' apply --dry-run rack.star
+= 2 unchanged, ~ 1 to change' apply --dry-run rack.star
 expect 1 'castor: cannot run: web-1, at the BMC bmc-1: the drive has another image than the file. Run castor apply first' run rack.star web-1 boot_iso
 expect_requests
 expect 0 '{"type":"change","function":"redfish.virtual_media","name":null,"file":"rack.star","line":4,"column":22,"host":"web-1","operation":"replace","previous_image":"'$old'","is_previous_image_hidden":false,"image":"'$image'"}
 {"type":"summary","changed":1,"same":0}' apply --json rack.star
 start Off "$old"
-expect 0 "web-1: replaced $old with $image"$'\n''1 changed, 0 the same. castor restarted no host' apply rack.star
+expect 0 "web-1: replaced $old with $image"$'\n''1 changed, 0 unchanged. castor restarted no host' apply rack.star
 expect 0 "web-1: the BMC accepted the start (On). The next boot starts from $image"$'\n''A BMC cannot say which system started, so look at the console of the host' run --force rack.star web-1 boot_iso
 expect_requests 'POST /redfish/v1/Drives/Cd/Eject {}' "$insert" "$boot" "${reset}On\"}"
 
@@ -150,7 +150,7 @@ output=$(run apply --json rack.star)
 [[ $output == *'"previous_image":null,"is_previous_image_hidden":true'* && $output != *other-password* ]] || exit 1
 # A BMC can also put the password of castor into it.
 start On 'https://images.example.com/hunter2.iso'
-expect 0 "web-1: replaced (hidden URL, because it can have a password) with $image"$'\n''1 changed, 0 the same. castor restarted no host' apply rack.star
+expect 0 "web-1: replaced (hidden URL, because it can have a password) with $image"$'\n''1 changed, 0 unchanged. castor restarted no host' apply rack.star
 
 # A failure after the eject says so, and how far castor came.
 start On "$old" refuses_insert
@@ -184,16 +184,16 @@ second_host=
 cp "$certificates"/{server,expired,root,key}.pem .
 exception='bmc-1: allow_classical_key_exchange lets this BMC use a key exchange that a quantum computer could break'
 tls=', certificate = "server.pem"' scheme=https start On "$old" over_tls
-expect 0 "web-1: replaced $old with $image"$'\n''1 changed, 0 the same. castor restarted no host' apply rack.star
+expect 0 "web-1: replaced $old with $image"$'\n''1 changed, 0 unchanged. castor restarted no host' apply rack.star
 expect 0 "web-1: the BMC accepted the restart (GracefulRestart). The next boot starts from $image"$'\n''A BMC cannot say which system started, so look at the console of the host' run rack.star web-1 boot_iso
 expect_requests 'POST /redfish/v1/Drives/Cd/Eject {}' "$insert" "$boot" "${reset}GracefulRestart\"}"
 # castor does not read the dates.
 tls=', certificate = "expired.pem"' write_file "https://127.0.0.1:$(< port)"
-expect 0 '0 changed, 1 the same. castor restarted no host' apply rack.star
+expect 0 '0 changed, 1 unchanged. castor restarted no host' apply rack.star
 # The output names each BMC with the exception.
 tls=', certificate = "server.pem", allow_classical_key_exchange = True' write_file "https://127.0.0.1:$(< port)"
-expect 0 "$exception"$'\n''0 changed, 1 the same. castor restarted no host' apply rack.star
-expect 0 "$exception"$'\nRedfish\n\n= 3 the same' apply --dry-run rack.star
+expect 0 "$exception"$'\n''0 changed, 1 unchanged. castor restarted no host' apply rack.star
+expect 0 "$exception"$'\nRedfish\n\n= 3 unchanged' apply --dry-run rack.star
 expect 0 '{"type":"warning","kind":"classical_key_exchange","message":"'"${exception#bmc-1: }"'","function":"redfish.service","name":"bmc-1","file":"rack.star","line":2,"column":22}
 {"type":"summary","changed":0,"same":1}' apply --json rack.star
 output=$(run run --json rack.star web-1 boot_iso)
@@ -265,7 +265,7 @@ Redfish
  ~ redfish.virtual_media web-1  rack.star:4
      image  "'$old'" → "'$image'"
 
-= 2 the same, ~ 1 to change, + 1 new
+= 2 unchanged, ~ 1 to change, + 1 new
 ← 1 data source read, 1 check not done
 4 requests to AWS' apply --dry-run rack.star
 expect 1 'castor: cannot apply: castor cannot change redfish.service in a file that names an account of AWS yet. Put the resources of AWS into a file of their own, or give --dry-run to compare all of them' apply rack.star

@@ -63,7 +63,7 @@ expect_usage 'castor: Unexpected argument: web.star' adopt --region us-east-1 we
 
 expect 1 'castor: app/empty.star declares no image. Declare one with oci_image' build app/empty.star out
 expect 0 '0 resources' show app/empty.star
-expect 0 '0 changed, 0 the same. castor restarted no host' apply app/empty.star
+expect 0 '0 changed, 0 unchanged. castor restarted no host' apply app/empty.star
 
 # With --arguments, castor calls main with the values of a JSON file.
 cat > app/main.star <<'STAR'

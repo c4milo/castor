@@ -69,7 +69,7 @@ pub const ImageChangeShow = struct {
             try line.member("same", same);
             return line.end();
         }
-        try output.writer.print("{d} changed, {d} the same. castor restarted no host\n", .{ changed, same });
+        try output.writer.print("{d} changed, {d} unchanged. castor restarted no host\n", .{ changed, same });
     }
 };
 

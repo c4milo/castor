@@ -145,7 +145,7 @@ test "a comparison has each data source, and a rule can name one" {
         \\ + aws.subnet web-a  a.star:7
         \\     not checked: cidr_block, because castor does not read the other subnets of aws.data.vpc "vpc-00000000000000002"
         \\
-        \\= 1 the same, ~ 1 to change, + 1 new
+        \\= 1 unchanged, ~ 1 to change, + 1 new
         \\← 2 data sources read, 1 check not done
         \\
     );
@@ -166,7 +166,7 @@ test "each account and region is in the output when all the resources are the sa
         \\
         \\ ← aws.data.vpc  vpc-00000000000000001  {"team": "office"}  a.star:4
         \\
-        \\= 1 the same
+        \\= 1 unchanged
         \\← 1 data source read
         \\
     );
@@ -189,5 +189,5 @@ test "a resource that is the same gets no check mark when castor did not do a ch
     const output = try show_comparison(self, .escape_codes);
     defer testing.allocator.free(output);
     try testing.expect(std.mem.find(u8, output, "✓") == null);
-    try testing.expect(std.mem.find(u8, output, "the same") != null);
+    try testing.expect(std.mem.find(u8, output, "unchanged") != null);
 }

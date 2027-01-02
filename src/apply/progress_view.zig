@@ -1,5 +1,5 @@
-//! Writes how far `castor apply` is, for a person: a line for each resource that has ended, and a live part below it with those that
-//! castor still works on. It knows no terminal and no clock, so `src/cli/` gives it the width and the time.
+//! Writes how far `castor apply` is, for a person: a line for each resource that AWS has already or that has ended, and a live part below
+//! them with those that castor still works on. It knows no terminal and no clock, so `src/cli/` gives it the width and the time.
 const std = @import("std");
 const apply_module = @import("apply.zig");
 const creation = @import("../resources/aws/creation.zig");
@@ -31,7 +31,7 @@ const Duration = struct {
 /// The columns of a run. They stay the same from its start to its end.
 pub const Layout = struct {
     label_columns: usize,
-    /// Zero when one place has all that the run creates.
+    /// Zero when one place has all the resources.
     place_columns: usize,
     has_accounts: bool,
 
@@ -39,8 +39,7 @@ pub const Layout = struct {
         var layout: Layout = .{ .label_columns = 0, .place_columns = 0, .has_accounts = false };
         var first: ?location_module.Location = null;
         var has_places = false;
-        for (apply.items, 0..) |item, index| {
-            if (item.status == .same) continue;
+        for (0..apply.items.len) |index| {
             layout.label_columns = @max(layout.label_columns, resource_label.columns_of(resources, index));
             const location = location_of(resources, index);
             const start = first orelse location;
@@ -50,9 +49,7 @@ pub const Layout = struct {
         }
         layout.label_columns = @min(layout.label_columns, label_columns_max);
         if (!has_places) return layout;
-        for (apply.items, 0..) |item, index| {
-            if (item.status != .same) layout.place_columns = @max(layout.place_columns, layout.columns_of_place(resources, index));
-        }
+        for (0..apply.items.len) |index| layout.place_columns = @max(layout.place_columns, layout.columns_of_place(resources, index));
         return layout;
     }
 
@@ -73,7 +70,7 @@ pub const Layout = struct {
 /// A label longer than this moves only the rest of its own line.
 const label_columns_max = 40;
 
-/// Each type that castor creates has a region.
+/// Each type that castor compares has a region, and `find_refusal` refuses the other ones.
 fn location_of(resources: *const ResourceList, index: usize) location_module.Location {
     return switch (resources.entries.items[index].resource) {
         inline else => |declared| resource_module.place_of(resources, declared).?.aws,
@@ -92,47 +89,49 @@ pub const ProgressView = struct {
     const bar_columns = 24;
     const spinner = [_][]const u8{ "⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "⠧", "⠇", "⠏" };
 
-    /// Writes a line for each account and region with something to do.
+    /// Writes a line for each account and region that has resources, and then one for each resource that AWS has already.
     pub fn write_start(view: ProgressView) Error!void {
-        for (view.resources.providers.aws.regions.items, 0..) |region, index| {
-            const creates = view.count_in_region(index, false);
-            const waits = view.count_in_region(index, true);
-            if (creates + waits == 0) continue;
-            const account = view.resources.get(region.account);
-            try view.canvas.print(.name, "AWS › {f}", .{VisibleText{ .text = account.name }});
-            try view.canvas.print(.quiet, " {s} › ", .{account.id});
-            try view.canvas.write(.place, region.name);
-            try view.canvas.write(.plain, "   ");
-            if (creates > 0) try view.canvas.print(.plain, "{d} to create", .{creates});
-            if (creates > 0 and waits > 0) try view.canvas.write(.plain, ", ");
-            if (waits > 0) try view.canvas.print(.plain, "{d} to finish", .{waits});
-            try view.canvas.end_line();
-        }
+        for (view.resources.providers.aws.regions.items, 0..) |region, index| try view.write_region_start(region, index);
+        try view.canvas.end_line();
+        for (view.apply.items, 0..) |item, index| if (item.status == .same) try view.write_ended(index, true);
+    }
+
+    fn write_region_start(view: ProgressView, region: location_module.Region, index: usize) Error!void {
+        const counts = view.count_in_region(index);
+        if (counts.existing + counts.creates + counts.unfinished == 0) return;
+        const account = view.resources.get(region.account);
+        try view.canvas.print(.name, "AWS › {f}", .{VisibleText{ .text = account.name }});
+        try view.canvas.print(.quiet, " {s} › ", .{account.id});
+        try view.canvas.write(.place, region.name);
+        if (counts.creates > 0) try view.canvas.print(.plain, "   {d} to create", .{counts.creates});
+        if (counts.unfinished > 0) try view.canvas.print(.plain, "{s}{d} to finish", .{ if (counts.creates > 0) ", " else "   ", counts.unfinished });
         try view.canvas.end_line();
     }
 
-    /// Counts the resources that castor creates, or those of an earlier run that it finishes.
-    fn count_in_region(view: ProgressView, region: usize, was_there: bool) usize {
-        var count: usize = 0;
+    const RegionCounts = struct { existing: usize = 0, creates: usize = 0, unfinished: usize = 0 };
+
+    fn count_in_region(view: ProgressView, region: usize) RegionCounts {
+        var counts: RegionCounts = .{};
         for (view.apply.items, 0..) |item, index| {
-            if (item.status == .same or view.apply.work_of(index).was_there != was_there) continue;
-            count += @intFromBool(location_of(view.resources, index).region.?.index == region);
+            if (location_of(view.resources, index).region.?.index != region) continue;
+            const count = if (item.status == .same) &counts.existing else if (view.apply.work_of(index).was_there) &counts.unfinished else &counts.creates;
+            count.* += 1;
         }
-        return count;
+        return counts;
     }
 
-    /// Writes the line of a resource that has ended, and below it why castor did not finish it. It writes nothing for a resource that
-    /// castor did not create after the run ended, because the totals count those. The result on the standard output has no times, so
-    /// that two runs give the same text.
+    /// Writes the line of a resource that AWS has already or that has ended, and below it why castor did not finish it. It writes nothing
+    /// for a resource that castor did not create after the run ended, because the totals count those. The result on the standard output
+    /// has no times, so that two runs give the same text.
     pub fn write_ended(view: ProgressView, index: usize, has_time: bool) Error!void {
         const item = &view.apply.items[index];
         if (item.status == .not_created) return;
         const look = look_of(item.status);
+        const id = view.id_of(index);
         try view.write_label(index, look.mark, look.style);
-        // The longest status has 7 columns.
-        try view.canvas.print(look.style, "  {s:<7}", .{@tagName(item.status)});
-        if (has_time) if (item.duration_ms()) |ms| try view.write_duration(ms);
-        if (view.id_of(index)) |id| try view.canvas.print(.quiet, "  {f}", .{VisibleText{ .text = id }});
+        try view.write_status(words_of(item.status), look.style, has_time or id != null or item.status == .failed);
+        if (has_time) try view.write_duration(item.duration_ms() orelse 0);
+        if (id) |text| try view.canvas.print(.quiet, "  {f}", .{VisibleText{ .text = text }});
         if (item.status == .failed) {
             const position = view.resources.entries.items[index].trace.call(0).position;
             try view.canvas.print(.quiet, "  {f}:{d}", .{ VisibleText{ .text = position.file }, position.line });
@@ -149,8 +148,8 @@ pub const ProgressView = struct {
         const fixed_rows = @as(usize, 3) + @intFromBool(is_stopping);
         if (rows < fixed_rows) return;
         var spare_rows = rows - fixed_rows;
-        // Before the first resource ends, the lines of `write_start` already end with an empty line.
-        if (view.apply.ended.items.len > 0) try view.canvas.end_line();
+        // Without the line of a resource above it, the lines of `write_start` already end with an empty line.
+        if (view.apply.ended.items.len + counts.get(.same) > 0) try view.canvas.end_line();
         for (view.apply.items, 0..) |item, index| {
             if (item.status != .running or spare_rows == 0) continue;
             spare_rows -= 1;
@@ -222,17 +221,27 @@ pub const ProgressView = struct {
         try writer.splatByteAll(' ', view.layout.place_columns - view.layout.columns_of_place(view.resources, index));
     }
 
-    /// Writes two spaces, and then the time with its end at the same column as others of less than 100 seconds.
+    /// The columns of `unchanged` and `finishing`, the longest words.
+    const status_columns = 9;
+
+    fn write_status(view: ProgressView, words: []const u8, style: uikit.Style, has_next_column: bool) Error!void {
+        try view.canvas.write(.plain, "  ");
+        try view.canvas.write(style, words);
+        if (has_next_column) try view.canvas.terminal.writer.splatByteAll(' ', status_columns -| words.len);
+    }
+
+    /// Writes two spaces, and then the time with its end at the same column as others of less than 10 minutes.
     fn write_duration(view: ProgressView, ms: u64) Error!void {
         var buffer: [32]u8 = undefined;
         // The hours of a `u64` have 13 digits at most.
         const text = std.fmt.bufPrint(&buffer, "{f}", .{Duration{ .ms = ms }}) catch unreachable;
-        try view.canvas.print(.quiet, "  {s:>3}", .{text});
+        try view.canvas.print(.quiet, "  {s:>6}", .{text});
     }
 
     fn write_running(view: ProgressView, index: usize, now_ms: u64) Error!void {
         const work = view.apply.work_of(index);
         try view.write_label(index, spinner[now_ms / 100 % spinner.len], .place);
+        try view.write_status(if (work.was_there) "finishing" else "creating", .plain, true);
         try view.write_duration(now_ms - view.apply.items[index].started_ms.?);
         const upload = if (work.step == .upload) work.upload else null;
         const blocks_in_mib = (1 << 20) / creation.disk_block_bytes;
@@ -303,10 +312,10 @@ fn upload_note_of(work: *const creation.Work) []const u8 {
     return "The snapshot does not have the whole disk. The next castor apply sends the whole disk";
 }
 
-/// A status in the totals.
+/// A status in the line of a resource, and in the totals.
 fn words_of(status: Status) []const u8 {
     return switch (status) {
-        .same => "the same",
+        .same => "unchanged",
         .not_created => "not created",
         else => @tagName(status),
     };
