@@ -299,8 +299,8 @@ pub fn note_of(apply: *const Apply, index: usize) ?[]const u8 {
 fn upload_note_of(work: *const creation.Work) []const u8 {
     // AWS refuses a block after the end of the upload, and a request can get no answer.
     const has_error = work.error_deadline_ms != null or work.step_deadline_ms != null;
-    if (has_error and creation.can_have_ended(work)) return "castor does not know whether AWS has the whole disk. The next castor apply finds out";
-    return "The snapshot has only a part of the disk, or none of it. The next castor apply sends all of it again";
+    if (has_error and creation.can_have_ended(work)) return "castor does not know whether AWS has the whole disk. The next castor apply checks the snapshot";
+    return "The snapshot does not have the whole disk. The next castor apply sends the whole disk";
 }
 
 /// A status in the totals.

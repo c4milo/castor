@@ -1,5 +1,5 @@
-//! Where `castor apply` gets the bytes of a disk image from. castor makes the disk from files of this computer, so the real one is in
-//! `src/io/`.
+//! Where `castor apply` gets the bytes of a disk image from. `TemporaryDisks` in `src/io/` implements it, because it reads files of
+//! this computer.
 const std = @import("std");
 const aws = @import("aws");
 const Disk = @import("../../disk_image.zig").Disk;

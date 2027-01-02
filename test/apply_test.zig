@@ -243,7 +243,7 @@ test "castor stops waiting for a NAT gateway after the limit" {
     _ = try create_gateway(run, "pending");
     try run.finish();
     try testing.expectEqual(.failed, run.apply.items[nat].status);
-    try testing.expectEqualStrings("AWS did not make it available in 15 minutes", run.apply.work_of(nat).failure.?.message);
+    try testing.expectEqualStrings("AWS did not finish it in 15 minutes", run.apply.work_of(nat).failure.?.message);
     try testing.expect(run.now_ms >= 900_000 and run.now_ms < 960_000);
 }
 

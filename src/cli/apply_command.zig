@@ -22,7 +22,7 @@ const frame_ms = 100;
 /// How often castor says that it still works, in an output that is no terminal.
 const wait_line_ms = 60_000;
 
-/// Where the disks of the snapshots come from.
+/// What castor needs to build the disks of the snapshots.
 pub const DiskInputs = struct { layers: *LayerFiles, options: apply_disks.Options };
 
 /// Returns whether AWS has all that the files declare.

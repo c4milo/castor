@@ -37,7 +37,7 @@ pub fn wait_until_ready(creator: anytype, comptime Type: type, declared: Type.De
         .pending => {
             const seconds_max = comptime if (creation.is_slow_type(Type)) limits.ready_seconds_max else limits.visible_seconds_max;
             if (!creator.work_list.is_late(&work.step_deadline_ms, seconds_max)) return error.NotReady;
-            return creation.fail(work, .{ .message = std.fmt.comptimePrint("AWS did not make it available in {d} minutes", .{seconds_max / 60}) });
+            return creation.fail(work, .{ .message = std.fmt.comptimePrint("AWS did not finish it in {d} minutes", .{seconds_max / 60}) });
         },
     }
 }

@@ -29,7 +29,7 @@ pub const Apply = struct {
     is_dry_run: bool,
     /// The value of `--root`.
     root_path: ?[]const u8,
-    /// What a disk needs that castor sends to AWS.
+    /// The options to build the disks that castor sends to AWS.
     disks: apply_disks.Options,
 };
 

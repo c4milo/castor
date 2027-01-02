@@ -79,7 +79,7 @@ test "a disk that castor cannot build has its name and the reason in the message
     try fixture.add("kernel", &boot.pe.test_program(.amd64), 0o644);
     try expect_refused(&fixture, &environment, &builds, "cannot build the disk image plain: the kernel changed while castor ran");
     try fixture.temporary.dir.deleteFile(testing.io, "kernel");
-    try expect_refused(&fixture, &environment, &builds, "cannot build the disk image plain: it cannot read kernel: there is no such file");
+    try expect_refused(&fixture, &environment, &builds, "cannot build the disk image plain: cannot read kernel: there is no such file");
     try environment.put("TMPDIR", "/none/castor");
     try expect_refused(&fixture, &environment, &builds, "cannot build the disk image plain: there is no such file (in the temporary folder /none/castor)");
 }

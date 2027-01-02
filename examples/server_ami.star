@@ -1,5 +1,5 @@
-# The AMI of a web server, in a file of its own. castor apply sends the disk to AWS and registers the AMI. Another file can
-# start instances from it. The AMI has one program and a Linux kernel, and no distribution.
+# The AMI of a web server, in a file of its own. castor apply makes it in an emulator of AWS. Another file can start
+# instances from its ID, with image_id. The AMI has one program and a Linux kernel, and no distribution.
 
 project(name = "server-ami")
 

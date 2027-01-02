@@ -156,9 +156,9 @@ def run(program, folder):
         process = castor.start(*key)
         assert Proxy.block_arrived.wait(60)
         process.send_signal(signal.SIGINT)
-        castor.finish(process, 1, "castor: stopping", "The snapshot has only a part of the disk, or none of it. The next castor apply sends all of it again")
+        castor.finish(process, 1, "castor: stopping", "The snapshot does not have the whole disk. The next castor apply sends the whole disk")
         Proxy.delay = 0.0
-        castor.expect(0, "= 1 the same, + 1 new", "1 resource is not ready yet. castor apply finishes this", options=["--dry-run"])
+        castor.expect(0, "= 1 the same, + 1 new", "1 resource of an earlier run is not ready yet. castor apply finishes it", options=["--dry-run"])
         Proxy.lost = "CompleteSnapshot"
         castor.expect(0, "castor: building 1 disk image", "1 to finish", "✓ aws.ebs_snapshot web", "✓ aws.image web", "\n1 created, 1 ready\n", options=key)
         assert Proxy.lost is None

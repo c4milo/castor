@@ -18,7 +18,6 @@ const Signed = struct {
     name: []const u8,
     extension: []const u8,
     certificate: []const u8,
-    /// The certificate as castor checked it.
     checked: castor.CheckedCertificate,
 
     fn of(image: anytype) ?Signed {

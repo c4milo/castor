@@ -120,7 +120,7 @@ test "castor sends the blocks with data, and makes the AMI from the complete sna
     try testing.expectEqual(0, fixture.disks.reads);
 }
 
-test "the request for the AMI has what the firmware and the drivers need" {
+test "RegisterImage has the boot mode, ENA, IMDSv2 and the UEFI data" {
     var fixture: Fixture = undefined;
     try fixture.start();
     defer fixture.run.end();
@@ -133,7 +133,7 @@ test "the request for the AMI has what the firmware and the drivers need" {
     }
 }
 
-test "castor finds out what AWS did when an answer gets lost" {
+test "castor continues correctly after a lost answer" {
     for ([_][]const u8{ "StartSnapshot", "PutSnapshotBlock", "CompleteSnapshot", "RegisterImage" }) |action| {
         var fixture: Fixture = undefined;
         try fixture.start();
@@ -174,7 +174,7 @@ test "the next run sends the whole disk again after a stop" {
         try run.finish();
         try run.expect(&.{ .stopped, .not_created });
         try testing.expectEqual(sent, fixture.writes());
-        try testing.expectEqualStrings("The snapshot has only a part of the disk, or none of it. The next castor apply sends all of it again", castor.apply_note_of(&run.apply, snapshot).?);
+        try testing.expectEqualStrings("The snapshot does not have the whole disk. The next castor apply sends the whole disk", castor.apply_note_of(&run.apply, snapshot).?);
         try run.restart();
         var memory: castor.DiskMemory = undefined;
         try testing.expectEqual(1, castor.find_needed_disks(&run.self.configuration.resources, &run.self.comparison, &memory).len);
@@ -233,7 +233,7 @@ test "the dry run says that a snapshot is not complete" {
     var writer: std.Io.Writer = .fixed(&buffer);
     const self = run.self;
     try castor.show_comparison(&self.configuration, &self.comparison, .{ .writer = &writer, .mode = .no_color }, .{});
-    try testing.expect(std.mem.find(u8, writer.buffered(), "1 resource is not ready yet. castor apply finishes this\n") != null);
+    try testing.expect(std.mem.find(u8, writer.buffered(), "1 resource of an earlier run is not ready yet. castor apply finishes it\n") != null);
     writer.end = 0;
     try (castor.JsonShow{ .writer = &writer, .folder_path = "" }).show_comparison(&self.configuration, &self.comparison, .{});
     try testing.expect(std.mem.find(u8, writer.buffered(), ",\"unfinished\":1,") != null);
@@ -266,10 +266,10 @@ test "castor knows that a snapshot is not complete when a block of the first run
     try testing.expect(run.poll());
     run.apply.stop();
     try run.finish();
-    try testing.expectStringStartsWith(castor.apply_note_of(&run.apply, snapshot).?, "The snapshot has only a part of the disk");
+    try testing.expectStringStartsWith(castor.apply_note_of(&run.apply, snapshot).?, "The snapshot does not have the whole disk");
 }
 
-test "a pending snapshot that AWS gave up fails, and the next run makes a new one" {
+test "a snapshot with the state error fails, and the next run makes a new one" {
     var fixture: Fixture = undefined;
     try fixture.start();
     defer fixture.run.end();
@@ -312,7 +312,7 @@ test "AWS refuses the end of a snapshot that stays pending" {
     try run.expect(&.{ .failed, .skipped });
     try testing.expectEqualStrings("the account has too many", run.apply.work_of(snapshot).failure.?.message);
     try testing.expect(run.now_ms >= 901_000 and run.now_ms < 1_020_000);
-    try testing.expectEqualStrings("castor does not know whether AWS has the whole disk. The next castor apply finds out", castor.apply_note_of(&run.apply, snapshot).?);
+    try testing.expectEqualStrings("castor does not know whether AWS has the whole disk. The next castor apply checks the snapshot", castor.apply_note_of(&run.apply, snapshot).?);
 }
 
 test "castor sends the block again after AWS got too many requests" {
@@ -354,7 +354,7 @@ test "castor does not register an AMI with other keys than those that it checked
     try testing.expectEqual(0, fixture.service().count(.image));
 }
 
-test "the state of a project remembers a snapshot whose start got no answer" {
+test "the state of a project has a snapshot whose start got no answer" {
     var fixture: Fixture = undefined;
     try fixture.start();
     defer fixture.run.end();

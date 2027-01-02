@@ -1,6 +1,7 @@
 //! The EBS direct APIs, which write a snapshot without a volume or an instance. `StartSnapshot` makes a pending snapshot,
-//! `PutSnapshotBlock` writes one block of it, and `CompleteSnapshot` ends it. Their API has a path for each operation, and the
-//! types of AWS's other services do not fit, so they are written by hand from the EBS direct APIs Reference.
+//! `PutSnapshotBlock` writes one block of it, and `CompleteSnapshot` ends it. Each operation has its own
+//! path, which the types of AWS's other services do not support. So these types are written by hand from the EBS direct APIs
+//! Reference.
 //!
 //! The snapshot is one of Amazon EC2 too: `ec2.DescribeSnapshots` gives its state.
 const std = @import("std");

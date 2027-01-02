@@ -223,7 +223,7 @@ not finished, in the order of the files. It writes them at the end of the run:
 | `status` | The resource |
 | --- | --- |
 | `created` | Is new, and ready |
-| `ready` | Is ready. An earlier run created it, and this run waited for it, or sent the rest of a snapshot |
+| `ready` | Is ready. An earlier run created it, and this run waited for it, or sent the whole disk of a snapshot again |
 | `failed` | Is not there or not ready, for the reason in `message` |
 | `skipped` | Needs a resource that failed |
 | `stopped` | The run ended before the resource was ready. AWS has it, or castor does not know whether AWS has it |

@@ -20,6 +20,7 @@ You need:
 - [Docker](https://docs.docker.com/get-started/get-docker/) with Buildx, or [Podman](https://podman.io/docs/installation), to
   compile the Linux kernel. You do not need it when you have [a finished kernel](#the-kernel).
 - For Secure Boot only: a certificate, its private key, and [a file with the keys of the firmware](#secure-boot).
+- To make the AMI with `castor apply`: [an emulator of AWS](../README.md#see-what-castor-would-change-in-an-emulator).
 - To make the AMI at AWS: [coldsnap, the AWS CLI, `jq` and credentials of AWS](#make-the-ami-by-hand).
 
 ## Declare a disk and its AMI
@@ -216,8 +217,8 @@ no Secure Boot.
 
 ## Make the AMI with castor apply
 
-`castor apply` makes the snapshot and the AMI that the emulator does not have. First start moto, write the file `credentials` and
-set the two variables, as in
+`castor apply` makes the snapshot and the AMI that the emulator does not have. First start moto, an emulator of
+AWS. In the folder of your file, write the file `credentials` and set the two variables, as in
 [See what castor would change in an emulator](../README.md#see-what-castor-would-change-in-an-emulator). Use a file whose
 resources castor [can create](aws.md#create-resources). This is [examples/server_ami.star](../examples/server_ami.star), next to
 its files `build/server-arm64`, `secure_boot.pem` and `uefi_data.bin`:
@@ -271,6 +272,13 @@ castor cannot send a request to AWS yet. For an AMI at AWS, upload the disk with
 
 - coldsnap 0.7.0 or later, the AWS CLI and `jq`, which reads the output of castor.
 - Credentials of AWS that can make snapshots and AMIs in the account of the file.
+
+If you have set the two variables for the emulator in this terminal, remove them first. Otherwise these commands go to the emulator,
+with its false keys:
+
+```sh
+unset AWS_ENDPOINT_URL AWS_SHARED_CREDENTIALS_FILE
+```
 
 The snapshot needs the description that `castor show` prints, and the AMI needs the name that it prints as `ami_name`. Both
 need the name of your [project](projects.md), here `shop`. Write the commands into a script, `make_ami.sh`, and run it with

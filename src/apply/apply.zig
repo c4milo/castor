@@ -25,7 +25,7 @@ pub const Status = enum {
     waiting,
     running,
     created,
-    /// An earlier run created it, and it is complete since this one.
+    /// An earlier run created it, and this run finished it.
     ready,
     failed,
     /// It needs a resource that failed.

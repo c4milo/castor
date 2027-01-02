@@ -44,10 +44,11 @@ const usage =
     \\               [--container-program <docker or podman>] <file>
     \\                                 Create the VPCs, subnets, internet gateways, elastic IPs, NAT gateways, EBS
     \\                                 snapshots and AMIs that an AWS emulator does not have. castor builds the disk of
-    \\                                 a new snapshot as castor build does, and sends it. It ignores the two options of
-    \\                                 castor build when it has no disk to send. castor refuses a file that needs another
-    \\                                 change in AWS, and then creates nothing. For a file without an account of AWS, attach
-    \\                                 the ISO image of each redfish.virtual_media to its host. This restarts no host.
+    \\                                 a new snapshot as castor build does, and sends it. It ignores --secure-boot-key
+    \\                                 and --container-program when it has no disk to send. castor refuses a file that
+    \\                                 needs another change in AWS, and then creates nothing. For a file without an account
+    \\                                 of AWS, attach the ISO image of each redfish.virtual_media to its host. This
+    \\                                 restarts no host.
     \\                                 With --dry-run, castor changes nothing. It prints what it would create, change or
     \\                                 replace in an AWS emulator and at the BMCs. The path of the file from the
     \\                                 root folder says which file declares a resource of AWS. Without --root, the root

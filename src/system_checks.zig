@@ -42,7 +42,7 @@ pub const Systems = std.EnumMap(oci.Architecture, System);
 /// The names of the parameters that have the image and the kernel.
 pub const Parameters = struct { image: []const u8, kernel: []const u8 };
 
-/// What castor keeps of a certificate that it checked.
+/// The digests of a certificate that castor checked.
 pub const CheckedCertificate = struct {
     /// The digest of the whole certificate, so that castor sees when the file changes.
     digest: oci.Digest,

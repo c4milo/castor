@@ -51,7 +51,7 @@ pub fn show_comparison(configuration: *const Configuration, comparison: *const C
     try write_summary(blocks.canvas, comparison, options.width(), blocks.is_all_same());
     if (plan.count_actions(comparison.states.items).get(.replace) > 0) try blocks.canvas.write(.quiet, "Resources that depend on a replaced one are not marked yet\n");
     const unfinished = count_unfinished(&configuration.resources, comparison);
-    if (unfinished > 0) try blocks.canvas.print(.quiet, "{d} {s} not ready yet. castor apply finishes this\n", .{ unfinished, if (unfinished == 1) "resource is" else "resources are" });
+    if (unfinished > 0) try blocks.canvas.print(.quiet, "{d} {s}\n", .{ unfinished, if (unfinished == 1) "resource of an earlier run is not ready yet. castor apply finishes it" else "resources of an earlier run are not ready yet. castor apply finishes them" });
     try show_data_source.write_read(.{ .resources = &configuration.resources, .canvas = blocks.canvas });
     try write_usage(blocks.canvas, options.usage);
 }

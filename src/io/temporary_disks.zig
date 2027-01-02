@@ -14,17 +14,15 @@ const block_bytes = castor.disk_block_bytes;
 pub const TemporaryDisks = struct {
     gpa: Allocator,
     layers: *LayerFiles,
-    /// One for each of the disks.
     opened: []Opened,
     folder_path: []const u8,
     buffer: *[block_bytes]u8,
-    /// The words of the last refusal.
     refusal_buffer: [2048]u8 = undefined,
     refusal_len: usize = 0,
 
     const Opened = struct { disk: *const castor.Disk, file: Io.File, shape: DiskSource.Shape };
 
-    /// Builds all the disks. `builds` has each one that `source` must give, and castor does not need it later. It fails with `error.Refused` after it has written why to
+    /// Builds all the disks. `builds` has each disk that the run needs, and the caller can free it after this. It fails with `error.Refused` after it has written why to
     /// `reason`.
     pub fn init(gpa: Allocator, layers: *LayerFiles, environment: *const std.process.Environ.Map, builds: []const DiskBuild, reason: *Io.Writer) !TemporaryDisks {
         const buffer = try gpa.create([block_bytes]u8);
@@ -107,7 +105,7 @@ pub const TemporaryDisks = struct {
 
     fn write_refusal(disks: *const TemporaryDisks, writer: *Io.Writer, name: []const u8, err: anyerror) Io.Writer.Error!void {
         try writer.print("cannot build the disk image {s}: ", .{name});
-        if (err == error.Refused) return writer.print("it cannot read {s}: {s}", .{ disks.layers.refusal.path, disks.layers.refusal.reason });
+        if (err == error.Refused) return writer.print("cannot read {s}: {s}", .{ disks.layers.refusal.path, disks.layers.refusal.reason });
         try writer.writeAll(source_files.reason(err));
         if (err == error.NoSpaceLeft or err == error.FileNotFound or err == error.AccessDenied) try writer.print(" (in the temporary folder {s})", .{disks.folder_path});
     }

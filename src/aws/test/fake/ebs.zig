@@ -14,7 +14,6 @@ const Writer = std.Io.Writer;
 
 pub const Response = struct { status: u16, body: []const u8 = "", error_type: []const u8 = "" };
 
-/// The blocks that a snapshot has.
 pub const Blocks = struct {
     checksums: [limits.snapshot_blocks_max]?aws.ebs.Checksum = @splat(null),
     /// How many requests wrote a block.

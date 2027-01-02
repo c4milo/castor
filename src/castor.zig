@@ -61,7 +61,7 @@ pub const JsonShow = @import("json_show.zig").JsonShow;
 pub const is_account_id = @import("resources/aws/location.zig").is_account_id;
 /// A Linux kernel, and the image whose files it starts with.
 pub const System = @import("system_checks.zig").System;
-/// What castor keeps of a certificate for Secure Boot that it checked.
+/// The digests of a certificate for Secure Boot.
 pub const CheckedCertificate = @import("system_checks.zig").CheckedCertificate;
 /// The systems of an ISO image or a disk image.
 pub const Systems = @import("system_checks.zig").Systems;
