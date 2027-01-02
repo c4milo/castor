@@ -1,55 +1,55 @@
-aws.vpc "base"  # network_base.star:13
+aws.vpc "base"  # network_base.star:14
     region               = aws.region "us-east-1" in aws.account "production" (222222222222)
     cidr_block           = "10.20.0.0/16"
     enable_dns_support   = True
     enable_dns_hostnames = True
 
-aws.internet_gateway "base"  # network_base.star:14
+aws.internet_gateway "base"  # network_base.star:15
     region = aws.region "us-east-1" in aws.account "production" (222222222222)
 
-aws.vpc_gateway_attachment  # network_base.star:15
+aws.vpc_gateway_attachment  # network_base.star:16
     vpc              = aws.vpc "base"
     internet_gateway = aws.internet_gateway "base"
 
-aws.subnet "public-a"  # network_base.star:18
+aws.subnet "public-a"  # network_base.star:19
     vpc                             = aws.vpc "base"
     cidr_block                      = "10.20.0.0/20"
     availability_zone               = "us-east-1a"
     map_public_ip_on_launch         = True
     assign_ipv6_address_on_creation = False
 
-aws.subnet "private-a"  # network_base.star:18
+aws.subnet "private-a"  # network_base.star:19
     vpc                             = aws.vpc "base"
     cidr_block                      = "10.20.32.0/20"
     availability_zone               = "us-east-1a"
     map_public_ip_on_launch         = False
     assign_ipv6_address_on_creation = False
 
-aws.eip "nat-a"  # network_base.star:33
+aws.eip "nat-a"  # network_base.star:34
     region = aws.region "us-east-1" in aws.account "production" (222222222222)
 
-aws.nat_gateway "nat-a"  # network_base.star:34
+aws.nat_gateway "nat-a"  # network_base.star:35
     subnet = aws.subnet "public-a"
     eip    = aws.eip "nat-a"
 
-aws.subnet "public-b"  # network_base.star:18
+aws.subnet "public-b"  # network_base.star:19
     vpc                             = aws.vpc "base"
     cidr_block                      = "10.20.16.0/20"
     availability_zone               = "us-east-1b"
     map_public_ip_on_launch         = True
     assign_ipv6_address_on_creation = False
 
-aws.subnet "private-b"  # network_base.star:18
+aws.subnet "private-b"  # network_base.star:19
     vpc                             = aws.vpc "base"
     cidr_block                      = "10.20.48.0/20"
     availability_zone               = "us-east-1b"
     map_public_ip_on_launch         = False
     assign_ipv6_address_on_creation = False
 
-aws.eip "nat-b"  # network_base.star:33
+aws.eip "nat-b"  # network_base.star:34
     region = aws.region "us-east-1" in aws.account "production" (222222222222)
 
-aws.nat_gateway "nat-b"  # network_base.star:34
+aws.nat_gateway "nat-b"  # network_base.star:35
     subnet = aws.subnet "public-b"
     eip    = aws.eip "nat-b"
 

@@ -14,6 +14,7 @@ pub const secret_files = @import("secret_files.zig");
 pub const SecretFiles = secret_files.SecretFiles;
 pub const ServerCertificates = @import("server_certificates.zig").ServerCertificates;
 pub const source_files = @import("source_files.zig");
+pub const state_folder = @import("state_folder.zig");
 pub const system_files = @import("system_files.zig");
 pub const PrivateKey = @import("boot").PrivateKey;
 
@@ -42,6 +43,7 @@ test {
     _ = secret_files;
     _ = ServerCertificates;
     _ = source_files;
+    _ = state_folder;
     _ = system_files;
     _ = @import("disk_file_test.zig");
     _ = @import("image_tree_test.zig");

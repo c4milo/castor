@@ -53,3 +53,14 @@ test "castor hides a text of AWS that has a credential" {
     try testing.expectEqualStrings("the reason", fixture.client.visible_text("the reason"));
     try testing.expect(!std.mem.eql(u8, "with example-token", fixture.client.visible_text("with example-token")));
 }
+
+test "castor remembers that AWS can have made the gateway in an earlier attempt" {
+    var fixture: Fixture = undefined;
+    try fixture.init(client_test.first, &.{ own_identity, ec2_error(.internal_server_error, "InternalError", "sorry"), ec2_error(.bad_request, "NatGatewayLimitExceeded", "too many") });
+    defer fixture.deinit();
+    const operation: aws.ec2.CreateNatGateway = .{ .subnet_id = "subnet-1", .allocation_id = "eipalloc-1", .client_token = "token" };
+    try testing.expectError(error.ServiceError, fixture.client.call(client_test.no_role, "us-east-1", operation, &fixture.memory));
+    const failure = fixture.client.explain_failure(error.ServiceError);
+    try testing.expectEqualStrings("NatGatewayLimitExceeded", failure.code);
+    try testing.expect(failure.is_answer_lost);
+}

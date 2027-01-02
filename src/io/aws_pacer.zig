@@ -31,10 +31,17 @@ pub const Pacer = struct {
     unpaced_requests: u64 = 0,
     /// Gets a line when castor waits for a long time. Null when nobody reads it.
     notice_writer: ?*Io.Writer = null,
+    /// The create that the next calls send, if castor must write it into its state before each attempt.
+    next_create: ?castor.open_creates.NextCreate = null,
     /// How long castor waited for limits in the whole run.
     limit_wait_ms: u64 = 0,
     next_notice_at_ms: u64 = first_notice_ms,
-    last_request: struct { operation: []const u8 = "", attempts: usize = 0 } = .{},
+    last_request: struct {
+        operation: []const u8 = "",
+        attempts: usize = 0,
+        /// Whether AWS can have done the work of an attempt before the last one.
+        can_have_worked: bool = false,
+    } = .{},
 
     pub fn init(gpa: Allocator, io: Io) Allocator.Error!Pacer {
         return .{ .io = io, .limiter = try .init(gpa) };
@@ -50,13 +57,23 @@ pub const Pacer = struct {
     pub fn send(pacer: *Pacer, place: Place, comptime Operation: type, comptime send_request: anytype, arguments: anytype) anyerror!aws.Answer(Operation) {
         pacer.last_request = .{ .operation = Operation.action };
         const bucket = try pacer.bucket_of(place, Operation);
+        var last: ?anyerror!aws.Answer(Operation) = null;
         while (true) {
             if (bucket) |one| try pacer.wait_for_limit(.pace, place, one.reserve(pacer.now_ms()));
+            // The last result says whether AWS can have done the work of an earlier attempt.
+            pacer.write_state(Operation) catch |err| return last orelse err;
             const result: anyerror!aws.Answer(Operation) = @call(.auto, send_request, arguments);
+            last = result;
             const cause = cause_of(Operation, result);
             pacer.record(bucket, cause);
             if (!try pacer.wait_to_repeat(place, cause orelse return result)) return result;
         }
+    }
+
+    /// A request for credentials can come before the create, and it makes nothing that stays.
+    fn write_state(pacer: *const Pacer, comptime Operation: type) error{StateNotWritten}!void {
+        if (Operation.service == aws.sts.service) return;
+        if (pacer.next_create) |create| try create.write();
     }
 
     /// Counts an attempt. `cause` is null when its result stays.
@@ -78,7 +95,10 @@ pub const Pacer = struct {
         const wait_ms = castor.request_retry.wait_ms(cause, pacer.last_request.attempts, random.interface().int(u64)) orelse return false;
         switch (cause) {
             .throttling => try pacer.wait_for_limit(.refusal, place, wait_ms),
-            .transient => try pacer.wait(wait_ms),
+            .transient => {
+                pacer.last_request.can_have_worked = true;
+                try pacer.wait(wait_ms);
+            },
         }
         return true;
     }

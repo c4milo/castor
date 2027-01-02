@@ -4,6 +4,7 @@ const std = @import("std");
 const alondra = @import("alondra");
 const dique = @import("dique");
 const limits = @import("../limits.zig");
+const LocalState = @import("local_state.zig").LocalState;
 const ResourceList = @import("resource_list.zig").ResourceList;
 const scope_module = @import("scope.zig");
 
@@ -18,12 +19,15 @@ pub const example = function ++ "(name = \"shop\")";
 
 pub const Project = struct {
     name: []const u8,
+    /// Where castor keeps its state. Null for no state.
+    state: ?LocalState,
     /// The calls that led to `project`. The innermost is the first.
     trace: alondra.StackTrace,
 };
 
 const Call = struct {
     name: []const u8,
+    state: ?LocalState = null,
 
     pub const rules = .{
         .name = dique.Rule{ .format = .{ .is_valid = is_name, .description = std.fmt.comptimePrint("a name of 1 to {d} lowercase letters, digits and hyphens", .{limits.project_name_characters_max}) } },
@@ -31,6 +35,7 @@ const Call = struct {
 };
 
 pub fn define(evaluator: *Evaluator, resources: *ResourceList) Error!void {
+    try evaluator.define_type(LocalState);
     try evaluator.define_function(function, resources, set);
 }
 
@@ -47,7 +52,7 @@ fn set(resources: *ResourceList, evaluator: *Evaluator, call: Call) Error!void {
         return scope.fail("{s}:{d}:{d} names the project already, and all files of a run have one project", .{ position.file, position.line, position.column });
     }
     try dique.check(scope, call);
-    resources.project = .{ .name = call.name, .trace = try evaluator.capture_trace() };
+    resources.project = .{ .name = call.name, .state = call.state, .trace = try evaluator.capture_trace() };
 }
 
 /// Fails at the first resource when the files declare one and name no project.

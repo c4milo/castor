@@ -115,6 +115,11 @@ pub const Apply = struct {
             work.is_created = work.was_there;
             item.* = .{ .status = if (plan.action_of(state) == null and !work.was_there) .same else .waiting };
         }
+        if (creator.work_list.open_creates) |creates| {
+            for (items, creator.work_list.works, creates.sent_at) |item, *work, sent_at| {
+                if (item.status == .waiting and !work.is_created) work.earlier_create_s = sent_at;
+            }
+        }
         apply.* = .{
             .resources = resources,
             .comparison = comparison,
@@ -201,7 +206,7 @@ pub const Apply = struct {
             if (item.status != .waiting) continue;
             switch (apply.readiness_of(index)) {
                 .waits => {},
-                .stopped => apply.end(@intCast(index), .not_created, now_ms),
+                .stopped => apply.end(@intCast(index), apply.unfinished_status(index), now_ms),
                 .cause => |cause| {
                     item.cause = cause;
                     apply.end(@intCast(index), .skipped, now_ms);
@@ -233,6 +238,14 @@ pub const Apply = struct {
         item.status = status;
         item.ended_ms = now_ms;
         apply.ended.appendAssumeCapacity(index);
+        const creates = apply.work_list.open_creates orelse return;
+        // AWS can leave a new resource out of an answer, also after it has shown the resource in another one. So the create of a resource
+        // that AWS has stays open for some minutes.
+        if (!can_exist(apply.work_of(index))) creates.close(index);
+    }
+
+    fn can_exist(work: *const Work) bool {
+        return (work.is_created and !work.is_gone) or work.lost_answer != null or work.earlier_create_s != null;
     }
 
     fn end_rest(apply: *Apply, now_ms: u64) void {
@@ -242,8 +255,7 @@ pub const Apply = struct {
     }
 
     fn unfinished_status(apply: *const Apply, index: usize) Status {
-        const work = &apply.work_list.works[index];
-        return if (work.is_created or work.lost_answer != null) .stopped else .not_created;
+        return if (can_exist(apply.work_of(index))) .stopped else .not_created;
     }
 };
 

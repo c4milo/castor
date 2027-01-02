@@ -1,12 +1,16 @@
-//! `castor apply` for the resources of AWS: it compares them with those of an emulator, and creates what is missing.
+//! `castor apply` for the resources of AWS: it compares them with those of an emulator, and creates what is missing. It holds the lock of
+//! the state from before the comparison to the end.
 const std = @import("std");
 const aws_commands = @import("aws_commands.zig");
 const AwsClient = @import("io").aws_client.AwsClient;
 const castor = @import("castor");
 const LiveArea = @import("live_area.zig").LiveArea;
+const state_folder = @import("io").state_folder;
+const source_files = @import("io").source_files;
 const terminal_width = @import("terminal_width.zig");
 
 const Apply = castor.apply.Apply;
+const StateFolder = state_folder.StateFolder;
 const Io = std.Io;
 const Writer = std.Io.Writer;
 
@@ -18,6 +22,30 @@ const wait_line_ms = 60_000;
 /// Returns whether AWS has all that the files declare.
 pub fn run(inputs: aws_commands.Inputs) !bool {
     if (try refuse_other_providers(inputs)) return false;
+    const project = inputs.file_run.configuration.resources.project orelse return create_missing(inputs, null);
+    const setting = project.state orelse return create_missing(inputs, null);
+    var state = StateFolder.open(inputs.init.io, inputs.root.path, setting.path, project.name) catch |err| return refuse_state(inputs, setting.path, err);
+    defer state.close();
+    return create_missing(inputs, &state);
+}
+
+fn refuse_state(inputs: aws_commands.Inputs, path: []const u8, err: anyerror) !bool {
+    const project = inputs.file_run.configuration.resources.project.?.name;
+    var buffer: [512]u8 = undefined;
+    var reason: Writer = .fixed(&buffer);
+    const visible_path: castor.VisibleText = .{ .text = path };
+    (switch (err) {
+        error.Locked => reason.print("another castor apply works on the project {s}. Wait until it ends", .{project}),
+        error.InvalidState => reason.print("the file {f}/projects/{s}/creates.json is not a state of castor. Wait until 3 minutes after the last castor apply, and then delete it", .{ visible_path, project }),
+        error.NewerState => reason.print("a newer version of castor wrote the state in {f}. Use that version", .{visible_path}),
+        error.SymLinkLoop, error.NotDir => reason.print("a part of the path of the state folder {f} is a symbolic link or a file, and castor takes only folders", .{visible_path}),
+        else => reason.print("castor cannot use the state folder {f}: {s}", .{ visible_path, source_files.reason(err) }),
+    }) catch {};
+    return inputs.reporter.refuse_command(reason.buffered());
+}
+
+fn create_missing(inputs: aws_commands.Inputs, state: ?*StateFolder) !bool {
+    const started_s = state_folder.unix_s(inputs.init.io);
     var client: AwsClient = undefined;
     if (!try aws_commands.connect_and_compare(inputs, &client)) return false;
     const gpa = inputs.init.gpa;
@@ -34,6 +62,14 @@ pub fn run(inputs: aws_commands.Inputs) !bool {
     try inputs.init.io.randomSecure(&run_id);
     var work_list: castor.creation.WorkList = try .init(gpa, resources, run_id);
     defer work_list.deinit(gpa);
+    var open_creates: castor.open_creates.OpenCreates = undefined;
+    if (state) |folder| {
+        const path = resources.project.?.state.?.path;
+        const text = folder.read(inputs.init.arena.allocator()) catch |err| return refuse_state(inputs, path, err);
+        open_creates = castor.open_creates.OpenCreates.init(gpa, resources, folder.store(), text, started_s) catch |err| return refuse_state(inputs, path, err);
+        work_list.open_creates = &open_creates;
+    }
+    defer if (state != null) open_creates.deinit(gpa);
     var creator: castor.creation.Creator(*AwsClient) = .{
         .reader = .{ .comparison = inputs.comparison, .resources = resources, .client = &client },
         .crypto = inputs.crypto,
@@ -44,6 +80,8 @@ pub fn run(inputs: aws_commands.Inputs) !bool {
     defer apply.deinit(gpa);
     var progress: Progress = try .start(inputs, &apply);
     progress.finish();
+    // Without this, the next run only looks some minutes for what AWS never made.
+    if (state != null) open_creates.save() catch {};
     try progress.write_result();
     const counts = apply.counts();
     return counts.get(.created) + counts.get(.ready) + counts.get(.same) == resources.entries.items.len;

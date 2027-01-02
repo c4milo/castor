@@ -10,9 +10,11 @@ const comparison_module = @import("comparison.zig");
 const limits = @import("../../limits.zig");
 const location = @import("location.zig");
 const network_creation = @import("network_creation.zig");
+const open_creates = @import("../../open_creates.zig");
 const resource_list = @import("../resource_list.zig");
 const resource_reader = @import("resource_reader.zig");
 const resource_state = @import("resource_state.zig");
+const SourcePath = @import("../source_path.zig").SourcePath;
 const stdx = @import("stdx");
 
 const ec2 = aws.ec2;
@@ -99,10 +101,15 @@ pub const Work = struct {
     was_there: bool = false,
     /// Whether AWS could not make it, or somebody deleted it.
     is_gone: bool = false,
+    /// Whether castor looked for it, and found one with another tag `castor:source`.
+    has_other_source: bool = false,
     /// Whether AWS refused the last request because it got too many.
     is_throttled: bool = false,
     /// Why castor does not know whether AWS made the resource.
     lost_answer: ?Failure = null,
+    /// When an earlier run sent the create, in seconds since 1970. castor looks for the resource, and creates it only after AWS has had
+    /// the time to show it. Null when no create is open.
+    earlier_create_s: ?u64 = null,
     /// When castor stops waiting for the result of this step. Null until the first wait.
     step_deadline_ms: ?u64 = null,
     /// When castor stops repeating a request that fails. Null after an answer.
@@ -151,6 +158,8 @@ pub const WorkList = struct {
     run_id: [run_id_len]u8,
     /// The time of the current step.
     now_ms: u64 = 0,
+    /// Null when the project has no state.
+    open_creates: ?*open_creates.OpenCreates = null,
 
     pub fn init(gpa: std.mem.Allocator, resources: *const ResourceList, run_id: [run_id_len]u8) std.mem.Allocator.Error!WorkList {
         const works = try gpa.alloc(Work, resources.entries.items.len);
@@ -178,6 +187,7 @@ pub const WorkList = struct {
 ///
 /// - `fn explain_failure(client, err) CallFailure`: why the last call failed. The texts are valid until the next call.
 /// - `fn visible_text(client, text) []const u8`: a text of the last answer, or another one when it has a credential.
+/// - `fn write_before_send(client, next_create: ?NextCreate) void`: calls `NextCreate.write` before each attempt of the next calls.
 pub fn Creator(comptime Client: type) type {
     return struct {
         /// The comparison that found out what is missing. Each new resource gets its ID there.
@@ -269,11 +279,15 @@ fn create(creator: anytype, comptime Type: type, declared: Type.Declared, index:
     const work = &creator.work_list.works[index];
     if (work.is_created) return;
     if (work.lost_answer != null) return find_lost(creator, Type, declared, index);
+    if (work.earlier_create_s != null and try find_earlier(creator, Type, declared, index)) return;
     send_create(creator, Type, declared, index) catch |err| {
+        if (err == error.StateNotWritten) return fail(work, .{ .message = "castor could not write its state, so it did not send the create", .help = "Look at the free space and the permissions of the folder of LocalState" });
         const failure = creator.reader.client.explain_failure(err);
         // Without a lost answer, AWS did nothing. With `is_created`, castor failed after the answer.
         if (!failure.is_answer_lost or work.is_created) return wait_or_fail(creator, index, err);
         work.lost_answer = creator.keep(failure);
+        // AWS can have got the request only at the end of the wait for the answer. The text already has the create with an earlier time.
+        if (creator.work_list.open_creates) |creates| creates.open(index) catch {};
         // castor still asks AWS for the resource, and a request that works shows that the others can work too.
         work.lost_answer.?.ends_region = false;
         work.error_deadline_ms = null;
@@ -282,15 +296,23 @@ fn create(creator: anytype, comptime Type: type, declared: Type.Declared, index:
 }
 
 fn send_create(creator: anytype, comptime Type: type, declared: Type.Declared, index: usize) !void {
-    const source = creator.reader.comparison.source_path.?.tag_value(arguments_digest.of(creator.crypto, creator.reader.resources, index));
+    const source = source_of(creator, index);
     const token = client_token(creator.work_list.run_id, @intCast(index));
     var tags: [new_tags_max]ec2.Tag = undefined;
     const new: New = .{
         .tags = if (@hasField(Type.Declared, "tags")) all_tags(creator.reader.resources, &tags, declared, &source) else &.{},
         .client_token = &token,
     };
+    const client = creator.reader.client;
+    if (creator.work_list.open_creates) |creates| client.write_before_send(.{ .creates = creates, .index = index });
+    defer client.write_before_send(null);
     const id = try Type.create(creator, declared, &new);
     try creator.set_created(index, if (@TypeOf(id) == void) null else id);
+}
+
+/// The value of the tag `castor:source`.
+fn source_of(creator: anytype, index: usize) SourcePath.TagValue {
+    return creator.reader.comparison.source_path.?.tag_value(arguments_digest.of(creator.crypto, creator.reader.resources, index));
 }
 
 const castor_tags_len = 3;
@@ -313,14 +335,36 @@ fn client_token(run_id: [run_id_len]u8, index: u32) [2 * (run_id_len + @sizeOf(u
     return std.fmt.bytesToHex(run_id ++ std.mem.toBytes(index), .lower);
 }
 
+/// Looks for the resource of a create of an earlier run. Returns whether AWS has it.
+fn find_earlier(creator: anytype, comptime Type: type, declared: Type.Declared, index: usize) Error!bool {
+    const work = &creator.work_list.works[index];
+    // The time before the request, because AWS can answer a long time after it has looked.
+    const asked_s = creator.work_list.open_creates.?.now_s();
+    // The clock of the computer can have gone back.
+    work.earlier_create_s = @min(work.earlier_create_s.?, asked_s);
+    const is_found = find(creator, Type, declared, index) catch |err| return refuse_source(work, err) orelse wait_or_fail(creator, index, err);
+    work.error_deadline_ms = null;
+    work.was_there = is_found;
+    if (!is_found and !open_creates.is_over(work.earlier_create_s.?, asked_s)) return error.NotReady;
+    work.earlier_create_s = null;
+    return is_found;
+}
+
 /// Looks for the resource of a create without an answer.
 fn find_lost(creator: anytype, comptime Type: type, declared: Type.Declared, index: usize) Error!void {
     const work = &creator.work_list.works[index];
-    const is_found = find(creator, Type, declared, index) catch |err| return wait_or_fail(creator, index, err);
+    const is_found = find(creator, Type, declared, index) catch |err| return refuse_source(work, err) orelse wait_or_fail(creator, index, err);
     work.error_deadline_ms = null;
     if (is_found) return;
     if (!creator.work_list.is_late(&work.step_deadline_ms, limits.visible_seconds_max)) return error.NotReady;
     return fail(work, work.lost_answer.?);
+}
+
+/// Ends a resource that is not the one that castor would create. Null after another error.
+fn refuse_source(work: *Work, err: anyerror) ?Error {
+    if (err != error.OtherSource) return null;
+    work.has_other_source = true;
+    return fail(work, .{ .message = "Another run created it from another file or with other arguments", .help = "Run castor apply again in some minutes, which compares it" });
 }
 
 fn find(creator: anytype, comptime Type: type, declared: Type.Declared, index: usize) !bool {
@@ -329,15 +373,21 @@ fn find(creator: anytype, comptime Type: type, declared: Type.Declared, index: u
         try creator.set_created(index, null);
         return true;
     }
+    const source = source_of(creator, index);
     const Page = struct {
         reader: @TypeOf(creator.reader),
+        source: []const u8,
         id: ?[]const u8 = null,
 
         pub fn take(page: *@This(), match: anytype) !void {
-            if (!resource_state.is_gone(Type.Kind, match.actual)) page.id = try page.reader.keep(@field(match.actual, Type.Kind.id));
+            if (resource_state.is_gone(Type.Kind, match.actual)) return;
+            const actual = resource_reader.find_tag(resource_reader.tags_of(Type.Kind, match.actual), checks.castor_source_tag) orelse "";
+            // castor compares no arguments here, and the tag has a digest of them.
+            if (!std.mem.eql(u8, actual, page.source)) return error.OtherSource;
+            page.id = try page.reader.keep(@field(match.actual, Type.Kind.id));
         }
     };
-    var page: Page = .{ .reader = creator.reader };
+    var page: Page = .{ .reader = creator.reader, .source = &source };
     const tags: Tags = .{ .entries = &.{
         .{ .key = checks.castor_project_tag, .value = creator.reader.resources.project.?.name },
         .{ .key = checks.castor_name_tag, .value = declared.name },

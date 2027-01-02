@@ -134,9 +134,9 @@ def create_all(castor, ec2):
     castor.expect(0, f"0 created, {CREATED} the same\n")
     castor.expect(0, f"= {CREATED} the same", options=["--dry-run"])
     castor.write("us-east-1", "enable_dns_hostnames = True", "enable_dns_hostnames = False")
-    castor.expect(1, "aws.vpc base (network.star:13) needs a change, and castor cannot do that yet")
+    castor.expect(1, "aws.vpc base (network.star:14) needs a change, and castor cannot do that yet")
     castor.write("us-east-1", "10.20.0.0/16", "10.30.0.0/16")
-    castor.expect(1, "aws.vpc base (network.star:13) needs a replacement, and castor cannot do that yet")
+    castor.expect(1, "aws.vpc base (network.star:14) needs a replacement, and castor cannot do that yet")
     assert count(ec2) == ALL, count(ec2)
 
 
@@ -183,6 +183,25 @@ def stop_and_go_on(castor, ec2):
     assert count(ec2) == ALL, count(ec2)
 
 
+def refuse_second_run(castor, ec2):
+    """Only one castor works on a project. A crash frees the lock, and the next run goes on."""
+    castor.write("eu-west-2")
+    Proxy.gateway_asked.clear()
+    Proxy.is_gateway_slow = True
+    process = castor.start()
+    assert Proxy.gateway_asked.wait(60)
+    castor.expect(1, "castor: cannot apply: another castor apply works on the project network-base. Wait until it ends")
+    castor.expect(0, options=["--dry-run"])
+    process.kill()
+    process.communicate()
+    Proxy.is_gateway_slow = False
+    castor.expect(0, " the same\n")
+    assert count(ec2) == ALL, count(ec2)
+    state = json.loads((castor.file.parent / ".castor/projects/network-base/creates.json").read_text())
+    # They stay open for 3 minutes.
+    assert sum(create["region"] == "eu-west-2" for create in state["open_creates"]) == CREATED, state
+
+
 def close_terminal(castor, ec2):
     """SIGHUP stops castor like Ctrl-C, also when it comes twice. With nohup, castor goes on."""
     castor.write("ap-south-1")
@@ -217,7 +236,7 @@ def run(program, folder):
     try:
         credentials = emulator.assume_role()
         castor = Castor(program, folder, f"http://127.0.0.1:{server.server_port}", credentials)
-        for check, region in ((create_all, "us-east-1"), (refuse_one, "us-west-2"), (lose_answers, "eu-west-1"), (stop_and_go_on, "eu-central-1"), (close_terminal, "ap-south-1")):
+        for check, region in ((create_all, "us-east-1"), (refuse_one, "us-west-2"), (lose_answers, "eu-west-1"), (stop_and_go_on, "eu-central-1"), (close_terminal, "ap-south-1"), (refuse_second_run, "eu-west-2")):
             check(castor, emulator.client("ec2", credentials, region))
     finally:
         server.shutdown()

@@ -17,6 +17,7 @@ test {
     _ = @import("library_test.zig");
     _ = @import("masked_lookup_test.zig");
     _ = @import("oci_image_test.zig");
+    _ = @import("open_creates_test.zig");
     _ = @import("project_test.zig");
     _ = @import("redfish_test.zig");
     _ = @import("show_data_source_test.zig");

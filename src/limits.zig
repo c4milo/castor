@@ -156,6 +156,8 @@ pub const concurrent_creates_max: usize = 10;
 pub const visible_seconds_max: u64 = 3 * 60;
 /// How long AWS can take to make a resource available. A NAT gateway takes some minutes.
 pub const ready_seconds_max: u64 = 15 * 60;
+/// For the file with the creates whose result castor does not know.
+pub const state_bytes_max: usize = 4 << 20;
 
 /// The memory for the body of a request. The user data takes most of it: base 64 and then percent-encoding.
 pub const request_body_bytes: usize = 128 << 10;

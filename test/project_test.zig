@@ -45,6 +45,18 @@ test "mistakes in a project" {
     try expect_failure("project(name = 'a')\nproject(name = 'a')", "2:8 project: a.star:1:8 names the project already, and all files of a run have one project");
 }
 
+test "mistakes in the state of a project" {
+    const description = " is not a path that goes down from the root folder, such as .castor";
+    for ([_][]const u8{ "", "/tmp/castor", "../state", "state/../other", "state/" }) |path| {
+        var source: [128]u8 = undefined;
+        var expected: [256]u8 = undefined;
+        try expect_failure(
+            try std.fmt.bufPrint(&source, "project(name = 'shop', state = LocalState(path = '{s}'))", .{path}),
+            try std.fmt.bufPrint(&expected, "1:8 project: for parameter state.path: \"{s}\"" ++ description, .{path}),
+        );
+    }
+}
+
 test "castor finds only the resources of the project" {
     const self = try Test.start(support.vpc_source);
     defer self.end();
