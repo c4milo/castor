@@ -120,6 +120,8 @@ pub const GetManagedPrefixListEntries = types.GetManagedPrefixListEntries;
 pub const GetTransitGatewayRouteTablePropagations = types.GetTransitGatewayRouteTablePropagations;
 pub const ModifySubnetAttribute = types.ModifySubnetAttribute;
 pub const ModifyVpcAttribute = types.ModifyVpcAttribute;
+/// Makes an AMI from snapshots. Not idempotent, but AWS refuses a second AMI with the same name in the region.
+pub const RegisterImage = types.RegisterImage;
 pub const RunInstances = types.RunInstances;
 /// Gives the routes of a table of a transit gateway. It needs a filter.
 pub const SearchTransitGatewayRoutes = types.SearchTransitGatewayRoutes;

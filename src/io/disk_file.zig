@@ -21,6 +21,15 @@ pub const DiskBuild = struct {
     /// zeros after the partition, so the file takes less space than its size on a file system that has sparse files.
     pub fn write(build: DiskBuild, gpa: Allocator, files: *LayerFiles, folder: Io.Dir, name: []const u8) !oci.Digest {
         const io = files.sources.io;
+        var file = try folder.createFileAtomic(io, name, .{ .replace = true });
+        defer file.deinit(io);
+        const digest = try build.write_into(gpa, files, file.file);
+        try file.replace(io);
+        return digest;
+    }
+
+    /// Writes the disk to an empty file, and returns its digest.
+    pub fn write_into(build: DiskBuild, gpa: Allocator, files: *LayerFiles, file: Io.File) !oci.Digest {
         // The kernel can have more than 100 MiB, so its memory is free again before the next disk image.
         var arena: std.heap.ArenaAllocator = .init(gpa);
         defer arena.deinit();
@@ -28,13 +37,9 @@ pub const DiskBuild = struct {
         const signer = if (build.signature) |signature| try signature.signer(files, arena.allocator()) else null;
         const parts = try source.read_parts(arena.allocator(), build.image.system.image.declaration.architecture);
         const plan = try plan_disk(files, build.image, parts, signer);
-        var file = try folder.createFileAtomic(io, name, .{ .replace = true });
-        defer file.deinit(io);
         var file_buffer: [64 << 10]u8 = undefined;
-        var writer = file.file.writer(io, &file_buffer);
-        const digest = write_all(&plan, files, &writer, source) catch |err| return if (err == error.WriteFailed) writer.err orelse err else err;
-        try file.replace(io);
-        return digest;
+        var writer = file.writer(files.sources.io, &file_buffer);
+        return write_all(&plan, files, &writer, source) catch |err| if (err == error.WriteFailed) writer.err orelse err else err;
     }
 };
 

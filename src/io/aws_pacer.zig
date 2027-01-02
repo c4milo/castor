@@ -110,10 +110,9 @@ pub const Pacer = struct {
         return total;
     }
 
-    /// Another service than these two needs its rates first, and a rule for the operations that write.
     fn bucket_of(pacer: *Pacer, place: Place, comptime Operation: type) !?*Bucket {
         if (comptime Operation.service == aws.sts.service) return null;
-        const rate = comptime aws.ec2.request_rate_of(Operation);
+        const rate = comptime service_of(Operation).request_rate_of(Operation);
         const half = comptime (Rate{ .capacity = rate.capacity, .tokens_per_1000_seconds = rate.tokens_per_second * 1_000 }).half();
         return try pacer.limiter.bucket_of(&.{ place.account_id, place.region.? }, Operation.action, half, pacer.now_ms());
     }
@@ -159,12 +158,18 @@ pub const Pacer = struct {
     }
 };
 
+/// The file of the library with the rates of the operation. Another service needs its rates first, and a rule for the operations that
+/// write.
+fn service_of(comptime Operation: type) type {
+    return if (Operation.service == aws.ebs.service) aws.ebs else aws.ec2;
+}
+
 /// Why another attempt can work, or null when the result stays. A throttled request did nothing, so each operation can go out
 /// again. After another failure, AWS may have done the work. Then only an operation that can go out twice goes out again, and the caller
 /// of each other one must look for the resource.
 fn cause_of(comptime Operation: type, result: anyerror!aws.Answer(Operation)) ?Cause {
     // STS makes nothing that stays.
-    const is_repeatable = comptime Operation.service == aws.sts.service or aws.ec2.is_repeatable(Operation);
+    const is_repeatable = comptime Operation.service == aws.sts.service or service_of(Operation).is_repeatable(Operation);
     const answer = result catch |err| return if (is_repeatable and can_pass(err)) .transient else null;
     return switch (answer) {
         .output => null,

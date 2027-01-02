@@ -20,6 +20,8 @@ pub fn Answer(comptime Operation: type) type {
 pub const Response = struct {
     status: u16,
     body: []const u8,
+    /// The value of the header `x-amzn-errortype`. Some services have the code of an error there, and not in the body.
+    error_type: []const u8 = "",
 
     /// `NoSpaceLeft`: `storage` is too short for the answer. Any other error: the body is not the answer of `Operation`.
     /// After any error the service may have done the work. So look for the resource before you send a request that creates
@@ -29,7 +31,7 @@ pub const Response = struct {
     /// Reads the answer to a request with `Operation`. The answer keeps its texts and its lists in `storage`, and points to
     /// nothing in the body. `features` is the program's one `CpuFeatures.detect()`.
     pub fn read(response: Response, comptime Operation: type, features: CpuFeatures, storage: []u8) Error!Answer(Operation) {
-        if (@hasDecl(Operation.service, "target_prefix")) return response.read_json(Operation, features, storage);
+        if (@hasDecl(Operation, "read_output")) return response.read_json(Operation, features, storage);
         // Only the protocol of EC2 has no `list_member_name`, and its answers and errors have a form of their own.
         const is_ec2 = Operation.service.list_member_name == null;
         if (response.is_error()) {
@@ -53,7 +55,7 @@ pub const Response = struct {
 
     /// The error of a service that answers in JSON. Its request ID is in the header `x-amzn-requestid`, which this does not see.
     fn read_json_error(response: Response, features: CpuFeatures, storage: []u8) error{NoSpaceLeft}!ServiceError {
-        const error_type = try find_json_text(response.body, "__type", features, storage);
+        const error_type = if (response.error_type.len > 0) try copy_text(response.error_type, storage) else try find_json_text(response.body, "__type", features, storage);
         // The type can have a namespace before "#", and a URI after ":" (Smithy, "AWS JSON 1.1 protocol").
         const code = without_namespace(error_type[0 .. std.mem.findScalar(u8, error_type, ':') orelse error_type.len]);
         const rest = storage[error_type.len..];
@@ -79,13 +81,18 @@ fn without_namespace(name: []const u8) []const u8 {
 
 /// Copies the text of a member of an object to `storage`. The text is empty when the body has no such member, or is not JSON, as
 /// when a proxy wrote it.
-fn find_json_text(body: []const u8, name: []const u8, features: CpuFeatures, storage: []u8) error{NoSpaceLeft}![]const u8 {
+pub fn find_json_text(body: []const u8, name: []const u8, features: CpuFeatures, storage: []u8) error{NoSpaceLeft}![]const u8 {
     const member = json.find_member(body, name, storage, features) catch |reason| return if (reason == error.NoSpaceLeft) error.NoSpaceLeft else "";
     const text = switch (member orelse return "") {
         .string => |string| string,
         else => return "",
     };
-    // stdx refuses a text that is longer than `storage`. One with an escape is there already.
+    // One with an escape is there already.
+    return copy_text(text, storage);
+}
+
+fn copy_text(text: []const u8, storage: []u8) error{NoSpaceLeft}![]const u8 {
+    if (text.len > storage.len) return error.NoSpaceLeft;
     @memmove(storage[0..text.len], text);
     return storage[0..text.len];
 }

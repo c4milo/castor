@@ -9,6 +9,7 @@
 //! program can link only one colibri and one stdx, so a project that has its own gives them to the module with `addImport`.
 pub const Credentials = @import("credentials.zig").Credentials;
 pub const auto_scaling = @import("auto_scaling/auto_scaling.zig");
+pub const ebs = @import("ebs.zig");
 pub const ec2 = @import("ec2/ec2.zig");
 pub const endpoint = @import("endpoint.zig");
 pub const elastic_load_balancing_v2 = @import("elastic_load_balancing_v2/elastic_load_balancing_v2.zig");
@@ -35,6 +36,7 @@ test {
     _ = &@import("colibri").sigv4.Request.sign;
     _ = auto_scaling;
     _ = @import("auto_scaling/auto_scaling_test.zig");
+    _ = ebs;
     _ = ec2;
     _ = @import("ec2/ec2_instance_test.zig");
     _ = @import("ec2/ec2_connection_test.zig");

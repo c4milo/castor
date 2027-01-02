@@ -2,9 +2,9 @@
 
 castor is a tool in Zig 0.16 that will make a cloud account match the Starlark files that declare it. Today it formats,
 checks and shows the files, builds the images in them, and compares the resources with those of an AWS emulator. It
-creates six types of network resources there, and cannot change or delete a resource of AWS yet. It also has commands
-that attach an ISO image to a server through Redfish and start the server from it. It is a general tool: it names no
-organization that uses it.
+creates six types of network resources, EBS snapshots and AMIs there, and cannot change or delete a resource of AWS
+yet. It also has commands that attach an ISO image to a server through Redfish and start the server from it. It is a
+general tool: it names no organization that uses it.
 
 ## Read before you change behaviour
 

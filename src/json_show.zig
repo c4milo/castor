@@ -5,6 +5,7 @@ const adoption = @import("resources/adoption.zig");
 const alondra = @import("alondra");
 const aws = @import("resources/aws/aws.zig");
 const data_source = @import("resources/aws/data_source.zig");
+const count_unfinished = @import("show_comparison.zig").count_unfinished;
 const comparison_module = @import("resources/aws/comparison.zig");
 const FailureReport = @import("failure_report.zig").FailureReport;
 const disk_image = @import("disk_image.zig");
@@ -133,6 +134,8 @@ pub const JsonShow = struct {
         inline for (std.meta.fields(plan.Action)) |action| try line.member(action.name, actions.get(@enumFromInt(action.value)));
         const counts = comparison.count_outcomes();
         inline for (std.meta.fields(comparison_module.Outcome)) |outcome| try line.member(outcome.name, counts.get(@enumFromInt(outcome.value)));
+        const unfinished = count_unfinished(resources, comparison);
+        if (unfinished > 0) try line.member("unfinished", unfinished);
         try line.member("undeclared", comparison.undeclared.items.len);
         try line.member("data_sources", show_data_source.count_named(resources));
         try line.member("unchecked", resources.unchecked.items.len);

@@ -33,9 +33,11 @@ pub const Signature = struct {
     certificate: boot.Certificate,
     key: *const boot.PrivateKey,
 
-    /// Checks that the key belongs to the certificate. The caller clears `key_text` and `key`.
-    pub fn init(files: *LayerFiles, certificate_path: []const u8, key_text: []const u8, key: *boot.PrivateKey) !Signature {
+    /// Checks that the certificate is the one that castor checked before, which has `digest`, and that the key belongs to it. The caller
+    /// clears `key_text` and `key`.
+    pub fn init(files: *LayerFiles, certificate_path: []const u8, digest: oci.Digest, key_text: []const u8, key: *boot.PrivateKey) !Signature {
         const certificate = try read_certificate(files, certificate_path);
+        if (!std.meta.eql(oci.Descriptor.of(files.crypto, certificate.bytes).digest, digest)) return error.CertificateChanged;
         try key.init(files.crypto, key_text, certificate);
         return .{ .certificate = certificate, .key = key };
     }

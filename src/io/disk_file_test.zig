@@ -8,9 +8,10 @@ const DiskBuild = disk_file.DiskBuild;
 const Fixture = @import("layer_files_test.zig").Fixture;
 
 const hash_disk = disk_file.hash_disk;
+const Signature = @import("system_files.zig").Signature;
 const testing = std.testing;
 
-const source =
+pub const source =
     \\web = oci_image(name = 'web', files = {'/server': 'server', '/text': 'text'}, architecture = 'arm64', entrypoint = ['/server'])
     \\account = aws.account(name = 'a', id = '111122223333')
     \\region = aws.region(account = account, name = 'us-east-1')
@@ -43,7 +44,7 @@ fn read_digests_of(files: anytype, text: []const u8) ![3][64]u8 {
     return digests;
 }
 
-fn add_files(fixture: *Fixture) !void {
+pub fn add_files(fixture: *Fixture) !void {
     try fixture.add("server", &oci.executable.elf_header(.AARCH64), 0o755);
     try fixture.add("text", "one", 0o644);
     try fixture.add("kernel", &boot.pe.test_program(.arm64), 0o644);
@@ -65,7 +66,7 @@ test "a build writes a disk, and refuses files that changed after castor read th
     const disks = configuration.disks.entries.items;
     const plain: DiskBuild = .{ .image = &disks[0], .signature = null };
     var key: boot.PrivateKey = undefined;
-    const signed: DiskBuild = .{ .image = &disks[1], .signature = try .init(files, "certificate.pem", boot.PrivateKey.test_key, &key) };
+    const signed: DiskBuild = .{ .image = &disks[1], .signature = try .init(files, "certificate.pem", disks[1].certificate.?.digest, boot.PrivateKey.test_key, &key) };
     const folder = fixture.temporary.dir;
     const io = files.sources.io;
     const digest = try plain.write(testing.allocator, files, folder, "plain.img");
@@ -91,6 +92,10 @@ test "a build writes a disk, and refuses files that changed after castor read th
     try fixture.add("text", "two", 0o644);
     try testing.expectError(error.FilesChanged, plain.write(testing.allocator, files, folder, "other.img"));
     try testing.expectError(error.FileNotFound, folder.access(io, "other.img", .{}));
+    // The name of the AMI covers the certificate that castor checked.
+    try fixture.add("certificate.pem", other_certificate(), 0o644);
+    var other_key: boot.PrivateKey = undefined;
+    try testing.expectError(error.CertificateChanged, Signature.init(files, "certificate.pem", disks[1].certificate.?.digest, boot.PrivateKey.test_key, &other_key));
 }
 
 test "the name of an AMI changes with the disk, the certificate and the keys, and needs no private key" {

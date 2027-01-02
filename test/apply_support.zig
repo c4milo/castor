@@ -1,7 +1,8 @@
 //! What the tests of `castor apply` share: a run at the fake EC2, with a clock that the test moves.
 const std = @import("std");
 const castor = @import("castor");
-const ec2 = @import("aws").ec2;
+const aws = @import("aws");
+const ec2 = aws.ec2;
 const stdx = @import("stdx");
 const Test = @import("comparison_support.zig").Test;
 
@@ -35,6 +36,10 @@ const Client = struct {
     is_lost: bool = false,
     ends_region: bool = false,
     is_throttled: bool = false,
+    /// The code of the error for `refused_action`.
+    refused_code: []const u8 = "VpcLimitExceeded",
+    /// What the last call of the service answered with.
+    last_code: ?[]const u8 = null,
     next_create: ?castor.open_creates.NextCreate = null,
     /// The state of a new NAT gateway.
     gateway_state: []const u8 = "available",
@@ -42,6 +47,7 @@ const Client = struct {
     pub fn call(client: *Client, account: anytype, region: []const u8, operation: anytype, answer: []u8) !@TypeOf(operation).Output {
         const action = @TypeOf(operation).action;
         client.is_lost = false;
+        client.last_code = null;
         if (client.next_create) |create| try create.write();
         if (std.mem.eql(u8, action, client.refused_action)) return error.ServiceError;
         if (client.dropped_count > 0 and std.mem.eql(u8, action, client.dropped_action)) {
@@ -49,7 +55,10 @@ const Client = struct {
             client.is_lost = true;
             return error.ConnectionFailed;
         }
-        const output = try client.inner.call(account, region, operation, answer);
+        const output = client.inner.call(account, region, operation, answer) catch |err| {
+            if (@TypeOf(operation).service == aws.ebs.service) client.last_code = "ValidationException";
+            return err;
+        };
         if (@TypeOf(operation) == ec2.CreateNatGateway) client.inner.virginia.service.find(output.nat_gateway.nat_gateway_id).?.state = client.gateway_state;
         if (!std.mem.eql(u8, action, client.lost_action)) return output;
         client.lost_action = "";
@@ -60,7 +69,7 @@ const Client = struct {
     pub fn explain_failure(client: *const Client, err: anyerror) castor.creation.CallFailure {
         if (err != error.ServiceError) return .{ .message = "no answer", .is_answer_lost = client.is_lost, .can_pass = client.is_lost, .ends_region = true };
         if (client.is_throttled) return .{ .message = "too many requests", .can_pass = true, .is_throttled = true };
-        return .{ .code = "VpcLimitExceeded", .message = "the account has too many", .help = if (client.ends_region) "Get new credentials" else "", .ends_region = client.ends_region };
+        return .{ .code = client.last_code orelse client.refused_code, .message = "the account has too many", .help = if (client.ends_region) "Get new credentials" else "", .ends_region = client.ends_region };
     }
 
     pub fn write_before_send(client: *Client, next_create: ?castor.open_creates.NextCreate) void {
@@ -108,16 +117,24 @@ pub const Run = struct {
     creator: Creator,
     apply: castor.apply.Apply,
     now_ms: u64 = 1_000,
+    disks: ?castor.DiskSource = null,
+    /// Each run has an ID of its own.
+    runs: u8 = 7,
     /// Null for a project without a state.
     state: ?*State = null,
     open_creates: castor.open_creates.OpenCreates = undefined,
 
     pub fn start(source: []const u8) !*Run {
+        return start_with(source, .{}, null);
+    }
+
+    /// As `start`, for a file with disk images.
+    pub fn start_with(source: []const u8, options: castor.Configuration.Options, disks: ?castor.DiskSource) !*Run {
         const run = try testing.allocator.create(Run);
         errdefer testing.allocator.destroy(run);
-        const self = try Test.start(source);
+        const self = try Test.start_with(source, options);
         errdefer self.end();
-        run.* = .{ .self = self, .client = .{ .inner = &self.client }, .work_list = undefined, .creator = undefined, .apply = undefined };
+        run.* = .{ .self = self, .client = .{ .inner = &self.client }, .work_list = undefined, .creator = undefined, .apply = undefined, .disks = disks };
         try run.begin();
         return run;
     }
@@ -128,7 +145,9 @@ pub const Run = struct {
         try run.self.compare();
         try testing.expectEqual(null, castor.apply.find_refusal(&run.self.configuration.resources, &run.self.comparison));
         const resources = &run.self.configuration.resources;
-        run.work_list = try .init(testing.allocator, resources, @splat(7));
+        run.work_list = try .init(testing.allocator, resources, @splat(run.runs));
+        run.runs += 1;
+        run.work_list.disks = run.disks;
         if (run.state) |state| {
             state.now_s = run.now_ms / 1000;
             run.open_creates = try .init(testing.allocator, resources, state.store(), state.text(), state.now_s);

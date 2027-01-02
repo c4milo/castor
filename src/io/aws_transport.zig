@@ -4,8 +4,8 @@ const aws = @import("aws");
 const aws_pacer = @import("aws_pacer.zig");
 const castor = @import("castor");
 const stdx = @import("stdx");
-const HttpClient = @import("http_client.zig").HttpClient;
-const Header = @import("http_client.zig").Header;
+const http_client = @import("http_client.zig");
+const HttpClient = http_client.HttpClient;
 const has_secret = @import("secret_filter.zig").has_secret;
 const LocalEndpoint = @import("aws_endpoint.zig").LocalEndpoint;
 const Network = @import("network.zig").Network;
@@ -88,7 +88,7 @@ pub const Transport = struct {
             .session_token = credentials.session_token,
             .crypto = transport.crypto,
         }, @intCast(transport.now()), operation);
-        const response = try transport.fetch(request.headers().headers, request.body);
+        const response = try transport.fetch(.{ .method = request.method(), .path = request.target(), .headers = request.headers().headers, .body = request.body });
         return without_credentials(@TypeOf(operation), try response.read(@TypeOf(operation), transport.crypto.features, answer), &secrets_of(credentials));
     }
 
@@ -99,15 +99,15 @@ pub const Transport = struct {
 
     fn send_unsigned_web_identity(transport: *Transport, operation: aws.sts.AssumeRoleWithWebIdentity, answer: []u8) !aws.Answer(aws.sts.AssumeRoleWithWebIdentity) {
         const body = try aws.write_unsigned(transport.request_body, operation);
-        const response = try transport.fetch(&.{.{ .name = "content-type", .value = aws.query_content_type }}, body);
+        const response = try transport.fetch(.{ .headers = &.{.{ .name = "content-type", .value = aws.query_content_type }}, .body = body });
         const read = try response.read(aws.sts.AssumeRoleWithWebIdentity, transport.crypto.features, answer);
         return without_credentials(aws.sts.AssumeRoleWithWebIdentity, read, &.{operation.web_identity_token});
     }
 
-    fn fetch(transport: *Transport, headers: []const Header, body: []const u8) !aws.Response {
-        const answer = try transport.http.send(.{ .headers = headers, .body = body }, transport.response_body);
+    fn fetch(transport: *Transport, request: http_client.Request) !aws.Response {
+        const answer = try transport.http.send(request, transport.response_body);
         transport.last_body = answer.body;
-        return .{ .status = answer.status, .body = answer.body };
+        return .{ .status = answer.status, .body = answer.body, .error_type = answer.headers.get("x-amzn-errortype") orelse "" };
     }
 };
 

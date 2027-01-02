@@ -28,6 +28,15 @@ pub const kms_ciphertext_bytes_max: usize = 6144;
 pub const kms_ciphertext_bytes_min: usize = 64;
 /// The bytes of a key's ID, ARN or alias (AWS KMS API Reference, "Decrypt").
 pub const kms_key_id_bytes_max: usize = 2048;
+/// The bytes of a block of an EBS snapshot (EBS direct APIs Reference, "PutSnapshotBlock").
+pub const ebs_block_bytes: usize = 512 * 1024;
+/// What a request for a new EBS snapshot can have (EBS direct APIs Reference, "StartSnapshot").
+pub const ebs_volume_gib_max: u32 = 65_536;
+pub const ebs_description_bytes_max: usize = 255;
+pub const ebs_client_token_bytes_max: usize = 255;
+pub const ebs_tags_max: usize = 50;
+/// The bytes of the ID of a snapshot (EBS direct APIs Reference, "PutSnapshotBlock").
+pub const ebs_snapshot_id_bytes_max: usize = 64;
 /// The bytes of the path to an element that the program does not know, such as `blockPublicAccessStates.internetGatewayBlockMode`.
 pub const unknown_path_bytes_max: usize = 256;
 /// The bytes that the search keeps of the value of such an element. A longer value is cut.

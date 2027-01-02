@@ -1,0 +1,28 @@
+oci_image "web"  # server_ami.star:9
+    files        = {
+        "/usr/bin/server": "build/server-arm64",
+    }
+    architecture = "arm64"
+    entrypoint   = ["/usr/bin/server"]
+    digest       = "sha256:8c386d872a8f14dddfb127ae9b0f497ade37c24960d674f174e7de12c1a59ff9"
+
+disk_image "web"  # server_ami.star:17
+    image       = oci_image "web"
+    kernel      = linux_kernel(
+        version = "7.3.11",
+        sha256  = "8113b22d40f3b971283e134e5c666b3ad7f3874d9c1e9bbc0356ca3ff6cfc65e",
+    )
+    cmdline     = "console=ttyS0 panic=10 ip=dhcp"
+    certificate = "secure_boot.pem"
+
+aws.ebs_snapshot "web"  # server_ami.star:24
+    region      = aws.region "us-east-1" in aws.account "production" (222222222222)
+    disk_image  = disk_image "web"
+    description = "sha256:97677c65d02cdec9e62971679c221e5fc19afe8d1d57864ba57e0f8dd6b77a10"
+
+aws.image "web"  # server_ami.star:25
+    snapshot  = aws.ebs_snapshot "web"
+    uefi_data = "uefi_data.bin"
+    ami_name  = "web-fd42a1f47d666d15f03f5c7ffdb61aa7dae0520002a5dead631eb2ba398a4c4c"
+
+2 resources and 2 images

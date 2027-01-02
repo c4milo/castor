@@ -71,6 +71,23 @@ pub const Image = struct {
         name.len = text.len;
         return name;
     }
+
+    /// Reads the keys again for the AMI. Null without `uefi_data`. The name of the AMI has a digest of the keys, so castor refuses
+    /// other keys than those that the check read.
+    pub fn read_keys(image: Image, resources: *const ResourceList) error{KeysChanged}!?[]const u8 {
+        const path = image.uefi_data orelse return null;
+        const disks = resources.disks;
+        const reader = disks.images.reader.?;
+        const file = switch (read_text(reader, path)) {
+            .file => |file| file,
+            .refused => return error.KeysChanged,
+        };
+        if (file.bytes.len > limits.uefi_data_characters_max) return error.KeysChanged;
+        const disk = resources.get(image.snapshot).disk_image;
+        const digest = hash_contents(reader.crypto, disks.find_contents(disk, null).?, file.bytes);
+        if (!std.meta.eql(digest, disks.find_contents(disk, path).?)) return error.KeysChanged;
+        return file.bytes;
+    }
 };
 
 /// The length of the hyphen and the digest.
@@ -87,15 +104,24 @@ pub const AmiName = struct {
 };
 
 fn read_uefi_data(scope: Scope, reader: FileReader, path: []const u8) Error![]const u8 {
-    // A line break can follow the text.
-    const file = switch (reader.read_start(reader.context, path, limits.uefi_data_characters_max + 2)) {
+    const file = switch (read_text(reader, path)) {
         .file => |file| file,
         .refused => |refusal| return scope.refuse_file("uefi_data", refusal.path, refusal.reason),
     };
-    const text = std.mem.trimEnd(u8, file.bytes, "\r\n");
-    if (text.len > limits.uefi_data_characters_max or file.size > file.bytes.len) return scope.refuse("uefi_data", "{s} has more than {d} characters", .{ file.path, limits.uefi_data_characters_max });
+    const text = file.bytes;
+    if (text.len > limits.uefi_data_characters_max or file.size > text.len + line_break_bytes_max) return scope.refuse("uefi_data", "{s} has more than {d} characters", .{ file.path, limits.uefi_data_characters_max });
     if (!is_base64(text)) return scope.refuse("uefi_data", "{s} is not a file with UEFI data in base64. Make the file with uefivars -o aws", .{file.path});
     return text;
+}
+
+/// The bytes of a line break after the text.
+const line_break_bytes_max = 2;
+
+/// Reads the start of the file, without the line break after the text.
+fn read_text(reader: FileReader, path: []const u8) FileReader.Start {
+    var start = reader.read_start(reader.context, path, limits.uefi_data_characters_max + line_break_bytes_max);
+    if (start == .file) start.file.bytes = start.file.bytes[0..std.mem.trimEnd(u8, start.file.bytes, "\r\n").len];
+    return start;
 }
 
 fn is_base64(text: []const u8) bool {

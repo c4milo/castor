@@ -84,8 +84,18 @@ const requests = .{
         .group_name = argument("name"),
         .vpc_id = argument("vpc"),
     } }},
+    // The requests of the EBS direct APIs are in `aws.ebs`, and no type of AWS's model says what they require.
     .ebs_snapshot = no_request,
-    .image = no_request,
+    .image = .{.{ ec2.RegisterImage, .{
+        .name = argument("name"),
+        .architecture = .castor,
+        .boot_mode = .castor,
+        .imds_support = .castor,
+        .root_device_name = .castor,
+        .block_device_mappings = argument("snapshot"),
+        .virtualization_type = .castor,
+        .ena_support = .castor,
+    } }},
     // `check` demands one of image and image_id.
     .instance = .{.{ ec2.RunInstances, .{
         .image_id = .check,

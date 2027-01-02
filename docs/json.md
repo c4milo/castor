@@ -191,6 +191,8 @@ ports are `-1` or `null` for all ports. For ICMP, they are the type and the code
 
 An `undeclared` line has `provider`, `function`, `name`, `account`, `region` and `id`. The `summary` of a dry run counts
 the resources by `action` and by `status`, with the number that are the same and the number that are not declared. It
+also has `unfinished` when it is not 0: the number of resources that an earlier run created and that are not ready yet. castor
+counts them as `same`. `castor apply` waits for them, and sends the whole disk of a snapshot again. The `summary`
 also has the number of data sources, and of the checks that castor did not do. `requests` is the number of requests to
 AWS, without other attempts of the same request. `seconds_min` is the least time of a run, because castor uses half of the
 [request limits](aws.md#request-limits). When it is not 0, `slowest_operation` is the operation that needs this time:
@@ -222,7 +224,7 @@ not finished, in the order of the files. It writes them at the end of the run:
 | `status` | The resource |
 | --- | --- |
 | `created` | Is new, and ready |
-| `ready` | Is ready. An earlier run created it, and AWS was still making it |
+| `ready` | Is ready. An earlier run created it, and this run waited for it, or sent the whole disk of a snapshot again |
 | `failed` | Is not there or not ready, for the reason in `message` |
 | `skipped` | Needs a resource that failed |
 | `stopped` | The run ended before the resource was ready. AWS has it, or castor does not know whether AWS has it |
@@ -433,9 +435,13 @@ It also has `provider` and `help`. When castor knows them, it has these members:
 | `operation`, `attempts` | The request that failed each time, and how many times castor sent it, when it sent the request more than once |
 | `detail` | The code and the text of AWS, or only the HTTP status |
 
-Four texts still go to the standard error: what `print` in a file writes, what is wrong with the command line, a
-warning when the file declares nothing and has a `main`, but castor has no `--arguments` for it, and a line when castor
-waits for a [request limit](aws.md#request-limits).
+These texts still go to the standard error, so a program that reads `progress` lines there must skip each line that is not JSON:
+
+- what `print` in a file writes
+- what is wrong with the command line
+- a warning when the file declares nothing and has a `main`, but castor has no `--arguments` for it
+- a line when castor waits for a [request limit](aws.md#request-limits)
+- a line when `castor apply` builds disk images or compiles a kernel, and the output of Docker or Podman
 
 ## Text
 

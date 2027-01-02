@@ -6,7 +6,8 @@ that a virtual machine with UEFI firmware can start. UEFI is the standard for th
 `aws.instance` can use the AMI. `castor build` makes the disk on Linux and on macOS, without root and without an instance. It
 needs Docker or Podman only to compile a kernel.
 
-castor does not call AWS yet. It writes the file, and you [upload it](#make-the-ami-by-hand) with two other tools.
+`castor apply` sends the disk to an emulator of AWS, and [makes the AMI](#make-the-ami-with-castor-apply) there. castor does
+not call AWS yet. For an AMI at AWS, castor writes the file, and you [upload it](#make-the-ami-by-hand) with two other tools.
 
 To install an OCI image on a server, make an [ISO image](iso_images.md) instead.
 
@@ -19,7 +20,8 @@ You need:
 - [Docker](https://docs.docker.com/get-started/get-docker/) with Buildx, or [Podman](https://podman.io/docs/installation), to
   compile the Linux kernel. You do not need it when you have [a finished kernel](#the-kernel).
 - For Secure Boot only: a certificate, its private key, and [a file with the keys of the firmware](#secure-boot).
-- To make the AMI: [coldsnap, the AWS CLI, `jq` and credentials of AWS](#make-the-ami-by-hand).
+- To make the AMI with `castor apply`: [an emulator of AWS](../README.md#see-what-castor-would-change-in-an-emulator).
+- To make the AMI at AWS: [coldsnap, the AWS CLI, `jq` and credentials of AWS](#make-the-ami-by-hand).
 
 ## Declare a disk and its AMI
 
@@ -60,8 +62,10 @@ aws.instance(
 ```
 
 `aws.launch_template` has the argument `image` too. An AMI that no file declares, such as one of Ubuntu, goes in `image_id`.
-[examples/ami.star](../examples/ami.star) is a complete file with the network. It needs two files of yours, `build/server-arm64`
-and `build/vmlinuz-arm64`.
+[examples/ami.star](../examples/ami.star) is a complete file with the network. It needs one file of yours,
+`build/server-arm64`. [examples/server_ami.star](../examples/server_ami.star) has only a signed disk and its AMI, so
+`castor apply` can create all of it. It also needs the two files of [Secure Boot](#secure-boot), `secure_boot.pem` and
+`uefi_data.bin`.
 
 These are the arguments of `disk_image`:
 
@@ -192,6 +196,8 @@ that has no keys. To turn it on, sign the disk, and give the AMI the certificate
    castor build --secure-boot-key secure_boot.key web.star out
    ```
 
+   `castor apply` takes the same option, and builds the disk itself.
+
 5. [Register the AMI](#make-the-ami-by-hand) with the file, start an instance, and
    [verify that Secure Boot is on](https://docs.aws.amazon.com/AWSEC2/latest/UserGuide/verify-uefi-secure-boot.html). The
    commands of AWS need a shell. When your image has none, your program can mount `efivarfs` and read the
@@ -209,13 +215,70 @@ instances, and deregister the old AMI. An instance keeps the keys of the AMI tha
 [What the signature protects](iso_images.md#what-the-signature-protects) also applies to a disk image. Bare metal types have
 no Secure Boot.
 
+## Make the AMI with castor apply
+
+`castor apply` makes the snapshot and the AMI that the emulator does not have. First start moto, an emulator of
+AWS. In the folder of your file, write the file `credentials` and set the two variables, as in
+[See what castor would change in an emulator](../README.md#see-what-castor-would-change-in-an-emulator). Use a file whose
+resources castor [can create](aws.md#create-resources). This is [examples/server_ami.star](../examples/server_ami.star), next to
+its files `build/server-arm64`, `secure_boot.pem` and `uefi_data.bin`:
+
+```sh
+castor apply --secure-boot-key secure_boot.key server_ami.star
+```
+
+castor does these steps:
+
+1. It compares the file with the emulator. When the snapshot is there and complete, castor needs no key and no container program,
+   and builds no disk.
+2. It reads the private key of a disk with a certificate, and compiles the kernel of `linux_kernel` when the cache does not have it.
+   `--container-program` chooses Docker or Podman, as for `castor build`.
+3. It builds the disk in a temporary file. When this or the step before fails, castor has created nothing.
+4. It starts the snapshot, and sends each block of 512 KiB that has data. In a terminal, the line of the snapshot shows
+   how much AWS has, such as `sent 12 of 40 MiB`.
+5. It waits until the snapshot is complete, for 15 minutes at most, and then registers the AMI.
+
+The upload uses the [EBS direct APIs](https://docs.aws.amazon.com/ebs/latest/userguide/ebs-accessing-snapshot.html). So it needs
+no S3 bucket, no IAM role for an import and no instance. The credentials need the permissions `ebs:StartSnapshot`,
+`ebs:PutSnapshotBlock`, `ebs:CompleteSnapshot`, `ec2:RegisterImage` and `ec2:CreateTags`, and those to read snapshots and AMIs.
+
+AWS encrypts the snapshot when the account has
+[encryption by default](https://docs.aws.amazon.com/ebs/latest/userguide/encryption-by-default.html) in the region. If its KMS key is
+one of yours, the credentials also need `kms:CreateGrant`, `kms:Decrypt`, `kms:DescribeKey`,
+`kms:GenerateDataKeyWithoutPlaintext` and `kms:ReEncrypt*` for that key.
+
+The temporary file is in the folder of the variable `TMPDIR`, or in `/tmp`. It needs as much space as the data of the disk,
+and a file with several new disks needs the space for all of them. Only your user can read it, and it is gone when castor ends,
+also after a crash.
+
+When you press Ctrl-C during the upload, castor stops after the current block. AWS then has a snapshot with a part of the disk,
+in the state `pending`, and no AMI can use it. Run the same command again: castor sends the whole disk to the same snapshot.
+After 60 minutes without a request, AWS gives the snapshot the state `error`. castor then makes a new one. Delete the old one
+yourself.
+
+After a change to the disk, the snapshot and the AMI need a replacement, also when the snapshot is not complete. castor cannot
+replace a resource yet, so it names the snapshot and creates nothing. First delete the old AMI and its snapshot, or remove the
+tags of castor from them, as in [Make a new version](#make-a-new-version).
+
+> [!NOTE]
+> moto 5.2.7 differs from AWS in two ways. It drops the tags of a new AMI, so each later run makes another AMI. And it shows a
+> snapshot as complete before castor has sent the disk, so after Ctrl-C the next run makes an AMI from a part of the disk. Start
+> moto again before each run.
+
 ## Make the AMI by hand
 
-Until castor can change AWS, upload the disk with [coldsnap](https://github.com/awslabs/coldsnap), a tool of AWS, and register
-the snapshot with the AWS CLI. You need:
+castor cannot send a request to AWS yet. For an AMI at AWS, upload the disk with
+[coldsnap](https://github.com/awslabs/coldsnap), a tool of AWS, and register the snapshot with the AWS CLI. You need:
 
 - coldsnap 0.7.0 or later, the AWS CLI and `jq`, which reads the output of castor.
 - Credentials of AWS that can make snapshots and AMIs in the account of the file.
+
+If you have set the two variables for the emulator in this terminal, remove them first. Otherwise these commands go to the emulator,
+with its false keys:
+
+```sh
+unset AWS_ENDPOINT_URL AWS_SHARED_CREDENTIALS_FILE
+```
 
 The snapshot needs the description that `castor show` prints, and the AMI needs the name that it prints as `ami_name`. Both
 need the name of your [project](projects.md), here `shop`. Write the commands into a script, `make_ami.sh`, and run it with
@@ -273,7 +336,7 @@ aws ec2 describe-snapshots --region us-east-1 --owner-ids self \
 aws ec2 delete-snapshot --region us-east-1 --snapshot-id snap-0123456789abcdef0
 ```
 
-`register-image` prints the ID of the AMI. Until castor can make the instance, start it with that ID, and with a subnet and a
+`register-image` prints the ID of the AMI. castor cannot make the instance yet, so start it with that ID, and with a subnet and a
 security group of yours:
 
 ```sh
@@ -334,11 +397,11 @@ compare the snapshot of an AMI with the one that the file declares. It also does
 ## What castor refuses
 
 - A kernel for another architecture than that of the image, a kernel of more than 128 MiB, or a kernel and files of more than
-  1 GiB together. castor knows the size of a kernel of `linux_kernel` only after `castor build` has compiled it.
+  1 GiB together. castor knows the size of a kernel of `linux_kernel` only after it has compiled it.
 - An OCI image `web.img` next to a disk image `web`, because both would be `out/web.img`.
 - A disk with a certificate in an AMI without `uefi_data`, because Secure Boot would be off. It also refuses `uefi_data` for a
   disk without a certificate, because Secure Boot would refuse the disk.
-- Two certificates for different keys in one run, because `castor build` takes one key.
+- Two certificates for different keys in one run, because castor takes one key.
 - An instance or a launch template with both `image` and `image_id`, or with neither.
 
 castor does not make a disk for BIOS firmware, and a disk image has no partition for data.

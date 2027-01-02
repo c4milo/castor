@@ -13,7 +13,7 @@ pub fn compare(reader: anytype) !void {
     try reader.compare_tagged(Image);
 }
 
-const Image = struct {
+pub const Image = struct {
     pub const Declared = ec2_image.Image;
     pub const Describe = ec2.DescribeImages;
     /// castor compares only the AMIs that the account owns. Without `include_disabled`, a disabled one would be missing.

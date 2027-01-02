@@ -48,8 +48,7 @@ pub const Disk = struct {
 
     declaration: Declaration,
     system: system_checks.System,
-    /// The digest of the public key in the certificate, if there is one.
-    public_key: ?oci.Digest,
+    certificate: ?system_checks.CheckedCertificate,
     trace: alondra.StackTrace,
 };
 
@@ -108,11 +107,11 @@ pub const DiskList = struct {
         // The list has an image only when there is a reader.
         const reader = disks.images.reader.?;
         const system = try system_checks.check_system(scope, reader, image, declaration.kernel, .{ .image = "image", .kernel = "kernel" });
-        const public_key = if (declaration.certificate) |path| try system_checks.read_public_key(scope, reader, path) else null;
-        if (public_key) |key| {
-            if (disks.isos.signed_image() orelse disks.signed_image()) |other| try system_checks.check_same_key(scope, declaration.certificate.?, key, other);
+        const certificate = if (declaration.certificate) |path| try system_checks.read_certificate(scope, reader, path) else null;
+        if (certificate) |checked| {
+            if (disks.isos.signed_image() orelse disks.signed_image()) |other| try system_checks.check_same_key(scope, declaration.certificate.?, checked.public_key, other);
         }
-        disks.entries.appendAssumeCapacity(.{ .declaration = declaration, .system = system, .public_key = public_key, .trace = try evaluator.capture_trace() });
+        disks.entries.appendAssumeCapacity(.{ .declaration = declaration, .system = system, .certificate = certificate, .trace = try evaluator.capture_trace() });
         return .{ .name = declaration.name };
     }
 
@@ -141,8 +140,8 @@ pub const DiskList = struct {
     /// The first disk image with a certificate.
     pub fn signed_image(disks: *const DiskList) ?SignedImage {
         for (disks.entries.items) |*disk| {
-            const public_key = disk.public_key orelse continue;
-            return .{ .kind = "disk image", .name = disk.declaration.name, .certificate = disk.declaration.certificate.?, .public_key = public_key };
+            const certificate = disk.certificate orelse continue;
+            return .{ .kind = "disk image", .name = disk.declaration.name, .certificate = disk.declaration.certificate.?, .public_key = certificate.public_key };
         }
         return null;
     }

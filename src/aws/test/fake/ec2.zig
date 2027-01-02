@@ -5,6 +5,7 @@
 //! overlap, an unknown ID, tags for another type of resource. It ignores most parameters that it does not know,
 //! and checks neither the signature itself nor the name of a zone.
 const std = @import("std");
+const ebs = @import("ebs.zig");
 const ec2_connections = @import("ec2_connections.zig");
 const ec2_instances = @import("ec2_instances.zig");
 const ec2_network_interfaces = @import("ec2_network_interfaces.zig");
@@ -38,10 +39,11 @@ pub const Ec2 = struct {
     region: []const u8,
     resources: [limits.resources_max]Resource = undefined,
     resources_len: usize = 0,
-    /// Each instance, volume, network interface and NAT gateway has the index of its resource in `resources`.
+    /// Each instance, volume, network interface, NAT gateway and snapshot has the index of its resource in `resources`.
     instances: [limits.resources_max]ec2_instances.Instance = undefined,
     volumes: [limits.resources_max]ec2_volumes.Volume = undefined,
     network_interfaces: [limits.resources_max]ec2_network_interfaces.NetworkInterface = undefined,
+    blocks: [limits.resources_max]ebs.Blocks = undefined,
     nat_gateways: [limits.resources_max]ec2_routes.NatGateway = undefined,
     /// The regions that the account has enabled. The service itself has only the resources of `region`.
     enabled_regions: []const []const u8 = &.{ "us-east-1", "eu-west-1" },
@@ -138,6 +140,7 @@ pub const Ec2 = struct {
             .{ "CreateVolume", ec2_volumes.create_volume },
             .{ "AttachVolume", ec2_volumes.attach_volume },
             .{ "DescribeVolumes", ec2_volumes.describe_volumes },
+            .{ "RegisterImage", ebs.register_image },
             .{ "CreateTags", Call.create_tags },
             .{ "DescribeTags", ec2_tags.describe_tags },
             .{ "DescribeRegions", Call.describe_regions },

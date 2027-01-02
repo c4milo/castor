@@ -1084,6 +1084,34 @@ pub const GetTransitGatewayRouteTablePropagations = struct {
     pub const Output = outputs.GetTransitGatewayRouteTablePropagationsResult;
 };
 
+pub const RegisterImage = struct {
+    boot_mode: BootModeValues,
+    uefi_data: ?[]const u8 = null,
+    imds_support: ImdsSupportValues,
+    tag_specifications: []const TagSpecification = &.{},
+    dry_run: ?bool = null,
+    name: []const u8,
+    architecture: ArchitectureValues,
+    root_device_name: []const u8,
+    block_device_mappings: []const BlockDeviceMapping,
+    virtualization_type: []const u8,
+    ena_support: bool,
+
+    pub const query_names = .{
+        .tag_specifications = "TagSpecification",
+        .block_device_mappings = "BlockDeviceMapping",
+    };
+
+    pub const constraints = .{
+        .uefi_data = .{ .min = 0, .max = 64000 },
+        .name = .{ .min = 3, .max = 128 },
+    };
+
+    pub const service = service_metadata;
+    pub const action = "RegisterImage";
+    pub const Output = outputs.RegisterImageResult;
+};
+
 pub const SearchTransitGatewayRoutes = struct {
     transit_gateway_route_table_id: []const u8,
     filters: []const Filter,
@@ -1280,6 +1308,29 @@ pub const VpcAttributeName = enum {
     enableNetworkAddressUsageMetrics,
 };
 
+pub const BootModeValues = enum {
+    @"legacy-bios",
+    uefi,
+    @"uefi-preferred",
+};
+
+pub const ImdsSupportValues = enum {
+    @"v2.0",
+};
+
+pub const ArchitectureValues = enum {
+    i386,
+    x86_64,
+    arm64,
+    x86_64_mac,
+    arm64_mac,
+};
+
+pub const BlockDeviceMapping = struct {
+    ebs: EbsBlockDevice,
+    device_name: []const u8,
+};
+
 pub const InstanceMetadataOptionsRequest = struct {
     http_tokens: HttpTokensState,
 };
@@ -1455,6 +1506,12 @@ pub const VpcEncryptionControlMode = enum {
 pub const VpcEncryptionControlExclusionStateInput = enum {
     enable,
     disable,
+};
+
+pub const EbsBlockDevice = struct {
+    delete_on_termination: bool,
+    snapshot_id: []const u8,
+    volume_type: VolumeType,
 };
 
 pub const HttpTokensState = enum {

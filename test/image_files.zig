@@ -18,6 +18,8 @@ pub const Reader = struct {
     disk_refusal: ?castor.FileReader.Refusal = null,
     /// Why castor cannot hash an ISO image.
     iso_refusal: ?castor.FileReader.Refusal = null,
+    /// Whether each file with keys for Secure Boot has the text of another one.
+    has_other_uefi_data: bool = false,
     /// How often castor hashed a disk image.
     disk_hashes: usize = 0,
     /// How often castor hashed an ISO image.
@@ -68,7 +70,7 @@ pub const Reader = struct {
                 1 => &test_kernel(.amd64, true),
                 else => &test_kernel(.arm64, false),
             };
-        } else if (certificates.get(path) orelse uefi_files.get(path)) |text| text else return .{ .refused = .{ .path = path, .reason = "there is no such file" } };
+        } else if (certificates.get(path) orelse uefi_files.get(if (reader.has_other_uefi_data) "other_uefi" else path)) |text| text else return .{ .refused = .{ .path = path, .reason = "there is no such file" } };
         const length = @min(source.len, bytes_max);
         @memcpy(reader.memory[0..length], source[0..length]);
         if (!std.mem.startsWith(u8, path, "kernel")) size = source.len;

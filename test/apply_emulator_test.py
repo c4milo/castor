@@ -179,7 +179,7 @@ def stop_and_go_on(castor, ec2):
     process = castor.start()
     assert Proxy.gateway_asked.wait(60)
     Proxy.is_gateway_slow = False
-    castor.finish(process, 0, "to wait for", "ready", "the same\n")
+    castor.finish(process, 0, "to finish", "ready", "the same\n")
     assert count(ec2) == ALL, count(ec2)
 
 

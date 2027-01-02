@@ -1,6 +1,7 @@
 //! One signed request to a service, in storage that the caller places.
 const std = @import("std");
 const colibri = @import("colibri");
+const ebs = @import("ebs.zig");
 const query = @import("query.zig");
 const sts = @import("sts/sts.zig");
 
@@ -11,6 +12,9 @@ const query_headers = [_]Field{.{ .name = "content-type", .value = query_content
 
 /// The type of the body of a request to a service that takes a query, such as EC2 and STS.
 pub const query_content_type = "application/x-www-form-urlencoded; charset=utf-8";
+
+/// What a signature has in place of the hash of a body that it leaves out.
+const unsigned_payload = "UNSIGNED-PAYLOAD";
 
 /// Writes the body of a request that has no signature. Only an operation that gives credentials takes one, and
 /// `sts.AssumeRoleWithWebIdentity` is the one here. Send the body with a POST to `/` and the type `query_content_type`.
@@ -39,6 +43,7 @@ pub const Request = struct {
     pub fn sign(request: *Request, buffer: []u8, endpoint: *const Endpoint, unix_seconds: u64, operation: anytype) Error!void {
         const Operation = @TypeOf(operation);
         std.debug.assert(std.mem.eql(u8, endpoint.service, Operation.service.endpoint_prefix));
+        if (@hasDecl(Operation, "write_message")) return request.sign_message(endpoint, unix_seconds, try operation.write_message(buffer, endpoint.crypto.features));
         const has_json = @hasDecl(Operation.service, "target_prefix");
         if (has_json) {
             request.body = try operation.write_body(buffer, endpoint.crypto.features);
@@ -49,6 +54,30 @@ pub const Request = struct {
         }
         const message_headers = if (has_json) &json_headers(Operation) else &query_headers;
         try request.signed.sign(endpoint, unix_seconds, &.{ .method = "POST", .headers = message_headers, .body = request.body });
+    }
+
+    fn sign_message(request: *Request, endpoint: *const Endpoint, unix_seconds: u64, message: ebs.Message) Error!void {
+        request.body = message.body;
+        const given = message.headers[0..message.headers_len];
+        if (!message.has_unsigned_body) return request.signed.sign(endpoint, unix_seconds, &.{ .method = message.method, .path = message.path, .headers = given, .body = message.body });
+        var all: [message.headers.len + 1]Field = undefined;
+        @memcpy(all[0..given.len], given);
+        all[given.len] = .{ .name = "x-amz-content-sha256", .value = unsigned_payload };
+        const signed = &request.signed;
+        // colibri signs the hash of the body, so this signs the request without it, and then again with the text of AWS in place
+        // of the hash.
+        try signed.sign(endpoint, unix_seconds, &.{ .method = message.method, .path = message.path, .headers = all[0 .. given.len + 1] });
+        const fields = signed.fields_buffer[0..signed.fields_len];
+        const authorization = &fields[fields.len - 1];
+        std.debug.assert(std.mem.eql(u8, fields[0].name, "content-length") and std.mem.eql(u8, authorization.name, "authorization"));
+        authorization.value = try colibri.sigv4.signature.sign(&signed.timestamp, &signed.authorization, endpoint, unix_seconds, .{
+            .method = message.method,
+            .path = message.path,
+            .path_encoding = .twice,
+            .query = "",
+            .fields = fields[1 .. fields.len - 1],
+            .payload_hash = unsigned_payload,
+        });
     }
 
     pub fn method(request: *const Request) []const u8 {

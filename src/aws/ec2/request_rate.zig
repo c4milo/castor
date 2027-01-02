@@ -45,6 +45,7 @@ const writes = [_]Write{
     .{ .Operation = ec2.CreateVpc, .is_repeatable = false },
     .{ .Operation = ec2.ModifySubnetAttribute, .is_repeatable = true },
     .{ .Operation = ec2.ModifyVpcAttribute, .is_repeatable = true },
+    .{ .Operation = ec2.RegisterImage, .is_repeatable = false },
 };
 
 fn write_of(comptime Operation: type) Write {

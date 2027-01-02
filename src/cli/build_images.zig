@@ -9,12 +9,11 @@ const DiskBuild = io_module.disk_file.DiskBuild;
 const image_layout = io_module.image_layout;
 const Io = std.Io;
 const IsoBuild = io_module.iso_file.IsoBuild;
+const KernelCache = io_module.kernel_cache.KernelCache;
 const LayerFiles = io_module.LayerFiles;
 const PrivateKey = io_module.PrivateKey;
-const Signature = io_module.system_files.Signature;
+const signing = @import("signing.zig");
 const source_files = io_module.source_files;
-
-pub const key_option = "--secure-boot-key";
 
 pub const Options = struct {
     /// Where to write the images.
@@ -77,38 +76,27 @@ const Builder = struct {
         try builder.output.flush();
     }
 
+    /// Signs the images and compiles their kernels. It fails with `error.Refused` after it has written why to `reason`.
+    fn prepare(builder: Builder, isos: []IsoBuild, disks: []DiskBuild, key: *PrivateKey, reason: *Io.Writer) !?KernelCache {
+        const layers = builder.layers;
+        const options = builder.options;
+        if (options.key != null and !signing.needs_key(isos, disks)) {
+            try reason.writeAll("the file declares no ISO image, and no disk image with a certificate, so leave out " ++ signing.key_option);
+            return error.Refused;
+        }
+        try (signing.Signing{ .layers = layers, .key_path = options.key, .reason = reason }).sign(isos, disks, key);
+        const kernels = try compile_kernels(layers.sources.io, layers.sources.arena, layers.crypto, builder.environment, isos, disks, options.container_program, reason);
+        if (kernels != null or options.container_program == null) return kernels;
+        try reason.writeAll("no ISO image and no disk image of the file has a linux_kernel, so leave out --container-program");
+        return error.Refused;
+    }
+
     fn refuse_image(builder: Builder, path: []const u8, err: anyerror) bool {
         if (err == error.Refused) {
             const refusal = builder.layers.refusal;
             std.debug.print("castor: cannot read {f}: {s}\n", .{ visible(refusal.path), refusal.reason });
         } else std.debug.print("castor: cannot write {f}: {s}\n", .{ visible(path), source_files.reason(err) });
         return false;
-    }
-
-    /// Checks that the key belongs to the certificate of an image, or prints what is wrong.
-    fn sign_with(builder: Builder, signed: Signed, key_text: []const u8, key: *PrivateKey) ?Signature {
-        return Signature.init(builder.layers, signed.certificate, key_text, key) catch |err| {
-            refuse_signature(builder.layers, signed, builder.options.key.?, err);
-            return null;
-        };
-    }
-};
-
-/// A file that castor signs.
-const Signed = struct {
-    name: []const u8,
-    extension: []const u8,
-    certificate: []const u8,
-
-    fn of(image: anytype) ?Signed {
-        const certificate: ?[]const u8 = image.declaration.certificate;
-        return .{ .name = image.declaration.name, .extension = @TypeOf(image.*).file_extension, .certificate = certificate orelse return null };
-    }
-
-    fn first(configuration: *const Configuration) ?Signed {
-        for (configuration.isos.entries.items) |*iso| return .of(iso);
-        for (configuration.disks.entries.items) |*disk| return Signed.of(disk) orelse continue;
-        return null;
     }
 };
 
@@ -119,11 +107,17 @@ pub fn build(builder: Builder, configuration: *const Configuration) !bool {
     const arena = layers.sources.arena;
     const isos = try arena.alloc(IsoBuild, configuration.isos.entries.items.len);
     const disks = try arena.alloc(DiskBuild, configuration.disks.entries.items.len);
-    // The certificates have the same key, so each image uses this one.
+    for (isos, configuration.isos.entries.items) |*one, *iso| one.* = .{ .image = iso, .signature = undefined };
+    for (disks, configuration.disks.entries.items) |*one, *disk| one.* = .{ .image = disk, .signature = null };
+    var reason: Io.Writer.Allocating = .init(builder.gpa);
+    defer reason.deinit();
     var key: PrivateKey = undefined;
     defer key.wipe();
-    if (!try prepare(builder, configuration, isos, disks, &key)) return false;
-    var cache = compile_kernels(layers.sources.io, arena, layers.crypto, builder.environment, configuration, builder.options.container_program) catch return false;
+    var cache = builder.prepare(isos, disks, &key, &reason.writer) catch |err| {
+        if (err != error.Refused) return err;
+        std.debug.print("castor: {s}\n", .{reason.written()});
+        return false;
+    };
     defer if (cache) |*kernels| kernels.close();
     if (cache) |*kernels| {
         for (isos) |*iso| iso.kernels = kernels;
@@ -132,46 +126,6 @@ pub fn build(builder: Builder, configuration: *const Configuration) !bool {
     return try builder.write_images(configuration.images.entries.items) and try builder.write_files(isos) and try builder.write_files(disks);
 }
 
-/// Fills the lists of the images to build. Returns whether the key is right, after it has printed what is wrong.
-fn prepare(builder: Builder, configuration: *const Configuration, isos: []IsoBuild, disks: []DiskBuild, key: *PrivateKey) !bool {
-    const layers = builder.layers;
-    for (disks, configuration.disks.entries.items) |*one, *disk| one.* = .{ .image = disk, .signature = null };
-    const signed = Signed.first(configuration) orelse {
-        if (builder.options.key == null) return true;
-        std.debug.print("castor: the file declares no ISO image, and no disk image with a certificate, so leave out {s}\n", .{key_option});
-        return false;
-    };
-    const key_path = builder.options.key orelse {
-        std.debug.print("castor: {f}{s} needs the private key of the certificate {f}. Give its path with {s} <key file>\n", .{ visible(signed.name), signed.extension, visible(layers.sources.shown_path(signed.certificate)), key_option });
-        return false;
-    };
-    const key_memory = try layers.sources.arena.alloc(u8, castor.limits.source_bytes_max);
-    defer std.crypto.secureZero(u8, key_memory);
-    const key_text = Io.Dir.cwd().readFile(layers.sources.io, key_path, key_memory) catch |err| return refuse_key(key_path, source_files.reason(err));
-    for (isos, configuration.isos.entries.items) |*one, *iso| {
-        one.* = .{ .image = iso, .signature = builder.sign_with(Signed.of(iso).?, key_text, key) orelse return false };
-    }
-    for (disks) |*one| {
-        one.signature = builder.sign_with(Signed.of(one.image) orelse continue, key_text, key) orelse return false;
-    }
-    return true;
-}
-
 fn visible(text: []const u8) castor.VisibleText {
     return .{ .text = text };
-}
-
-fn refuse_key(path: []const u8, reason: []const u8) bool {
-    std.debug.print("castor: cannot sign with {f}: {s}\n", .{ visible(path), reason });
-    return false;
-}
-
-fn refuse_signature(layers: *const LayerFiles, signed: Signed, path: []const u8, err: anyerror) void {
-    const certificate = visible(layers.sources.shown_path(signed.certificate));
-    switch (err) {
-        error.InvalidKey => _ = refuse_key(path, "it has no complete PRIVATE KEY block in PEM form. To convert an RSA key, run openssl pkey -in <key file> -out <new file>"),
-        error.EncryptedKey => _ = refuse_key(path, "a password protects it, and castor cannot ask for one"),
-        error.OtherKey => std.debug.print("castor: cannot sign {f}{s} with {f}: it is not the RSA private key of the certificate {f}\n", .{ visible(signed.name), signed.extension, visible(path), certificate }),
-        else => std.debug.print("castor: cannot sign {f}{s}: the certificate {f} changed while castor ran\n", .{ visible(signed.name), signed.extension, certificate }),
-    }
 }

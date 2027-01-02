@@ -537,6 +537,12 @@ pub const GetTransitGatewayRouteTablePropagationsResult = struct {
     };
 };
 
+pub const RegisterImageResult = struct {
+    image_id: []const u8,
+
+    pub const xml_name_style = .camel_case;
+};
+
 pub const SearchTransitGatewayRoutesResult = struct {
     routes: []const TransitGatewayRoute = &.{},
     additional_routes_available: ?bool = null,

@@ -12,7 +12,7 @@ pub fn compare(reader: anytype) !void {
     try reader.compare_tagged(Snapshot);
 }
 
-const Snapshot = struct {
+pub const Snapshot = struct {
     pub const Declared = ebs_snapshot.EbsSnapshot;
     pub const Describe = ec2.DescribeSnapshots;
     /// castor compares only the snapshots that the account owns.
@@ -20,6 +20,7 @@ const Snapshot = struct {
     pub const list = "snapshots";
     pub const id = "snapshot_id";
     pub const id_prefix = .snap;
+    pub const ready_state = "completed";
     pub const failed_states: []const []const u8 = &.{"error"};
 
     /// AWS Backup can copy the tags of a volume to its snapshots. Only a snapshot of a disk image has a

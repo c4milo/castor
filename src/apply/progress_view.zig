@@ -105,13 +105,13 @@ pub const ProgressView = struct {
             try view.canvas.write(.plain, "   ");
             if (creates > 0) try view.canvas.print(.plain, "{d} to create", .{creates});
             if (creates > 0 and waits > 0) try view.canvas.write(.plain, ", ");
-            if (waits > 0) try view.canvas.print(.plain, "{d} to wait for", .{waits});
+            if (waits > 0) try view.canvas.print(.plain, "{d} to finish", .{waits});
             try view.canvas.end_line();
         }
         try view.canvas.end_line();
     }
 
-    /// Counts the resources that castor creates, or those of an earlier run that it waits for.
+    /// Counts the resources that castor creates, or those of an earlier run that it finishes.
     fn count_in_region(view: ProgressView, region: usize, was_there: bool) usize {
         var count: usize = 0;
         for (view.apply.items, 0..) |item, index| {
@@ -154,10 +154,7 @@ pub const ProgressView = struct {
         for (view.apply.items, 0..) |item, index| {
             if (item.status != .running or spare_rows == 0) continue;
             spare_rows -= 1;
-            try view.write_label(index, spinner[now_ms / 100 % spinner.len], .place);
-            try view.write_duration(now_ms - item.started_ms.?);
-            if (delay_of(view.apply.work_of(index).*)) |delay| try view.canvas.print(.plain, "  {s}", .{delay});
-            try view.canvas.end_line();
+            try view.write_running(index, now_ms);
         }
         try view.write_bar(counts, now_ms);
         try view.canvas.print(.quiet, " {d} running, {d} {s}", .{ counts.get(.running), counts.get(.waiting), if (is_stopping) "not started" else "waiting" });
@@ -233,6 +230,17 @@ pub const ProgressView = struct {
         try view.canvas.print(.quiet, "  {s:>3}", .{text});
     }
 
+    fn write_running(view: ProgressView, index: usize, now_ms: u64) Error!void {
+        const work = view.apply.work_of(index);
+        try view.write_label(index, spinner[now_ms / 100 % spinner.len], .place);
+        try view.write_duration(now_ms - view.apply.items[index].started_ms.?);
+        const upload = if (work.step == .upload) work.upload else null;
+        const blocks_in_mib = (1 << 20) / creation.disk_block_bytes;
+        if (upload) |one| try view.canvas.print(.plain, "  sent {d} of {d} MiB", .{ one.sent / blocks_in_mib, std.math.divCeil(u32, one.total, blocks_in_mib) catch unreachable });
+        if (delay_of(work.*)) |delay| try view.canvas.print(.plain, "  {s}", .{delay});
+        try view.canvas.end_line();
+    }
+
     fn write_bar(view: ProgressView, counts: Counts, now_ms: u64) Error!void {
         const total = view.apply.items.len - counts.get(.same);
         const done = view.apply.ended.items.len;
@@ -284,7 +292,15 @@ pub fn note_of(apply: *const Apply, index: usize) ?[]const u8 {
     if (!work.is_created) return null;
     const resource = apply.resources.entries.items[index].resource;
     if (creation.needs_attributes(resource)) return "AWS has it, but without all its arguments. castor cannot change it yet, so the next castor apply refuses the file. Set the arguments with the AWS CLI, or delete the resource";
+    if (work.step == .upload) return upload_note_of(work);
     return if (creation.is_slow(resource)) "AWS still makes it. The next castor apply waits for it" else "AWS has it. The next castor apply uses it";
+}
+
+fn upload_note_of(work: *const creation.Work) []const u8 {
+    // AWS refuses a block after the end of the upload, and a request can get no answer.
+    const has_error = work.error_deadline_ms != null or work.step_deadline_ms != null;
+    if (has_error and creation.can_have_ended(work)) return "castor does not know whether AWS has the whole disk. The next castor apply checks the snapshot";
+    return "The snapshot does not have the whole disk. The next castor apply sends the whole disk";
 }
 
 /// A status in the totals.
