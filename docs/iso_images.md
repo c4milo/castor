@@ -284,6 +284,21 @@ and common servers. The tests of castor start the kernel only in QEMU.
 - What containers need: cgroups, namespaces and seccomp. A program without root can make a user namespace. To forbid that,
   give `"CONFIG_USER_NS": "n"`.
 
+**Tracing with eBPF.** Tools such as bpftrace need a description of the data types in the kernel. Linux can include it in the
+kernel, in the BPF Type Format (BTF). castor leaves BTF out, because it makes the kernel larger and the build slower. These
+options add it:
+
+```python
+linux_kernel(config = {
+    "CONFIG_DEBUG_KERNEL":      "y",
+    "CONFIG_DEBUG_INFO_DWARF5": "y",
+    "CONFIG_DEBUG_INFO_BTF":    "y",
+})
+```
+
+A tool can need more options. Many need `CONFIG_KPROBES`, `CONFIG_FUNCTION_TRACER` and `CONFIG_FTRACE_SYSCALLS`, and on arm64
+also `CONFIG_PERF_EVENTS`.
+
 **The options.** [common.config](../src/linux_kernel/common.config),
 [hardening.config](../src/linux_kernel/hardening.config), [amd64.config](../src/linux_kernel/amd64.config) and
 [arm64.config](../src/linux_kernel/arm64.config) have the options of castor. Linux gives each other option its default.
