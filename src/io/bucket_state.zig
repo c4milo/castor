@@ -85,7 +85,7 @@ pub const BucketState = struct {
             .creates_key = try std.fmt.allocPrint(arena, "{s}/projects/{s}/creates.json", .{ options.prefix, options.project }),
             .held = .{ .run = options.run, .renewed_ms = 0 },
         };
-        state.client.init(options.io, options.crypto, .{
+        state.client.init(options.io, options.aws.sessions.transport.network, options.crypto, .{
             .endpoint = state.sessions.options.endpoint,
             .bucket = try arena.dupe(u8, options.bucket),
             .region = try arena.dupe(u8, options.region),

@@ -177,7 +177,8 @@ pub const AwsClient = struct {
 /// Whether the request can have reached AWS before it failed. `NoResources` can come before the request or after it.
 fn can_have_arrived(err: anyerror) bool {
     return switch (err) {
-        error.NotConnected, error.InvalidRequest, error.StateNotWritten => false,
+        error.NotConnected, error.HandshakeClosed, error.HandshakeTimeout, error.InvalidRequest, error.StateNotWritten => false,
+        error.NameNotFound, error.NameServerFailed, error.NameSettingsUnreadable => false,
         else => true,
     };
 }
@@ -210,6 +211,10 @@ test "an answer that castor cannot read has a reason for the person" {
 }
 
 test "only some errors say that the request did not reach AWS" {
-    for ([_]anyerror{ error.NotConnected, error.InvalidRequest, error.StateNotWritten }) |err| try std.testing.expect(!can_have_arrived(err));
+    const not_sent = [_]anyerror{
+        error.NotConnected, error.HandshakeClosed,  error.HandshakeTimeout,       error.InvalidRequest,
+        error.NameNotFound, error.NameServerFailed, error.NameSettingsUnreadable, error.StateNotWritten,
+    };
+    for (not_sent) |err| try std.testing.expect(!can_have_arrived(err));
     for ([_]anyerror{ error.ConnectionClosed, error.Timeout, error.NoResources, error.InvalidHttp, error.InvalidAnswer }) |err| try std.testing.expect(can_have_arrived(err));
 }

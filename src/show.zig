@@ -346,7 +346,7 @@ pub const Printer = struct {
         if (comptime resource_list.name_field(@TypeOf(target)) == null) return printer.write_key_reference(function, target);
         try printer.write_reference_title(function, target);
         const place = resource.place_of(printer.resources, target) orelse return;
-        if (printer.has_unique_name(target)) return;
+        if (printer.resources.has_unique_name(handle)) return;
         try printer.write_place(place);
         if (@hasDecl(@TypeOf(target), "reference_list")) try printer.write_reference_list(@TypeOf(target).reference_list, @field(target, @TypeOf(target).reference_list));
     }
@@ -381,16 +381,6 @@ pub const Printer = struct {
         var title = title_of(function, target);
         title.is_reference = true;
         try title.write(printer.canvas);
-    }
-
-    /// Whether no other account, region or zone has a resource with the same type and name.
-    fn has_unique_name(printer: Printer, target: anytype) bool {
-        var count: usize = 0;
-        var others = printer.resources.all(@TypeOf(target));
-        while (others.next()) |other| {
-            if (std.mem.eql(u8, name_of(other).?, name_of(target).?)) count += 1;
-        }
-        return count == 1;
     }
 };
 

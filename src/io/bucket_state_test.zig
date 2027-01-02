@@ -4,6 +4,7 @@ const aws_client = @import("aws_client.zig");
 const aws_client_test = @import("aws_client_test.zig");
 const BucketState = @import("bucket_state.zig").BucketState;
 const castor = @import("castor");
+const Network = @import("network.zig").Network;
 const stdx = @import("stdx");
 
 const Io = std.Io;
@@ -52,9 +53,11 @@ const Bucket = struct {
     owner: []const u8 = owner,
     /// Whether a person took the permission to write away.
     is_read_only: bool = false,
+    /// The server refuses requests with this access key.
+    expired_access_key_id: ?[]const u8 = null,
     puts: usize = 0,
 
-    const Request = struct { method: std.http.Method, key: []const u8, body: []const u8, if_match: ?[]const u8, is_new: bool, owner: []const u8 };
+    const Request = struct { method: std.http.Method, access_key_id: []const u8, key: []const u8, body: []const u8, if_match: ?[]const u8, is_new: bool, owner: []const u8 };
 
     const Reply = struct { status: std.http.Status, tag: u32 = 0, body: []const u8 = "" };
 
@@ -65,6 +68,7 @@ const Bucket = struct {
     }
 
     fn do(bucket: *Bucket, request: Request) ?Reply {
+        if (bucket.expired_access_key_id) |expired| if (std.mem.eql(u8, request.access_key_id, expired)) return .{ .status = .bad_request, .body = "<Error><Code>ExpiredToken</Code></Error>" };
         if (!std.mem.eql(u8, request.owner, bucket.owner)) return .{ .status = .forbidden, .body = "<Error><Code>AccessDenied</Code></Error>" };
         const stored = if (std.mem.eql(u8, request.key, lock_key)) &bucket.lock else if (std.mem.eql(u8, request.key, creates_key)) &bucket.creates else return .{ .status = .bad_request };
         if (request.method == .GET) {
@@ -116,13 +120,14 @@ fn serve_one(io: Io, stream: *Io.net.Stream, bucket: *Bucket) !void {
     var writer = stream.writer(io, &write_buffer);
     var http: std.http.Server = .init(&reader.interface, &writer.interface);
     var request = try http.receiveHead();
-    var memory: [3][128]u8 = undefined;
-    var asked: Bucket.Request = .{ .method = request.head.method, .key = undefined, .body = "", .if_match = null, .is_new = false, .owner = "" };
+    var memory: [4][128]u8 = undefined;
+    var asked: Bucket.Request = .{ .method = request.head.method, .access_key_id = "", .key = undefined, .body = "", .if_match = null, .is_new = false, .owner = "" };
     asked.key = copy(&memory[2], request.head.target[1..]);
     var headers = request.iterateHeaders();
     while (headers.next()) |header| {
         if (std.ascii.eqlIgnoreCase(header.name, "if-match")) asked.if_match = copy(&memory[0], header.value);
         if (std.ascii.eqlIgnoreCase(header.name, "if-none-match")) asked.is_new = std.mem.eql(u8, header.value, "*");
+        if (std.ascii.eqlIgnoreCase(header.name, "authorization")) asked.access_key_id = copy(&memory[3], access_key_id_of(header.value));
         if (std.ascii.eqlIgnoreCase(header.name, "x-amz-expected-bucket-owner")) asked.owner = copy(&memory[1], header.value);
     }
     var body: [2048]u8 = undefined;
@@ -137,6 +142,11 @@ fn serve_one(io: Io, stream: *Io.net.Stream, bucket: *Bucket) !void {
     try request.respond(reply.body, .{ .status = reply.status, .keep_alive = false, .extra_headers = &extra });
 }
 
+fn access_key_id_of(authorization: []const u8) []const u8 {
+    const credential = std.mem.cutPrefix(u8, authorization, "AWS4-HMAC-SHA256 Credential=") orelse return "";
+    return std.mem.sliceTo(credential, '/');
+}
+
 fn copy(memory: []u8, text: []const u8) []const u8 {
     @memcpy(memory[0..text.len], text);
     return memory[0..text.len];
@@ -147,6 +157,8 @@ const Fixture = struct {
     bucket: Bucket = .{},
     served: Io.Future(@typeInfo(@TypeOf(serve)).@"fn".return_type.?),
     client: aws_client.AwsClient,
+    /// For the run `b`, because two runs are two processes, and each has its own event loop.
+    other_network: *Network,
     url: [64]u8 = undefined,
     arena: std.heap.ArenaAllocator,
     waits: usize = 0,
@@ -154,7 +166,7 @@ const Fixture = struct {
     fn init(fixture: *Fixture) !void {
         const io = testing.io;
         var address: Io.net.IpAddress = try .parse("127.0.0.1", 0);
-        fixture.* = .{ .server = try address.listen(io, .{}), .served = undefined, .client = undefined, .arena = .init(testing.allocator) };
+        fixture.* = .{ .server = try address.listen(io, .{}), .served = undefined, .client = undefined, .other_network = undefined, .arena = .init(testing.allocator) };
         errdefer fixture.server.deinit(io);
         const random: std.Random.IoSource = .{ .io = io };
         try fixture.client.init(testing.allocator, io, .{
@@ -164,11 +176,14 @@ const Fixture = struct {
             .crypto = stdx.crypto.init(.detect(), random.interface()),
         });
         errdefer fixture.client.deinit(testing.allocator);
+        fixture.other_network = try .create(testing.allocator, io);
+        errdefer fixture.other_network.destroy(testing.allocator);
         fixture.served = try io.concurrent(serve, .{ io, &fixture.server, &fixture.bucket });
     }
 
     fn deinit(fixture: *Fixture) void {
         fixture.served.cancel(testing.io) catch {};
+        fixture.other_network.destroy(testing.allocator);
         fixture.client.deinit(testing.allocator);
         fixture.server.deinit(testing.io);
         fixture.arena.deinit();
@@ -189,6 +204,7 @@ const Fixture = struct {
             .project = "shop",
             .run = @splat(letter),
         });
+        if (letter == 'b') state.client.http.network = fixture.other_network;
     }
 
     pub fn run(fixture: *Fixture) void {
@@ -374,6 +390,39 @@ test "the pause after a renewal without an answer starts at its end" {
     const puts = fixture.bucket.puts;
     state.renew_if_due();
     try testing.expectEqual(puts, fixture.bucket.puts);
+}
+
+fn sleep_not(_: ?*anyopaque, _: Io.Timeout) Io.Cancelable!void {}
+
+test "castor gets new credentials while it waits for a lock" {
+    var fixture: Fixture = undefined;
+    try fixture.init();
+    defer fixture.deinit();
+    var buffer: [state_lock.text_bytes_max]u8 = undefined;
+    fixture.bucket.lock.put(lock_of(&buffer, 'b', 1));
+    var state: BucketState = undefined;
+    try fixture.start(&state, 'a');
+    defer state.deinit();
+    var vtable = testing.io.vtable.*;
+    vtable.sleep = sleep_not;
+    state.io = .{ .userdata = testing.io.userdata, .vtable = &vtable };
+
+    // The first credentials expire during the wait, and the other run frees its lock.
+    const Expiry = struct {
+        fixture: *Fixture,
+
+        pub fn run(expiry: @This()) void {
+            const sessions = &expiry.fixture.client.sessions;
+            sessions.options.source = .{ .environment = .{ .access_key_id = "ASIASECOND", .secret_access_key = "example-secret", .session_token = "example-token" } };
+            sessions.first.renew_at = 0;
+            expiry.fixture.bucket.expired_access_key_id = "ASIAFIRST";
+            var text: [state_lock.text_bytes_max]u8 = undefined;
+            expiry.fixture.bucket.lock.put((state_lock.Lock{ .run = @splat('b'), .renewal = 1, .is_free = true }).write(&text));
+        }
+    };
+    try state.open(Expiry{ .fixture = &fixture });
+    try testing.expectEqualStrings("ASIASECOND", state.client.credentials.access_key_id);
+    try testing.expect(state.held.is_own(try fixture.lock()));
 }
 
 test "castor tries again after another run was faster" {

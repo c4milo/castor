@@ -7,6 +7,7 @@ const colibri = @import("colibri");
 const http_client = @import("http_client.zig");
 const http_date = @import("http_date.zig");
 const LocalEndpoint = @import("aws_endpoint.zig").LocalEndpoint;
+const Network = @import("network.zig").Network;
 const state_folder = @import("state_folder.zig");
 const stdx = @import("stdx");
 
@@ -91,14 +92,14 @@ pub const BucketClient = struct {
 
     pub const Options = struct { endpoint: LocalEndpoint, bucket: []const u8, region: []const u8, owner: []const u8, body: []u8 };
 
-    /// The slices of `options` must live as long as the client.
-    pub fn init(client: *BucketClient, io: Io, crypto: stdx.crypto.Context, options: Options) void {
+    /// `network` and the slices of `options` must live as long as the client.
+    pub fn init(client: *BucketClient, io: Io, network: *Network, crypto: stdx.crypto.Context, options: Options) void {
         client.* = .{ .io = io, .http = undefined, .crypto = crypto, .bucket = options.bucket, .region = options.region, .owner = options.owner, .body = options.body, .host = undefined };
         var buffer: aws.endpoint.HostBuffer = undefined;
         // The checks of the files let only a region and a bucket name through that fit.
         const regional = aws.endpoint.resolve(&buffer, service, options.region) catch unreachable;
         const host = std.fmt.bufPrint(&client.host, "{s}.{s}", .{ options.bucket, regional.host }) catch unreachable;
-        client.http.init(io, .{ .addresses = options.endpoint.addresses, .port = options.endpoint.port, .authority = host }, crypto);
+        client.http.init(io, network, .{ .host = .{ .addresses = options.endpoint.addresses }, .port = options.endpoint.port, .authority = host }, crypto);
     }
 
     pub fn deinit(client: *BucketClient) void {
@@ -146,7 +147,7 @@ pub const BucketClient = struct {
 
     fn send(client: *BucketClient, request: *const s3.Request, body: []const u8) Error!http_client.Answer {
         const answer = client.http.send(.{ .method = request.method, .path = request.target(), .headers = request.client_headers().headers, .body = body }, client.body) catch |err| return switch (err) {
-            error.NotConnected, error.ConnectionClosed, error.Timeout, error.NoResources => error.NoAnswer,
+            error.NotConnected, error.HandshakeClosed, error.HandshakeTimeout, error.ConnectionClosed, error.Timeout, error.NoResources => error.NoAnswer,
             else => error.InvalidAnswer,
         };
         if (answer.headers.get("date")) |text| {
