@@ -84,7 +84,7 @@ pub const State = struct {
     }
 
     pub fn store(state: *State) castor.open_creates.Store {
-        return .{ .context = state, .write = write, .now_s = read_clock };
+        return .{ .context = state, .write = write, .now_s = read_clock, .help = help };
     }
 
     fn write(context: *anyopaque, new: []const u8) error{StateNotWritten}!void {
@@ -92,6 +92,10 @@ pub const State = struct {
         if (state.is_full or new.len > state.buffer.len) return error.StateNotWritten;
         @memcpy(state.buffer[0..new.len], new);
         state.len = new.len;
+    }
+
+    fn help(_: *anyopaque) []const u8 {
+        return "";
     }
 
     fn read_clock(context: *anyopaque) u64 {

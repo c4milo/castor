@@ -355,6 +355,7 @@ test {
     // `-Dtest-filter` can leave out every test that uses castor, and castor names what stdx needs to link.
     _ = castor;
     _ = adopt_command;
+    _ = @import("cli/apply_state.zig");
     _ = @import("cli/arguments_file.zig");
     _ = @import("cli/live_area.zig");
     _ = @import("cli/redfish_commands.zig");

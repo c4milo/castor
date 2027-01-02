@@ -48,12 +48,16 @@ pub const StateFolder = struct {
     }
 
     pub fn store(state: *StateFolder) castor.open_creates.Store {
-        return .{ .context = state, .write = write_erased, .now_s = now_s_erased };
+        return .{ .context = state, .write = write_erased, .now_s = now_s_erased, .help = help };
     }
 
     fn write_erased(context: *anyopaque, text: []const u8) error{StateNotWritten}!void {
         const state: *StateFolder = @ptrCast(@alignCast(context));
         state.write(text) catch return error.StateNotWritten;
+    }
+
+    fn help(_: *anyopaque) []const u8 {
+        return "Look at the free space and the permissions of the folder of LocalState";
     }
 
     fn now_s_erased(context: *anyopaque) u64 {

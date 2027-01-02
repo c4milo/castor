@@ -159,6 +159,20 @@ pub const ready_seconds_max: u64 = 15 * 60;
 /// For the file with the creates whose result castor does not know.
 pub const state_bytes_max: usize = 4 << 20;
 
+/// How long the write of the state can take before a create. The text has the time from before the write, and the next run counts from it.
+pub const state_write_seconds_max: u64 = 10;
+/// The attempts to write the state within that time.
+pub const state_writes_max: usize = 2;
+
+/// How often castor writes the lock of a state in a bucket again.
+pub const lock_renewal_seconds: u64 = 30;
+/// How often castor reads the lock of another run, to see whether it changes.
+pub const lock_read_seconds: u64 = 5;
+/// How long after its last renewal castor can send a create.
+pub const lock_valid_seconds: u64 = 3 * 60;
+/// How long a lock stays the same before castor takes it from a run that is gone.
+pub const lock_lost_seconds: u64 = 5 * 60;
+
 /// The memory for the body of a request. The user data takes most of it: base 64 and then percent-encoding.
 pub const request_body_bytes: usize = 128 << 10;
 /// The memory for the body of a response, before castor reads its values.
@@ -169,8 +183,8 @@ pub const http_connect_seconds_max: u64 = 10;
 pub const http_handshake_seconds_max: u64 = 10;
 /// How long castor waits for the next byte of an answer.
 pub const http_read_seconds_max: u64 = 30;
-/// The HTTP clients of one `Network` that are open at the same time.
-pub const http_clients_max: usize = 1;
+/// The HTTP clients of one `Network` that are open at the same time: the client of AWS, and the one of the bucket for the state.
+pub const http_clients_max: usize = 2;
 /// The time limit for a name lookup.
 pub const name_lookup_seconds_max: u64 = 30;
 /// The maximum number of IPv4 addresses, and also of IPv6 addresses, that castor tries for one name.
@@ -273,6 +287,8 @@ pub const saml_provider_name_characters_max: usize = 128;
 pub const saml_metadata_document_characters: Range = .{ .min = 1_000, .max = source_bytes_max };
 pub const bucket_name_characters_min: usize = 3;
 pub const bucket_name_characters_max: usize = 63;
+/// For the prefix of a state in a bucket. S3 takes 1,024 bytes for a whole key.
+pub const state_prefix_characters_max: usize = 256;
 /// For the ID of a lifecycle rule, of a CORS rule and of a replication rule. A bucket can have 1,000 rules for its lifecycle and
 /// 1,000 for its replication, as many as `list_elements_max`.
 pub const bucket_rule_id_characters_max: usize = 255;

@@ -1,6 +1,6 @@
 # /// script
 # requires-python = ">=3.10"
-# dependencies = ["moto[server,ec2,elbv2,iam,sts]==5.2.7"]
+# dependencies = ["moto[server,ec2,elbv2,iam,s3,sts]==5.2.7"]
 # ///
 """Runs `castor apply` with moto, an emulator of AWS. A proxy between the two loses an answer, or makes a NAT gateway slow.
 
@@ -9,6 +9,7 @@ Usage: uv run test/apply_emulator_test.py zig-out/bin/castor
 `zig build test` does not run it, because it needs Python and moto. It sends nothing to AWS.
 """
 
+import http.client
 import http.server
 import json
 import os
@@ -20,6 +21,7 @@ import tempfile
 import threading
 import time
 import urllib.error
+import urllib.parse
 import urllib.request
 
 from emulator_test import ACCOUNT, Emulator
@@ -37,14 +39,38 @@ class Proxy(http.server.BaseHTTPRequestHandler):
     moto = ""
     # The action whose next answer does not reach castor.
     lost_action = None
+    # castor gets the answer to this action only after `may_answer`.
+    held_action = None
+    held = threading.Event()
     is_gateway_slow = False
     gateway_asked = threading.Event()
     # Without it, castor waits for the state of a gateway that is still pending.
     may_answer = threading.Event()
     may_answer.set()
+    # The paths of the objects that castor wrote.
+    writes = []
 
     def log_message(self, *_):
         pass
+
+    def pass_on(self):
+        """Passes a request for an object to moto, which finds the bucket in the host."""
+        body = self.rfile.read(int(self.headers.get("content-length", 0)))
+        connection = http.client.HTTPConnection(urllib.parse.urlsplit(Proxy.moto).netloc)
+        connection.request(self.command, self.path, body, dict(self.headers.items()))
+        response = connection.getresponse()
+        answer = response.read()
+        Proxy.writes += [self.path] if self.command == "PUT" else []
+        self.send_response(response.status)
+        for name in ("etag", "content-type"):
+            if name in response.headers:
+                self.send_header(name, response.headers[name])
+        self.send_header("content-length", str(len(answer)))
+        self.end_headers()
+        self.wfile.write(answer)
+        connection.close()
+
+    do_GET = do_PUT = pass_on
 
     def do_POST(self):
         body = self.rfile.read(int(self.headers["content-length"]))
@@ -59,6 +85,10 @@ class Proxy(http.server.BaseHTTPRequestHandler):
             Proxy.lost_action = None
             self.close_connection = True
             return
+        if action == Proxy.held_action:
+            Proxy.held_action = None
+            Proxy.held.set()
+            Proxy.may_answer.wait(60)
         if action == "DescribeNatGateways" and Proxy.is_gateway_slow:
             answer = answer.replace(b"<state>available</state>", b"<state>pending</state>")
             if b"pending" in answer:
@@ -202,6 +232,70 @@ def refuse_second_run(castor, ec2):
     assert sum(create["region"] == "eu-west-2" for create in state["open_creates"]) == CREATED, state
 
 
+BUCKET = "acme-infrastructure"
+STATE = "teams/network/projects/network-base/"
+
+
+def write_with_bucket(castor, region):
+    bucket = f'aws.StateBucket(name = "{BUCKET}", region = region, prefix = "teams/network")'
+    castor.write(region, 'project(name = "network-base", state = LocalState(path = ".castor"))\n', "")
+    source = castor.file.read_text()
+    line = next(line for line in source.splitlines() if line.startswith("region = "))
+    castor.file.write_text(source.replace(line, f'{line}\nproject(name = "network-base", state = {bucket})'))
+
+
+def share_bucket(castor, ec2, s3):
+    """Only one castor works on a project in a bucket, and the next run goes on with what the last one left."""
+    write_with_bucket(castor, "eu-north-1")
+    castor.expect(1, "S3 refused the bucket acme-infrastructure of the state with the status 404 and NoSuchBucket", "create it first")
+    s3.create_bucket(Bucket=BUCKET, CreateBucketConfiguration={"LocationConstraint": "eu-north-1"})
+
+    def read(name):
+        return json.loads(s3.get_object(Bucket=BUCKET, Key=STATE + name)["Body"].read())
+
+    castor.expect(0, options=["--dry-run"])
+    assert not Proxy.writes, "a dry run wrote the state"
+
+    # Ctrl-C during the comparison frees the lock.
+    reason = "a signal stopped it during the comparison. It created nothing"
+    for options, text in (((), "castor: cannot apply: " + reason), (("--json",), '"message":"' + reason)):
+        Proxy.may_answer.clear()
+        Proxy.held.clear()
+        Proxy.held_action = "DescribeVpcs"
+        process = castor.start(*options)
+        assert Proxy.held.wait(60)
+        assert not read("lock")["is_free"]
+        process.send_signal(signal.SIGINT)
+        time.sleep(0.5)
+        Proxy.may_answer.set()
+        castor.finish(process, 1, text)
+        assert read("lock")["is_free"] and count(ec2)["vpcs"] == 0
+
+    Proxy.gateway_asked.clear()
+    Proxy.is_gateway_slow = True
+    process = castor.start()
+    assert Proxy.gateway_asked.wait(60)
+    lock = read("lock")
+    assert not lock["is_free"], lock
+    # The second run sees the first renewal after half a minute.
+    castor.expect(1, "another castor apply has the lock of the project network-base", "cannot apply: another castor apply works on the project network-base")
+    assert read("lock")["run"] == lock["run"]
+    process.kill()
+    process.communicate()
+    # castor would wait for 5 minutes, so the test frees the lock. That part has a test of its own.
+    s3.put_object(Bucket=BUCKET, Key=STATE + "lock", Body=json.dumps(read("lock") | {"is_free": True}))
+    creates = read("creates.json")
+    assert creates["run"] == lock["run"] and len(creates["open_creates"]) == CREATED, creates
+    process = castor.start()
+    time.sleep(1)
+    Proxy.is_gateway_slow = False
+    castor.finish(process, 0, " the same\n")
+    assert count(ec2) == ALL, count(ec2)
+    creates = read("creates.json")
+    assert read("lock")["is_free"] and read("lock")["run"] == creates["run"] != lock["run"], creates
+    assert len(creates["open_creates"]) == CREATED, creates
+
+
 def close_terminal(castor, ec2):
     """SIGHUP stops castor like Ctrl-C, also when it comes twice. With nohup, castor goes on."""
     castor.write("ap-south-1")
@@ -238,6 +332,7 @@ def run(program, folder):
         castor = Castor(program, folder, f"http://127.0.0.1:{server.server_port}", credentials)
         for check, region in ((create_all, "us-east-1"), (refuse_one, "us-west-2"), (lose_answers, "eu-west-1"), (stop_and_go_on, "eu-central-1"), (close_terminal, "ap-south-1"), (refuse_second_run, "eu-west-2")):
             check(castor, emulator.client("ec2", credentials, region))
+        share_bucket(castor, emulator.client("ec2", credentials, "eu-north-1"), emulator.client("s3", credentials, "eu-north-1"))
     finally:
         server.shutdown()
         emulator.server.stop()

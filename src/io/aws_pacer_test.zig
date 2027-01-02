@@ -221,7 +221,7 @@ const Writes = struct {
     max: usize = 4,
 
     fn store(writes: *Writes) castor.open_creates.Store {
-        return .{ .context = writes, .write = write, .now_s = now_s };
+        return .{ .context = writes, .write = write, .now_s = now_s, .help = help };
     }
 
     fn write(context: *anyopaque, _: []const u8) error{StateNotWritten}!void {
@@ -229,6 +229,10 @@ const Writes = struct {
         if (writes.len == writes.max) return error.StateNotWritten;
         writes.times_s[writes.len] = now_s(context);
         writes.len += 1;
+    }
+
+    fn help(_: *anyopaque) []const u8 {
+        return "";
     }
 
     fn now_s(_: *anyopaque) u64 {

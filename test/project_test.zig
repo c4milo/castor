@@ -57,6 +57,29 @@ test "mistakes in the state of a project" {
     }
 }
 
+test "mistakes in a bucket for the state" {
+    const start = "region = aws.region(account = aws.account(name = 'a', id = '111122223333'), name = 'us-east-1')\n";
+    const name_description = " is not the name of a bucket that can have a state: 3 to 63 lowercase letters, digits and hyphens, with a letter or a digit at each end";
+    try expect_failure(start ++ "aws.StateBucket(name = 'acme.state', region = region)", "2:16 aws.StateBucket: for parameter name: \"acme.state\"" ++ name_description);
+    const prefix_description = " is not a prefix such as castor or teams/web: 256 letters, digits and the characters - _ . at most, in parts with a slash between them";
+    try expect_failure(start ++ "aws.StateBucket(name = 'acme-state', region = region, prefix = '/castor')", "2:16 aws.StateBucket: for parameter prefix: \"/castor\"" ++ prefix_description);
+}
+
+test "the state of a project is a folder or a bucket" {
+    const source =
+        \\region = aws.region(account = aws.account(name = 'a', id = '111122223333'), name = 'us-east-1')
+        \\project(name = 'shop', state = aws.StateBucket(name = 'acme-state', region = region))
+    ;
+    var configuration: castor.Configuration = undefined;
+    try configuration.init(testing.allocator, .{});
+    defer configuration.deinit(testing.allocator);
+    try configuration.run("a.star", source);
+    const bucket = configuration.resources.project.?.state.?.bucket;
+    try testing.expectEqualStrings("acme-state", bucket.name);
+    try testing.expectEqualStrings("castor", bucket.prefix);
+    try testing.expectEqualStrings("us-east-1", configuration.resources.get(bucket.region).name);
+}
+
 test "castor finds only the resources of the project" {
     const self = try Test.start(support.vpc_source);
     defer self.end();

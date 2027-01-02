@@ -7,6 +7,7 @@
 //! ARN of another resource takes the resource itself: `VpcId` is `vpc`. These names differ:
 //!
 //! - `region` and `account` are castor's own. They say where the resource belongs.
+//! - `StateBucket` is castor's own. It says where castor keeps the state of a project, and is not a resource.
 //! - `name` is `RoleName`, `BucketName`, `GroupName` and so on, where AWS puts the type in the name of the property. Where
 //!   AWS has no name for the resource, it becomes the tag `castor:name`.
 //! - EC2: `description` of a security group is `GroupDescription`, and `ingress` and `egress` are `SecurityGroupIngress`
@@ -90,6 +91,7 @@ const s3_replication = @import("s3_replication.zig");
 const s3_website = @import("s3_website.zig");
 const secrets_manager = @import("secrets_manager.zig");
 const security_group = @import("security_group.zig");
+const state_bucket = @import("state_bucket.zig");
 const statement = @import("statement.zig");
 const transit_gateway = @import("transit_gateway.zig");
 const transit_gateway_route_table = @import("transit_gateway_route_table.zig");
@@ -244,6 +246,7 @@ const functions: resource.WithDeclarations(.{
     .account = location.declare_account,
     .region = location.declare_region,
     .data = data_source.functions,
+    .StateBucket = state_bucket.declare,
 }, .aws, checks.check_tags) = .{};
 
 /// Gives the files every function and type of AWS. The functions add to `resources`, which must not move.

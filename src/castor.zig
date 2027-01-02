@@ -35,6 +35,10 @@ pub const FileReader = oci_image.FileReader;
 pub const is_project_name = @import("resources/project.zig").is_name;
 /// The creates whose result castor may not know after a crash.
 pub const open_creates = @import("open_creates.zig");
+/// The lock of a state in a bucket.
+pub const state_lock = @import("state_lock.zig");
+/// Where castor keeps the state of a project.
+pub const StateSetting = @import("resources/resource.zig").State;
 /// The path of the file of a run, for the tag that keeps a second file out of the project.
 pub const SourcePath = @import("resources/source_path.zig").SourcePath;
 /// Writes what is wrong in the files, for a person to read.

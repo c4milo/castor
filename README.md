@@ -300,6 +300,8 @@ To stop, press Ctrl-C. castor then creates nothing more, and prints what it did.
 The example keeps a [state](docs/projects.md#the-state) in the folder `.castor`. After a crash, the next run first
 looks for what castor sent, and two runs in this folder cannot work on the project at the same time. You can delete the folder
 3 minutes after the last run. Delete it also when you start moto again, so that castor does not look for what moto has lost.
+The state can also be in an [S3 bucket](docs/projects.md#the-state-in-a-bucket) of the emulator. When castor can call AWS, a team or a
+CI system can share it there.
 
 When the file also needs a change, a replacement, or a resource that castor [cannot create yet](docs/aws.md#create-resources),
 castor names the first one and creates nothing. It never deletes a resource.
@@ -603,6 +605,9 @@ main(
 
 `castor show examples/environments/staging.star` shows staging. A value that is missing or has the wrong type is an error
 before any code runs, with its position. Do not put a secret in such a file. Use an [encrypted file](docs/secrets.md) for it.
+
+`castor apply` for these files also needs the [bucket of the state](docs/projects.md#the-state-in-a-bucket), here
+`acme-castor-333333333333`, which castor does not create.
 
 When another program has the values, such as a script or a CI job, it can give them as JSON. This is
 [examples/environments/staging.json](examples/environments/staging.json):

@@ -25,7 +25,10 @@ const Tags = scope_module.Tags;
 const text_module = dique.text;
 
 const reserved_prefixes = [_][]const u8{ "xn--", "sthree-", "amzn-s3-demo-" };
-const reserved_suffixes = [_][]const u8{ "-s3alias", "--ol-s3", ".mrap", "--x-s3", "--table-s3", "-an" };
+const reserved_suffixes = [_][]const u8{ "-s3alias", "--ol-s3", ".mrap", "--x-s3", "--table-s3" };
+/// The end of a name that only one account can have, such as `acme-111122223333-us-east-1-an`. S3 creates such a bucket only with a setting
+/// that `aws.s3_bucket` does not have yet.
+const account_suffix = "-an";
 
 const bucket_name_description = std.fmt.comptimePrint("a bucket name: {d} to {d} lowercase letters, digits, dots and hyphens, with a letter or a digit at each end, and no two dots together", .{ limits.bucket_name_characters_min, limits.bucket_name_characters_max });
 
@@ -118,7 +121,7 @@ pub const S3Bucket = struct {
     pub const key: Key = .{ .fields = &.{"name"}, .is_global = true };
 
     pub fn check(bucket: S3Bucket, scope: Scope) Error!void {
-        if (is_reserved(bucket.name)) return scope.refuse("name", "S3 reserves names such as \"{s}\"", .{bucket.name});
+        if (!can_create(bucket.name)) return scope.refuse("name", "S3 reserves names such as \"{s}\"", .{bucket.name});
         if (bucket.bucket_encryption) |encryption| try encryption.check(scope.at(.{ .list = "bucket_encryption" }), bucket);
         if (bucket.object_lock_configuration) |lock| try check_object_lock(scope, lock, bucket.versioning);
         if (bucket.logging_configuration) |logging| try logging.check(scope.at(.{ .list = "logging_configuration" }), bucket);
@@ -135,8 +138,12 @@ fn check_object_lock(scope: Scope, lock: ObjectLockConfiguration, versioning: ?V
     if ((retention.days == null) == (retention.years == null)) return scope.at(.{ .list = parameter }).refuse("default_retention", "it needs exactly one of days and years", .{});
 }
 
+fn can_create(name: []const u8) bool {
+    return !is_reserved(name) and !std.mem.endsWith(u8, name, account_suffix);
+}
+
 /// Whether the name looks like an address, or has a start or an end that S3 keeps for itself.
-fn is_reserved(name: []const u8) bool {
+pub fn is_reserved(name: []const u8) bool {
     for (reserved_prefixes) |prefix| {
         if (std.mem.startsWith(u8, name, prefix)) return true;
     }
@@ -146,7 +153,7 @@ fn is_reserved(name: []const u8) bool {
     return ipv4_block.is_address(name);
 }
 
-fn is_bucket_name(name: []const u8) bool {
+pub fn is_bucket_name(name: []const u8) bool {
     if (name.len < limits.bucket_name_characters_min or name.len > limits.bucket_name_characters_max) return false;
     if (!text_module.has_only(name, text_module.is_lower_or_digit, ".-")) return false;
     if (std.mem.find(u8, name, "..") != null) return false;
@@ -163,6 +170,7 @@ test "the names of buckets" {
 }
 
 test "the names that S3 reserves" {
-    for ([_][]const u8{ "192.168.5.4", "xn--a", "sthree-a", "amzn-s3-demo-a", "a-s3alias", "a--ol-s3", "a.mrap", "a--x-s3", "a--table-s3", "a-an" }) |name| try std.testing.expect(is_reserved(name));
-    for ([_][]const u8{ "files", "192.168.5", "japan", "s3-files" }) |name| try std.testing.expect(!is_reserved(name));
+    for ([_][]const u8{ "192.168.5.4", "xn--a", "sthree-a", "amzn-s3-demo-a", "a-s3alias", "a--ol-s3", "a.mrap", "a--x-s3", "a--table-s3", "a-an" }) |name| try std.testing.expect(!can_create(name));
+    for ([_][]const u8{ "files", "192.168.5", "japan", "s3-files" }) |name| try std.testing.expect(can_create(name));
+    try std.testing.expect(!is_reserved("acme-111122223333-us-east-1-an"));
 }
