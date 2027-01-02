@@ -150,7 +150,7 @@ test "masked user data that differs" {
     const json: castor.JsonShow = .{ .writer = &output.writer, .folder_path = "." };
     try json.show_comparison(&self.configuration, &self.comparison, .{});
     const written = output.written();
-    try testing.expect(std.mem.find(u8, written, "     user_data             castor does not show it  needs a stop\n") != null);
+    try testing.expect(std.mem.find(u8, written, "     user_data             castor does not show it  stops the instance\n") != null);
     try testing.expect(std.mem.find(u8, written, "{\"field\":\"user_data\",\"change\":\"while_stopped\"}") != null);
     // Neither the text of the file nor that of the instance, `#!/bin/sh` and `echo hi`.
     for ([_][]const u8{ "hunter2", "aHVudGVyMg", "/bin/sh", "echo", "IyEvYmlu" }) |text| try testing.expectEqual(null, std.mem.find(u8, written, text));
@@ -197,15 +197,15 @@ test "each kind of value that differs" {
         \\             + all 10.0.0.0/8
         \\
         \\ ~ aws.instance server  i-00000000000000004  a.star:6
-        \\     instance_type         "m7a.large" → "m7a.xlarge"  needs a stop
+        \\     instance_type         "m7a.large" → "m7a.xlarge"  stops the instance
         \\     security_groups       [sg-by-hand] → [aws.security_group "server"]
         \\     iam_instance_profile  arn:aws:iam::111122223333:instance-profile/Server → None
-        \\     user_data             castor does not show it  needs a stop
+        \\     user_data             castor does not show it  stops the instance
         \\
         \\ ~ aws.volume data  vol-00000000000000005  a.star:7
         \\     size  10 → 20
         \\
-        \\= 1 unchanged, ~ 4 to change (1 needs a stop)
+        \\= 1 unchanged, ~ 4 to change (1 stops the instance)
         \\
     );
     // No line has the user data, in the same way as in the text.

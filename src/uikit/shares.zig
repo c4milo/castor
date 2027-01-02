@@ -20,7 +20,7 @@ pub const Shares = struct {
         mark: []const u8,
         words: []const u8,
         style: Style,
-        /// Some of the part that a person must know about: `4 to change (1 needs a stop)`.
+        /// Some of the part that a person must know about: `4 to change (1 stops the instance)`.
         note: ?struct { count: usize, words: []const u8 } = null,
         /// Whether its share of the bar has gaps, so that it differs from another part with the same style.
         is_dashed: bool = false,
@@ -121,10 +121,10 @@ test "a part that does not fit goes to the next line" {
     var buffer: [512]u8 = undefined;
     var writer: std.Io.Writer = .fixed(&buffer);
     const parts = [_]Shares.Part{
-        .{ .count = 2, .mark = "~", .words = "to change", .style = .plain, .note = .{ .count = 1, .words = "needs a stop" } },
+        .{ .count = 2, .mark = "~", .words = "to change", .style = .plain, .note = .{ .count = 1, .words = "stops the instance" } },
         .{ .count = 3, .mark = "·", .words = "not compared", .style = .plain, .is_dashed = true },
     };
     // The first part has 30 columns, and the second one 16.
     try (Shares{ .parts = &parts, .columns = 48 }).write(.{ .terminal = .{ .writer = &writer, .mode = .escape_codes } });
-    try std.testing.expectStringEndsWith(writer.buffered(), "╌\n~ \x1b[1m2\x1b[0m to change (1 needs a stop)\n· \x1b[1m3\x1b[0m not compared\n");
+    try std.testing.expectStringEndsWith(writer.buffered(), "╌\n~ \x1b[1m2\x1b[0m to change (1 stops the instance)\n· \x1b[1m3\x1b[0m not compared\n");
 }

@@ -241,7 +241,7 @@ const Need = struct {
     fn of(change: comparison_module.Change) Need {
         return switch (change) {
             .in_place => .{},
-            .while_stopped => .{ .words = "  needs a stop", .style = .warning },
+            .while_stopped => .{ .words = "  stops the instance", .style = .warning },
             .replacement => .{ .words = "  forces replacement", .style = .failure },
         };
     }
