@@ -1,0 +1,36 @@
+oci_image "web"  # iso_bucket.star:12
+    files        = {
+        "/usr/bin/server": "build/server-amd64",
+    }
+    architecture = "amd64"
+    entrypoint   = ["/usr/bin/server"]
+    digest       = "sha256:b9c5e7b61a83e58fba1a8322d0a7c11445a90dc5c063dace39e29f5b7a54511d"
+
+iso_image "web"  # iso_bucket.star:18
+    images      = [oci_image "web"]
+    kernels     = {"amd64": "build/vmlinuz-amd64"}
+    cmdline     = "console=ttyS0 panic=10"
+    certificate = "secure_boot.pem"
+    install_on  = "smallest_disk"
+
+aws.s3_bucket "example-iso-images"  # iso_bucket.star:27
+    region                = aws.region "us-east-1" in aws.account "production" (222222222222)
+    website_configuration = WebsiteConfiguration(index_document = "index.html")
+
+aws.s3_bucket_policy  # iso_bucket.star:35
+    bucket     = aws.s3_bucket "example-iso-images"
+    statements = [Statement(
+        effect     = "Allow",
+        actions    = ["s3:GetObject"],
+        resources  = ["arn:aws:s3:::example-iso-images/iso/*"],
+        principals = [Principal(aws = "*")],
+        conditions = {"IpAddress": {"aws:SourceIp": ["203.0.113.10/32"]}},
+    )]
+
+aws.s3_object  # iso_bucket.star:44
+    bucket    = aws.s3_bucket "example-iso-images"
+    iso_image = iso_image "web"
+    prefix    = "iso/"
+    url       = "http://example-iso-images.s3-website-us-east-1.amazonaws.com/iso/web-6cf4ffd9e533b7b9.iso"
+
+3 resources and 2 images

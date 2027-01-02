@@ -87,6 +87,8 @@ pub const FileReader = struct {
     /// Hashes a disk image without its signature: first the bytes of the certificate, if it has one, and then the disk up to
     /// the end of its partition. The digest of its recipe takes the place of a kernel that castor compiles.
     hash_disk: *const fn (context: ?*anyopaque, disk: *const disk_image.Disk) Layer,
+    /// Hashes an ISO image without its signatures. The digest of its recipe takes the place of a kernel that castor compiles.
+    hash_iso: *const fn (context: ?*anyopaque, iso: *const iso_image.Iso) Layer,
     crypto: stdx.crypto.Context,
 
     pub const Program = union(enum) {

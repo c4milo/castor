@@ -19,7 +19,8 @@ This page calls the server the host. Virtual media is an image that the BMC show
   command prints `Cipher is (NONE)` for a BMC without TLS 1.3:
   `openssl s_client -connect 192.0.2.11:443 -tls1_3 < /dev/null`
 - Make the ISO image. castor can [build one](iso_images.md), which needs a host with UEFI.
-- Put the image on a web server that the BMC can reach. A BMC often has a network of its own. castor does not serve the image.
+- Put the image on a web server that the BMC can reach. A BMC often has a network of its own. castor does not serve the
+  image, but a [bucket of S3](aws.md#iso-images-in-a-bucket) can.
 
 The URL of the image has no password, so each computer that can reach the web server can download it. Put no secret in the
 image. The BMC reads the image over the network while the host runs from it, so keep the web server on until the host no

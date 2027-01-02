@@ -13,6 +13,7 @@ const disk = @import("disk");
 const oci = @import("oci");
 const pe = @import("pe.zig");
 const Signer = @import("signature.zig").Signer;
+const stdx = @import("stdx");
 const unified_kernel = @import("unified_kernel.zig");
 
 const Writer = std.Io.Writer;
@@ -43,7 +44,11 @@ pub const systems_max = std.enums.values(oci.Architecture).len;
 
 /// What an ISO image is made of.
 pub const Parts = struct {
-    signer: Signer,
+    crypto: stdx.crypto.Context,
+    /// The bytes of the certificate, in DER.
+    certificate: []const u8,
+    /// Null leaves out the signatures. Such an image is only for a digest, because no firmware with Secure Boot starts it.
+    signer: ?Signer,
     cmdline: []const u8,
     /// Which disk gets the system. Null for the only disk.
     install_on: ?[]const u8 = null,
@@ -75,8 +80,8 @@ pub const Image = struct {
         const installer_sections = sections[0..if (parts.install_on == null) 1 else 2];
         for (image.systems_memory[0..parts.systems.len], parts.systems) |*system, system_parts| {
             system.* = .{
-                .kernel = try .init(parts.signer.crypto, parts.signer, parts.cmdline, system_parts.kernel),
-                .installer = try .init(parts.signer.crypto, parts.signer, system_parts.installer, installer_sections),
+                .kernel = try .init(parts.crypto, parts.signer, parts.cmdline, system_parts.kernel),
+                .installer = try .init(parts.crypto, parts.signer, system_parts.installer, installer_sections),
             };
         }
         return image;
@@ -88,7 +93,7 @@ pub const Image = struct {
 
     /// Writes the image. `source.write_initramfs(architecture, writer)` writes an initramfs, and returns its descriptor.
     pub fn write(image: *const Image, out: *Writer, source: anytype) !void {
-        const certificate = image.parts.signer.certificate.bytes;
+        const certificate = image.parts.certificate;
         var files_memory: [2 * systems_max + 1]disk.fat.File = undefined;
         var files: std.ArrayList(disk.fat.File) = .initBuffer(&files_memory);
         for (image.systems()) |system| {
@@ -120,7 +125,7 @@ pub const Image = struct {
         const parts = image.parts;
         var memory: [systems_max]unified_kernel.Parts = undefined;
         for (memory[0..parts.systems.len], parts.systems) |*kernel, system| kernel.* = system.kernel;
-        return unified_kernel.disk_guid(parts.signer.crypto, parts.cmdline, parts.signer.certificate.bytes, memory[0..parts.systems.len]);
+        return unified_kernel.disk_guid(parts.crypto, parts.cmdline, parts.certificate, memory[0..parts.systems.len]);
     }
 };
 
@@ -169,7 +174,7 @@ test "an image has a unified kernel image for each architecture, and an installe
     for (&systems, &programs, [_]oci.Architecture{ .amd64, .arm64 }) |*system, *program, architecture| {
         system.* = .{ .kernel = .{ .architecture = architecture, .stub = program, .kernel = program, .initramfs = .of(crypto, source.bytes) }, .installer = program };
     }
-    const image: Image = try .init(.{ .signer = signer, .cmdline = "console=ttyS0", .install_on = "smallest_disk", .systems = &systems });
+    const image: Image = try .init(.{ .crypto = crypto, .certificate = certificate.bytes, .signer = signer, .cmdline = "console=ttyS0", .install_on = "smallest_disk", .systems = &systems });
 
     var output: Writer.Allocating = .init(testing.allocator);
     defer output.deinit();

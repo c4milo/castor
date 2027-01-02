@@ -331,7 +331,7 @@ expect 1 'castor: the file declares no ISO image, and no disk image with a certi
 
 # The example needs a program, a kernel and a certificate, and the repository has none of its own.
 mkdir -p rack/build rack/machines
-cp "$repository"/examples/{install_images,ami,container_registry,host_system}.star rack/
+cp "$repository"/examples/{install_images,iso_bucket,ami,container_registry,host_system}.star rack/
 for architecture in amd64 arm64; do
   cp app/server rack/build/server-$architecture
   cp app/kernel rack/build/vmlinuz-$architecture
@@ -345,6 +345,11 @@ for machine in web1 web2; do echo "name = \"$machine\"" > "rack/machines/$machin
 diff -u "$repository/examples/install_images.txt" install_images.txt
 "$castor" build --secure-boot-key "$test_keys/test_key.pem" rack/install_images.star rack_out > build.txt
 [[ $(cut -d ' ' -f 3 build.txt | tr '\n' ' ') == 'rack_out/web1-amd64 rack_out/web1-arm64 rack_out/web2-amd64 rack_out/web2-arm64 rack_out/web1.iso rack_out/web2.iso ' ]] || exit 1
+# castor knows the URL of the ISO image without the private key.
+"$castor" show rack/iso_bucket.star > iso_bucket.txt
+diff -u "$repository/examples/iso_bucket.txt" iso_bucket.txt
+url=$(sed -n 's/^ *url *= //p' iso_bucket.txt)
+[[ -n $url && $("$castor" show --json rack/iso_bucket.star) == *'"url":'"$url"* ]] || exit 1
 # castor knows the name of the AMI before it compiles the kernel, and without a container program.
 env -u HOME -u XDG_CACHE_HOME PATH=/none "$castor" show rack/ami.star > ami.txt
 diff -u "$repository/examples/ami.txt" ami.txt

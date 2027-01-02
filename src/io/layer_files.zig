@@ -7,6 +7,7 @@ const castor = @import("castor");
 const oci = @import("oci");
 const stdx = @import("stdx");
 const hash_disk = @import("disk_file.zig").hash_disk;
+const hash_iso = @import("iso_file.zig").hash_iso;
 const image_tree = @import("image_tree.zig");
 const source_files = @import("source_files.zig");
 
@@ -29,7 +30,7 @@ pub const LayerFiles = struct {
     refusal: FileReader.Refusal = undefined,
 
     pub fn reader(files: *LayerFiles) FileReader {
-        return .{ .context = files, .read_program = read_program, .hash_layer = hash_layer, .read_start = read_start, .hash_file = hash_file, .hash_disk = hash_disk, .crypto = files.crypto };
+        return .{ .context = files, .read_program = read_program, .hash_layer = hash_layer, .read_start = read_start, .hash_file = hash_file, .hash_disk = hash_disk, .hash_iso = hash_iso, .crypto = files.crypto };
     }
 
     fn read_program(context: ?*anyopaque, content: ImageContent, path: []const u8) FileReader.Program {

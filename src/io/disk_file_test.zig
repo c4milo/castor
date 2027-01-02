@@ -155,7 +155,7 @@ test "the name of an AMI has the recipe of a kernel that castor compiles, and ne
     for (renewed, try read_digests_of(files, compiled)) |old, new| try testing.expect(!std.mem.eql(u8, &old, &new));
 }
 
-fn other_certificate() []const u8 {
+pub fn other_certificate() []const u8 {
     const text = comptime blk: {
         @setEvalBranchQuota(100_000);
         var text = boot.Certificate.test_certificate.*;

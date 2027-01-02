@@ -60,7 +60,12 @@ pub const Declaration = struct {
 };
 
 /// What a call of `iso_image` returns.
-pub const IsoImage = struct { name: []const u8 };
+pub const IsoImage = struct {
+    name: []const u8,
+
+    /// `iso_image` checked the name.
+    pub const rules = .{ .name = dique.Rule.any };
+};
 
 pub const Iso = struct {
     /// What `castor build` adds to the name, for the file.
@@ -70,6 +75,8 @@ pub const Iso = struct {
     systems: Systems,
     /// The digest of the public key in the certificate.
     public_key: oci.Digest,
+    /// The digest of the image without its signatures. `aws.s3_object` sets it, because castor reads all the files for it.
+    contents: ?oci.Digest = null,
     trace: alondra.StackTrace,
 
     /// What a computer of each architecture installs.
@@ -115,6 +122,14 @@ pub const IsoList = struct {
         if (isos.signed_image() orelse isos.disks.signed_image()) |other| try system_checks.check_same_key(scope, declaration.certificate, public_key, other);
         isos.entries.appendAssumeCapacity(.{ .declaration = declaration, .systems = systems, .public_key = public_key, .trace = try evaluator.capture_trace() });
         return .{ .name = declaration.name };
+    }
+
+    /// The ISO image that a call returned, or null. The pointer stays valid until `clear`.
+    pub fn find(isos: *const IsoList, result: IsoImage) ?*Iso {
+        for (isos.entries.items) |*iso| {
+            if (std.mem.eql(u8, iso.declaration.name, result.name)) return iso;
+        }
+        return null;
     }
 
     /// The first of the ISO images. Each one has a certificate.

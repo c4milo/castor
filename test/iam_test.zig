@@ -273,7 +273,16 @@ fn bucket_policy_of(comptime bytes: usize) []const u8 {
     return bucket_policy_with(std.fmt.comptimePrint("principals = [Principal(aws = '111122223333')], actions = ['s3:GetObject'], resources = ['arn:aws:s3:::files/ ' + 'a' * {d}]", .{bytes - others}));
 }
 
+const open_block = "block_public_policy = False, restrict_public_buckets = False";
+
+/// A statement for everybody, in the policy of a bucket with these parts of the public access block.
+fn public_policy_with(comptime block: []const u8, comptime arguments: []const u8) []const u8 {
+    return "files = aws.s3_bucket(name = 'files', region = virginia, public_access_block_configuration = PublicAccessBlockConfiguration(" ++ block ++ "))\naws.s3_bucket_policy(bucket = files, statements = [Statement(principals = [Principal(aws = '*')], " ++ arguments ++ ")])";
+}
+
 test "the policy of a bucket" {
+    const everybody = ": the principal \"*\" is everybody on the internet";
+    const only_objects = everybody ++ ", so without conditions the statement can allow only s3:GetObject, for objects";
     const who = "principals = [Principal(account = test)], ";
     const arn = " is not arn:aws:s3:::files, or that ARN with / and the key of its objects";
     const objects = "resources = ['arn:aws:s3:::files/*']";
@@ -286,7 +295,15 @@ test "the policy of a bucket" {
         .{ bucket_policy_with(who ++ "actions = ['s3:*'], resources = ['*']"), in_bucket ++ ".resources: \"*\"" ++ arn },
         .{ bucket_policy_with(who ++ "actions = ['s3:*'], resources = ['arn:aws:s3:::files', 'arn:aws:s3:::files-2/*']"), in_bucket ++ ".resources: \"arn:aws:s3:::files-2/*\"" ++ arn },
         .{ bucket_policy_with(who ++ "actions = ['s3:*'], not_resources = ['arn:aws-cn:s3:::files']"), in_bucket ++ ".not_resources: \"arn:aws-cn:s3:::files\"" ++ arn },
-        .{ bucket_policy_with("principals = [Principal(aws = '*')], actions = ['s3:GetObject'], " ++ objects), in_bucket ++ ": the principal \"*\" is everybody on the internet, so the statement needs conditions" },
+        .{ bucket_policy_with("principals = [Principal(aws = '*')], actions = ['s3:GetObject'], " ++ objects), in_bucket ++ everybody ++ ", and the bucket files blocks public access" },
+        .{ public_policy_with("block_public_policy = False", "actions = ['s3:GetObject'], " ++ objects), in_bucket ++ everybody ++ ", and the bucket files blocks public access" },
+        .{ public_policy_with("restrict_public_buckets = False", "actions = ['s3:GetObject'], " ++ objects), in_bucket ++ everybody ++ ", and the bucket files blocks public access" },
+        .{ public_policy_with(open_block, "actions = ['s3:PutObject'], " ++ objects), in_bucket ++ only_objects },
+        .{ public_policy_with(open_block, "actions = ['s3:GetObject', 's3:*'], " ++ objects), in_bucket ++ only_objects },
+        .{ public_policy_with(open_block, "actions = ['s3:Get*'], " ++ objects), in_bucket ++ only_objects },
+        .{ public_policy_with(open_block, "not_actions = ['s3:GetObject'], " ++ objects), in_bucket ++ only_objects },
+        .{ public_policy_with(open_block, "actions = ['s3:GetObject'], resources = ['arn:aws:s3:::files/*', 'arn:aws:s3:::files']"), in_bucket ++ only_objects },
+        .{ public_policy_with(open_block, "actions = ['s3:GetObject'], not_resources = ['arn:aws:s3:::files/private/*']"), in_bucket ++ only_objects },
         .{ bucket_policy_with("principals = [Principal(oidc_provider = github)], actions = ['s3:GetObject'], " ++ objects), in_bucket ++ ".principals[0]: only assume_role_policy takes a provider. Name the role that its users assume" },
         .{ comptime bucket_policy_with(who ++ "actions = ['s3:GetObject'], " ++ objects) ++ "\naws.s3_bucket_policy(bucket = files, statements = [Statement(principals = [Principal(role = role)], actions = ['s3:*'], " ++ objects ++ ")])", "aws.s3_bucket_policy: a.star:27:21 already declares one with the same bucket" },
         .{ "files = aws.s3_bucket(name = 'files', region = virginia)\naws.s3_bucket_policy(bucket = files, statements = [Statement(sid = 'A', " ++ who ++ "actions = ['s3:*'], " ++ objects ++ ")] * 2)", "aws.s3_bucket_policy: for parameter statements[1]: the policy has a statement with the sid A already" },
@@ -294,6 +311,9 @@ test "the policy of a bucket" {
     });
     for ([_][]const u8{
         bucket_policy_of(20480),
+        public_policy_with(open_block, "actions = ['s3:GetObject'], resources = ['arn:aws:s3:::files/iso/*']"),
+        // S3 does not call this policy public, so the block can stay on.
+        bucket_policy_with("principals = [Principal(aws = '*')], actions = ['s3:GetObject'], " ++ objects ++ ", conditions = {'IpAddress': {'aws:SourceIp': ['203.0.113.10/32']}}"),
         bucket_policy_with("principal_service = 'logging.s3.amazonaws.com', actions = ['s3:PutObject'], " ++ objects ++ ", conditions = {'StringEquals': {'aws:SourceAccount': ['222222222222']}}"),
         bucket_policy_with("effect = 'Deny', principals = [Principal(aws = '*')], actions = ['*'], resources = ['arn:aws:s3:::files', 'arn:aws:s3:::files/*'], conditions = {'Bool': {'aws:SecureTransport': ['false']}}"),
         "china = aws.account(name = 'china', id = '444455556666')\nbeijing = aws.region(account = china, name = 'cn-north-1')\nfiles = aws.s3_bucket(name = 'files', region = beijing)\naws.s3_bucket_policy(bucket = files, statements = [Statement(principals = [Principal(account = china)], actions = ['s3:*'], resources = ['arn:aws-cn:s3:::files'])])",

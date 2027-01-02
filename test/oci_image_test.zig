@@ -59,8 +59,13 @@ fn hash_disk(_: ?*anyopaque, _: *const castor.Disk) castor.FileReader.Layer {
     unreachable;
 }
 
+/// No file of these tests has an `aws.s3_object`.
+fn hash_iso(_: ?*anyopaque, _: *const castor.Iso) castor.FileReader.Layer {
+    unreachable;
+}
+
 fn test_reader() castor.FileReader {
-    return .{ .context = null, .read_program = read_program, .hash_layer = hash_layer, .read_start = read_start, .hash_file = hash_file, .hash_disk = hash_disk, .crypto = test_crypto() };
+    return .{ .context = null, .read_program = read_program, .hash_layer = hash_layer, .read_start = read_start, .hash_file = hash_file, .hash_disk = hash_disk, .hash_iso = hash_iso, .crypto = test_crypto() };
 }
 
 fn expect_failure(source: []const u8, has_reader: bool, expected: []const u8) !void {

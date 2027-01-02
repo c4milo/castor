@@ -8,7 +8,8 @@ that starts without an installation, make a [disk image](disk_images.md) instead
 The ISO image works in three places:
 
 - As a CD of a virtual machine.
-- As the virtual CD of the BMC of a server, the small computer that controls the server over the network.
+- As the virtual CD of the BMC of a server, the small computer that controls the server over the network. The BMC needs
+  the URL of the image, and [`aws.s3_object`](aws.md#iso-images-in-a-bucket) declares one in a bucket.
 - On a USB stick.
 
 One ISO image can start on both amd64 and arm64. The computer needs UEFI. That is the common standard of firmware, the

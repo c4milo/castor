@@ -163,6 +163,7 @@ const requests = .{
     .ecr_image = no_request,
     .s3_bucket = no_request,
     .s3_bucket_policy = no_request,
+    .s3_object = no_request,
     .secrets_manager_secret = no_request,
     .iam_managed_policy = .{.{ iam.CreatePolicy, .{ .policy_name = argument("name"), .policy_document = argument("statements") } }},
     .iam_role = .{.{ iam.CreateRole, .{ .role_name = argument("name"), .assume_role_policy_document = argument("assume_role_policy") } }},
