@@ -34,13 +34,19 @@ pub const Test = struct {
         /// The operation of each request, such as `DescribeVpcs`. It has no more than the first ones.
         actions: [64][]const u8 = undefined,
         requests: usize = 0,
+        /// Whether the service leaves each VPC out of its answers, as AWS can do with a new one.
+        hides_vpcs: bool = false,
 
         pub fn call(client: *Client, account: anytype, region: []const u8, operation: anytype, answer: []u8) !@TypeOf(operation).Output {
             try testing.expectEqualStrings("111122223333", account.id);
             if (client.requests < client.actions.len) client.actions[client.requests] = @TypeOf(operation).action;
             client.requests += 1;
             for ([_]*fake.Session{ client.virginia, client.ireland }) |session| {
-                if (std.mem.eql(u8, session.service.region, region)) return session.call_into(operation, answer);
+                if (std.mem.eql(u8, session.service.region, region)) {
+                    var output = try session.call_into(operation, answer);
+                    if (@TypeOf(operation) == ec2.DescribeVpcs and client.hides_vpcs) output.vpcs = &.{};
+                    return output;
+                }
             }
             return error.UnknownRegion;
         }

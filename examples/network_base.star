@@ -2,7 +2,8 @@
 # can create every resource in this file. It prints the ID of each elastic IP, and `aws ec2 describe-addresses` shows its
 # address. castor cannot create a route table yet, so the subnets have no route to the internet.
 
-project(name = "network-base")
+# castor writes each create into this folder before it sends it. After a crash, the next run first looks for the resource.
+project(name = "network-base", state = LocalState(path = ".castor"))
 
 ZONES = ["us-east-1a", "us-east-1b"]
 VPC_BLOCK = "10.20.0.0/16"

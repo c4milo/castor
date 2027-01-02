@@ -23,7 +23,8 @@ organization that uses it.
    provider does once, such as the restart of a host. `castor apply` never runs one. castor has no rollouts, no health
    checks and no layers. It builds an image from finished files, and it runs no command inside that image. The only thing it
    compiles is the Linux kernel of `linux_kernel`, in a container with a pinned compiler.
-3. **There is no state file.**
+3. **The state is never the truth.** The files say what must exist, and the provider says what exists. The state has only the
+   lock, and the creates whose result castor may not know. castor works without it, and no person edits it.
 4. **A mistake in a file is an error before any call to a provider**, with its position.
 5. **No I/O, no clock and no random number in `src/`,** except in `src/main.zig`, `src/cli/` and `src/io/`.
    The lint rules `io` and `determinism` check it.
