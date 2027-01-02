@@ -158,7 +158,7 @@ def run(program, folder):
         process.send_signal(signal.SIGINT)
         castor.finish(process, 1, "castor: stopping", "The snapshot does not have the whole disk. The next castor apply sends the whole disk")
         Proxy.delay = 0.0
-        castor.expect(0, "= 1 the same, + 1 new", "1 resource of an earlier run is not ready yet. castor apply finishes it", options=["--dry-run"])
+        castor.expect(0, "= 1 unchanged, + 1 new", "1 resource of an earlier run is not ready yet. castor apply finishes it", options=["--dry-run"])
         Proxy.lost = "CompleteSnapshot"
         castor.expect(0, "castor: building 1 disk image", "1 to finish", "✓ aws.ebs_snapshot web", "✓ aws.image web", "\n1 created, 1 ready\n", options=key)
         assert Proxy.lost is None
@@ -168,8 +168,8 @@ def run(program, folder):
         image = ec2.describe_images(Filters=[{"Name": "tag:castor:name", "Values": ["web"]}])["Images"]
         assert len(image) == 1 and image[0]["Name"].startswith("web-"), image
         # Without a snapshot to send, castor needs no key.
-        castor.expect(0, "0 created, 2 the same\n")
-        castor.expect(0, "= 2 the same", options=["--dry-run"])
+        castor.expect(0, f"= aws.ebs_snapshot web  unchanged      0s  {snapshots[0]}\n", f"= aws.image web         unchanged      0s  {image[0]['ImageId']}\n", "0 created, 2 unchanged\n")
+        castor.expect(0, "= 2 unchanged", options=["--dry-run"])
         assert os.listdir(temporary) == [], os.listdir(temporary)
         (folder / "web").write_bytes((folder / "web").read_bytes() + b"\0")
         castor.expect(1, "aws.ebs_snapshot web (network.star:6) needs a replacement, and castor cannot do that yet", options=key)

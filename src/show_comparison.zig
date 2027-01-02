@@ -128,7 +128,7 @@ const Sign = enum {
             .missing => "new",
             .undeclared => "not declared",
             .not_compared => "not compared",
-            .same => "the same",
+            .same => "unchanged",
         };
     }
 

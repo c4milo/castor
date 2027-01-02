@@ -131,8 +131,11 @@ def create_all(castor, ec2):
     assert sorted((subnet["CidrBlock"], subnet["MapPublicIpOnLaunch"]) for subnet in subnets) == [
         ("10.20.0.0/20", True), ("10.20.16.0/20", True), ("10.20.32.0/20", False), ("10.20.48.0/20", False),
     ], subnets
-    castor.expect(0, f"0 created, {CREATED} the same\n")
-    castor.expect(0, f"= {CREATED} the same", options=["--dry-run"])
+    output = castor.expect(0, "us-east-1\n\n= aws.vpc base ", f"\n\n0 created, {CREATED} unchanged\n")
+    assert output.count("\n= ") + output.startswith("= ") == CREATED and vpc["VpcId"] in output, output
+    process = subprocess.run([*castor.command, str(castor.file)], env=castor.environment, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, timeout=150)
+    assert process.stdout.endswith(output) and process.stdout.count(vpc["VpcId"]) == 1, process.stdout
+    castor.expect(0, f"= {CREATED} unchanged", options=["--dry-run"])
     castor.write("us-east-1", "enable_dns_hostnames = True", "enable_dns_hostnames = False")
     castor.expect(1, "aws.vpc base (network.star:14) needs a change, and castor cannot do that yet")
     castor.write("us-east-1", "10.20.0.0/16", "10.30.0.0/16")
@@ -179,7 +182,7 @@ def stop_and_go_on(castor, ec2):
     process = castor.start()
     assert Proxy.gateway_asked.wait(60)
     Proxy.is_gateway_slow = False
-    castor.finish(process, 0, "to finish", "ready", "the same\n")
+    castor.finish(process, 0, "to finish", "ready", "unchanged\n")
     assert count(ec2) == ALL, count(ec2)
 
 
@@ -195,7 +198,7 @@ def refuse_second_run(castor, ec2):
     process.kill()
     process.communicate()
     Proxy.is_gateway_slow = False
-    castor.expect(0, " the same\n")
+    castor.expect(0, " unchanged\n")
     assert count(ec2) == ALL, count(ec2)
     state = json.loads((castor.file.parent / ".castor/projects/network-base/creates.json").read_text())
     # They stay open for 3 minutes.
@@ -224,7 +227,7 @@ def close_terminal(castor, ec2):
     assert Proxy.gateway_asked.wait(60)
     process.send_signal(signal.SIGHUP)
     Proxy.is_gateway_slow = False
-    castor.finish(process, 0, "ready", "the same\n")
+    castor.finish(process, 0, "ready", "unchanged\n")
     assert count(ec2) == ALL, count(ec2)
 
 

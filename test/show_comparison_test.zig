@@ -28,7 +28,7 @@ test "resources that are the same, missing, not compared and not declared" {
         \\ · aws.s3_bucket example-files  a.star:5
         \\ ? aws.internet_gateway old\xe2\x80\xae  igw-00000000000000002
         \\
-        \\= 1 the same, + 1 new, ? 1 not declared, · 1 not compared
+        \\= 1 unchanged, + 1 new, ? 1 not declared, · 1 not compared
         \\
     );
     try expect_lines(self,
@@ -66,7 +66,7 @@ test "what each resource waits for" {
         \\ · aws.s3_bucket example-logs  a.star:8
         \\ + aws.flow_log web  a.star:9
         \\
-        \\= 2 the same, ± 1 to replace, + 4 new, · 1 not compared
+        \\= 2 unchanged, ± 1 to replace, + 4 new, · 1 not compared
         \\Resources that depend on a replaced one are not marked yet
         \\
     );
@@ -93,7 +93,7 @@ test "a resource of CoreWeave beside those of AWS is not compared" {
         \\
         \\ · coreweave.object_storage_bucket files  a.star:4
         \\
-        \\= 1 the same, · 1 not compared
+        \\= 1 unchanged, · 1 not compared
         \\
     );
     try expect_lines(self,
@@ -126,7 +126,7 @@ test "a rule that is the same is not in the output" {
         \\              + tcp 8000-8080 aws.security_group "office"
         \\              + all self
         \\
-        \\= 2 the same, ~ 1 to change
+        \\= 2 unchanged, ~ 1 to change
         \\
     );
 }
@@ -205,7 +205,7 @@ test "each kind of value that differs" {
         \\ ~ aws.volume data  vol-00000000000000005  a.star:7
         \\     size  10 → 20
         \\
-        \\= 1 the same, ~ 4 to change (1 needs a stop)
+        \\= 1 unchanged, ~ 4 to change (1 needs a stop)
         \\
     );
     // No line has the user data, in the same way as in the text.
@@ -244,7 +244,7 @@ test "routes to another type of target than the files declare" {
         \\ ~ aws.route private, 192.0.2.0/24  a.star:7
         \\     internet_gateway  cagw-by-hand → aws.internet_gateway "web"
         \\
-        \\= 4 the same, ~ 2 to change
+        \\= 4 unchanged, ~ 2 to change
         \\
     );
     try expect_lines(self,
@@ -294,7 +294,7 @@ test "prefix list entries and rules for ICMP" {
         \\              - icmpv6 ::/0 "All"
         \\              + icmp 10.0.0.0/8
         \\
-        \\= 1 the same, ~ 2 to change
+        \\= 1 unchanged, ~ 2 to change
         \\
     );
     try expect_lines(self,
@@ -357,7 +357,7 @@ test "two rules of the file that are one rule at AWS" {
         \\ ~ aws.security_group server  sg-00000000000000003  a.star:5
         \\     ingress  two rules of the file are the same rule at AWS
         \\
-        \\= 2 the same, ~ 1 to change
+        \\= 2 unchanged, ~ 1 to change
         \\
     );
 }
@@ -368,7 +368,7 @@ test "the requests of a comparison, and the time that they need" {
     _ = try support.make_vpc(self.client.virginia, "10.0.0.0/16");
     try self.compare();
     for ([_]struct { castor.request_limiter.RequestLimiter.Usage, []const u8, []const u8 }{
-        .{ .{ .requests = 1 }, "the same\n1 request to AWS\n", "\"requests\":1,\"seconds_min\":0}\n" },
+        .{ .{ .requests = 1 }, "unchanged\n1 request to AWS\n", "\"requests\":1,\"seconds_min\":0}\n" },
         .{ .{ .requests = 60, .duration_ms = 1_000, .slowest_operation = "DescribeVpcAttribute" }, "60 requests to AWS\nAt least 1 second: castor uses half of the limit of DescribeVpcAttribute\n", "\"requests\":60,\"seconds_min\":1,\"slowest_operation\":\"DescribeVpcAttribute\"}\n" },
         .{ .{ .requests = 213, .duration_ms = 14_100, .slowest_operation = "DescribeInstanceAttribute" }, "213 requests to AWS\nAt least 15 seconds: castor uses half of the limit of DescribeInstanceAttribute\n", "\"requests\":213,\"seconds_min\":15,\"slowest_operation\":\"DescribeInstanceAttribute\"}\n" },
     }) |case| {

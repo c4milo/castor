@@ -5,7 +5,7 @@ const Style = @import("canvas.zig").Style;
 
 const Error = std.Io.Terminal.SetColorError;
 
-/// Each part and its count: `~ 2 different, = 9 the same`. With colors, a bar above them shows the share of each part.
+/// Each part and its count: `~ 2 different, = 9 unchanged`. With colors, a bar above them shows the share of each part.
 pub const Shares = struct {
     /// At least one, and only one for a success. No count is zero.
     parts: []const Part,
@@ -98,7 +98,7 @@ fn count_bar(shares: Shares) !usize {
 test "the bar has its full width, and each part has a column" {
     const parts = [_]Shares.Part{
         .{ .count = 1, .mark = "+", .words = "missing", .style = .warning },
-        .{ .count = 4095, .mark = "=", .words = "the same", .style = .quiet },
+        .{ .count = 4095, .mark = "=", .words = "unchanged", .style = .quiet },
         .{ .count = 1, .mark = "~", .words = "different", .style = .failure },
     };
     for ([_]usize{ 3, 10, 80 }) |columns| try std.testing.expectEqual(columns, try count_bar(.{ .parts = &parts, .columns = columns }));
@@ -108,13 +108,13 @@ test "the bar has its full width, and each part has a column" {
 test "the bar comes only with colors" {
     var buffer: [512]u8 = undefined;
     var writer: std.Io.Writer = .fixed(&buffer);
-    const parts = [_]Shares.Part{ .{ .count = 1, .mark = "+", .words = "missing", .style = .warning }, .{ .count = 3, .mark = "=", .words = "the same", .style = .quiet } };
+    const parts = [_]Shares.Part{ .{ .count = 1, .mark = "+", .words = "missing", .style = .warning }, .{ .count = 3, .mark = "=", .words = "unchanged", .style = .quiet } };
     const shares: Shares = .{ .parts = &parts, .columns = 4 };
     try shares.write(.plain(&writer));
-    try std.testing.expectEqualStrings("+ 1 missing, = 3 the same\n", writer.buffered());
+    try std.testing.expectEqualStrings("+ 1 missing, = 3 unchanged\n", writer.buffered());
     writer = .fixed(&buffer);
     try shares.write(.{ .terminal = .{ .writer = &writer, .mode = .escape_codes } });
-    try std.testing.expectStringEndsWith(writer.buffered(), "\n\x1b[33m+\x1b[0m \x1b[1m1\x1b[0m missing\n\x1b[2m=\x1b[0m \x1b[1m3\x1b[0m the same\n");
+    try std.testing.expectStringEndsWith(writer.buffered(), "\n\x1b[33m+\x1b[0m \x1b[1m1\x1b[0m missing\n\x1b[2m=\x1b[0m \x1b[1m3\x1b[0m unchanged\n");
 }
 
 test "a part that does not fit goes to the next line" {

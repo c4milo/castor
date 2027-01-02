@@ -268,8 +268,12 @@ const Progress = struct {
         if (reporter.json) |json| return progress.lines_on(json.writer).write_all(undeclared);
         if (progress.shown > 0 and !progress.is_broken and progress.has_one_output()) return;
         const view = progress.view_on(reporter.output);
-        for (progress.apply.items, 0..) |item, index| {
-            if (item.status != .same) try view.write_ended(index, false);
+        if (progress.apply.ended.items.len > 0) {
+            for (0..progress.apply.items.len) |index| try view.write_ended(index, false);
+        } else if (progress.apply.items.len > 0) {
+            // castor had nothing to do, so the standard error has nothing of it.
+            try view.write_start();
+            try view.canvas.end_line();
         }
         try view.write_total(undeclared, null);
     }

@@ -205,7 +205,7 @@ one in the file as new, unless the file gives its ID with [`adopt`](docs/aws.md#
 resource that has no tags, such as a route, by what identifies it at AWS.
 
 The output has a block for each account and region of AWS, one for CoreWeave, and one for Redfish. Each resource has the
-file and the line that declare it. A resource that is the same is only in the count `=` at the end, unless castor could
+file and the line that declare it. An unchanged resource is only in the count `=` at the end, unless castor could
 not do one of its checks:
 
 ```text
@@ -223,7 +223,7 @@ AWS › production 222222222222 › us-east-1
  + aws.eip web-1  instance.star:37
  ? aws.vpc old  vpc-0a1b2c3d4e5f60718
 
-= 5 the same, ~ 2 to change, + 3 new, ? 1 not declared
+= 5 unchanged, ~ 2 to change, + 3 new, ? 1 not declared
 16 requests to AWS
 ```
 
@@ -231,7 +231,7 @@ AWS › production 222222222222 › us-east-1
 
 | Sign | The resource |
 | --- | --- |
-| `=` | Is the same |
+| `=` | Is unchanged |
 | `~` | Differs, and AWS can change it. For some fields, the instance must stop first. For a host, the drive has another image, and `castor apply` can replace it |
 | `±` | Differs in a field that AWS cannot change, so castor must replace it. `forces replacement` marks the field |
 | `+` | Is in the file, and not in the emulator, so castor would create it. For a host, the drive is empty |
@@ -273,26 +273,40 @@ $ castor apply examples/network_base.star
 castor: comparing 11 resources with the emulator
 AWS › production 222222222222 › us-east-1   11 to create
 
-✓ aws.vpc base                           created   0s  vpc-eac02de94470bb9bc
-✓ aws.subnet public-a                    created   0s  subnet-b241563d31625a99c
-✓ aws.internet_gateway base              created   1s  igw-0a122a5f4688e9cae
-✓ aws.vpc_gateway_attachment base, base  created   0s
-✓ aws.eip nat-a                          created   2s  eipalloc-2d94619864547d2d9
-✓ aws.eip nat-b                          created   4s  eipalloc-bb90dad4fbbe0f941
-✓ aws.subnet private-a                   created   4s  subnet-5cf7cdb223e24855e
-✓ aws.subnet public-b                    created   4s  subnet-2edb0dc4a9069bee2
+✓ aws.vpc base                           created        0s  vpc-eac02de94470bb9bc
+✓ aws.subnet public-a                    created        0s  subnet-b241563d31625a99c
+✓ aws.internet_gateway base              created        1s  igw-0a122a5f4688e9cae
+✓ aws.vpc_gateway_attachment base, base  created        0s
+✓ aws.eip nat-a                          created        2s  eipalloc-2d94619864547d2d9
+✓ aws.eip nat-b                          created        4s  eipalloc-bb90dad4fbbe0f941
+✓ aws.subnet private-a                   created        4s  subnet-5cf7cdb223e24855e
+✓ aws.subnet public-b                    created        4s  subnet-2edb0dc4a9069bee2
 
-⠧ aws.nat_gateway nat-a                   3s
-⠧ aws.subnet private-b                    4s
+⠧ aws.nat_gateway nat-a                  creating       3s
+⠧ aws.subnet private-b                   creating       4s
  ━━━━━━━━━━━━━━━━━───────  8 of 11   5s
  2 running, 1 waiting
 ```
 
-![`castor apply` in a terminal, during a run in two regions: each running resource has a spinner and its time, and a bar shows how many are done](docs/apply_progress.png)
+![`castor apply` in a terminal, during a run in two regions: two resources exist already, each running resource has a spinner and its time, and a bar shows how many are done](docs/apply_progress.png)
 
 At the end, the lines with a spinner and the bar disappear, and the last line has the total, such as `11 created   9s`. Run
-the command again to check the result: castor prints `0 created, 11 the same`. moto keeps the resources only in memory, so
-they are gone when you stop it.
+the command again to check the result. castor lists what the emulator has, with the sign `=`:
+
+```console
+$ castor apply examples/network_base.star
+castor: comparing 11 resources with the emulator
+AWS › production 222222222222 › us-east-1
+
+= aws.vpc base                           unchanged      0s  vpc-eac02de94470bb9bc
+= aws.internet_gateway base              unchanged      0s  igw-0a122a5f4688e9cae
+...
+
+0 created, 11 unchanged
+```
+
+The list needs no other request. When something is new, the terminal shows the list first, and the new resources below it.
+moto keeps the resources only in memory, so they are gone when you stop it.
 
 castor creates up to 10 resources at the same time, and each one after those that it needs. When AWS refuses one, castor
 skips what needs it, and creates all the others. [What castor does when a create fails](docs/aws.md#create-resources) has
@@ -308,7 +322,7 @@ When the file also needs a change, a replacement, or a resource that castor [can
 castor names the first one and creates nothing. It never deletes a resource.
 
 For a screen reader, or a terminal that shows the progress wrongly, set `TERM=dumb`. castor then prints one line for each
-resource that has ended, and draws nothing again.
+resource that exists or has ended, and draws nothing again.
 
 ### Connect to each account
 
