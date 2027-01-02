@@ -42,6 +42,13 @@ pub const Systems = std.EnumMap(oci.Architecture, System);
 /// The names of the parameters that have the image and the kernel.
 pub const Parameters = struct { image: []const u8, kernel: []const u8 };
 
+/// What castor keeps of a certificate that it checked.
+pub const CheckedCertificate = struct {
+    /// The digest of the whole certificate, so that castor sees when the file changes.
+    digest: oci.Digest,
+    public_key: oci.Digest,
+};
+
 /// An image with a certificate. `castor build` signs all of them with one key.
 pub const SignedImage = struct {
     /// Such as `ISO image`.
@@ -128,8 +135,8 @@ pub fn refuse_kernel(scope: Scope, parameter: []const u8, path: []const u8, comp
     return scope.refuse(parameter, format, arguments);
 }
 
-/// Checks the certificate, and returns the digest of its public key.
-pub fn read_public_key(scope: Scope, reader: FileReader, path: []const u8) Error!oci.Digest {
+/// Checks the certificate, and returns its digests.
+pub fn read_certificate(scope: Scope, reader: FileReader, path: []const u8) Error!CheckedCertificate {
     const file = switch (reader.read_start(reader.context, path, limits.source_bytes_max)) {
         .file => |file| file,
         .refused => |refusal| return scope.refuse_file("certificate", refusal.path, refusal.reason),
@@ -140,5 +147,5 @@ pub fn read_public_key(scope: Scope, reader: FileReader, path: []const u8) Error
         error.InvalidCertificate => scope.refuse("certificate", "{s} is not a certificate in PEM form", .{file.path}),
         error.UnsupportedKey => scope.refuse("certificate", "{s} needs an RSA key of 2048, 3072 or 4096 bits with the public exponent 65537", .{file.path}),
     };
-    return oci.Descriptor.of(reader.crypto, certificate.modulus).digest;
+    return .{ .digest = oci.Descriptor.of(reader.crypto, certificate.bytes).digest, .public_key = oci.Descriptor.of(reader.crypto, certificate.modulus).digest };
 }

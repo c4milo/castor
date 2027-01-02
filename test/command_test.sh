@@ -290,6 +290,8 @@ expect_usage 'castor: Unknown option: --secure-boot-key' show --secure-boot-key 
 expect 1 'castor: the file declares no ISO image, and no disk image with a certificate, so leave out --secure-boot-key' build --secure-boot-key key.pem app/image.star out
 openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:2048 -out other.pem 2> /dev/null
 refuse_key 'cannot sign server.iso with other.pem: it is not the RSA private key of the certificate app/certificate.pem' --secure-boot-key other.pem
+expect_usage 'castor: --secure-boot-key needs the file of a private key' apply app/iso.star --secure-boot-key
+expect_usage 'castor: Give --secure-boot-key only once' apply --secure-boot-key a.pem --secure-boot-key b.pem app/iso.star
 # No message shows what is in the file of a key, or the text of a key given to --secure-boot-key.
 printf -- '-----BEGIN PRIVATE KEY-----\nhunter2\n-----END PRIVATE KEY-----\n' > key.pem
 sed 's/certificate.pem/..\/key.pem/' app/iso.star > app/key_path.star
@@ -331,7 +333,7 @@ expect 1 'castor: the file declares no ISO image, and no disk image with a certi
 
 # The example needs a program, a kernel and a certificate, and the repository has none of its own.
 mkdir -p rack/build rack/machines
-cp "$repository"/examples/{install_images,ami,container_registry,host_system}.star rack/
+cp "$repository"/examples/{install_images,ami,server_ami,container_registry,host_system}.star rack/
 for architecture in amd64 arm64; do
   cp app/server rack/build/server-$architecture
   cp app/kernel rack/build/vmlinuz-$architecture
@@ -340,6 +342,7 @@ done
 printf '\267' | dd of=rack/build/server-arm64 bs=1 seek=18 conv=notrunc 2> /dev/null
 printf '\144\252' | dd of=rack/build/vmlinuz-arm64 bs=1 seek=68 conv=notrunc 2> /dev/null
 cp app/certificate.pem rack/secure_boot.pem
+echo 'QU1aTg==' > rack/uefi_data.bin
 for machine in web1 web2; do echo "name = \"$machine\"" > "rack/machines/$machine.toml"; done
 "$castor" show rack/install_images.star > install_images.txt
 diff -u "$repository/examples/install_images.txt" install_images.txt
@@ -348,6 +351,8 @@ diff -u "$repository/examples/install_images.txt" install_images.txt
 # castor knows the name of the AMI before it compiles the kernel, and without a container program.
 env -u HOME -u XDG_CACHE_HOME PATH=/none "$castor" show rack/ami.star > ami.txt
 diff -u "$repository/examples/ami.txt" ami.txt
+env -u HOME -u XDG_CACHE_HOME PATH=/none "$castor" show rack/server_ami.star > server_ami.txt
+diff -u "$repository/examples/server_ami.txt" server_ami.txt
 "$castor" show rack/container_registry.star > container_registry.txt
 diff -u "$repository/examples/container_registry.txt" container_registry.txt
 # The layer of an image is a tar file with a root file system.
@@ -409,7 +414,7 @@ if [[ ! -x /usr/bin/docker && ! -x /usr/bin/podman ]]; then
   refuse_gateway 'this computer has no podman. Install it, or leave out --container-program' "$PWD/tools" --container-program podman
 fi
 touch fails
-refuse_gateway 'docker failed. Look above for a line with "castor:", which says what to change. When there is none, the last error of docker says why' "$PWD/tools"
+refuse_gateway 'docker failed. Look in the standard error for a line with "castor:", which says what to change. When there is none, the last error of docker says why' "$PWD/tools"
 rm fails
 echo server > result
 refuse_gateway 'the result is not a kernel that UEFI can start. Check the options in config' "$PWD/tools"
@@ -481,6 +486,7 @@ rm -r cache
 build_gateway "$PWD/tools" gateway_one --container-program podman > /dev/null 2>&1
 [[ $(tail -n 1 calls) == 'podman run '* ]] || exit 1
 expect_usage 'castor: --container-program takes docker or podman, and not lxc' build --container-program lxc app/iso.star out
+expect_usage 'castor: --container-program takes docker or podman, and not lxc' apply --container-program lxc app/iso.star
 expect_usage 'castor: --container-program needs docker or podman' build --container-program
 expect_usage 'castor: Give --container-program only once' build --container-program docker --container-program podman app/iso.star out
 expect 1 'castor: no ISO image and no disk image of the file has a linux_kernel, so leave out --container-program' build --container-program docker app/image.star no_kernel

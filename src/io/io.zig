@@ -16,6 +16,7 @@ pub const ServerCertificates = @import("server_certificates.zig").ServerCertific
 pub const source_files = @import("source_files.zig");
 pub const state_folder = @import("state_folder.zig");
 pub const system_files = @import("system_files.zig");
+pub const TemporaryDisks = @import("temporary_disks.zig").TemporaryDisks;
 pub const PrivateKey = @import("boot").PrivateKey;
 
 test {
@@ -48,4 +49,5 @@ test {
     _ = @import("image_tree_test.zig");
     _ = @import("iso_file_test.zig");
     _ = @import("layer_files_test.zig");
+    _ = @import("temporary_disks_test.zig");
 }

@@ -42,6 +42,7 @@ gets Python and moto. CI does not run this test:
 zig build
 uv run test/emulator_test.py zig-out/bin/castor
 uv run test/apply_emulator_test.py zig-out/bin/castor
+uv run test/ami_emulator_test.py zig-out/bin/castor
 ```
 
 After a change to `src/redfish/` or to `src/cli/redfish_commands.zig`, also run castor against
@@ -103,8 +104,8 @@ test/kernel_test.sh zig-out/bin/castor arm64
 
 To take a newer Linux, change `default_version` and `default_sha256` in `src/linux_kernel/linux_kernel.zig`, and do the same.
 
-Both changes also change the kernel of `examples/ami.star`. Then update `ami_name` in `examples/ami.txt`. For a newer Linux, also
-update its version and its SHA-256 there.
+Both changes also change the kernel of `examples/ami.star` and `examples/server_ami.star`. Then update `description` and
+`ami_name` in `examples/ami.txt` and `examples/server_ami.txt`. For a newer Linux, also update its version and its SHA-256 there.
 
 ## Add a resource
 
@@ -158,7 +159,8 @@ can also change a type. For example, it can make a member required, or leave one
 [tools/aws_types.zig](tools/aws_types.zig) has every option.
 
 AWS KMS uses JSON, which the tool does not support. castor has only its request `Decrypt`, written by hand in
-[src/aws/kms.zig](src/aws/kms.zig).
+[src/aws/kms.zig](src/aws/kms.zig). The EBS direct APIs have a path for each operation, which the tool does not support
+either. [src/aws/ebs.zig](src/aws/ebs.zig) has the three requests that write a snapshot, also written by hand.
 
 The script also compares the regions with those of the AWS SDK for Go, and prints each difference. Change
 [src/aws/region.zig](src/aws/region.zig) by hand, because the SDK does not have the last zone of a region. The list of
@@ -231,6 +233,8 @@ explains how to take a newer schema, and how to refuse a key.
 | [src/show_comparison.zig](src/show_comparison.zig) and [src/change_lines.zig](src/change_lines.zig) | The output of `castor apply --dry-run`. The second file has the values that differ |
 | [src/apply/](src/apply) | The run of `castor apply` for AWS: the order of the creates, the waits, the progress and the result, also with `--json`. After a change to the output, also change [docs/json.md](docs/json.md) |
 | [src/cli/apply_command.zig](src/cli/apply_command.zig) and [src/cli/live_area.zig](src/cli/live_area.zig) | The clock, Ctrl-C and the terminal of that run |
+| [src/cli/apply_disks.zig](src/cli/apply_disks.zig) and [src/io/temporary_disks.zig](src/io/temporary_disks.zig) | The disks that `castor apply` sends to AWS: the key, the kernels and the temporary files |
+| [src/cli/signing.zig](src/cli/signing.zig) | The key of `--secure-boot-key`, and the signature of each image |
 | [src/open_creates.zig](src/open_creates.zig) and [src/io/state_folder.zig](src/io/state_folder.zig) | The state of a project: the creates whose result castor may not know, and the folder with the lock |
 | [src/show_image_change.zig](src/show_image_change.zig) | The output of `castor apply` for Redfish without `--dry-run`, and of `castor run`, also with `--json`. After a change, also change [docs/json.md](docs/json.md) |
 | [src/identity_show.zig](src/identity_show.zig) | The output of `castor identity`, as text and with `--json`, and the connection failures of `castor apply --dry-run` and `castor adopt`. After a change, also change [docs/json.md](docs/json.md) |

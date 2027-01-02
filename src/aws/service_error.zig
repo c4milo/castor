@@ -26,19 +26,23 @@ pub const ServiceError = struct {
         if (is_one_of(service_error.code, &throttling_codes) or service_error.status == 429) return .throttling;
         // AWS gives the status 500 for these, such as `InsufficientAddressCapacity`, but it made nothing.
         if (std.mem.startsWith(u8, service_error.code, "Insufficient")) return .non_retryable;
+        // "Error retries" of the EBS direct APIs: of the errors with this code, only this one can pass.
+        if (std.mem.eql(u8, service_error.code, "ValidationException") and std.mem.startsWith(u8, service_error.message, "Failed to read block data")) return .transient;
         if (is_one_of(service_error.code, &transient_codes) or service_error.status >= 500) return .transient;
         return .non_retryable;
     }
 };
 
 // Both lists come from "Retry behavior" in the AWS SDKs and Tools Reference Guide. `ConcurrentModification` and
-// `EntityTemporarilyUnmodifiable` come from the API reference of IAM, which says to send the request again.
+// `EntityTemporarilyUnmodifiable` come from the API reference of IAM, which says to send the request again. `ConcurrentLimitExceededException`
+// and `RequestThrottleException` come from the reference and the user guide of the EBS direct APIs.
 const throttling_codes = [_][]const u8{
     "BandwidthLimitExceeded",   "EC2ThrottledException",                  "LimitExceededException",
     "PriorRequestNotComplete",  "ProvisionedThroughputExceededException", "RequestLimitExceeded",
     "RequestThrottled",         "RequestThrottledException",              "SlowDown",
     "ThrottledException",       "Throttling",                             "ThrottlingException",
-    "TooManyRequestsException", "TransactionInProgressException",
+    "TooManyRequestsException", "TransactionInProgressException",         "ConcurrentLimitExceededException",
+    "RequestThrottleException",
 };
 const transient_codes = [_][]const u8{ "ConcurrentModification", "EntityTemporarilyUnmodifiable", "IDPCommunicationError", "InternalError", "RequestTimeout", "RequestTimeoutException" };
 
@@ -56,6 +60,9 @@ test "the code says more than the status" {
         .{ 503, "RequestLimitExceeded", .throttling },
         .{ 400, "Throttling", .throttling },
         .{ 429, "", .throttling },
+        .{ 400, "ConcurrentLimitExceededException", .throttling },
+        .{ 400, "RequestThrottleException", .throttling },
+        .{ 400, "ValidationException", .non_retryable },
         .{ 400, "RequestTimeout", .transient },
         .{ 409, "ConcurrentModification", .transient },
         .{ 409, "EntityTemporarilyUnmodifiable", .transient },
@@ -66,4 +73,5 @@ test "the code says more than the status" {
         .{ 502, "", .transient },
     };
     for (cases) |case| try std.testing.expectEqual(case[2], (ServiceError{ .status = case[0], .code = case[1] }).kind());
+    try std.testing.expectEqual(.transient, (ServiceError{ .status = 400, .code = "ValidationException", .message = "Failed to read block data" }).kind());
 }

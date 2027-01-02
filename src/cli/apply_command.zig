@@ -1,12 +1,15 @@
 //! `castor apply` for the resources of AWS: it compares them with those of an emulator, and creates what is missing. It holds the lock of
 //! the state from before the comparison to the end.
 const std = @import("std");
+const apply_disks = @import("apply_disks.zig");
 const aws_commands = @import("aws_commands.zig");
 const AwsClient = @import("io").aws_client.AwsClient;
 const castor = @import("castor");
+const LayerFiles = @import("io").LayerFiles;
 const LiveArea = @import("live_area.zig").LiveArea;
 const state_folder = @import("io").state_folder;
 const source_files = @import("io").source_files;
+const TemporaryDisks = @import("io").TemporaryDisks;
 const terminal_width = @import("terminal_width.zig");
 
 const Apply = castor.apply.Apply;
@@ -19,14 +22,17 @@ const frame_ms = 100;
 /// How often castor says that it still works, in an output that is no terminal.
 const wait_line_ms = 60_000;
 
+/// Where the disks of the snapshots come from.
+pub const DiskInputs = struct { layers: *LayerFiles, options: apply_disks.Options };
+
 /// Returns whether AWS has all that the files declare.
-pub fn run(inputs: aws_commands.Inputs) !bool {
+pub fn run(inputs: aws_commands.Inputs, disk_inputs: DiskInputs) !bool {
     if (try refuse_other_providers(inputs)) return false;
-    const project = inputs.file_run.configuration.resources.project orelse return create_missing(inputs, null);
-    const setting = project.state orelse return create_missing(inputs, null);
+    const project = inputs.file_run.configuration.resources.project orelse return create_missing(inputs, disk_inputs, null);
+    const setting = project.state orelse return create_missing(inputs, disk_inputs, null);
     var state = StateFolder.open(inputs.init.io, inputs.root.path, setting.path, project.name) catch |err| return refuse_state(inputs, setting.path, err);
     defer state.close();
-    return create_missing(inputs, &state);
+    return create_missing(inputs, disk_inputs, &state);
 }
 
 fn refuse_state(inputs: aws_commands.Inputs, path: []const u8, err: anyerror) !bool {
@@ -44,7 +50,7 @@ fn refuse_state(inputs: aws_commands.Inputs, path: []const u8, err: anyerror) !b
     return inputs.reporter.refuse_command(reason.buffered());
 }
 
-fn create_missing(inputs: aws_commands.Inputs, state: ?*StateFolder) !bool {
+fn create_missing(inputs: aws_commands.Inputs, disk_inputs: DiskInputs, state: ?*StateFolder) !bool {
     const started_s = state_folder.unix_s(inputs.init.io);
     var client: AwsClient = undefined;
     if (!try aws_commands.connect_and_compare(inputs, &client)) return false;
@@ -58,10 +64,16 @@ fn create_missing(inputs: aws_commands.Inputs, state: ?*StateFolder) !bool {
         try castor.apply.write_refusal(resources, refusal, &reason.writer);
         return inputs.reporter.refuse_command(reason.written());
     }
+    var disk_memory: castor.DiskMemory = undefined;
+    const needed_disks = castor.find_needed_disks(resources, inputs.comparison, &disk_memory);
+    var disks: TemporaryDisks = undefined;
+    if (needed_disks.len > 0 and !try build_disks(inputs, disk_inputs, needed_disks, &disks)) return false;
+    defer if (needed_disks.len > 0) disks.deinit();
     var run_id: [castor.creation.run_id_len]u8 = undefined;
     try inputs.init.io.randomSecure(&run_id);
     var work_list: castor.creation.WorkList = try .init(gpa, resources, run_id);
     defer work_list.deinit(gpa);
+    if (needed_disks.len > 0) work_list.disks = disks.source();
     var open_creates: castor.open_creates.OpenCreates = undefined;
     if (state) |folder| {
         const path = resources.project.?.state.?.path;
@@ -85,6 +97,16 @@ fn create_missing(inputs: aws_commands.Inputs, state: ?*StateFolder) !bool {
     try progress.write_result();
     const counts = apply.counts();
     return counts.get(.created) + counts.get(.ready) + counts.get(.same) == resources.entries.items.len;
+}
+
+/// Returns false after it has printed why castor cannot build the disks.
+fn build_disks(inputs: aws_commands.Inputs, disk_inputs: DiskInputs, needed: []const *const castor.Disk, disks: *TemporaryDisks) !bool {
+    var reason: Writer.Allocating = .init(inputs.init.gpa);
+    defer reason.deinit();
+    disks.* = apply_disks.build_disks(inputs.init, disk_inputs.layers, disk_inputs.options, needed, &reason.writer) catch |err| {
+        return if (err == error.Refused) inputs.reporter.refuse_command(reason.written()) else err;
+    };
+    return true;
 }
 
 /// castor applies the changes of one provider in each run.

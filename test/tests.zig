@@ -2,6 +2,7 @@
 //! what it needs again, and that takes minutes in ReleaseSafe. When a new test file imports castor, import that file
 //! here, or in a file that this one imports. Do not give it a module of its own in build.zig.
 test {
+    _ = @import("apply_image_test.zig");
     _ = @import("apply_show_test.zig");
     _ = @import("apply_test.zig");
     _ = @import("aws_required_test.zig");

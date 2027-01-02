@@ -7,6 +7,8 @@
 //! - `create(creator, declared, new)`: sends the request, and returns the ID. `creator` is the `Creator` of creation.zig.
 //! - `is_slow`, if AWS needs minutes to make it. castor does not wait for it after Ctrl-C. The next run waits, but cannot change the
 //!   resource. So a type with `set_attributes` must not be slow.
+//! - `upload(creator, declared, id, work)`, if castor sends contents after the create: sends one request, and returns whether it was the
+//!   last one. The next run sends all of them again when AWS does not have the whole contents.
 //! - `set_attributes(creator, declared, id)`, if the create cannot set each argument. castor can send these requests again.
 //!   `needs_attributes(declared)` then says whether there is something to send.
 const std = @import("std");

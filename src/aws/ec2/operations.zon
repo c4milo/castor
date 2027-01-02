@@ -68,6 +68,8 @@
         // Without TargetVersion, AWS gives the current version.
         .{ .name = "GetManagedPrefixListEntries", .omitted = .{"TargetVersion"} },
         .{ .name = "GetTransitGatewayRouteTablePropagations" },
+        // Without BootMode, an instance type starts the image in its own way. Without ImdsSupport, the instances accept IMDSv1.
+        .{ .name = "RegisterImage", .members = .{ "Name", "Architecture", "RootDeviceName", "BlockDeviceMappings", "VirtualizationType", "BootMode", "EnaSupport", "ImdsSupport", "UefiData", "TagSpecifications", "DryRun" }, .required = .{ "Architecture", "RootDeviceName", "BlockDeviceMappings", "VirtualizationType", "BootMode", "EnaSupport", "ImdsSupport" } },
         .{ .name = "SearchTransitGatewayRoutes" },
         // Without SubnetId and SecurityGroupIds, AWS uses the default VPC and its default group.
         // Without MetadataOptions, the image and the account decide if the instance accepts IMDSv1. With IMDSv1, a request
@@ -81,6 +83,8 @@
     // The model requires no member of these structures. A request without a required one is a mistake.
     .structures = .{
         .{ .name = "AttributeBooleanValue", .required = .{"Value"} },
+        .{ .name = "BlockDeviceMapping", .members = .{ "DeviceName", "Ebs" }, .required = .{ "DeviceName", "Ebs" } },
+        .{ .name = "EbsBlockDevice", .members = .{ "SnapshotId", "VolumeType", "DeleteOnTermination" }, .required = .{ "SnapshotId", "VolumeType", "DeleteOnTermination" } },
         .{ .name = "Filter", .required = .{ "Name", "Values" } },
         .{ .name = "Tag", .required = .{"Key"} },
         .{ .name = "IamInstanceProfileSpecification", .members = .{"Name"}, .required = .{"Name"} },
@@ -114,6 +118,7 @@
         .{ .name = "CreateSubnetResult", .members = .{"Subnet"}, .required = .{"Subnet"} },
         .{ .name = "CreateVpcEndpointResult", .members = .{"VpcEndpoint"}, .required = .{"VpcEndpoint"} },
         .{ .name = "CreateVpcResult", .members = .{"Vpc"}, .required = .{"Vpc"} },
+        .{ .name = "RegisterImageResult", .members = .{"ImageId"}, .required = .{"ImageId"} },
         .{ .name = "Address", .members = .{ "AllocationId", "AssociationId", "InstanceId", "NetworkInterfaceId", "PublicIp", "ServiceManaged", "Tags" }, .required = .{"AllocationId"} },
         .{ .name = "AllowedPrincipal", .members = .{ "Principal", "PermissionType" }, .required = .{"Principal"} },
         .{ .name = "AvailabilityZone", .members = .{ "ZoneName", "ZoneId", "ZoneType", "State", "OptInStatus" }, .required = .{ "ZoneName", "State" } },

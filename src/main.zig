@@ -30,8 +30,8 @@ pub const std_options: std.Options = .{ .http_disable_tls = true };
 const usage =
     \\castor formats Starlark files, shows the resources of AWS, CoreWeave and Redfish that a file declares, and builds its
     \\OCI images, ISO images and disk images. It compares the resources of AWS with those of an emulator, and creates
-    \\networks there. It also attaches an ISO image to a host through the BMC, and boots the host from it. And it prints the
-    \\code for resources that exist, so that castor can manage them.
+    \\networks and AMIs there. It also attaches an ISO image to a host through the BMC, and boots the host from it. And it
+    \\prints the code for resources that exist, so that castor can manage them.
     \\
     \\Usage:
     \\  castor show [--json] <file>    Check the file, and print each resource and image that it declares
@@ -40,11 +40,14 @@ const usage =
     \\                                 disk image with a certificate, need the private key of the certificate, a
     \\                                 PEM file. castor compiles a kernel of linux_kernel with Docker, or with
     \\                                 Podman when there is no Docker
-    \\  castor apply [--dry-run] [--root <folder>] [--json] <file>
-    \\                                 Create the VPCs, subnets, internet gateways, elastic IPs and NAT gateways that an
-    \\                                 AWS emulator does not have. castor refuses a file that needs another change in
-    \\                                 AWS, and then creates nothing. For a file without an account of AWS, attach the
-    \\                                 ISO image of each redfish.virtual_media to its host. This restarts no host.
+    \\  castor apply [--dry-run] [--root <folder>] [--json] [--secure-boot-key <key file>]
+    \\               [--container-program <docker or podman>] <file>
+    \\                                 Create the VPCs, subnets, internet gateways, elastic IPs, NAT gateways, EBS
+    \\                                 snapshots and AMIs that an AWS emulator does not have. castor builds the disk of
+    \\                                 a new snapshot as castor build does, and sends it. It ignores the two options of
+    \\                                 castor build when it has no disk to send. castor refuses a file that needs another
+    \\                                 change in AWS, and then creates nothing. For a file without an account of AWS, attach
+    \\                                 the ISO image of each redfish.virtual_media to its host. This restarts no host.
     \\                                 With --dry-run, castor changes nothing. It prints what it would create, change or
     \\                                 replace in an AWS emulator and at the BMCs. The path of the file from the
     \\                                 root folder says which file declares a resource of AWS. Without --root, the root
@@ -272,7 +275,7 @@ fn run_file(init: std.process.Init, command: Command, output: *Io.Writer) !bool 
         .apply => |options| {
             // The resources of Redfish need no account.
             if (!options.is_dry_run and configuration.resources.providers.aws.accounts.items.len == 0) return redfish.apply();
-            return compare_or_apply(init, command.path, options, &file_run, layers.crypto, &redfish);
+            return compare_or_apply(init, command.path, options, &file_run, &layers, &redfish);
         },
         .run => |options| return redfish.run(options),
         .identity => return aws_commands.identity(init, &configuration, layers.crypto, reporter),
@@ -310,7 +313,7 @@ fn start_redfish(init: std.process.Init, configuration: *const castor.Configurat
 
 /// Compares the resources with those of the emulator and of the BMCs, and prints what castor would do. Without `--dry-run`, castor
 /// then creates those of AWS that are missing. Returns whether all of it was right.
-fn compare_or_apply(init: std.process.Init, path: []const u8, options: command_line.Apply, file_run: *FileRun, crypto: stdx.crypto.Context, redfish: *RedfishCommands) !bool {
+fn compare_or_apply(init: std.process.Init, path: []const u8, options: command_line.Apply, file_run: *FileRun, layers: *LayerFiles, redfish: *RedfishCommands) !bool {
     const reporter = file_run.reporter;
     const root = try find_root(init, path, options.root_path, file_run) orelse return false;
     var comparison: castor.Comparison = try .init(init.gpa);
@@ -318,8 +321,8 @@ fn compare_or_apply(init: std.process.Init, path: []const u8, options: command_l
     // The second run of the files points into it, so it must live until the output is complete.
     var reader: castor.DataSourceReader = try .init(init.gpa);
     defer reader.deinit(init.gpa);
-    const inputs: aws_commands.Inputs = .{ .init = init, .file_run = file_run, .root = root, .comparison = &comparison, .reader = &reader, .crypto = crypto, .reporter = reporter };
-    if (!options.is_dry_run) return apply_command.run(inputs);
+    const inputs: aws_commands.Inputs = .{ .init = init, .file_run = file_run, .root = root, .comparison = &comparison, .reader = &reader, .crypto = layers.crypto, .reporter = reporter };
+    if (!options.is_dry_run) return apply_command.run(inputs, .{ .layers = layers, .options = options.disks });
     var requests: castor.request_limiter.RequestLimiter.Usage = .{};
     if (!try aws_commands.compare(inputs, &requests)) return false;
     if (!try redfish.compare(&comparison)) return false;

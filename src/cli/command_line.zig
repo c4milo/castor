@@ -1,5 +1,6 @@
 //! The arguments of the commands that run a file.
 const std = @import("std");
+const apply_disks = @import("apply_disks.zig");
 const build_images = @import("build_images.zig");
 const castor = @import("castor");
 const kernel_cache = @import("io").kernel_cache;
@@ -28,6 +29,8 @@ pub const Apply = struct {
     is_dry_run: bool,
     /// The value of `--root`.
     root_path: ?[]const u8,
+    /// What a disk needs that castor sends to AWS.
+    disks: apply_disks.Options,
 };
 
 /// Something that castor does once with a host. It is no part of what the files declare.
@@ -43,7 +46,7 @@ pub const Run = struct {
 
 const json_option = "--json";
 const arguments_option = "--arguments";
-const key_option = build_images.key_option;
+const key_option = @import("signing.zig").key_option;
 const container_option = "--container-program";
 const dry_run_option = "--dry-run";
 const force_option = "--force";
@@ -71,14 +74,19 @@ const CommandLine = struct {
         };
     }
 
+    /// `castor apply` builds the disks that it sends to AWS.
+    fn builds_images(line: *const CommandLine) bool {
+        return line.kind == .build or line.kind == .apply;
+    }
+
     /// Takes the first argument, and also its value when it is an option with one. Returns how many it took, or an error
     /// after it has printed what is wrong.
     fn take(line: *CommandLine, arguments: []const []const u8) error{Usage}!usize {
         const argument = arguments[0];
         if (std.mem.eql(u8, argument, arguments_option)) return line.take_arguments_path(arguments[1..]);
         if (line.kind == .apply and std.mem.eql(u8, argument, root_option)) return line.take_root_path(arguments[1..]);
-        if (line.kind == .build and std.mem.eql(u8, argument, key_option)) return line.take_key_path(arguments[1..]);
-        if (line.kind == .build and std.mem.eql(u8, argument, container_option)) return line.take_container_program(arguments[1..]);
+        if (line.builds_images() and std.mem.eql(u8, argument, key_option)) return line.take_key_path(arguments[1..]);
+        if (line.builds_images() and std.mem.eql(u8, argument, container_option)) return line.take_container_program(arguments[1..]);
         if (line.flag(argument)) |is_set| {
             is_set.* = true;
             return 1;
@@ -155,7 +163,7 @@ pub fn parse(arguments: []const []const u8) error{Usage}!Command {
         .show => .show,
         .identity => .identity,
         .build => .{ .build = .{ .folder = line.words[1], .key = line.key_path, .container_program = line.container_program } },
-        .apply => .{ .apply = .{ .is_dry_run = line.is_dry_run, .root_path = line.root_path } },
+        .apply => .{ .apply = .{ .is_dry_run = line.is_dry_run, .root_path = line.root_path, .disks = .{ .key = line.key_path, .container_program = line.container_program } } },
         .run => .{ .run = try line.run_options() },
     } };
 }

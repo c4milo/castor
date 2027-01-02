@@ -493,16 +493,18 @@ one too.
 | `aws.subnet` | One with `ipv6_cidr_block_index` |
 | `aws.vpc_gateway_attachment` | One with `vpn_gateway` |
 | `aws.eip` | One with `instance` |
+| [`aws.ebs_snapshot`, `aws.image`](disk_images.md#make-the-ami-with-castor-apply) | |
 
 Each new resource, except `aws.vpc_gateway_attachment`, gets its tags from the file and three tags of castor:
 `castor:project`, `castor:name` and `castor:source`. The last one has a digest of the path of the file, and a digest of
 the arguments. The second digest leaves out each text that the file gives to [`mask`](functions.md#keep-a-value-out-of-the-output).
 
-The credentials need the permission for each create, and `ec2:CreateTags` for the tags.
+The credentials need the permission for each create, and `ec2:CreateTags` for the tags. A snapshot needs
+[three permissions of EBS](disk_images.md#make-the-ami-with-castor-apply).
 
 castor creates a resource only after those that it [waits for](#order-of-the-calls), and only when AWS shows them. A VPC, a
-subnet or a NAT gateway must also have the state `available`. castor waits up to 15 minutes for a NAT gateway, and up to 3
-minutes for each other resource.
+subnet, a NAT gateway or an AMI must also have the state `available`, and a snapshot the state `completed`. castor waits up to
+15 minutes for a NAT gateway or a snapshot, and up to 3 minutes for each other resource.
 
 These rules apply when a create does not work:
 
@@ -514,13 +516,13 @@ These rules apply when a create does not work:
   again. So castor does not send it again. It looks for the resource by its tags for up to 3 minutes, because AWS can take
   some minutes to show a new resource. If castor does not find it, it says that it does not know.
 - **You press Ctrl-C.** castor creates nothing more. It finishes each resource that AWS has already, which takes some seconds,
-  but it does not wait for a NAT gateway. A second Ctrl-C ends castor at once. AWS can then have a resource that castor did
-  not print or did not finish.
+  but it does not wait for a NAT gateway or a snapshot, and sends no other block of a disk. A second Ctrl-C ends castor at
+  once. AWS can then have a resource that castor did not print or did not finish.
 - **The terminal closes**, for example because the SSH connection ends. castor stops as it does after Ctrl-C. To let it go on,
   start it with `nohup`.
 
 Correct the cause, and then run `castor apply` again. It finds by its tags what AWS has, waits for a NAT gateway that is not
-available yet, and creates the rest.
+available yet, sends the whole disk of a snapshot that is not complete, and creates the rest.
 
 Sometimes castor does not know whether AWS made a resource: after a lost answer, a second Ctrl-C or a crash. AWS may not show
 the resource yet, and the next run would create a second one. To prevent this, give the project a
@@ -541,6 +543,10 @@ operations that read allow 100 requests at once, and then 20 in each second. Oth
 limits, so castor takes only half of them: 50 requests at once, and then 10 in each second. For a request that creates or
 changes something, half of the limit is 25 requests at once, and then 5 in each 2 seconds. For `CreateNatGateway`, it is 5
 requests at once, and then 1 in each 2 seconds.
+
+The EBS direct APIs take 1000 blocks of a disk in each second from an account in a region, and more in some regions. castor
+sends 500 at most. It sends them one after the other, so the real rate is lower. To start or to end a
+snapshot, AWS takes 10 requests in each second, and castor sends 5 at most.
 
 castor sends requests only to an emulator today. It uses the same limits there.
 

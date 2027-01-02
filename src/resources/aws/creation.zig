@@ -7,10 +7,14 @@ const arguments_digest = @import("../../arguments_digest.zig");
 const aws = @import("aws");
 const checks = @import("checks.zig");
 const comparison_module = @import("comparison.zig");
+const DiskSource = @import("disk_source.zig").DiskSource;
+pub const disk_block_bytes = @import("disk_source.zig").block_bytes;
+const image_creation = @import("image_creation.zig");
 const limits = @import("../../limits.zig");
 const location = @import("location.zig");
 const network_creation = @import("network_creation.zig");
 const open_creates = @import("../../open_creates.zig");
+const readiness = @import("creation_readiness.zig");
 const resource_list = @import("../resource_list.zig");
 const resource_reader = @import("resource_reader.zig");
 const resource_state = @import("resource_state.zig");
@@ -22,7 +26,7 @@ const ResourceList = resource_list.ResourceList;
 const Tags = @import("../scope.zig").Tags;
 
 /// The types that castor can create.
-const types = .{ network_creation.Vpc, network_creation.Subnet, network_creation.InternetGateway, network_creation.VpcGatewayAttachment, network_creation.Eip, network_creation.NatGateway };
+const types = .{ network_creation.Vpc, network_creation.Subnet, network_creation.InternetGateway, network_creation.VpcGatewayAttachment, network_creation.Eip, network_creation.NatGateway, image_creation.EbsSnapshot, image_creation.Image };
 
 /// `void` for a type that castor cannot create yet.
 fn CreationOf(comptime Declared: type) type {
@@ -51,7 +55,7 @@ pub fn is_slow(resource: resource_list.Resource) bool {
     }
 }
 
-fn is_slow_type(comptime Type: type) bool {
+pub fn is_slow_type(comptime Type: type) bool {
     return Type != void and @hasDecl(Type, "is_slow");
 }
 
@@ -114,11 +118,13 @@ pub const Work = struct {
     step_deadline_ms: ?u64 = null,
     /// When castor stops repeating a request that fails. Null after an answer.
     error_deadline_ms: ?u64 = null,
+    /// How far the upload is. Null until the first block, and for a type without an upload.
+    upload: ?image_creation.Upload = null,
     failure: ?Failure = null,
 };
 
 /// What castor does for a new resource, in this order.
-pub const Step = enum { create, wait_until_ready, set_attributes };
+pub const Step = enum { create, upload, wait_until_ready, set_attributes };
 
 pub const Error = error{
     /// The step must run again later.
@@ -160,6 +166,8 @@ pub const WorkList = struct {
     now_ms: u64 = 0,
     /// Null when the project has no state.
     open_creates: ?*open_creates.OpenCreates = null,
+    /// Gives the disks of the snapshots. Null when castor creates none.
+    disks: ?DiskSource = null,
 
     pub fn init(gpa: std.mem.Allocator, resources: *const ResourceList, run_id: [run_id_len]u8) std.mem.Allocator.Error!WorkList {
         const works = try gpa.alloc(Work, resources.entries.items.len);
@@ -177,7 +185,7 @@ pub const WorkList = struct {
     }
 
     /// Whether the deadline has passed. The first call sets it.
-    fn is_late(work_list: *const WorkList, deadline_ms: *?u64, seconds_max: u64) bool {
+    pub fn is_late(work_list: *const WorkList, deadline_ms: *?u64, seconds_max: u64) bool {
         if (deadline_ms.* == null) deadline_ms.* = work_list.now_ms + seconds_max * 1000;
         return work_list.now_ms >= deadline_ms.*.?;
     }
@@ -217,7 +225,7 @@ pub fn Creator(comptime Client: type) type {
             return creator.reader.id_of(handle).?;
         }
 
-        fn own_id(creator: *const Self, index: usize) []const u8 {
+        pub fn own_id(creator: *const Self, index: usize) []const u8 {
             return creator.reader.comparison.states.items[index].found.id.?;
         }
 
@@ -231,7 +239,7 @@ pub fn Creator(comptime Client: type) type {
         }
 
         /// Copies the words, because the next answer replaces them.
-        fn keep(creator: *Self, failure: CallFailure) Failure {
+        pub fn keep(creator: *Self, failure: CallFailure) Failure {
             return .{
                 .code = creator.reader.keep(failure.code) catch "",
                 .message = creator.reader.keep(failure.message) catch "castor has no memory for the message of AWS",
@@ -246,33 +254,88 @@ pub fn Creator(comptime Client: type) type {
 fn do_step(creator: anytype, index: usize) Error!bool {
     const work = &creator.work_list.works[index];
     work.is_throttled = false;
+    var has_upload = false;
     switch (creator.reader.resources.entries.items[index].resource) {
         inline else => |declared| {
             const Type = CreationOf(@TypeOf(declared));
             // `refusal_of` refused each other type before the run.
             if (Type == void) unreachable;
+            has_upload = @hasDecl(Type, "upload");
             if (creator.work_list.ended_regions[creator.reader.region_of(declared).index]) return error.Failed;
-            try do_typed_step(creator, Type, declared, work.step, index);
+            if (!try do_typed_step(creator, Type, declared, work.step, index)) {
+                // The last request worked.
+                work.step_deadline_ms = null;
+                work.error_deadline_ms = null;
+                return false;
+            }
         },
     }
     work.step_deadline_ms = null;
     work.error_deadline_ms = null;
     work.step = switch (work.step) {
-        .create => .wait_until_ready,
+        .create => if (has_upload) .upload else .wait_until_ready,
+        .upload => .wait_until_ready,
         .wait_until_ready => .set_attributes,
         .set_attributes => return true,
     };
     return false;
 }
 
-fn do_typed_step(creator: anytype, comptime Type: type, declared: Type.Declared, step: Step, index: usize) Error!void {
+fn do_typed_step(creator: anytype, comptime Type: type, declared: Type.Declared, step: Step, index: usize) Error!bool {
     switch (step) {
         .create => try create(creator, Type, declared, index),
-        .wait_until_ready => try wait_until_ready(creator, Type, declared, index),
+        .upload => {
+            if (!@hasDecl(Type, "upload")) unreachable;
+            return Type.upload(creator, declared, creator.own_id(index), &creator.work_list.works[index]) catch |err| after_upload_error(creator, Type, declared, index, err);
+        },
+        .wait_until_ready => try readiness.wait_until_ready(creator, Type, declared, index),
         .set_attributes => if (@hasDecl(Type, "set_attributes")) {
             Type.set_attributes(creator, declared, creator.own_id(index)) catch |err| return wait_or_fail(creator, index, err);
         },
     }
+    return true;
+}
+
+/// AWS refuses the end of an upload, and each block, when an earlier request has ended the upload already. Its answer can have got lost,
+/// or an earlier run can have sent it. So castor looks at the state, and returns whether the upload is complete.
+fn after_upload_error(creator: anytype, comptime Type: type, declared: Type.Declared, index: usize, err: anyerror) Error!bool {
+    const work = &creator.work_list.works[index];
+    if (own_failure(creator, err)) |failure| return fail(work, failure);
+    const failure = creator.reader.client.explain_failure(err);
+    const is_refused = std.mem.eql(u8, failure.code, "ConflictException") or std.mem.eql(u8, failure.code, "ValidationException");
+    if (!is_refused or !can_have_ended(work)) return wait_or_fail(creator, index, err);
+    // The next answer replaces the words.
+    const kept = creator.keep(failure);
+    switch (readiness.find(creator, Type, declared, index) catch |other| return wait_or_fail(creator, index, other)) {
+        .available => return true,
+        .gone => |gone| {
+            work.is_gone = true;
+            return fail(work, gone);
+        },
+        .pending => {
+            // AWS answered, so the short limit for an error that can pass starts again.
+            work.error_deadline_ms = null;
+            return if (creator.work_list.is_late(&work.step_deadline_ms, limits.ready_seconds_max)) fail(work, kept) else error.NotReady;
+        },
+    }
+}
+
+/// Whether a request that castor or an earlier run sent can have ended the upload.
+pub fn can_have_ended(work: *const Work) bool {
+    return work.was_there or (work.upload != null and work.upload.?.sent == work.upload.?.total);
+}
+
+/// The words for an error of castor itself. AWS did not get the request.
+fn own_failure(creator: anytype, err: anyerror) ?Failure {
+    return switch (err) {
+        error.StateNotWritten => .{ .message = "castor could not write its state, so it did not send the create", .help = "Look at the free space and the permissions of the folder of LocalState" },
+        error.KeysChanged => .{ .message = "the file of uefi_data changed while castor ran, so castor did not register the AMI", .help = "Run castor apply again" },
+        error.DiskRefused => {
+            const disks = creator.work_list.disks.?;
+            return creator.keep(.{ .message = disks.refusal(disks.context) });
+        },
+        else => null,
+    };
 }
 
 fn create(creator: anytype, comptime Type: type, declared: Type.Declared, index: usize) Error!void {
@@ -281,7 +344,7 @@ fn create(creator: anytype, comptime Type: type, declared: Type.Declared, index:
     if (work.lost_answer != null) return find_lost(creator, Type, declared, index);
     if (work.earlier_create_s != null and try find_earlier(creator, Type, declared, index)) return;
     send_create(creator, Type, declared, index) catch |err| {
-        if (err == error.StateNotWritten) return fail(work, .{ .message = "castor could not write its state, so it did not send the create", .help = "Look at the free space and the permissions of the folder of LocalState" });
+        if (own_failure(creator, err)) |failure| return fail(work, failure);
         const failure = creator.reader.client.explain_failure(err);
         // Without a lost answer, AWS did nothing. With `is_created`, castor failed after the answer.
         if (!failure.is_answer_lost or work.is_created) return wait_or_fail(creator, index, err);
@@ -397,68 +460,13 @@ fn find(creator: anytype, comptime Type: type, declared: Type.Declared, index: u
     return true;
 }
 
-const Readiness = union(enum) {
-    /// AWS still makes the resource, or does not show it yet.
-    pending,
-    available,
-    gone: Failure,
-};
-
-/// AWS does not show a new resource at once. What needs the resource can fail until then.
-fn wait_until_ready(creator: anytype, comptime Type: type, declared: Type.Declared, index: usize) Error!void {
-    const work = &creator.work_list.works[index];
-    const readiness = find_readiness(creator, Type, declared, index) catch |err| return wait_or_fail(creator, index, err);
-    work.error_deadline_ms = null;
-    switch (readiness) {
-        .available => {},
-        .gone => |failure| {
-            work.is_gone = true;
-            return fail(work, failure);
-        },
-        .pending => {
-            const seconds_max = comptime if (is_slow_type(Type)) limits.ready_seconds_max else limits.visible_seconds_max;
-            if (!creator.work_list.is_late(&work.step_deadline_ms, seconds_max)) return error.NotReady;
-            return fail(work, .{ .message = std.fmt.comptimePrint("AWS did not make it available in {d} minutes", .{seconds_max / 60}) });
-        },
-    }
-}
-
-fn find_readiness(creator: anytype, comptime Type: type, declared: Type.Declared, index: usize) !Readiness {
-    if (!@hasDecl(Type, "Kind")) return if (try Type.find(creator, declared)) .available else .pending;
-    const Page = struct {
-        creator: @TypeOf(creator),
-        readiness: Readiness = .pending,
-
-        pub fn take(page: *@This(), match: anytype) !void {
-            page.readiness = try readiness_of(page.creator, Type.Kind, match.actual);
-        }
-    };
-    var page: Page = .{ .creator = creator };
-    try resource_reader.read(creator.reader, Type.Kind, creator.reader.region_of(declared), &.{.{ .id = creator.own_id(index) }}, &page);
-    return page.readiness;
-}
-
-fn readiness_of(creator: anytype, comptime Kind: type, actual: anytype) !Readiness {
-    if (resource_state.is_gone(Kind, actual)) {
-        var failure: Failure = .{ .message = "AWS could not make it, or somebody deleted it" };
-        if (!@hasField(@TypeOf(actual), "failure_message")) return .{ .gone = failure };
-        const client = creator.reader.client;
-        failure.code = try creator.reader.keep(client.visible_text(actual.failure_code orelse ""));
-        if (actual.failure_message) |message| failure.message = try creator.reader.keep(client.visible_text(message));
-        return .{ .gone = failure };
-    }
-    // A type without a state is ready as soon as AWS shows it.
-    const state = resource_state.state_of(Kind, actual) orelse return .available;
-    return if (std.mem.eql(u8, state, "available")) .available else .pending;
-}
-
 /// Waits after an error that can pass: AWS does not show a new resource at once, it can get too many requests, and a request can get
 /// no answer.
-fn wait_or_fail(creator: anytype, index: usize, err: anyerror) Error {
+pub fn wait_or_fail(creator: anytype, index: usize, err: anyerror) Error {
     const work = &creator.work_list.works[index];
     const failure = creator.reader.client.explain_failure(err);
     work.is_throttled = failure.is_throttled;
-    const can_pass = failure.can_pass or std.mem.endsWith(u8, failure.code, "NotFound");
+    const can_pass = failure.can_pass or std.mem.endsWith(u8, failure.code, "NotFound") or std.mem.eql(u8, failure.code, "ResourceNotFoundException");
     if (can_pass and !creator.work_list.is_late(&work.error_deadline_ms, limits.visible_seconds_max)) return error.NotReady;
     if (failure.ends_region) end_region(creator, index);
     return fail(work, creator.keep(failure));
@@ -473,7 +481,7 @@ fn end_region(creator: anytype, index: usize) void {
     }
 }
 
-fn fail(work: *Work, failure: Failure) error{Failed} {
+pub fn fail(work: *Work, failure: Failure) error{Failed} {
     work.failure = failure;
     return error.Failed;
 }

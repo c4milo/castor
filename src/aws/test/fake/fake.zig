@@ -6,6 +6,7 @@ pub const Resource = @import("resource.zig").Resource;
 pub const ResourceType = @import("resource.zig").ResourceType;
 pub const Route = @import("ec2_routes.zig").Route;
 pub const SecurityGroupRule = @import("ec2_security_groups.zig").Rule;
+pub const set_snapshot_state = @import("ebs.zig").set_state;
 pub const Session = @import("session.zig").Session;
 
 test {

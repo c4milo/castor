@@ -5,6 +5,7 @@
 const std = @import("std");
 const Comparison = @import("../resources/aws/comparison.zig").Comparison;
 const creation = @import("../resources/aws/creation.zig");
+const is_unfinished = @import("../resources/aws/creation_readiness.zig").is_unfinished;
 const limits = @import("../limits.zig");
 const plan = @import("../plan.zig");
 const ResourceList = @import("../resources/resource_list.zig").ResourceList;
@@ -24,7 +25,7 @@ pub const Status = enum {
     waiting,
     running,
     created,
-    /// An earlier run created it, and AWS has finished it in this one.
+    /// An earlier run created it, and it is complete since this one.
     ready,
     failed,
     /// It needs a resource that failed.
@@ -111,7 +112,7 @@ pub const Apply = struct {
         const ended: std.ArrayList(u32) = try .initCapacity(gpa, entries.len);
         for (items, comparison.states.items, creator.work_list.works, entries) |*item, state, *work, entry| {
             // An earlier run can have stopped before AWS had finished the resource.
-            work.was_there = state == .found and state.found.is_pending and creation.refusal_of(entry.resource) == null;
+            work.was_there = is_unfinished(entry.resource, state);
             work.is_created = work.was_there;
             item.* = .{ .status = if (plan.action_of(state) == null and !work.was_there) .same else .waiting };
         }

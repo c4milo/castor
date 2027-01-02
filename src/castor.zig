@@ -18,6 +18,7 @@ pub const AwsAccount = @import("resources/aws/location.zig").Account;
 pub const AwsResource = @import("resources/aws/aws.zig").Resource;
 /// Creates what the files declare and AWS does not have.
 pub const apply = @import("apply/apply.zig");
+pub const apply_note_of = @import("apply/progress_view.zig").note_of;
 /// Writes how far a run of `apply` is, for a person.
 pub const ProgressView = @import("apply/progress_view.zig").ProgressView;
 pub const ProgressLayout = @import("apply/progress_view.zig").Layout;
@@ -48,6 +49,11 @@ pub const ImageContent = oci_image.ImageContent;
 pub const Iso = @import("iso_image.zig").Iso;
 /// A disk image that a file declares.
 pub const Disk = @import("disk_image.zig").Disk;
+/// Gives the blocks of the disks that `castor apply` sends to AWS.
+pub const DiskSource = @import("resources/aws/disk_source.zig").DiskSource;
+pub const disk_block_bytes = @import("resources/aws/disk_source.zig").block_bytes;
+pub const DiskMemory = @import("resources/aws/disk_source.zig").DiskMemory;
+pub const find_needed_disks = @import("resources/aws/disk_source.zig").find_needed;
 /// The files for a container that compiles a kernel.
 pub const KernelRecipe = @import("linux_kernel/linux_kernel.zig").Recipe;
 /// Writes the declared resources, a comparison or a failure as JSON Lines.
@@ -55,6 +61,8 @@ pub const JsonShow = @import("json_show.zig").JsonShow;
 pub const is_account_id = @import("resources/aws/location.zig").is_account_id;
 /// A Linux kernel, and the image whose files it starts with.
 pub const System = @import("system_checks.zig").System;
+/// What castor keeps of a certificate for Secure Boot that it checked.
+pub const CheckedCertificate = @import("system_checks.zig").CheckedCertificate;
 /// The systems of an ISO image or a disk image.
 pub const Systems = @import("system_checks.zig").Systems;
 pub const limits = @import("limits.zig");

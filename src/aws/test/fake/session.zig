@@ -1,6 +1,7 @@
 //! Signs the requests of a test, gives them to the fake EC2 and reads its answers.
 const std = @import("std");
 const aws = @import("aws");
+const ebs = @import("ebs.zig");
 const ec2_module = @import("ec2.zig");
 const stdx = @import("stdx");
 
@@ -56,13 +57,22 @@ pub const Session = struct {
 
     /// Keeps the texts and the lists of the answer in `memory`.
     pub fn call_into(session: *Session, operation: anytype, memory: []u8) !@TypeOf(operation).Output {
-        const response = try session.send(operation);
+        const response = try session.respond(operation);
         session.last_body = response.body;
-        const answer = try (aws.Response{ .status = response.status, .body = response.body }).read(@TypeOf(operation), .detect(), memory);
+        const answer = try response.read(@TypeOf(operation), .detect(), memory);
         return switch (answer) {
             .output => |output| output,
             .service_error => error.ServiceError,
         };
+    }
+
+    fn respond(session: *Session, operation: anytype) !aws.Response {
+        if (@TypeOf(operation).service == aws.ebs.service) {
+            const response = try ebs.respond(&session.service, operation, &session.response);
+            return .{ .status = response.status, .body = response.body, .error_type = response.error_type };
+        }
+        const response = try session.send(operation);
+        return .{ .status = response.status, .body = response.body };
     }
 
     fn header(session: *const Session, name: []const u8) []const u8 {

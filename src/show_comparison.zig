@@ -4,6 +4,7 @@ const std = @import("std");
 const alondra = @import("alondra");
 const change_lines = @import("change_lines.zig");
 const comparison_module = @import("resources/aws/comparison.zig");
+const is_unfinished = @import("resources/aws/creation_readiness.zig").is_unfinished;
 const location_module = @import("resources/aws/location.zig");
 const plan = @import("plan.zig");
 const resource = @import("resources/resource.zig");
@@ -49,8 +50,17 @@ pub fn show_comparison(configuration: *const Configuration, comparison: *const C
     if (blocks.has_block) try blocks.canvas.end_line();
     try write_summary(blocks.canvas, comparison, options.width(), blocks.is_all_same());
     if (plan.count_actions(comparison.states.items).get(.replace) > 0) try blocks.canvas.write(.quiet, "Resources that depend on a replaced one are not marked yet\n");
+    const unfinished = count_unfinished(&configuration.resources, comparison);
+    if (unfinished > 0) try blocks.canvas.print(.quiet, "{d} {s} not ready yet. castor apply finishes this\n", .{ unfinished, if (unfinished == 1) "resource is" else "resources are" });
     try show_data_source.write_read(.{ .resources = &configuration.resources, .canvas = blocks.canvas });
     try write_usage(blocks.canvas, options.usage);
+}
+
+/// How many resources an earlier run created that are not ready yet.
+pub fn count_unfinished(resources: *const ResourceList, comparison: *const Comparison) usize {
+    var count: usize = 0;
+    for (resources.entries.items, comparison.states.items) |entry, state| count += @intFromBool(is_unfinished(entry.resource, state));
+    return count;
 }
 
 /// Writes how many requests the comparison needed, and why it cannot be faster. Each line fits in 80 columns.

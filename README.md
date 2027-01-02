@@ -22,8 +22,9 @@ These are the main differences from Terraform:
 > declare, and builds [container images](docs/images.md) in the OCI format, without Docker. From them, it makes
 > [ISO images](docs/iso_images.md) that install them on a computer, and [disk images](docs/disk_images.md) that a virtual
 > machine starts from. With `castor apply --dry-run`, it also prints what it would create, change or replace in an emulator
-> of AWS on your computer, and `castor apply` [creates a network](#create-a-network-in-an-emulator) there. `castor adopt`
-> prints the code for networks that the emulator has. castor does not call AWS or CoreWeave yet, so it cannot create or
+> of AWS on your computer, and `castor apply` creates [networks](#create-a-network-in-an-emulator) and
+> [AMIs](docs/disk_images.md#make-the-ami-with-castor-apply) there. `castor adopt` prints the code for networks that the
+> emulator has. castor does not call AWS or CoreWeave yet, so it cannot create or
 > change a resource there. Through [Redfish](docs/redfish.md), it can attach an ISO image to a server, and start the
 > server from it. We tested that only with emulators, and the start from the image only with the one in castor's own tests.
 
@@ -86,7 +87,7 @@ The program is `zig-out/bin/castor`. The other examples call it `castor`, as if 
 | --- | --- |
 | `castor show [--json] [--arguments <values.json>] <file>` | Checks the file, and prints each image, each data source and each resource in it. It reads nothing from AWS |
 | `castor build [--arguments <values.json>] [--secure-boot-key <key file>] [--container-program <docker or podman>] <file> <folder>` | Checks the file, and writes each image that it declares into the folder. An ISO image, and a disk image with a certificate, need the private key of the certificate. A kernel of `linux_kernel` needs Docker or Podman |
-| `castor apply [--dry-run] [--root <folder>] [--json] [--arguments <values.json>] <file>` | Checks the file, and [creates its VPCs, subnets, internet gateways, elastic IPs and NAT gateways](#create-a-network-in-an-emulator) in an emulator of AWS, or [attaches the ISO image](docs/redfish.md#attach-the-image) of each host that it declares. It can change no other resource yet. With `--dry-run`, it changes nothing, and prints what it would create, change or replace in an emulator of AWS and at the BMCs |
+| `castor apply [--dry-run] [--root <folder>] [--json] [--arguments <values.json>] [--secure-boot-key <key file>] [--container-program <docker or podman>] <file>` | Checks the file, and [creates its VPCs, subnets, internet gateways, elastic IPs and NAT gateways](#create-a-network-in-an-emulator), and its [EBS snapshots and AMIs](docs/disk_images.md#make-the-ami-with-castor-apply), in an emulator of AWS, or [attaches the ISO image](docs/redfish.md#attach-the-image) of each host that it declares. It can change no other resource yet. With `--dry-run`, it changes nothing, and prints what it would create, change or replace in an emulator of AWS and at the BMCs |
 | `castor run [--force] [--json] [--arguments <values.json>] <file> <host> boot_iso` | Restarts the host, and [starts it once from its ISO image](docs/redfish.md#start-a-host-from-the-image) |
 | `castor adopt [--json] <filter>...` | Prints the code that declares the network resources that the filter finds in an emulator of AWS. [Adopt resources that exist](docs/adopt.md) has the filters |
 | `castor identity [--json] [--arguments <values.json>] <file>` | Checks the file, and prints the AWS identity (ARN) that castor uses in each account and region |
@@ -141,7 +142,8 @@ formatter of [alondra](https://github.com/c4milo/alondra#the-formatter), whose R
 ### See what castor would change in an emulator
 
 `castor apply` will make the provider match your files. Today it can only
-[create some networks](#create-a-network-in-an-emulator) and change the
+[create some networks](#create-a-network-in-an-emulator), make
+[AMIs](docs/disk_images.md#make-the-ami-with-castor-apply) and change the
 [ISO image of a host](docs/redfish.md#attach-the-image). With `--dry-run`, it prints what it would do and changes nothing.
 
 For resources of AWS, castor sends signed requests to an emulator of AWS, such as
@@ -259,7 +261,8 @@ values, and does the checks that need them. A line with `not checked` names a ch
 
 `castor apply` without `--dry-run` creates what the file declares and the emulator does not have. It can create a VPC, a
 subnet, an internet gateway and its attachment, an elastic IP, and a NAT gateway.
-[examples/network_base.star](examples/network_base.star) has all of them.
+[examples/network_base.star](examples/network_base.star) has all of them. castor can also create
+[an EBS snapshot and an AMI](docs/disk_images.md#make-the-ami-with-castor-apply).
 
 First start moto, write the file `credentials` and set the two variables, as in
 [See what castor would change in an emulator](#see-what-castor-would-change-in-an-emulator). Then run castor. This is the
@@ -475,7 +478,8 @@ in git. [Keep a value out of the output](docs/functions.md#keep-a-value-out-of-t
 [examples/compiled_kernel.star](examples/compiled_kernel.star) lets castor compile the kernel, with WireGuard in it.
 [Disk images and AMIs](docs/disk_images.md) explains `disk_image`, `aws.ebs_snapshot` and `aws.image`, and
 [examples/ami.star](examples/ami.star) declares an instance that starts from an AMI with one program and a kernel that castor
-compiles. [examples/container_registry.star](examples/container_registry.star) declares a container image in a repository of
+compiles. [examples/server_ami.star](examples/server_ami.star) has only a signed AMI, which `castor apply` can create.
+[examples/container_registry.star](examples/container_registry.star) declares a container image in a repository of
 Amazon ECR in each of two regions.
 [A host for containers](docs/container_host.md) explains [examples/container_host.star](examples/container_host.star): a small
 system with systemd and a container runtime, which joins its data disks with RAID.

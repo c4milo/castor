@@ -68,8 +68,7 @@ pub const Iso = struct {
 
     declaration: Declaration,
     systems: Systems,
-    /// The digest of the public key in the certificate.
-    public_key: oci.Digest,
+    certificate: system_checks.CheckedCertificate,
     trace: alondra.StackTrace,
 
     /// What a computer of each architecture installs.
@@ -111,9 +110,9 @@ pub const IsoList = struct {
         try isos.refuse_duplicate(scope, declaration.name);
         if (isos.entries.items.len == limits.images_max) return scope.fail("the files declare more than {d} ISO images", .{limits.images_max});
         const systems = try isos.find_systems(scope, declaration);
-        const public_key = try system_checks.read_public_key(scope, isos.images.reader.?, declaration.certificate);
-        if (isos.signed_image() orelse isos.disks.signed_image()) |other| try system_checks.check_same_key(scope, declaration.certificate, public_key, other);
-        isos.entries.appendAssumeCapacity(.{ .declaration = declaration, .systems = systems, .public_key = public_key, .trace = try evaluator.capture_trace() });
+        const certificate = try system_checks.read_certificate(scope, isos.images.reader.?, declaration.certificate);
+        if (isos.signed_image() orelse isos.disks.signed_image()) |other| try system_checks.check_same_key(scope, declaration.certificate, certificate.public_key, other);
+        isos.entries.appendAssumeCapacity(.{ .declaration = declaration, .systems = systems, .certificate = certificate, .trace = try evaluator.capture_trace() });
         return .{ .name = declaration.name };
     }
 
@@ -121,7 +120,7 @@ pub const IsoList = struct {
     pub fn signed_image(isos: *const IsoList) ?SignedImage {
         if (isos.entries.items.len == 0) return null;
         const first = &isos.entries.items[0];
-        return .{ .kind = "ISO image", .name = first.declaration.name, .certificate = first.declaration.certificate, .public_key = first.public_key };
+        return .{ .kind = "ISO image", .name = first.declaration.name, .certificate = first.declaration.certificate, .public_key = first.certificate.public_key };
     }
 
     fn refuse_duplicate(isos: *const IsoList, scope: Scope, name: []const u8) Error!void {
