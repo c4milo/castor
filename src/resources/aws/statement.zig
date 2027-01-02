@@ -23,6 +23,9 @@ pub const Effect = enum { Allow, Deny };
 /// Everybody, also without credentials.
 const everybody = "*";
 
+pub const everybody_problem = "the principal \"*\" is everybody on the internet";
+const everybody_help = "Add conditions that say who, as in {\"StringEquals\": {\"aws:PrincipalOrgID\": [\"o-example\"]}}";
+
 /// The providers that AWS knows without a resource. The names are those of `Principal` in the IAM User Guide.
 const builtin_providers = [_][]const u8{ "cognito-identity.amazonaws.com", "www.amazon.com", "graph.facebook.com", "accounts.google.com" };
 
@@ -63,18 +66,26 @@ pub const Statement = struct {
         return statement.principals.len > 0 or statement.principal_service != null;
     }
 
+    /// Checks what `check_form` does, and refuses a statement that lets everybody in without a condition.
+    pub fn check(statement: Statement, scope: Scope, earlier: []const Statement) Error!void {
+        try statement.check_form(scope, earlier);
+        if (statement.is_unconditional_for_everybody()) return scope.fail_with_help(everybody_help, everybody_problem ++ ", so the statement needs conditions", .{});
+    }
+
     /// Checks what holds in every policy: the sid, the actions, the form of the principals, and the conditions. `earlier`
     /// has the statements before this one in its policy.
-    pub fn check(statement: Statement, scope: Scope, earlier: []const Statement) Error!void {
+    pub fn check_form(statement: Statement, scope: Scope, earlier: []const Statement) Error!void {
         try statement.check_sid(scope, earlier);
         if (statement.actions.len > 0 and statement.not_actions.len > 0) return scope.fail("the statement takes only one of actions and not_actions", .{});
         if (statement.actions.len + statement.not_actions.len == 0) return scope.fail("the statement needs actions or not_actions", .{});
         if (statement.principals.len > 0 and statement.principal_service != null) return scope.fail("the statement takes only one of principals and principal_service", .{});
         for (statement.principals, 0..) |principal, index| try principal.check(scope.at(.{ .list = "principals", .index = index }));
         try condition.check(scope, statement.conditions);
-        if (statement.lets_everybody_in() and statement.conditions.entries.len == 0) {
-            return scope.fail_with_help("Add conditions that say who, as in {\"StringEquals\": {\"aws:PrincipalOrgID\": [\"o-example\"]}}", "the principal \"*\" is everybody on the internet, so the statement needs conditions", .{});
-        }
+    }
+
+    /// Whether the statement gives access to each person on the internet.
+    pub fn is_unconditional_for_everybody(statement: Statement) bool {
+        return statement.lets_everybody_in() and statement.conditions.entries.len == 0;
     }
 
     fn check_sid(statement: Statement, scope: Scope, earlier: []const Statement) Error!void {

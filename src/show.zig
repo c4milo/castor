@@ -389,6 +389,7 @@ pub fn function_of_image(comptime Type: type) ?[]const u8 {
     return switch (Type) {
         oci_image.OciImage => oci_image.function,
         disk_image.DiskImage => disk_image.function,
+        iso_image.IsoImage => iso_image.function,
         else => null,
     };
 }

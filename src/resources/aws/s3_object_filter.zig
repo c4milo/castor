@@ -18,7 +18,7 @@ pub const id_rule: Rule = .{ .text = .{ .characters_max = limits.bucket_rule_id_
 /// For the start of the key of an object, and for a whole key.
 pub const key_rule: Rule = .{ .format = .{ .is_valid = is_key, .description = std.fmt.comptimePrint("a text in UTF-8 of 1 to {d} bytes, without control characters", .{limits.object_key_bytes_max}) } };
 
-fn is_key(text: []const u8) bool {
+pub fn is_key(text: []const u8) bool {
     return text.len > 0 and text.len <= limits.object_key_bytes_max and text_module.count_characters(text) != null;
 }
 

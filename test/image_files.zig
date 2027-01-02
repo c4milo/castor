@@ -16,12 +16,16 @@ pub const Reader = struct {
     /// Why castor cannot read the whole kernel, after it read the start.
     kernel_refusal: ?castor.FileReader.Refusal = null,
     disk_refusal: ?castor.FileReader.Refusal = null,
+    /// Why castor cannot hash an ISO image.
+    iso_refusal: ?castor.FileReader.Refusal = null,
     /// How often castor hashed a disk image.
     disk_hashes: usize = 0,
+    /// How often castor hashed an ISO image.
+    iso_hashes: usize = 0,
     memory: [uefi_text_max + 4]u8 = undefined,
 
     pub fn file_reader(reader: *Reader) castor.FileReader {
-        return .{ .context = reader, .read_program = read_program, .hash_layer = hash_layer, .read_start = read_start, .hash_file = hash_file, .hash_disk = hash_disk, .crypto = oci.test_crypto() };
+        return .{ .context = reader, .read_program = read_program, .hash_layer = hash_layer, .read_start = read_start, .hash_file = hash_file, .hash_disk = hash_disk, .hash_iso = hash_iso, .crypto = oci.test_crypto() };
     }
 
     fn read_program(_: ?*anyopaque, _: castor.ImageContent, path: []const u8) castor.FileReader.Program {
@@ -45,6 +49,13 @@ pub const Reader = struct {
         if (reader.disk_refusal) |refusal| return .{ .refused = refusal };
         const text = [_]u8{ reader.disk_byte, disk.declaration.name[0] };
         return .{ .descriptor = .of(oci.test_crypto(), &text) };
+    }
+
+    fn hash_iso(context: ?*anyopaque, iso: *const castor.Iso) castor.FileReader.Layer {
+        const reader: *Reader = @ptrCast(@alignCast(context.?));
+        reader.iso_hashes += 1;
+        if (reader.iso_refusal) |refusal| return .{ .refused = refusal };
+        return .{ .descriptor = .of(oci.test_crypto(), iso.declaration.name) };
     }
 
     fn read_start(context: ?*anyopaque, path: []const u8, bytes_max: usize) castor.FileReader.Start {

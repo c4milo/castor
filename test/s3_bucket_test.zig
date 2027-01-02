@@ -50,6 +50,17 @@ test "ownership and public access" {
     }) |fields| try expect_right(bucket, fields, ")");
 }
 
+test "the website" {
+    const site = bucket ++ "website_configuration = WebsiteConfiguration(";
+    const no_page = " is not the name of a page without \"/\", such as index.html";
+    try support.expect_failures(&.{
+        .{ site ++ "index_document = ''))", "aws.s3_bucket: for parameter website_configuration.index_document: \"\"" ++ no_page },
+        .{ site ++ "index_document = 'a/index.html'))", "aws.s3_bucket: for parameter website_configuration.index_document: \"a/index.html\"" ++ no_page },
+        .{ site ++ "index_document = 'index.html', error_document = ''))", "aws.s3_bucket: for parameter website_configuration.error_document: \"\" is not a text in UTF-8 of 1 to 1024 bytes, without control characters" },
+    });
+    try expect_right(site, "index_document = 'index.html', error_document = 'errors/404.html'", "))");
+}
+
 test "object lock" {
     const lock = "object_lock_configuration = ObjectLockConfiguration(";
     const retention = versioned ++ lock ++ "default_retention = DefaultRetention(mode = 'GOVERNANCE'";
