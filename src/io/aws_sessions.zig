@@ -9,6 +9,7 @@ const credential_source = @import("aws_credential_source.zig");
 const stdx = @import("stdx");
 const aws_transport = @import("aws_transport.zig");
 
+const Anchor = @import("root_certificates.zig").Anchor;
 const Account = castor.AwsAccount;
 const Allocator = std.mem.Allocator;
 const Context = aws_failure.Context;
@@ -112,6 +113,8 @@ pub const Sessions = struct {
 
     pub const Options = struct {
         endpoint: LocalEndpoint,
+        /// The roots that castor trusts, for an endpoint with TLS. They must live as long as the sessions.
+        roots: []const Anchor = &.{},
         source: credential_source.Source,
         role_session_name: []const u8,
         crypto: stdx.crypto.Context,
@@ -143,7 +146,7 @@ pub const Sessions = struct {
             .credentials_memory = credentials_memory,
             .answer = answer,
         };
-        try all.transport.init(gpa, io, options.endpoint, options.crypto);
+        try all.transport.init(gpa, io, options.endpoint, options.roots, options.crypto);
     }
 
     pub fn deinit(all: *Sessions, gpa: Allocator) void {
@@ -222,6 +225,7 @@ pub const Sessions = struct {
             .place = all.place,
             .profile = if (all.options.source == .profile) all.options.source.profile.name else null,
             .url = all.options.endpoint.url,
+            .alert = all.transport.http.alert,
             .account = account,
             .region = region,
             .role = if (account != null and account.?.role_name != null) all.role_arn.slice() else null,
@@ -382,7 +386,10 @@ pub const Sessions = struct {
 
     fn fail(all: *Sessions, context: Context, err: anyerror) Error {
         if (err == error.Canceled) return error.Canceled;
-        all.failure = aws_failure.from_error(context, err) orelse aws_failure.unreadable_answer(context);
+        // The context can be older than the request.
+        var now = context;
+        now.alert = all.transport.http.alert;
+        all.failure = aws_failure.from_error(now, err) orelse aws_failure.unreadable_answer(context);
         all.record_attempts();
         return error.ConnectionFailed;
     }

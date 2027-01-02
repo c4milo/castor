@@ -43,7 +43,10 @@ zig build
 uv run test/emulator_test.py zig-out/bin/castor
 uv run test/apply_emulator_test.py zig-out/bin/castor
 uv run test/ami_emulator_test.py zig-out/bin/castor
+uv run test/tls_emulator_test.py zig-out/bin/castor
 ```
+
+The last one needs a Python with OpenSSL 3.5 or later.
 
 After a change to `src/redfish/` or to `src/cli/redfish_commands.zig`, also run castor against
 [sushy-tools](https://docs.openstack.org/sushy-tools/latest/), an emulator of a BMC. `test/redfish_test.sh` shows a file for it.
@@ -63,8 +66,8 @@ from sushy_tools.emulator.main import main; main()' --fake -i 127.0.0.1 --port 8
   --ssl-certificate src/io/test_tls/server.pem --ssl-key src/io/test_tls/key.pem
 ```
 
-The tests of the HTTP client use the certificates and the key in `src/io/test_tls/`. To make new ones, run
-`src/io/test_tls/make.sh`. It needs OpenSSL 3.4 or later.
+The tests of the HTTP client and `test/tls_emulator_test.py` use the certificates and the key in `src/io/test_tls/`. To make
+new ones, run `src/io/test_tls/make.sh`. It needs OpenSSL 3.4 or later.
 
 After a change to `src/boot/`, `src/disk/` or `src/io/boot_programs/`, also start an ISO image and disk images in virtual
 machines. The test needs Ubuntu 26.04, and CI runs it. `boot_files.sh` adds the other architecture to apt on your computer. The job
@@ -219,6 +222,7 @@ explains how to take a newer schema, and how to refuse a key.
 | [src/io/aws_identity.zig](src/io/aws_identity.zig) | The AWS identity of credentials, and the parts of its ARN |
 | [src/io/aws_transport.zig](src/io/aws_transport.zig) and [src/io/secret_filter.zig](src/io/secret_filter.zig) | The part that sends each request and reads its answer, and the part that hides a credential in an answer |
 | [src/io/http_client.zig](src/io/http_client.zig) | The HTTP client, which keeps a connection to one server |
+| [src/io/root_certificates.zig](src/io/root_certificates.zig) | The part that reads the root certificates of this computer, or those in `AWS_CA_BUNDLE` |
 | [src/connection_failure.zig](src/connection_failure.zig) and [src/io/aws_failure.zig](src/io/aws_failure.zig) | Why castor could not connect to a provider, and the words for AWS |
 | [src/io/redfish_client.zig](src/io/redfish_client.zig) | The part that sends requests to a BMC |
 | [src/cli/bmc_trust.zig](src/cli/bmc_trust.zig) and [src/io/server_certificates.zig](src/io/server_certificates.zig) | How castor knows that a server is the BMC of the file, and why TLS failed |

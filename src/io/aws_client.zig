@@ -6,6 +6,8 @@ const aws_sessions = @import("aws_sessions.zig");
 const aws_transport = @import("aws_transport.zig");
 const castor = @import("castor");
 const credential_source = @import("aws_credential_source.zig");
+const LocalEndpoint = @import("aws_endpoint.zig").LocalEndpoint;
+const root_certificates = @import("root_certificates.zig");
 const stdx = @import("stdx");
 
 const Allocator = std.mem.Allocator;
@@ -23,9 +25,12 @@ pub const AwsClient = struct {
     pub const Options = aws_sessions.Sessions.Options;
 
     /// `failure_of` has the words for each error.
-    pub fn options_from_environment(variables: *const std.process.Environ.Map, crypto: stdx.crypto.Context) !Options {
+    /// The roots stay in `arena`.
+    pub fn options_from_environment(arena: Allocator, io: std.Io, variables: *const std.process.Environ.Map, crypto: stdx.crypto.Context) !Options {
+        const endpoint: LocalEndpoint = try .parse(variables.get("AWS_ENDPOINT_URL") orelse return error.NoEndpoint);
         return .{
-            .endpoint = try .parse(variables.get("AWS_ENDPOINT_URL") orelse return error.NoEndpoint),
+            .endpoint = endpoint,
+            .roots = if (endpoint.is_tls) try root_certificates.read(arena, io, variables) else &.{},
             .source = try .from_environment(variables),
             .role_session_name = try credential_source.role_session_name(variables),
             .crypto = crypto,
@@ -33,8 +38,8 @@ pub const AwsClient = struct {
     }
 
     /// Why `options_from_environment` failed.
-    pub fn failure_of(err: anyerror) castor.ConnectionFailure {
-        return aws_failure.from_error(.{}, err) orelse unreachable;
+    pub fn failure_of(variables: *const std.process.Environ.Map, err: anyerror) castor.ConnectionFailure {
+        return aws_failure.from_error(.{ .ca_bundle = variables.get(root_certificates.variable) }, err) orelse unreachable;
     }
 
     pub fn init(client: *AwsClient, gpa: Allocator, io: std.Io, options: Options) Allocator.Error!void {
@@ -166,7 +171,7 @@ pub const AwsClient = struct {
 /// Whether the request can have reached AWS before it failed. `NoResources` can come before the request or after it.
 fn can_have_arrived(err: anyerror) bool {
     return switch (err) {
-        error.NotConnected, error.HandshakeClosed, error.HandshakeTimeout, error.InvalidRequest, error.StateNotWritten => false,
+        error.NotConnected, error.HandshakeClosed, error.HandshakeTimeout, error.TlsRefused, error.InvalidRequest, error.StateNotWritten => false,
         error.NameNotFound, error.NameServerFailed, error.NameSettingsUnreadable => false,
         else => true,
     };
@@ -202,6 +207,7 @@ test "only some errors say that the request did not reach AWS" {
     const not_sent = [_]anyerror{
         error.NotConnected, error.HandshakeClosed,  error.HandshakeTimeout,       error.InvalidRequest,
         error.NameNotFound, error.NameServerFailed, error.NameSettingsUnreadable, error.StateNotWritten,
+        error.TlsRefused,
     };
     for (not_sent) |err| try std.testing.expect(!can_have_arrived(err));
     for ([_]anyerror{ error.ConnectionClosed, error.Timeout, error.NoResources, error.InvalidHttp, error.InvalidAnswer }) |err| try std.testing.expect(can_have_arrived(err));

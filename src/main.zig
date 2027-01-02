@@ -91,6 +91,7 @@ const usage =
     \\  AWS_ACCESS_KEY_ID, with AWS_SECRET_ACCESS_KEY and AWS_SESSION_TOKEN
     \\  AWS_WEB_IDENTITY_TOKEN_FILE, with AWS_ROLE_ARN and AWS_ROLE_SESSION_NAME or castor
     \\  AWS_SHARED_CREDENTIALS_FILE and AWS_CONFIG_FILE, with the profile in AWS_PROFILE or default
+    \\For an https URL, castor trusts the root certificates of this computer, or those of the PEM file in AWS_CA_BUNDLE.
     \\adopt asks the region in AWS_REGION, or us-east-1, for the regions of the account.
     \\
 ;

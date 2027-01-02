@@ -406,7 +406,7 @@ An error of the kind `connection` has a `reason`, whose names do not change betw
 
 | `reason` | Meaning |
 | --- | --- |
-| `no_endpoint` | `AWS_ENDPOINT_URL` is not set, or is not the URL of an emulator on this computer |
+| `no_endpoint` | `AWS_ENDPOINT_URL` is not set, or is not the URL of an emulator on this computer. With `https`, it needs the host `localhost` |
 | `no_credentials` | No variable names credentials, the profile is not in the file, or the source does not have all the keys |
 | `long_term_credentials` | The credentials have no session token |
 | `source_failed` | castor cannot read a file, a variable has a wrong value, or the program of `credential_process` failed |
@@ -418,6 +418,7 @@ An error of the kind `connection` has a `reason`, whose names do not change betw
 | `region_refused` | The region refuses credentials that work in the home region of the partition. The account has probably not enabled it |
 | `clock_skew` | The clock of this computer is wrong |
 | `no_network` | castor cannot reach the address |
+| `tls_failed` | The TLS connection failed, or castor cannot use the root certificates of `AWS_CA_BUNDLE` or of this computer |
 | `throttled` | The account sent too many requests to AWS. Run castor again later, or stop another program that sends requests for this account |
 | `service_unavailable` | AWS cannot answer now. Look at the status of AWS, and run castor again later |
 | `other_answer` | Any other answer |
@@ -429,8 +430,8 @@ It also has `provider` and `help`. When castor knows them, it has these members:
 | `account`, `account_name`, `region` | Where the check failed, as in an `identity` line. For `adopt`, `account_name` is the value of `--account-name`, or the ID |
 | `role` | The ARN of the role that castor assumes |
 | `source` | The variable that names the first credentials |
-| `source_file`, `profile` | The file and the profile, when the first credentials are wrong |
-| `url` | The value of `AWS_ENDPOINT_URL`, when castor cannot reach it |
+| `source_file`, `profile` | The file and the profile, when the first credentials are wrong. `source_file` can also be the value of `AWS_CA_BUNDLE`, when castor cannot use that file |
+| `url` | The value of `AWS_ENDPOINT_URL`, when castor cannot reach it or the TLS connection fails |
 | `identity` | The ARN of the credentials |
 | `operation`, `attempts` | The request that failed each time, and how many times castor sent it, when it sent the request more than once |
 | `detail` | The code and the text of AWS, or only the HTTP status |

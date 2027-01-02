@@ -53,6 +53,7 @@ pub const ConnectionFailure = struct {
         region_refused,
         clock_skew,
         no_network,
+        tls_failed,
         throttled,
         service_unavailable,
         other_answer,

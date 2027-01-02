@@ -200,7 +200,8 @@ pub const HttpClient = struct {
 
     /// Why no answer came.
     fn explain(http: *HttpClient, response: *const colibri.client.Response, started: Io.Timestamp) Error {
-        http.alert = response.handshake_alert;
+        // After `closed`, an earlier connection carried the request, so a server can have processed it.
+        if (response.result == .refused) http.alert = response.handshake_alert;
         if (http.alert != null) return error.TlsRefused;
         const waited_seconds = started.durationTo(http.now()).toSeconds();
         // After `refused`, the server did not process the request.
@@ -261,4 +262,19 @@ pub const HttpClient = struct {
 
 test {
     _ = @import("http_client_test.zig");
+}
+
+test "a refused handshake after a connection that carried the request does not say that no server has it" {
+    var network: Network = undefined;
+    for ([_]struct { @FieldType(colibri.client.Response, "result"), Error }{
+        .{ .refused, error.TlsRefused },
+        .{ .closed, error.ConnectionClosed },
+    }) |case| {
+        var http: HttpClient = undefined;
+        // `explain` uses neither the network nor the cryptography.
+        http.init(std.testing.io, &network, .{ .host = .{ .addresses = &.{loopback_ipv4} }, .port = 1, .authority = "localhost:1" }, undefined);
+        const response: colibri.client.Response = .{ .result = case[0], .tcp_connected = true, .handshake_alert = .{ .description = .unknown_ca, .origin = .local } };
+        try std.testing.expectEqual(case[1], http.explain(&response, http.now()));
+        try std.testing.expectEqual(case[1] == error.TlsRefused, http.alert != null);
+    }
 }

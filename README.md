@@ -147,7 +147,8 @@ formatter of [alondra](https://github.com/c4milo/alondra#the-formatter), whose R
 [ISO image of a host](docs/redfish.md#attach-the-image). With `--dry-run`, it prints what it would do and changes nothing.
 
 For resources of AWS, castor sends signed requests to an emulator of AWS, such as
-[moto](https://github.com/getmoto/moto). It accepts only an `http` URL on this computer, so it cannot send a request to AWS.
+[moto](https://github.com/getmoto/moto). It accepts only a URL on this computer, so it cannot send a request to AWS. For an
+emulator with TLS, see [Root certificates](#root-certificates).
 
 Start moto with [uv](https://docs.astral.sh/uv/):
 
@@ -391,6 +392,30 @@ names it.
 - Credentials work in only one partition of AWS, such as `aws` or `aws-cn`. So put the accounts of two partitions in two
   files.
 - castor never prints the secret key or the session token of the credentials that it uses.
+
+### Root certificates
+
+`AWS_ENDPOINT_URL` can also be an `https` URL with the host `localhost`, such as `https://localhost:4566`. castor then checks
+the certificate of the emulator with the root certificates of this computer, or with those in the file that `AWS_CA_BUNDLE` names:
+
+```sh
+export AWS_ENDPOINT_URL=https://localhost:4566
+export AWS_CA_BUNDLE=$PWD/root.pem
+```
+
+Start the emulator with a certificate that this root signed. For moto:
+
+```sh
+MOTO_ACCOUNT_ID=222222222222 uvx --from 'moto[server]' moto_server -p 4566 -c server.pem -k key.pem
+```
+
+- With `AWS_CA_BUNDLE`, castor trusts only the certificates in that file. It is a PEM file with 1 to 256 certificates, and no
+  private key. The AWS CLI reads this variable too.
+- Without it, castor reads `/etc/ssl/cert.pem` on macOS. On Linux, it reads the file of the package `ca-certificates`. castor
+  does not see a root certificate that you added only to the Keychain of macOS.
+- The certificate of the emulator needs the subject alternative name `localhost`, the key usage `digitalSignature` and the
+  extended key usage `serverAuth`. The one that `moto_server --ssl` makes has neither that name nor a key usage.
+- The server needs TLS 1.3 with the post-quantum key exchange X25519MLKEM768. OpenSSL has it since version 3.5.
 
 ### Write code for resources that exist
 
