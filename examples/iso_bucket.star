@@ -1,5 +1,5 @@
-# The servers of a rack install themselves from an ISO image. Their BMCs download it from a bucket, over http and without a
-# login, because most BMCs have no credentials of AWS.
+# The servers of a rack install themselves from an ISO image in a bucket. Their BMCs download it without credentials of AWS,
+# from a website, which has only http. For a BMC that needs https, such as OpenBMC, leave out website_configuration.
 
 project(name = "iso-bucket")
 
@@ -41,4 +41,5 @@ aws.s3_bucket_policy(
         conditions = {"IpAddress": {"aws:SourceIp": [DATA_CENTER]}},
     )],
 )
+# castor shows the URL of this object, and cannot upload it yet. docs/aws.md says how to do that by hand.
 aws.s3_object(bucket = images, iso_image = iso, prefix = "iso/")

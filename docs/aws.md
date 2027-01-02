@@ -1119,7 +1119,7 @@ these two are for `"Deny"`.
 
 - `principal_service = "ec2.amazonaws.com"` is short for `principals = [Principal(service = "ec2.amazonaws.com")]`.
 - A statement that allows `"*"` something needs `conditions`. castor does not check whether they keep anybody out. Only
-  [the policy of a public bucket](#websites) can leave them out.
+  [the policy of a public bucket](#downloads-without-credentials) can leave them out.
 
 ### Conditions
 
@@ -1292,7 +1292,7 @@ public_access_block_configuration = PublicAccessBlockConfiguration(
 - `restrict_public_buckets` lets only AWS services and users of the account use a bucket whose policy is public.
 
 The block only refuses access that something else gives. Turning a part off does not make an object public: that also
-needs a [bucket policy](#bucket-policies) or an access control list.
+needs [a bucket policy for everybody](#downloads-without-credentials) or an access control list.
 
 `object_ownership` says who owns an object, and whether access control lists have an effect:
 
@@ -1320,21 +1320,12 @@ Each resource is the ARN of the bucket, `arn:aws:s3:::example-files`, or that AR
 can have wildcards. castor refuses `"*"` and the ARN of another bucket. `s3:ListBucket` needs the first form, and
 `s3:GetObject` the second.
 
-### Websites
+### Downloads without credentials
 
-With `website_configuration`, S3 also serves the objects at a website endpoint, such as
-`http://example-files.s3-website-us-east-1.amazonaws.com`. A program can then download an object without credentials.
+A BMC or a browser has no credentials of AWS. Its bucket needs a policy for `"*"`, which is everybody. Choose who can
+download:
 
-- `index_document` is the end of the key that S3 gives for a path that ends with `/`. S3 needs the name also when the
-  bucket has no such object.
-- `error_document` is the key of the page that S3 gives for an error.
-- The endpoint has only `http`. The `https` URL of an object, such as
-  `https://example-files.s3.us-east-1.amazonaws.com/web.iso`, works too, with the same permissions.
-
-The website endpoint asks for no credentials, so the bucket policy must let programs without credentials read the
-objects. You can do that in two ways.
-
-**For some networks.** This is the better way when you know who downloads the objects:
+**Some networks.** Use this when you know where the downloads come from:
 
 ```python
 aws.s3_bucket_policy(
@@ -1348,37 +1339,60 @@ aws.s3_bucket_policy(
 )
 ```
 
-S3 does not call such a policy public, so the bucket keeps its block of public access. This does not hold for a block of
-IPv4 that is larger than `/8`, or a block of IPv6 that is larger than `/32`.
+`aws:SourceIp` is the address that S3 sees. That is the public address of the network, and not the private address of a
+BMC. To find it, run `curl https://checkip.amazonaws.com` on a computer in that network.
 
-**For everybody on the internet.** Leave out `conditions`, and turn off two parts of the block in the bucket:
+S3 does not call this policy public, so the bucket can keep its block of public access. S3 does call it public when the
+range of addresses is too large: a prefix length below 8 for IPv4, or below 32 for IPv6.
 
-```python
-public_access_block_configuration = PublicAccessBlockConfiguration(
-    block_public_policy     = False,
-    restrict_public_buckets = False,
-)
-```
-
-castor accepts such a statement only when its `actions` have nothing but `s3:GetObject`, and its `resources` have only
-objects.
+**Everybody on the internet.**
 
 > [!CAUTION]
 > Each person who knows or guesses the URL can then download the objects, and AWS charges you for each download.
 
-A block of public access for the whole account or organization also refuses a public policy. castor does not read it.
+Leave out `conditions`, and turn off `block_public_policy` and `restrict_public_buckets`, as in
+[Private and public buckets](#private-and-public-buckets). castor accepts such a statement only when its `actions` have
+nothing but `s3:GetObject`, and its `resources` have only objects. AWS still refuses the policy when the account or the
+organization blocks public access. castor does not read that setting.
+
+### Websites
+
+```python
+files = aws.s3_bucket(
+    name                  = "example-files",
+    region                = virginia,
+    website_configuration = WebsiteConfiguration(index_document = "index.html"),
+)
+```
+
+With `website_configuration`, S3 also serves the objects at a website endpoint, such as
+`http://example-files.s3-website-us-east-1.amazonaws.com`. The endpoint has only `http`. The website gives nobody access:
+[the bucket policy](#downloads-without-credentials) does that, for the `https` URL of an object too.
+
+- `index_document` is the end of the key that S3 gives for a path that ends with `/`. S3 needs the name also when the
+  bucket has no such object.
+- `error_document` is the key of the page that S3 gives for an error.
 
 ### ISO images in a bucket
 
-`aws.s3_object` declares an object that has an [ISO image](iso_images.md) of the files, so that the BMC of a server can
-download it:
+`aws.s3_object` declares an [ISO image](iso_images.md) of the files as an object in a bucket, so that the BMC of a server
+can download it. Choose the URL that your BMC accepts:
+
+- **`https`**: leave out `website_configuration`. Use this when you can. OpenBMC, for example, does not take `http`.
+- **`http`**: give the bucket a `website_configuration`, for a BMC that cannot use the `https` of S3. Somebody in the
+  network between S3 and the BMC can then change the image. With Secure Boot on, the firmware refuses a changed program.
+
+> [!CAUTION]
+> Put no secret in an ISO image. Each person who can download it can read its files.
+
+Here, `files` is the bucket, and `iso` is the result of [`iso_image`](iso_images.md#declare-an-iso-image):
 
 ```python
 aws.s3_object(bucket = files, iso_image = iso, prefix = "iso/")
 ```
 
-- `iso_image` is the result of a call of `iso_image`.
-- `prefix` is the start of the key, and ends with `/`. Without it, the key starts with the name of the ISO image.
+`prefix` is the start of the key, and ends with `/`. Without it, the key starts with the name of the ISO image. The bucket
+policy must cover the key, or the BMC gets the error 403. castor does not check that.
 
 `castor show` prints the URL of the object:
 
@@ -1386,22 +1400,59 @@ aws.s3_object(bucket = files, iso_image = iso, prefix = "iso/")
 url = "http://example-files.s3-website-us-east-1.amazonaws.com/iso/web-3f0c9a1be2d47856.iso"
 ```
 
-The key has 16 digits of a digest. The digest covers the files, the kernel, the command line, the certificate,
-`install_on` and castor's own programs. So an ISO image with other contents has another URL, and a server that reads the
-old one can go on. For a kernel of `linux_kernel`, the digest covers its recipe. castor needs neither the private key
-nor the compiled kernel for the digest, so it is not the one that `castor build` prints.
+The key has the first 16 digits of a digest of the files, the kernel, the command line, the certificate, `install_on` and
+castor's own programs. An ISO image with other contents has another URL, so a server that reads the old one can go on. For
+a kernel of `linux_kernel`, the digest covers its recipe. The digest leaves out the signatures, so castor needs no private
+key for it. It differs from the digest that `castor build` prints, which includes them.
 
-For a bucket without a website, the URL has `https`, and the policy of the bucket can still let a BMC read it. castor
-refuses a website with a key of KMS for an `aws.s3_object`, because S3 decrypts such an object only for a request with
-credentials.
+A BMC cannot read an object that a key of KMS encrypts, because it has no credentials. Leave out `bucket_encryption`, or
+set `sse_algorithm = "AES256"`. castor refuses a key of KMS only when the bucket has a website.
 
-> [!CAUTION]
-> Put no secret in an ISO image. Each person who can download it can read its files.
+#### Make the bucket and upload the image by hand
 
-castor does not upload the object yet. Upload the ISO image that `castor build` made with the key of the URL, for
-example with `aws s3 cp out/web.iso s3://example-files/iso/web-3f0c9a1be2d47856.iso`.
+castor cannot create a bucket, a website or a bucket policy yet, and it cannot upload an object. Until it can, use the AWS
+CLI. These commands are for [examples/iso_bucket.star](../examples/iso_bucket.star), in `us-east-1`. For another region,
+also give `create-bucket` the option `--create-bucket-configuration LocationConstraint=<region>`. We ran them with an
+emulator, and not with AWS or a BMC.
 
-[examples/iso_bucket.star](../examples/iso_bucket.star) has the whole file.
+1. Write the policy of the file as JSON into `policy.json`:
+
+   ```json
+   {
+     "Version": "2012-10-17",
+     "Statement": [{
+       "Effect": "Allow",
+       "Principal": {"AWS": "*"},
+       "Action": "s3:GetObject",
+       "Resource": "arn:aws:s3:::example-iso-images/iso/*",
+       "Condition": {"IpAddress": {"aws:SourceIp": ["203.0.113.10/32"]}}
+     }]
+   }
+   ```
+
+2. Create the bucket once. S3 blocks public access to a new bucket:
+
+   ```sh
+   aws s3api create-bucket --region us-east-1 --bucket example-iso-images
+   aws s3api put-bucket-website --bucket example-iso-images \
+       --website-configuration '{"IndexDocument": {"Suffix": "index.html"}}'
+   aws s3api put-bucket-policy --bucket example-iso-images --policy file://policy.json
+   ```
+
+3. Build the image and upload it. Do not change a file between the two commands of castor, or the URL belongs to another
+   image:
+
+   ```sh
+   castor build --secure-boot-key secure_boot.key iso_bucket.star out
+   url=$(castor show --json iso_bucket.star | jq -r 'select(.function == "aws.s3_object").url')
+   aws s3 cp out/web.iso "s3://example-iso-images/${url#*://*/}"
+   echo "$url"
+   ```
+
+4. In the network of the BMCs, run `curl -I <url>`. The answer must have the status 200. A 403 means that the policy does
+   not allow the address, or that the key is wrong.
+5. Give the URL to the BMC, as `image` of [`redfish.virtual_media`](redfish.md#redfishvirtual_media). Put the resources of
+   Redfish into a file of their own, because `castor apply` refuses a file that also has an account of AWS.
 
 ### Object lock
 
@@ -1552,10 +1603,12 @@ aws.s3_bucket(
 ### What castor does not offer for buckets
 
 - **Redirects of a website.** `WebsiteConfiguration` has no `redirect_all_requests_to` and no `routing_rules`.
+- **Objects other than ISO images.** `aws.s3_object` takes only an `iso_image`. Upload other files, such as the pages of a
+  website, with another tool.
 - **Event notifications.** S3 sends them to Lambda, SQS, SNS or EventBridge, and castor can declare none of those targets.
 - Replication to another account, replication with multi-Region keys of KMS, and lifecycle rules with a
   date.
-- **`castor apply --dry-run`.** It does not read buckets yet.
+- **`castor apply`.** It does not create buckets, policies or objects yet, and `--dry-run` does not read them.
 
 ## Auto scaling groups
 

@@ -1,4 +1,4 @@
-//! The ISO images that a file puts in a bucket: the message for each mistake, and the URL that `castor show` prints.
+//! `aws.s3_object`: the message for each mistake, and the URL that `castor show` prints.
 const std = @import("std");
 const castor = @import("castor");
 
@@ -28,7 +28,7 @@ inline fn object_at(comptime prefix: []const u8) []const u8 {
 
 test "the mistakes in an object" {
     var reader: Reader = .{};
-    const no_prefix = " is not the start of a key, such as iso/. End it with \"/\", and use ASCII letters, digits, \"-\", \".\" and \"_\" between two \"/\", but not only \".\" or \"..\"";
+    const no_prefix = " is not a prefix that castor takes, such as iso/. End it with \"/\". Each part has only ASCII letters, digits, \"-\", \".\" and \"_\", and is not \".\" or \"..\"";
     const encrypted = bucket_with(website ++ ", bucket_encryption = BucketEncryption(sse_algorithm = 'aws:kms')");
     const encrypted_twice = bucket_with(website ++ ", bucket_encryption = BucketEncryption(sse_algorithm = 'aws:kms:dsse')");
     for ([_][2][]const u8{
@@ -49,14 +49,14 @@ test "the mistakes in an object" {
     try expect_failure(bucket_with(website) ++ object, &reader, "aws.s3_object: for parameter iso_image: kernel: the kernel changed while castor ran");
 }
 
-/// Checks the URLs of the objects of `source`, in their order, and how often castor hashed an ISO image.
-fn expect_urls(source: []const u8, hashes: usize, expected: []const []const u8) !void {
+/// Checks the URLs of the objects of `source`, in their order.
+fn expect_urls(source: []const u8, expected: []const []const u8) !void {
     var reader: Reader = .{};
     var configuration: castor.Configuration = undefined;
     try configuration.init(testing.allocator, .{ .file_reader = reader.file_reader(), .needs_project = false });
     defer configuration.deinit(testing.allocator);
     try configuration.run("a.star", source);
-    try testing.expectEqual(hashes, reader.iso_hashes);
+    try testing.expectEqual(1, reader.iso_hashes); // also for two objects with one ISO image
     var count: usize = 0;
     for (configuration.resources.entries.items) |entry| {
         if (entry.resource != .@"aws.s3_object") continue;
@@ -67,11 +67,12 @@ fn expect_urls(source: []const u8, hashes: usize, expected: []const []const u8) 
 }
 
 test "the URL of an object has the digest of the ISO image" {
+    // The start of the SHA-256 of "web", because the reader of these tests hashes only the name of an ISO image.
     const digits = "4b5e57f6eb2f42b9";
     const site = "http://isos.s3-website-us-east-1.amazonaws.com/";
-    try expect_urls(bucket_with(website) ++ object ++ "aws.s3_object(bucket = isos, iso_image = iso, prefix = 'iso/')\n", 1, &.{ site ++ "web-" ++ digits ++ ".iso", site ++ "iso/web-" ++ digits ++ ".iso" });
-    try expect_urls(bucket_with("") ++ object, 1, &.{"https://isos.s3.us-east-1.amazonaws.com/web-" ++ digits ++ ".iso"});
+    try expect_urls(bucket_with(website) ++ object ++ "aws.s3_object(bucket = isos, iso_image = iso, prefix = 'iso/')\n", &.{ site ++ "web-" ++ digits ++ ".iso", site ++ "iso/web-" ++ digits ++ ".iso" });
+    try expect_urls(bucket_with("") ++ object, &.{"https://isos.s3.us-east-1.amazonaws.com/web-" ++ digits ++ ".iso"});
     // Without a website, a program with credentials can read the object.
-    try expect_urls(bucket_with("bucket_encryption = BucketEncryption(sse_algorithm = 'aws:kms')") ++ object, 1, &.{"https://isos.s3.us-east-1.amazonaws.com/web-" ++ digits ++ ".iso"});
-    try expect_urls(bucket_with(website) ++ "aws.s3_object(bucket = isos, iso_image = iso, prefix = 'a' * 999 + '/')\n", 1, &.{site ++ "a" ** 999 ++ "/web-" ++ digits ++ ".iso"});
+    try expect_urls(bucket_with("bucket_encryption = BucketEncryption(sse_algorithm = 'aws:kms')") ++ object, &.{"https://isos.s3.us-east-1.amazonaws.com/web-" ++ digits ++ ".iso"});
+    try expect_urls(bucket_with(website) ++ "aws.s3_object(bucket = isos, iso_image = iso, prefix = 'a' * 999 + '/')\n", &.{site ++ "a" ** 999 ++ "/web-" ++ digits ++ ".iso"});
 }

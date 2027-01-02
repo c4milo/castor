@@ -24,7 +24,7 @@ pub const Effect = enum { Allow, Deny };
 const everybody = "*";
 
 pub const everybody_problem = "the principal \"*\" is everybody on the internet";
-pub const everybody_help = "Add conditions that say who, as in {\"StringEquals\": {\"aws:PrincipalOrgID\": [\"o-example\"]}}";
+const everybody_help = "Add conditions that say who, as in {\"StringEquals\": {\"aws:PrincipalOrgID\": [\"o-example\"]}}";
 
 /// The providers that AWS knows without a resource. The names are those of `Principal` in the IAM User Guide.
 const builtin_providers = [_][]const u8{ "cognito-identity.amazonaws.com", "www.amazon.com", "graph.facebook.com", "accounts.google.com" };

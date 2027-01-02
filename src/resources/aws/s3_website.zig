@@ -31,46 +31,38 @@ const regions_with_hyphen: std.StaticStringMap(void) = .initComptime(.{
     .{"us-gov-west-1"},  .{"us-west-1"},      .{"us-west-2"},
 });
 
-/// The URL of an object.
-pub const ObjectUrl = struct {
+/// The start of the URL of each object in a bucket. The key follows it.
+pub const ObjectsUrl = struct {
     bucket: []const u8,
     region: aws_region.Region,
     has_website: bool,
-    key: []const u8,
 
     /// Writes the URL at the website endpoint, which has only http. A bucket without a website has an https URL.
-    pub fn format(url: ObjectUrl, writer: *std.Io.Writer) std.Io.Writer.Error!void {
+    pub fn format(url: ObjectsUrl, writer: *std.Io.Writer) std.Io.Writer.Error!void {
         const suffix = url.region.partition.dns_suffix();
         const region = url.region.name;
         if (url.has_website) {
             const separator: u8 = if (regions_with_hyphen.has(region)) '-' else '.';
-            return writer.print("http://{s}.s3-website{c}{s}.{s}/{s}", .{ url.bucket, separator, region, suffix, url.key });
+            return writer.print("http://{s}.s3-website{c}{s}.{s}/", .{ url.bucket, separator, region, suffix });
         }
         // The certificate of S3 does not match the name of a host with a dot in the name of the bucket.
-        if (std.mem.findScalar(u8, url.bucket, '.') != null) return writer.print("https://s3.{s}.{s}/{s}/{s}", .{ region, suffix, url.bucket, url.key });
-        return writer.print("https://{s}.s3.{s}.{s}/{s}", .{ url.bucket, region, suffix, url.key });
+        if (std.mem.findScalar(u8, url.bucket, '.') != null) return writer.print("https://s3.{s}.{s}/{s}/", .{ region, suffix, url.bucket });
+        return writer.print("https://{s}.s3.{s}.{s}/", .{ url.bucket, region, suffix });
     }
 };
 
-test "the URL of an object" {
+test "the start of the URL of an object" {
     for ([_]struct { []const u8, []const u8, bool, []const u8 }{
-        .{ "isos", "us-east-1", true, "http://isos.s3-website-us-east-1.amazonaws.com/web.iso" },
-        .{ "isos", "us-gov-west-1", true, "http://isos.s3-website-us-gov-west-1.amazonaws.com/web.iso" },
-        .{ "isos", "eu-central-1", true, "http://isos.s3-website.eu-central-1.amazonaws.com/web.iso" },
-        .{ "isos", "cn-north-1", true, "http://isos.s3-website.cn-north-1.amazonaws.com.cn/web.iso" },
-        .{ "isos.example.com", "eu-central-1", true, "http://isos.example.com.s3-website.eu-central-1.amazonaws.com/web.iso" },
-        .{ "isos", "us-east-1", false, "https://isos.s3.us-east-1.amazonaws.com/web.iso" },
-        .{ "isos.example.com", "us-east-1", false, "https://s3.us-east-1.amazonaws.com/isos.example.com/web.iso" },
+        .{ "isos", "us-east-1", true, "http://isos.s3-website-us-east-1.amazonaws.com/" },
+        .{ "isos", "us-gov-west-1", true, "http://isos.s3-website-us-gov-west-1.amazonaws.com/" },
+        .{ "isos", "eu-central-1", true, "http://isos.s3-website.eu-central-1.amazonaws.com/" },
+        .{ "isos", "cn-north-1", true, "http://isos.s3-website.cn-north-1.amazonaws.com.cn/" },
+        .{ "isos.example.com", "eu-central-1", true, "http://isos.example.com.s3-website.eu-central-1.amazonaws.com/" },
+        .{ "isos", "us-east-1", false, "https://isos.s3.us-east-1.amazonaws.com/" },
+        .{ "isos.example.com", "us-east-1", false, "https://s3.us-east-1.amazonaws.com/isos.example.com/" },
     }) |case| {
         const bucket, const region, const has_website, const expected = case;
-        try std.testing.expectFmt(expected, "{f}", .{ObjectUrl{ .bucket = bucket, .region = aws_region.find(region).?, .has_website = has_website, .key = "web.iso" }});
-    }
-}
-
-test "the endpoints with a hyphen" {
-    for ([_][]const u8{ "ap-northeast-1", "ap-southeast-1", "ap-southeast-2", "eu-west-1", "sa-east-1", "us-east-1", "us-gov-west-1", "us-west-1", "us-west-2" }) |name| {
-        var expected: [64]u8 = undefined;
-        try std.testing.expectFmt(try std.fmt.bufPrint(&expected, "http://isos.s3-website-{s}.amazonaws.com/web.iso", .{name}), "{f}", .{ObjectUrl{ .bucket = "isos", .region = aws_region.find(name).?, .has_website = true, .key = "web.iso" }});
+        try std.testing.expectFmt(expected, "{f}", .{ObjectsUrl{ .bucket = bucket, .region = aws_region.find(region).?, .has_website = has_website }});
     }
 }
 

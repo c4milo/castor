@@ -3,6 +3,7 @@ const std = @import("std");
 const boot = @import("boot");
 const castor = @import("castor");
 const oci = @import("oci");
+const disk_file_test = @import("disk_file_test.zig");
 const Fixture = @import("layer_files_test.zig").Fixture;
 const iso_file = @import("iso_file.zig");
 const IsoBuild = iso_file.IsoBuild;
@@ -33,10 +34,7 @@ test "a build refuses files that changed after castor read them" {
 
     try fixture.add("kernel", &boot.pe.test_program(.amd64), 0o644);
     try testing.expectError(error.KernelChanged, build.write(testing.allocator, files, folder, "other.iso"));
-    // Another kernel that castor can start.
-    var other_kernel = boot.pe.test_program(.arm64);
-    other_kernel[other_kernel.len - 1] = 1;
-    try fixture.add("kernel", &other_kernel, 0o644);
+    try fixture.add("kernel", &disk_file_test.another_kernel(), 0o644);
     try testing.expectError(error.KernelChanged, build.write(testing.allocator, files, folder, "other.iso"));
     try fixture.add("kernel", &boot.pe.test_program(.arm64), 0o644);
     try fixture.add("text", "two", 0o644);
@@ -44,13 +42,16 @@ test "a build refuses files that changed after castor read them" {
     try testing.expectError(error.FileNotFound, folder.access(testing.io, "other.iso", .{}));
 }
 
-/// Two systems, so that a failure can name the right one.
-const source =
+/// Two systems, so that a failure can name the right one. `kernel` is for arm64, and `more` has other arguments of `iso_image`.
+inline fn source_with(comptime kernel: []const u8, comptime more: []const u8) []const u8 {
+    return
     \\arm = oci_image(name = 'arm', files = {'/server': 'server', '/text': 'text'}, architecture = 'arm64', entrypoint = ['/server'])
     \\amd = oci_image(name = 'amd', files = {'/server': 'server_amd64'}, architecture = 'amd64', entrypoint = ['/server'])
-    \\iso_image(name = 'web', images = [arm, amd], kernels = {'arm64': ARM_KERNEL, 'amd64': 'kernel_amd64'}, certificate = 'certificate.pem'MORE)
     \\
-;
+    ++ "iso_image(name = 'web', images = [arm, amd], kernels = {'arm64': " ++ kernel ++ ", 'amd64': 'kernel_amd64'}, certificate = 'certificate.pem'" ++ more ++ ")\n";
+}
+
+const plain = source_with("'kernel'", "");
 
 fn add_files(fixture: *Fixture) !void {
     try fixture.add("server", &oci.executable.elf_header(.AARCH64), 0o755);
@@ -61,22 +62,17 @@ fn add_files(fixture: *Fixture) !void {
     try fixture.add("certificate.pem", boot.Certificate.test_certificate, 0o644);
 }
 
-/// Runs `source` with this kernel for arm64 and these arguments.
-fn run(configuration: *castor.Configuration, files: anytype, kernel: []const u8, more: []const u8) !*const castor.Iso {
-    const gpa = testing.allocator;
-    try configuration.init(gpa, .{ .file_reader = files.reader() });
-    errdefer configuration.deinit(gpa);
-    const with_kernel = try std.mem.replaceOwned(u8, gpa, source, "ARM_KERNEL", kernel);
-    defer gpa.free(with_kernel);
-    const text = try std.mem.replaceOwned(u8, gpa, with_kernel, "MORE", more);
-    defer gpa.free(text);
-    try configuration.run("a.star", text);
+/// Runs `source`, and returns its ISO image.
+fn run(configuration: *castor.Configuration, files: anytype, source: []const u8) !*const castor.Iso {
+    try configuration.init(testing.allocator, .{ .file_reader = files.reader() });
+    errdefer configuration.deinit(testing.allocator);
+    try configuration.run("a.star", source);
     return &configuration.isos.entries.items[0];
 }
 
-fn hash_of(files: anytype, kernel: []const u8, more: []const u8) !oci.Digest {
+fn hash_of(files: anytype, source: []const u8) !oci.Digest {
     var configuration: castor.Configuration = undefined;
-    const iso = try run(&configuration, files, kernel, more);
+    const iso = try run(&configuration, files, source);
     defer configuration.deinit(testing.allocator);
     return iso_file.hash_iso(files, iso).descriptor.digest;
 }
@@ -87,24 +83,22 @@ test "the digest of an ISO image before a build changes with each part, and need
     defer fixture.deinit();
     const files = &fixture.files;
     try add_files(&fixture);
-    const first = try hash_of(files, "'kernel'", "");
-    try testing.expectEqual(first, try hash_of(files, "'kernel'", ""));
+    const first = try hash_of(files, plain);
+    try testing.expectEqual(first, try hash_of(files, plain));
     var all: [8]oci.Digest = undefined;
     all[0] = first;
-    all[1] = try hash_of(files, "'kernel'", ", cmdline = 'quiet'");
-    all[2] = try hash_of(files, "'kernel'", ", install_on = 'smallest_disk'");
-    all[3] = try hash_of(files, "linux_kernel()", "");
-    all[4] = try hash_of(files, "linux_kernel(config = {'CONFIG_WIREGUARD': 'y'})", "");
+    all[1] = try hash_of(files, source_with("'kernel'", ", cmdline = 'quiet'"));
+    all[2] = try hash_of(files, source_with("'kernel'", ", install_on = 'smallest_disk'"));
+    all[3] = try hash_of(files, source_with("linux_kernel()", ""));
+    all[4] = try hash_of(files, source_with("linux_kernel(config = {'CONFIG_WIREGUARD': 'y'})", ""));
     try fixture.add("text", "two", 0o644);
-    all[5] = try hash_of(files, "'kernel'", "");
+    all[5] = try hash_of(files, plain);
     try fixture.add("text", "one", 0o644);
-    var other_kernel = boot.pe.test_program(.arm64);
-    other_kernel[other_kernel.len - 1] = 1;
-    try fixture.add("kernel", &other_kernel, 0o644);
-    all[6] = try hash_of(files, "'kernel'", "");
+    try fixture.add("kernel", &disk_file_test.another_kernel(), 0o644);
+    all[6] = try hash_of(files, plain);
     try fixture.add("kernel", &boot.pe.test_program(.arm64), 0o644);
-    try fixture.add("certificate.pem", @import("disk_file_test.zig").other_certificate(), 0o644);
-    all[7] = try hash_of(files, "'kernel'", "");
+    try fixture.add("certificate.pem", disk_file_test.other_certificate(), 0o644);
+    all[7] = try hash_of(files, plain);
     for (all, 0..) |digest, index| {
         for (all[0..index]) |other| try testing.expect(!std.meta.eql(digest, other));
     }
@@ -117,14 +111,12 @@ test "an ISO image that changes before castor hashes it" {
     const files = &fixture.files;
     try add_files(&fixture);
     var configuration: castor.Configuration = undefined;
-    const iso = try run(&configuration, files, "'kernel'", "");
+    const iso = try run(&configuration, files, plain);
     defer configuration.deinit(testing.allocator);
-    var other_kernel = boot.pe.test_program(.arm64);
-    other_kernel[other_kernel.len - 1] = 1;
     for ([_][5][]const u8{
         .{ "text", "two", "one", "arm", "the files of the image changed while castor ran" },
-        .{ "kernel", &other_kernel, &boot.pe.test_program(.arm64), "kernel", "the kernel changed while castor ran" },
-        .{ "kernel_amd64", &other_kernel, &boot.pe.test_program(.amd64), "kernel_amd64", "the kernel changed while castor ran" },
+        .{ "kernel", &disk_file_test.another_kernel(), &boot.pe.test_program(.arm64), "kernel", "the kernel changed while castor ran" },
+        .{ "kernel_amd64", &disk_file_test.another_kernel(), &boot.pe.test_program(.amd64), "kernel_amd64", "the kernel changed while castor ran" },
         .{ "certificate.pem", "text", boot.Certificate.test_certificate, "certificate.pem", "the certificate changed while castor ran" },
     }) |case| {
         const name, const changed, const original, const path, const reason = case;

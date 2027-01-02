@@ -27,7 +27,7 @@ aws.s3_bucket_policy  # iso_bucket.star:35
         conditions = {"IpAddress": {"aws:SourceIp": ["203.0.113.10/32"]}},
     )]
 
-aws.s3_object  # iso_bucket.star:44
+aws.s3_object  # iso_bucket.star:45
     bucket    = aws.s3_bucket "example-iso-images"
     iso_image = iso_image "web"
     prefix    = "iso/"

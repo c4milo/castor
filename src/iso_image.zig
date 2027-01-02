@@ -75,7 +75,8 @@ pub const Iso = struct {
     systems: Systems,
     /// The digest of the public key in the certificate.
     public_key: oci.Digest,
-    /// The digest of the image without its signatures. `aws.s3_object` sets it, because castor reads all the files for it.
+    /// The digest of the image without its signatures. Null until an `aws.s3_object` needs it, because castor reads all the
+    /// files to compute it.
     contents: ?oci.Digest = null,
     trace: alondra.StackTrace,
 

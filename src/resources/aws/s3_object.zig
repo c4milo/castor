@@ -5,6 +5,7 @@ const aws_region = @import("aws").region;
 const dique = @import("dique");
 const iso_image = @import("../../iso_image.zig");
 const limits = @import("../../limits.zig");
+const path = @import("../../path.zig");
 const ResourceList = @import("../resource_list.zig").ResourceList;
 const s3_bucket = @import("s3_bucket.zig");
 const s3_website = @import("s3_website.zig");
@@ -15,7 +16,7 @@ const Key = scope_module.Key;
 const Rule = dique.Rule;
 const Scope = scope_module.Scope;
 
-/// How many digits of the digest the key has. A key with all 64 makes a URL that is too long for some BMCs.
+/// How many digits of the digest the key has, to keep the URL short.
 const digest_digits = 16;
 /// The bytes of a key besides the prefix and the name of the ISO image.
 const key_end_len = 1 + digest_digits + iso_image.Iso.file_extension.len;
@@ -51,7 +52,7 @@ pub const S3Object = struct {
     /// A BMC gets the URL as it is, so the key has only characters that need no escape.
     fn check_prefix(object: S3Object, scope: Scope) Error!void {
         const prefix = object.prefix;
-        if (!is_prefix(prefix)) return scope.refuse("prefix", "\"{s}\" is not the start of a key, such as iso/. End it with \"/\", and use ASCII letters, digits, \"-\", \".\" and \"_\" between two \"/\", but not only \".\" or \"..\"", .{prefix});
+        if (!is_prefix(prefix)) return scope.refuse("prefix", "\"{s}\" is not a prefix that castor takes, such as iso/. End it with \"/\". Each part has only ASCII letters, digits, \"-\", \".\" and \"_\", and is not \".\" or \"..\"", .{prefix});
         const length = prefix.len + object.iso_image.name.len + key_end_len;
         if (length > limits.object_key_bytes_max) return scope.refuse("prefix", "the key of the object has {d} characters, and the limit is {d}", .{ length, limits.object_key_bytes_max });
     }
@@ -68,15 +69,14 @@ pub const S3Object = struct {
     pub fn computed_text(object: S3Object, resources: *const ResourceList) Url {
         const bucket = resources.get(object.bucket);
         const contents = resources.disks.images.isos.find(object.iso_image).?.contents.?;
-        var key_memory: [limits.object_key_bytes_max]u8 = undefined;
-        const object_key = std.fmt.bufPrint(&key_memory, "{s}{s}-{s}{s}", .{ object.prefix, object.iso_image.name, contents.hex()[0..digest_digits], iso_image.Iso.file_extension }) catch unreachable; // `check_prefix` counted it
-        var url: Url = .{};
-        const text = std.fmt.bufPrint(&url.memory, "{f}", .{s3_website.ObjectUrl{
+        const start: s3_website.ObjectsUrl = .{
             .bucket = bucket.name,
             .region = aws_region.find(resources.get(bucket.region).name).?,
             .has_website = bucket.website_configuration != null,
-            .key = object_key,
-        }}) catch unreachable; // the name of a host is shorter than `host_len_max`
+        };
+        var url: Url = .{};
+        // `check_prefix` counted the key, and the start is shorter than `start_len_max`.
+        const text = std.fmt.bufPrint(&url.memory, "{f}{s}{s}-{s}{s}", .{ start, object.prefix, object.iso_image.name, contents.hex()[0..digest_digits], iso_image.Iso.file_extension }) catch unreachable;
         url.len = text.len;
         return url;
     }
@@ -85,20 +85,16 @@ pub const S3Object = struct {
 /// A prefix is empty or ends with `/`. Without the `/`, the prefix `w` with the name `eb` would make the key of the name `web`.
 fn is_prefix(text: []const u8) bool {
     if (text.len == 0) return true;
-    if (!dique.text.has_only(text, std.ascii.isAlphanumeric, "-._/") or !std.mem.endsWith(u8, text, "/")) return false;
-    var parts = std.mem.splitScalar(u8, text[0 .. text.len - 1], '/');
-    while (parts.next()) |part| {
-        // A client removes such a part from a URL, and then asks for another key.
-        if (part.len == 0 or std.mem.eql(u8, part, ".") or std.mem.eql(u8, part, "..")) return false;
-    }
-    return true;
+    const folder = std.mem.cutSuffix(u8, text, "/") orelse return false;
+    // A client removes `.` and `..` from a URL, and then asks for another key.
+    return dique.text.has_only(text, std.ascii.isAlphanumeric, "-._/") and path.is_relative(folder);
 }
 
 /// The bytes of a URL before the key: the scheme, and the host with a bucket, a region and the domain of a partition.
-const host_len_max = limits.bucket_name_characters_max + 128;
+const start_len_max = limits.bucket_name_characters_max + 128;
 
 pub const Url = struct {
-    memory: [host_len_max + limits.object_key_bytes_max]u8 = undefined,
+    memory: [start_len_max + limits.object_key_bytes_max]u8 = undefined,
     len: usize = 0,
 
     pub fn slice(url: *const Url) []const u8 {

@@ -56,13 +56,17 @@ fn check_statement(scope: Scope, statement: Statement, earlier: []const Statemen
     try check_actions(scope, "not_actions", statement.not_actions);
 }
 
+/// A BMC and a browser have no credentials, so a condition about the address is the one that helps them.
+const add_conditions = "Add conditions that say who, as in {\"IpAddress\": {\"aws:SourceIp\": [\"203.0.113.10/32\"]}}";
+const public_help = add_conditions ++ ", or allow only s3:GetObject for objects, such as arn:aws:s3:::example-files/*";
+const blocked_help = add_conditions ++ ", or let everybody download the objects with public_access_block_configuration = PublicAccessBlockConfiguration(block_public_policy = False, restrict_public_buckets = False) in aws.s3_bucket";
+
 /// Everybody on the internet can only read objects, and only when the file also turns off the block of S3.
 fn check_public(scope: Scope, statement: Statement, bucket_arn: []const u8, bucket: s3_bucket.S3Bucket) Error!void {
-    if (!only_reads_objects(statement, bucket_arn)) return scope.fail_with_help(statement_module.everybody_help, statement_module.everybody_problem ++ ", so without conditions the statement can allow only s3:GetObject, for objects", .{});
+    if (!only_reads_objects(statement, bucket_arn)) return scope.fail_with_help(public_help, statement_module.everybody_problem ++ ", so without conditions the statement can allow only s3:GetObject, for objects", .{});
     const block = bucket.public_access_block_configuration orelse s3_bucket.PublicAccessBlockConfiguration{};
     if (block.allows_public_policy()) return;
-    scope.mistake.help.print("Add conditions that say who, or let everybody download the objects with public_access_block_configuration = PublicAccessBlockConfiguration(block_public_policy = False, restrict_public_buckets = False) in aws.s3_bucket", .{});
-    return scope.fail(statement_module.everybody_problem ++ ", and the bucket {s} blocks public access", .{bucket.name});
+    return scope.fail_with_help(blocked_help, statement_module.everybody_problem ++ ", and the bucket {s} blocks public access", .{bucket.name});
 }
 
 fn only_reads_objects(statement: Statement, bucket_arn: []const u8) bool {

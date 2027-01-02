@@ -85,10 +85,7 @@ test "a build writes a disk, and refuses files that changed after castor read th
 
     try fixture.add("kernel", &boot.pe.test_program(.amd64), 0o644);
     try testing.expectError(error.KernelChanged, plain.write(testing.allocator, files, folder, "other.img"));
-    // Another kernel that castor can start.
-    var other_kernel = boot.pe.test_program(.arm64);
-    other_kernel[other_kernel.len - 1] = 1;
-    try fixture.add("kernel", &other_kernel, 0o644);
+    try fixture.add("kernel", &another_kernel(), 0o644);
     try testing.expectError(error.KernelChanged, plain.write(testing.allocator, files, folder, "other.img"));
     try fixture.add("kernel", &boot.pe.test_program(.arm64), 0o644);
     try fixture.add("text", "two", 0o644);
@@ -155,6 +152,13 @@ test "the name of an AMI has the recipe of a kernel that castor compiles, and ne
     for (renewed, try read_digests_of(files, compiled)) |old, new| try testing.expect(!std.mem.eql(u8, &old, &new));
 }
 
+/// Another kernel for arm64 that castor can start.
+pub fn another_kernel() @TypeOf(boot.pe.test_program(.arm64)) {
+    var kernel = boot.pe.test_program(.arm64);
+    kernel[kernel.len - 1] = 1;
+    return kernel;
+}
+
 pub fn other_certificate() []const u8 {
     const text = comptime blk: {
         @setEvalBranchQuota(100_000);
@@ -186,10 +190,7 @@ test "a disk that changes before castor hashes it" {
     try fixture.add("text", "two", 0o644);
     try expect_refused(files, signed, "web", "the files of the image changed while castor ran");
     try fixture.add("text", "one", 0o644);
-    // Another kernel that castor can start.
-    var other_kernel = boot.pe.test_program(.arm64);
-    other_kernel[other_kernel.len - 1] = 1;
-    try fixture.add("kernel", &other_kernel, 0o644);
+    try fixture.add("kernel", &another_kernel(), 0o644);
     try expect_refused(files, signed, "kernel", "the kernel changed while castor ran");
     // The kernel changed after castor checked its header and before castor computed its digest.
     const unsuitable = boot.pe.test_program(.amd64);
