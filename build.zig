@@ -62,14 +62,21 @@ pub fn build(b: *std.Build) void {
     castor.addImport("stdx", stdx);
     castor.addImport("uikit", uikit);
     if (is_dependency) return;
+    // colibri gives rotor the same options. With other options, Zig would build a second rotor.
+    const rotor_package = b.lazyDependency("rotor", .{ .target = target, .release = is_release });
+    const cocuyo = b.lazyDependency("cocuyo", .{ .target = target, .release = is_release }) orelse return;
+    const rotor = (rotor_package orelse return).module("rotor");
+    cocuyo.module("cocuyo_rotor").addImport("rotor", rotor);
     const io = b.createModule(.{ .root_source_file = b.path("src/io/io.zig"), .target = target, .optimize = optimize });
     io.addImport("alondra", alondra);
     io.addImport("aws", aws);
     io.addImport("boot", boot);
     io.addImport("castor", castor);
+    for ([_][]const u8{ "cocuyo", "cocuyo_rotor" }) |name| io.addImport(name, cocuyo.module(name));
     io.addImport("colibri", colibri.module("colibri"));
     io.addImport("oci", oci);
     io.addImport("redfish", redfish);
+    io.addImport("rotor", rotor);
     io.addImport("secret_file", secret_file);
     io.addImport("stdx", stdx);
     boot_programs.add(b, io);

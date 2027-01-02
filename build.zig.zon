@@ -12,8 +12,8 @@
         },
         // Writes and signs the requests to AWS for the library `aws`, and sends the requests of castor.
         .colibri = .{
-            .url = "git+https://github.com/c4milo/colibri#2e7e37c2e8ed8fd9c42f01bee77a7aa34ad41c2c",
-            .hash = "colibri-0.30.0-Wo-Avu5g4wQOrKnQtrWx6Lqp_otQFdnLAkuyuOkOZ-ON",
+            .url = "git+https://github.com/c4milo/colibri#af403e041b1909c99fd4a35c85567efdba55af45",
+            .hash = "colibri-0.30.0-Wo-AvlKh4wR6tunDknv4fonRGQScQmKs6_BMJOd1FAxx",
         },
         // The commit that alondra and colibri pin too, because one program can link only one stdx.
         .stdx = .{
@@ -24,6 +24,19 @@
         .pepegrillo = .{
             .url = "git+https://github.com/c4milo/pepegrillo#beb039a6aab60e0574e3e100c38f202a56b1f70e",
             .hash = "pepegrillo-0.0.0-axiFUJipDgCyXZhOUveey-X7y0rA05RunnZ0oiNbLoqw",
+            .lazy = true,
+        },
+        // Looks up the names of servers, for the program alone.
+        .cocuyo = .{
+            .url = "git+https://github.com/c4milo/cocuyo#f9bc180b68369db0dbf6c85715b2bd05890523a0",
+            .hash = "cocuyo-0.10.0-WcaY4eyIMwDzXeQYsobYJz702FLDrdcIycvv4ZpLtlyl",
+            .lazy = true,
+        },
+        // The event loop of colibri and cocuyo, for the program alone. It is the commit that colibri pins, because one program can
+        // link only one rotor.
+        .rotor = .{
+            .url = "git+https://github.com/c4milo/rotor#3fc6a58e273c370c10dff06bcc538f994ab4b53b",
+            .hash = "rotor-0.12.0-YZkxROxXKgBnFxrAxICWP-iTRrD68LHZg_2yIn7ArcaB",
             .lazy = true,
         },
     },

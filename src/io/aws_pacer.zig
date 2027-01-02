@@ -52,9 +52,9 @@ pub const Pacer = struct {
         pacer.* = undefined;
     }
 
-    /// Calls `send_once` with `arguments` until it gives an answer or an error that stays, or until no attempt is left. Returns
-    /// what the last one gave.
-    pub fn send(pacer: *Pacer, place: Place, comptime Operation: type, comptime send_once: anytype, arguments: anytype) anyerror!aws.Answer(Operation) {
+    /// Calls `send_request` with `arguments` until it succeeds, fails with an error that castor does not retry, or reaches the limit
+    /// of attempts. Returns the last result.
+    pub fn send(pacer: *Pacer, place: Place, comptime Operation: type, comptime send_request: anytype, arguments: anytype) anyerror!aws.Answer(Operation) {
         pacer.last_request = .{ .operation = Operation.action };
         const bucket = try pacer.bucket_of(place, Operation);
         var last: ?anyerror!aws.Answer(Operation) = null;
@@ -62,7 +62,7 @@ pub const Pacer = struct {
             if (bucket) |one| try pacer.wait_for_limit(.pace, place, one.reserve(pacer.now_ms()));
             // The last result says whether AWS can have done the work of an earlier attempt.
             pacer.write_state(Operation) catch |err| return last orelse err;
-            const result: anyerror!aws.Answer(Operation) = @call(.auto, send_once, arguments);
+            const result: anyerror!aws.Answer(Operation) = @call(.auto, send_request, arguments);
             last = result;
             const cause = cause_of(Operation, result);
             pacer.record(bucket, cause);

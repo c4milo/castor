@@ -151,7 +151,7 @@ The BMC, and how castor logs in to it.
 | Argument | Default | Meaning |
 | --- | --- | --- |
 | `name` | | What the files and the messages call the BMC. The BMC does not know it |
-| `url` | | `https`, an IP address and an optional port. An IPv6 address needs brackets, such as `https://[2001:db8::11]`. castor cannot look up a name yet, so it checks and shows a file with one, and refuses to connect. It accepts `http` only for `localhost`, `127.0.0.1` and `[::1]` |
+| `url` | | `https`, an IP address and an optional port. An IPv6 address needs brackets, such as `https://[2001:db8::11]`. castor cannot look up the name of a BMC yet, so it checks and shows a file with one, and refuses to connect. It accepts `http` only for `localhost`, `127.0.0.1` and `[::1]` |
 | `username` | | The account at the BMC. It must be able to change virtual media, change the boot device and restart the host |
 | `password` | | The result of [`encrypted_secret`](secrets.md). A plain text is a mistake |
 | `certificate` | None | The path of a PEM file with the certificate of the BMC itself, from the folder of the file that you give to castor. castor needs it for each `https` URL. The file can have 4 certificates, for example the old one and the new one while you replace it |

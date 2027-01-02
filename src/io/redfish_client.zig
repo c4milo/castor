@@ -2,6 +2,7 @@
 const std = @import("std");
 const castor = @import("castor");
 const http_client = @import("http_client.zig");
+const Network = @import("network.zig").Network;
 const redfish = @import("redfish");
 const stdx = @import("stdx");
 
@@ -17,6 +18,7 @@ const limits = castor.limits;
 
 /// It must not move after `init`.
 pub const RedfishClient = struct {
+    network: *Network,
     http: HttpClient,
     /// `http` has a slice of them.
     addresses: [addresses_max]Address,
@@ -36,8 +38,10 @@ pub const RedfishClient = struct {
         const url = castor.parse_redfish_url(options.url) catch unreachable;
         client.addresses, const addresses_len = try addresses_of(url.host);
         client.answer = try gpa.alloc(u8, limits.redfish_answer_bytes);
-        client.http.init(io, .{
-            .addresses = client.addresses[0..addresses_len],
+        errdefer gpa.free(client.answer);
+        client.network = try .create(gpa, io);
+        client.http.init(io, client.network, .{
+            .host = .{ .addresses = client.addresses[0..addresses_len] },
             .port = url.port,
             .authority = authority_of(options.url),
             .trust = if (url.scheme == .https) .{ .pins = .{ .pins = options.pins } } else null,
@@ -48,6 +52,7 @@ pub const RedfishClient = struct {
 
     pub fn deinit(client: *RedfishClient, gpa: Allocator) void {
         client.http.close();
+        client.network.destroy(gpa);
         // The answer to a login has a token.
         std.crypto.secureZero(u8, client.answer);
         gpa.free(client.answer);
@@ -101,7 +106,7 @@ pub const RedfishClient = struct {
 /// `localhost` has an IPv4 address and an IPv6 address.
 const addresses_max = 2;
 
-/// castor looks up no name, so that `localhost` cannot be another computer.
+/// This function looks up no name, so that `localhost` cannot be another computer.
 pub fn addresses_of(host: []const u8) error{NoNameLookup}!struct { [addresses_max]Address, usize } {
     if (std.mem.eql(u8, host, "localhost")) return .{ .{ http_client.loopback_ipv4, http_client.loopback_ipv6 }, 2 };
     const is_ipv6 = host[0] == '[';
