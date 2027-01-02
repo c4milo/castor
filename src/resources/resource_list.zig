@@ -48,6 +48,8 @@ pub const ResourceList = struct {
     providers: Providers,
     entries: std.ArrayList(Entry),
     dependencies: DependencyList,
+    /// The positions in `entries` of the resources whose type and name another resource also has.
+    resources_with_repeated_name: std.StaticBitSet(limits.resources_max) = .initEmpty(),
     unchecked: std.ArrayList(Unchecked),
     /// What the files gave to `mask`.
     masked_texts: MaskedTexts,
@@ -117,6 +119,7 @@ pub const ResourceList = struct {
         list.providers.clear();
         list.entries.clearRetainingCapacity();
         list.dependencies.clear();
+        list.resources_with_repeated_name = .initEmpty();
         list.unchecked.clearRetainingCapacity();
         list.masked_texts.texts.clearRetainingCapacity();
         list.adoptions.clearRetainingCapacity();
@@ -135,7 +138,26 @@ pub const ResourceList = struct {
         }
         const dependencies = list.dependencies.finish() orelse return scope.fail("the resources of the files have more than {d} dependencies in total", .{limits.dependencies_max});
         list.entries.appendAssumeCapacity(.{ .resource = resource, .trace = try scope.evaluator.capture_trace(), .dependencies = dependencies });
+        list.mark_repeated_name();
         return @intCast(list.entries.items.len - 1);
+    }
+
+    /// If an earlier resource has the type and the name of the last one, marks both.
+    fn mark_repeated_name(list: *ResourceList) void {
+        const last = list.entries.items.len - 1;
+        switch (list.entries.items[last].resource) {
+            inline else => |added, tag| for (list.entries.items[0..last], 0..) |*entry, index| {
+                if (entry.resource != tag) continue;
+                if (!has_same_name(added, @field(entry.resource, @tagName(tag)))) continue;
+                list.resources_with_repeated_name.set(index);
+                list.resources_with_repeated_name.set(last);
+            },
+        }
+    }
+
+    /// Whether no other resource has the type and the name of this one. The handle is not that of a data source.
+    pub fn has_unique_name(list: *const ResourceList, handle: anytype) bool {
+        return !list.resources_with_repeated_name.isSet(handle.index);
     }
 
     /// What a handle of a file stands for: a resource, or what a provider keeps besides them, such as an account of AWS.
@@ -229,6 +251,11 @@ pub const ResourceList = struct {
 pub fn name_field(comptime Type: type) ?[]const u8 {
     if (@hasDecl(Type, "name_field")) return Type.name_field;
     return if (@hasField(Type, "name")) "name" else null;
+}
+
+fn has_same_name(a: anytype, b: @TypeOf(a)) bool {
+    const field = comptime name_field(@TypeOf(a));
+    return if (field) |name| std.mem.eql(u8, @field(a, name), @field(b, name)) else false;
 }
 
 /// Whether two texts, two handles, two numbers or two enum values are equal, or both are null. Two lists are equal when

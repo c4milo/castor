@@ -241,6 +241,41 @@ test "a reference says its place when its name is not the only one" {
     );
 }
 
+test "each reference to a repeated name says its place, and reset clears the repeated names" {
+    const gpa = std.testing.allocator;
+    var configuration: castor.Configuration = undefined;
+    try configuration.init(gpa, .{ .needs_project = false });
+    defer configuration.deinit(gpa);
+    const source =
+        \\account = aws.account(name = "a", id = "222222222222")
+        \\regions = [aws.region(account = account, name = name) for name in names]
+        \\vpcs = [aws.vpc(name = "main", region = region, cidr_block = "10.0.0.0/16") for region in regions]
+        \\other = aws.vpc(name = "other", region = regions[0], cidr_block = "10.1.0.0/16")
+        \\[aws.route_table(name = str(index), vpc = vpc) for index, vpc in enumerate(vpcs + [other])]
+    ;
+    try configuration.run("a.star", "names = ['eu-west-1', 'us-east-1', 'us-west-2']\n" ++ source);
+    try expect_vpc_lines(&configuration, &.{
+        "aws.vpc \"main\" in aws.region \"eu-west-1\" in",
+        "aws.vpc \"main\" in aws.region \"us-east-1\" in",
+        "aws.vpc \"main\" in aws.region \"us-west-2\" in",
+        "aws.vpc \"other\"\n",
+    });
+    configuration.reset();
+    try configuration.run("a.star", "names = ['eu-west-1']\n" ++ source);
+    try expect_vpc_lines(&configuration, &.{ "aws.vpc \"main\"\n", "aws.vpc \"other\"\n" });
+}
+
+/// Checks how the text after each `vpc = ` starts.
+fn expect_vpc_lines(configuration: *const castor.Configuration, expected: []const []const u8) !void {
+    var output: std.Io.Writer.Allocating = .init(std.testing.allocator);
+    defer output.deinit();
+    try castor.show(configuration, .{ .writer = &output.writer, .mode = .no_color });
+    var parts = std.mem.splitSequence(u8, output.written(), "    vpc = ");
+    _ = parts.first();
+    for (expected) |line| try std.testing.expectStringStartsWith(parts.next().?, line);
+    try std.testing.expectEqual(null, parts.next());
+}
+
 test "a reference to a resource of CoreWeave says its zone when its name is not the only one" {
     try expect_output(
         \\vpcs = [coreweave.networking_vpc(name = "main", zone = zone, disable_public_services = True, disable_public_access = False, vpc_prefixes = [VpcPrefix(name = str(i), value = "10." + str(i) + ".0.0/16") for i in range(3)]) for zone in ["US-EAST-04A", "US-WEST-01A"]]
