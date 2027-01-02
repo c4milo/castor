@@ -5,7 +5,6 @@ const castor = @import("castor");
 const image_layout = @import("image_layout.zig");
 const oci = @import("oci");
 const source_files = @import("source_files.zig");
-const stdx = @import("stdx");
 const LayerFiles = @import("layer_files.zig").LayerFiles;
 
 const testing = std.testing;
@@ -116,12 +115,12 @@ pub fn read_initramfs(files: *LayerFiles, image: *const castor.Image) ![]u8 {
     const descriptor = try files.write_initramfs(image, "first program", &compressed.writer);
     try testing.expectEqual(oci.Descriptor.of(files.crypto, compressed.written()), descriptor);
     var reader: std.Io.Reader = .fixed(compressed.written());
-    const Decompressor = stdx.compress.zstd.HttpIoReader;
-    const decompressor = try testing.allocator.create(Decompressor);
-    defer testing.allocator.destroy(decompressor);
-    var buffer: [64]u8 = undefined;
-    decompressor.init(&reader, &buffer, files.crypto.features);
-    return decompressor.interface.allocRemaining(testing.allocator, .unlimited);
+    // The decoder is Zig's and not stdx's, so that no fault of stdx can be in both the encoder and its check.
+    var decompressor: std.compress.zstd.Decompress = .init(&reader, &.{}, .{});
+    var archive: std.Io.Writer.Allocating = .init(testing.allocator);
+    defer archive.deinit();
+    _ = try decompressor.reader.streamRemaining(&archive.writer);
+    return archive.toOwnedSlice();
 }
 
 test "an initramfs has castor's own files first, and then those of the image" {
